@@ -36,7 +36,13 @@ CH11 = (
     / "ch11_counterfactual_scissors.qmd"
 )
 TAXONOMY_ID = "tbl-counterfactual-taxonomy"
-TAXONOMY_LINK = "/articles/proximal-distal-a-journey-through-the-swing.html#" + TAXONOMY_ID
+# Root-absolute links fail the site gate. Each source resolves against the page
+# that publishes it: the ZTCF article lives in articles/, and the energy-transfer
+# chapter is included from articles/proximal_distal_energy_transfer/index.qmd.
+TAXONOMY_LINKS = {
+    ZTCF_ARTICLE: "proximal-distal-a-journey-through-the-swing.html#" + TAXONOMY_ID,
+    CH04: "../proximal-distal-a-journey-through-the-swing.html#" + TAXONOMY_ID,
+}
 
 
 def _read(path: Path) -> str:
@@ -57,7 +63,9 @@ def test_taxonomy_table_has_stable_anchor_and_zvcf_rows() -> None:
 
 @pytest.mark.parametrize("path", [ZTCF_ARTICLE, CH04], ids=lambda p: p.name)
 def test_both_sources_link_taxonomy_table(path: Path) -> None:
-    assert TAXONOMY_LINK in _read(path)
+    text = _read(path)
+    assert TAXONOMY_LINKS[path] in text
+    assert "/articles/proximal-distal-a-journey-through-the-swing.html" not in text
 
 
 def test_ch04_zvcf_equation_is_control_only() -> None:
