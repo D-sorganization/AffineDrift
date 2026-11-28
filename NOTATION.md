@@ -517,6 +517,12 @@ Second-order equations of motion in this block use $M(q)\ddot q + h(q,\dot q;\,p
 | **$w_{\mathrm{face}}$** | Empirical face/path weight in horizontal launch-direction laws | Not wind velocity                           |
 | **$v_w$**               | Wind velocity field                                            | $v_r=v_B-v_w$ is air-relative velocity      |
 
+### Physics of Golf Mass-Metric Projector (Ch. 23)
+
+| Symbol    | Meaning                                        | Rule                                                                                                    |
+| --------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **$P_M$** | Dynamically consistent projector onto $\ker J$ | $P_M=I-\bar J J$ with $\bar J=M^{-1}J^T(JM^{-1}J^T)^{-1}$; this is $P_W$ at $W=M$, not a null basis $N$ |
+
 ### J, J^+, P, N and Z (Constraint Jacobian, Pseudo-Inverse, Projector, Null Basis)
 
 | Symbol    | Meaning                                                                    | Metric                                                        | Rule                                                                                           |
@@ -762,6 +768,14 @@ $G_j=G(x)e_j$ for the $j$-th input column. In linear SDE expansions,
 $\sigma_j\in\mathbb{R}^n$ denotes a diffusion direction associated with
 Brownian component $W_j$; it is not the gravity vector $g(q)$ and not an
 unindexed input map $g(x)$.
+
+**Manipulator Bias (Volume II).** The equation-of-motion bias is
+$h(q,v)$ (equivalently $h(q,\dot q)$), the same load as in
+[Canonical Control-Affine Terminology](#canonical-control-affine-terminology).
+When a section also uses $h(q)$ as a configuration output, write that load
+$h_{\mathrm{dyn}}$. The output-acceleration drift is $b_y$, not an unindexed
+$b$. A declared split $h(q,v)=c(q,v)+g(q)$ uses $c$ only for Christoffel
+velocity terms and lowercase $g(q)$ only for gravity.
 
 ---
 
