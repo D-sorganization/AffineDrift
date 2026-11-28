@@ -8,7 +8,9 @@ date-source: "initial-publication-record"
 date-modified: "2026-11-26"
 last-reviewed: "2026-11-26"
 canonical: "/articles/the-seat-and-the-pedals-drift-and-control.html"
-status: "available"
+status: "experimental"
+draft: true
+draft-mode: unlinked
 audience-level: "intro"
 evidence-rung: "mathematical-identity"
 summary-plain: "Inverse dynamics measures how hard the swing pushes on the body, like pressure on a car seat. It does not show the pedals. A forward physics model splits each instant into drift, what momentum and gravity do anyway, and control, what the declared torques add."
@@ -24,8 +26,8 @@ format:
     toc-depth: 2
     number-sections: false
 categories:
-  - foundations
-  - layman-guide
+  - inverse-dynamics
+  - theory-core
 ---
 
 The light turns green. You feel the seatback press you forward. How far did the driver press the gas?
@@ -78,7 +80,7 @@ At one state, the acceleration splits as $a_{\text{total}} = a_{\text{drift}} + 
 
 Two what-if checks make the split concrete. Both are covered in detail in [The Zero-Torque Counterfactual Family](zero-torque-counterfactual.html), and the underlying framework is laid out in [Control-Affine Foundations](theory-part1.html).
 
-- **The coasting check (zero-torque counterfactual, or ZTCF).** Set the declared torque to zero at this instant and keep everything else: gravity, the motion-dependent coupling between segments, and any passive loads that are retained in the model. How much clubhead acceleration do you get "for free"?
+- **The coasting check (pointwise zero-torque counterfactual, or ZTCF).** Set the declared torque to zero at this instant and keep everything else: gravity, the motion-dependent coupling between segments, and any passive loads that are retained in the model. How much clubhead acceleration do you get "for free"?
 - **The pedal check (zero-velocity counterfactual, or ZVCF).** Keep the posture and the specified torque, set every velocity to zero, and switch gravity off so that it is counted once and not twice. Where are the active inputs pushing right now?
 
 Three warnings keep this honest.
