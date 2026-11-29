@@ -191,15 +191,19 @@ def build_nominal_bundle(cfg: Planar5187Config) -> TrajectoryBundle:
 
 
 def propagate_phi(bundle: TrajectoryBundle, eps: float) -> tuple[VariationalSlice, ...]:
-    """Explicit-Euler propagation of $\\Phi$ with SVD growth and FTLE estimates."""
+    """Explicit-Euler propagation of $\\Phi$ with SVD growth and FTLE estimates.
+
+    ``ftle_s_inv`` is the finite-time average over the whole window from the first
+    sample, ``(t - times_s[0])``, matching FTLE(T) = ln sigma_max(Phi(t0+T, t0)) / T
+    as defined in the article; dividing by the single step instead reports the
+    instantaneous rate and inflates the headline number by 1/dt.
+    """
     model = bundle.model
     phi = np.eye(_dim())
     out: list[VariationalSlice] = []
-    prev_t = float(bundle.times_s[0])
+    t0 = float(bundle.times_s[0])
     sig = np.linalg.svd(phi, compute_uv=False)
-    out.append(
-        VariationalSlice(time_s=prev_t, phi=phi.copy(), sigma_max=float(sig[0]), ftle_s_inv=0.0)
-    )
+    out.append(VariationalSlice(time_s=t0, phi=phi.copy(), sigma_max=float(sig[0]), ftle_s_inv=0.0))
     for k in range(1, len(bundle.times_s)):
         dt = float(bundle.times_s[k] - bundle.times_s[k - 1])
         a_mat = _jacobian_x(model, bundle.states[k - 1], bundle.torques[k - 1], eps)
@@ -207,9 +211,8 @@ def propagate_phi(bundle: TrajectoryBundle, eps: float) -> tuple[VariationalSlic
         t = float(bundle.times_s[k])
         sig = np.linalg.svd(phi, compute_uv=False)
         smax = float(sig[0])
-        horizon = max(t - prev_t, 1.0e-12)
+        horizon = max(t - t0, 1.0e-12)
         ftle = float(np.log(max(smax, 1.0e-300)) / horizon)
-        prev_t = t
         out.append(VariationalSlice(time_s=t, phi=phi.copy(), sigma_max=smax, ftle_s_inv=ftle))
     return tuple(out)
 
@@ -466,6 +469,9 @@ def run_planar_5187_pipeline(cfg: Planar5187Config | None = None) -> Planar5187P
         "sigma_max_global": sigma_max_global,
         "sigma_max_at_impact": float(slices[max(fixed_idx, 0)].sigma_max),
         "ftle_at_impact_per_s": float(slices[max(fixed_idx, 0)].ftle_s_inv),
+        # The stored-grid window the rate above is averaged over. It is the nearest
+        # grid sample, not the bisected impact time, so the two must not be conflated.
+        "ftle_window_s": float(slices[max(fixed_idx, 0)].time_s) - float(slices[0].time_s),
     }
 
     return Planar5187PipelineResult(
