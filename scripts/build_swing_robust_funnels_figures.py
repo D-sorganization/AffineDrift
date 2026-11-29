@@ -21,13 +21,13 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-import matplotlib  # noqa: E402
+import matplotlib  # noqa: E402  # reason: sys.path bootstrap
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.figure import Figure  # noqa: E402
-from matplotlib.patches import Ellipse  # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402  # reason: sys.path bootstrap
+import numpy as np  # noqa: E402  # reason: sys.path bootstrap
+from matplotlib.figure import Figure  # noqa: E402  # reason: sys.path bootstrap
+from matplotlib.patches import Ellipse  # noqa: E402  # reason: sys.path bootstrap
 
 ROOT = _REPO_ROOT
 OUTPUT_DIR = ROOT / "articles" / "swing-robust-funnels-figures"
