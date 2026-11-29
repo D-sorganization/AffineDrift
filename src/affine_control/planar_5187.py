@@ -181,6 +181,8 @@ def build_nominal_bundle(cfg: Planar5187Config) -> TrajectoryBundle:
     ts = np.asarray(analysis.time, dtype=np.float64)
     taus = np.asarray(analysis.joint_torques, dtype=np.float64)
     xs = np.zeros((len(ts), _dim()))
+    if analysis.joint_angles is None or analysis.joint_velocities is None:
+        raise ValueError("synthetic_swing must carry joint_angles and joint_velocities")
     xs[0] = _pack(analysis.joint_angles[0], analysis.joint_velocities[0])
     for k in range(1, len(ts)):
         dt = float(ts[k] - ts[k - 1])
@@ -315,7 +317,9 @@ def _cos_m(
     gp = j_path[3:6]
     minv = np.linalg.inv(model.rigid_mass_matrix(q))
     num = float(gs @ minv @ gp)
-    den = float(np.sqrt(max(gs @ minv @ gs, 0.0) * max(gp @ minv @ gp, 0.0)) + 1.0e-30)
+    den = float(
+        np.sqrt(max(float(gs @ minv @ gs), 0.0) * max(float(gp @ minv @ gp), 0.0)) + 1.0e-30
+    )
     return num / den
 
 
