@@ -14,7 +14,7 @@ categories:
 - reference
 - tools
 caveats:
-  evidence-level: "Interface inventory read from a pinned UpstreamDrift commit; three examples were executed, the rest are sketches"
+  evidence-level: "Interface inventory read from a pinned UpstreamDrift commit; three examples were executed, the rest are sketches; UpstreamDrift's own selection guide, capability matrix and runtime capability manifest were cross-checked line by line at the same commit"
   establishes:
     - "Which methods the UpstreamDrift PhysicsEngine protocol declares, the array shapes and units its docstrings state, and how each engine computes its drift and control accelerations at commit ca9d8887f2ed46de484b64615dd4a50148e07bd0."
     - "Where the drift-plus-control sum equals the full acceleration by construction and where it does not."
@@ -36,8 +36,14 @@ How each statement was established:
 - **Read** means the cited lines were read. Nothing was executed.
 - **Run** means the snippet in [Runnable Examples](#minimal-usage) was executed against that commit
   with MuJoCo 3.3.4 and NumPy 2.5.1 on 2026-11-16. These scripts are not UpstreamDrift tests.
+- **Cross-checked** means the claim was compared against UpstreamDrift's own prose guides and its runtime
+  capability manifest at the same commit, not only against engine code. Those sources disagree with the
+  code in five places, recorded in [Where UpstreamDrift's Own Guides Disagree](#ud-guide-divergences).
 - Drake, Pinocchio, OpenSim, MyoSuite and JaxSim were not installed in the environment used
-  for this page, so their rows are **read** only.
+  for this page, so their rows are **read** only. The first two cannot be installed there: for the
+  ranges this suite pins, PyPI serves no Windows wheel for `drake` (checked 2026-11-28 for 1.57.0 and
+  1.58.0) or `pin` (checked for 3.8.0 through 4.1.0), and JaxSim is Linux-only per its
+  [README][jaxsim-readme].
 
 For array layouts, frames, and quaternion order when moving state between engines, see
 the [UpstreamDrift Conventions Reference](upstreamdrift-conventions.html). AffineDrift's
@@ -385,8 +391,40 @@ Decision guide, each line tied to the table or sections above:
 | Drift or control on a Simscape model | None through this protocol | Adapter raises `NotImplementedError` |
 
 Support tiers (Supported, Extended, Experimental) are release-gate policy, not capability;
-they are listed in [Engines and Runtime Support](../models/programming/engines.html). UpstreamDrift's own
-[selection guide][sel-guide] and [capability matrix][cap-doc] were not re-verified line by line for this page.
+they are listed in [Engines and Runtime Support](../models/programming/engines.html).
+
+### Where UpstreamDrift's Own Guides Disagree {#ud-guide-divergences}
+
+The [selection guide][sel-guide] and [capability matrix][cap-doc] were re-read line by line at the same
+pinned commit, together with the runtime manifest that feeds the capabilities API. Both docs predate the
+code they describe: the guide is stamped "Last Updated: January 7, 2026" and "Version: 1.0"
+([L359-L360][sel-stamp]) and covers three engines, while the matrix carries a drift-control correction
+dated July 24, 2026 ([L9][cap-stamp], [L13-L19][cap-correction]). Five claims do not survive the
+comparison with the code cited in the table above.
+
+| UpstreamDrift's docs say | The code at this commit says | What a reader should do |
+| --- | --- | --- |
+| Drift-control decomposition is "Pinocchio only" and induced acceleration is MuJoCo's "only implementation" ([L360-L362][cap-compliance], [L309-L310][cap-recommend]) | Every engine but Simscape implements `compute_drift_acceleration` ([MuJoCo][mj-drift], [Drake][drake-drift], [Pinocchio][pin-drift], [OpenSim][os-drift], [MyoSuite][myo-drift], [JaxSim][jax-dyn]) | Treat those two lines as superseded. The same file's feature matrix was already corrected to `Full` for all six engines ([L47][cap-row-f]); only its compliance table still contradicts it. |
+| The runtime manifest declares `drift_acceleration` `FULL` for every engine except JaxSim ([L13-L19][cap-correction]) | The manifest is [`src/config/engine_capability_matrix.json`][cap-manifest], loaded by [`launcher.py` L244-L287][launcher-caps]. It records MyoSuite `partial` ([L152][manifest-myo]) and JaxSim `partial` ([L239][manifest-jax]). | The sentence is wrong about MyoSuite, and the next row shows it wrong about a seventh engine. |
+| The Simscape adapter is a skeleton that declares `NONE` and raises `NotImplementedError` ([L636-L641][simscape-caps], [L702-L709][simscape-drift]) | The manifest advertises Simscape `mass_matrix`, `jacobian`, `contact_forces`, `inverse_dynamics` and `drift_acceleration` all as `full` ([L167-L195][manifest-sim-block]) and lists it in `advertised_engines` ([L4-L11][manifest-adv]) | `GET /engines/capabilities` serves the manifest, not the adapter. Trust the code: drift and control on a Simscape model are unavailable through this protocol. |
+| Hill-type muscles are "MuJoCo-ONLY" ([L36][sel-muscles], [L53][sel-myosite]) | MyoSuite and OpenSim are the only engines declaring `muscles` `FULL`; MuJoCo declares `NONE` ([myo-caps], [os-caps], [mj-caps]) | The guide means the MuJoCo *family*, since MyoSuite is built on MuJoCo. Do not read it as MuJoCo's own `get_capabilities`. |
+| The suite reports spatial Jacobian rows `[angular; linear]` ([capabilities.py L28-L36][spatial-order]) | No profile in [the manifest][cap-manifest] sets `spatial_jacobian_order`, so [`launcher.py` L278][launcher-default] reports `translation_rotation` for all nine engines | The API's reported order is a fallback default, not a per-engine measurement. The Drake and OpenSim implementations themselves remain unread ([see below](#not-verified)). |
+
+Two further results are reconciliations rather than contradictions:
+
+- **Integrators.** The matrix attributes semi-implicit Euler to MuJoCo and calls Pinocchio's method
+  "User-Specified (we use Euler for comparability)" ([L227][cap-int-mj], [L241-L247][cap-int-pin]). Both
+  describe library defaults, not this suite's configuration: `generated/golfer.xml` sets `RK4`
+  ([L4][golfer-xml]) and Pinocchio's `integrator` attribute defaults to `"rk4"` ([L92-L104][pin-init]).
+  The ~1% transient deviation the doc attributes to that pairing should not be expected from the shipped
+  defaults.
+- **Tolerances.** The five metrics that Guideline P3's table ([L90-L98][cap-tol]) shares with
+  [`TOLERANCES` L231-L242][validator-tol] agree value for value: position 1e-6, velocity 1e-5,
+  acceleration 1e-4, torque 1e-3, Jacobian 1e-8. The doc additionally states condition-number,
+  energy-drift and constraint-violation targets that the validator never reads, and the validator enforces
+  `state_round_trip`, `end_effector`, `mass`, `center_of_mass` and `inertia` that the doc omits.
+  Only the code's ten keys are enforced.
+
 
 ## Cross-Engine Validation {#cross-engine-validation}
 
@@ -462,6 +500,9 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
   `src/engines/model_inventory.py` were not read for this page.
 - Drake and OpenSim spatial-Jacobian row order was not read; the suite convention is `[angular; linear]`
   ([capabilities.py L28-L36][spatial-order]) and MuJoCo, Pinocchio and JaxSim were read to follow it.
+  No manifest profile declares `spatial_jacobian_order`, so the capabilities API answers
+  `translation_rotation` for all nine engines regardless of what their code returns
+  ([launcher.py L278][launcher-default]).
 - Whether OpenSim and JaxSim drift include contact or constraint forces was not determined.
 - No integrator is set in the Drake, OpenSim or MyoSuite engine code; the defaults belong to those libraries.
 - Which providers implement `ConstrainedEquationsOfMotionProvider` was not enumerated.
@@ -557,6 +598,24 @@ Refs #5620
 [contact-doc]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/conventions/contact_models.md#L1-L55
 [sel-guide]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_selection_guide.md
 [cap-doc]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md
+[sel-stamp]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_selection_guide.md#L359-L360
+[sel-muscles]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_selection_guide.md#L36-L39
+[sel-myosite]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_selection_guide.md#L53-L67
+[cap-stamp]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L9-L9
+[cap-correction]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L13-L19
+[cap-row-f]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L47-L47
+[cap-tol]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L90-L98
+[cap-int-mj]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L227-L232
+[cap-int-pin]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L241-L247
+[cap-recommend]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L309-L310
+[cap-compliance]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/docs/engines/engine_capabilities.md#L360-L362
+[cap-manifest]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/config/engine_capability_matrix.json
+[manifest-adv]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/config/engine_capability_matrix.json#L4-L11
+[manifest-myo]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/config/engine_capability_matrix.json#L152-L152
+[manifest-sim-block]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/config/engine_capability_matrix.json#L167-L195
+[manifest-jax]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/config/engine_capability_matrix.json#L239-L239
+[launcher-caps]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/api/routes/launcher.py#L244-L287
+[launcher-default]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/api/routes/launcher.py#L278-L278
 [validator]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/cross_engine_validator.py#L182-L248
 [validator-tol]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/cross_engine_validator.py#L231-L248
 [validator-compare]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/cross_engine_validator.py#L500-L568

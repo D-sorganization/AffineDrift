@@ -41,3 +41,20 @@ def test_protocol_keeps_unconstrained_control_and_full_baselines_distinct() -> N
     assert "passive forces absent from `h`" in text
     assert "only when its drift equals `-M^-1 h`" in text
     assert "not necessarily gravity-only" in text
+
+
+@pytest.mark.content_lint
+def test_protocol_cross_checks_upstreamdrift_selection_guides() -> None:
+    """#5620 criterion 4: upstream's own guides are reconciled, not waved away as unverified."""
+    text = " ".join(PROTOCOL.read_text(encoding="utf-8").split())
+    assert "were not re-verified line by line" not in text
+    assert "### Where UpstreamDrift's Own Guides Disagree" in text
+    assert "engine_capability_matrix.json" in text
+    assert "advertises Simscape" in text
+
+
+@pytest.mark.content_lint
+def test_protocol_states_that_shared_p3_tolerances_agree() -> None:
+    """The doc-side and code-side tolerance lists must be reconciled metric by metric."""
+    text = PROTOCOL.read_text(encoding="utf-8")
+    assert "Only the code's ten keys are enforced" in text
