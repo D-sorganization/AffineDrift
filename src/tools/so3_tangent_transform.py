@@ -53,13 +53,36 @@ def so3_expm(omega: Vec3, dt: float) -> Mat3:
     )
 
 
+def _near_pi_axis(rotation: Mat3, skew_vec: Vec3, sine: float, cosine: float, tol: float) -> Vec3:
+    """Unit axis of a rotation whose angle is at or above ``_LOG_LARGE_ANGLE``.
+
+    ``S = (R + R^T) / 2 = cos I + (1 - cos) n n^T`` stays well conditioned at pi, while
+    the skew residue ``sin(theta) * n`` does not: it is as small as the caller's
+    tolerance on ``R``.  Above that floor the residue carries the principal-branch sign
+    and is followed; at or below it the sign is unrecoverable from the matrix, so the
+    canonical largest-component rule decides and the result stops depending on how the
+    input happened to round.
+    """
+    outer = (((rotation + rotation.T) / 2.0) - cosine * np.eye(3)) / (1.0 - cosine)
+    pivot = int(np.argmax(np.diag(outer)))
+    axis = outer[:, pivot] / np.sqrt(outer[pivot, pivot])
+    axis = axis / np.linalg.norm(axis)
+    canonical_is_negative = axis[int(np.argmax(np.abs(axis)))] < 0.0
+    if sine <= tol:
+        return cast(Vec3, -axis if canonical_is_negative else axis)
+    direction = float(axis @ skew_vec)
+    if direction < 0.0 or (direction == 0.0 and canonical_is_negative):
+        return cast(Vec3, -axis)
+    return cast(Vec3, axis)
+
+
 def so3_log(rotation: Mat3, tol: float = SO3_ORTHOGONALITY_TOL) -> Vec3:
     """Principal logarithm: ``omega`` in R3 with ``exp(hat(omega)) == rotation``.
 
     Pre: ``rotation`` is a finite 3x3 matrix with ``max|R^T R - I| <= tol`` and
     ``|det R - 1| <= tol``; otherwise ``ValueError``.
-    Post: ``0 <= |omega| <= pi``.  At exactly pi the axis sign is ambiguous and the
-    component of largest magnitude is chosen non-negative.
+    Post: ``0 <= |omega| <= pi``.  Where ``sin(theta)`` is within ``tol`` the axis sign
+    is ambiguous and the component of largest magnitude is chosen non-negative.
     """
     rot = np.asarray(rotation, dtype=np.float64)
     if rot.shape != (3, 3) or not np.all(np.isfinite(rot)):
@@ -74,15 +97,7 @@ def so3_log(rotation: Mat3, tol: float = SO3_ORTHOGONALITY_TOL) -> Vec3:
         return skew_vec * (1.0 + angle * angle / 6.0)
     if angle < _LOG_LARGE_ANGLE:
         return skew_vec * (angle / sine)
-    # Near pi: S = (R + R^T)/2 = cos I + (1 - cos) n n^T is well conditioned.
-    outer = (((rot + rot.T) / 2.0) - cosine * np.eye(3)) / (1.0 - cosine)
-    pivot = int(np.argmax(np.diag(outer)))
-    axis = outer[:, pivot] / np.sqrt(outer[pivot, pivot])
-    axis = axis / np.linalg.norm(axis)
-    direction = float(axis @ skew_vec)
-    if direction < 0.0 or (direction == 0.0 and axis[int(np.argmax(np.abs(axis)))] < 0.0):
-        axis = -axis
-    return cast(Vec3, angle * axis)
+    return angle * _near_pi_axis(rot, skew_vec, sine, cosine, tol)
 
 
 def propagate_rotation_body(rotation: Mat3, omega_body: Vec3, dt: float) -> Mat3:
