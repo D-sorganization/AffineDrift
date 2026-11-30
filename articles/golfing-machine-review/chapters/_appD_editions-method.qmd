@@ -56,9 +56,15 @@ Two entries added on 30 November could not be checked against such a record, and
 
 Several errors were caught this way, including keys in existing bibliographies that pointed to the wrong paper; none of those entries was copied. Searches used the scientific databases and publishers' pages for each topic in the outline, and we looked specifically for evidence on both sides of contested questions. In the attentional-focus literature, for example, we cite both the meta-analysis that supports an external focus and the later one that finds its effect disappears after correction for reporting bias (@sec-ch15). We found no peer-reviewed critique of TGM; the practitioner commentary we cite shows that criticism exists, and is never used as authority for physics.
 
+### How Much of Each Source We Read {#sec-appD-access}
+
+Every entry in the bibliography source file carries a tag saying how much of it we read. Of 104 entries, 17 were read in full, 5 in the relevant part, 1 is a textbook cited for standard mechanics that the chapter derives in full, 3 were read through a secondary report, 68 were read from the abstract or publisher summary only, and 10 are books cited from a catalogue record for their existence, date or general content. Sources read only from an abstract are used only for what the abstract states.
+
+Following the panel's ruling, no claim is judged Contradicted or Misapplied physics unless at least one of its evidence sources was read in full or in the relevant part, or is the textbook for a derivation the chapter gives in full. An automated test applies this rule to every ledger entry (`tests/test_tgm_review_citation_access.py`). One correction followed from reading a source in full: the work-and-power analysis of Nesbit and Serrano finds the power delivered to the club peaking shortly before impact, not rising at an ever-increasing rate all the way to impact, as an earlier draft implied (@sec-ch06-assessment).
+
 ### Sources Read Only in Part {#sec-appD-partial}
 
-Some sources could not be obtained in full. We used them only for what their abstracts or a reliable secondary report state, and say so here.
+The table below lists the sources whose limits matter for a specific number or argument in this review. We used them only for what their abstracts or a reliable secondary report state.
 
 | Source | What we used | Limitation |
 |---|---|---|
