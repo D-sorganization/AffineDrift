@@ -74,10 +74,10 @@ def aero_coeffs(spin_factor: float, reynolds: float) -> tuple[Any, ...]:
 def _accel(t: float, state: np.ndarray, spin0: np.ndarray) -> np.ndarray:
     """State derivative of the ball in flight: gravity, drag and spin lift (spin decays)."""
     vel = state[3:]
-    speed = np.linalg.norm(vel)
+    speed = float(np.linalg.norm(vel))
     omega = spin0 * np.exp(-SPIN_DECAY * t)
     cross = np.cross(omega, vel)
-    s = RADIUS * np.linalg.norm(cross) / (speed * speed) if speed > 0 else 0.0
+    s = RADIUS * float(np.linalg.norm(cross)) / (speed * speed) if speed > 0 else 0.0
     c_l, c_d = aero_coeffs(s, speed * 2.0 * RADIUS / NU)
     q = 0.5 * RHO * AREA * speed / MASS
     lift = q * c_l * speed * cross / np.linalg.norm(cross) if np.any(cross) else np.zeros(3)
