@@ -199,3 +199,56 @@ def tension_growth_sensitivity(cases: Any = None) -> list[Any]:
     cases = SENSITIVITY_CASES if cases is None else cases
     require(len(cases) > 0, "at least one sensitivity case is required", cases)
     return [_tension_growth(*case) for case in cases]
+
+
+def _cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """z-component of the planar cross product of two 2 x n arrays."""
+    return np.asarray(a[0] * b[1] - a[1] * b[0])
+
+
+def _trapz(y: np.ndarray, t: np.ndarray) -> float:
+    """Trapezoidal integral of samples y over times t."""
+    return float(np.sum(0.5 * (y[1:] + y[:-1]) * np.diff(t)))
+
+
+def club_angular_impulse(wrist_torque: float = 0.0) -> dict[str, Any]:
+    """Change in the club's angular momentum about the fixed hub versus the external impulse.
+
+    For the club as a free body, dL_O/dt = r_W x F_grip + r_G x m_c g + tau_couple about the
+    fixed hub O (Taylor 2005). The three terms are integrated over the downswing and compared
+    with L_O(impact) - L_O(top). wrist_torque is a constant post-release torque (N m).
+    """
+    p = dp.DPParams()
+    drive = dp.signed_drive(dp.BASELINE_TORQUE, dp.Controls(wrist_torque=wrist_torque))
+    r = dp.simulate(p, dp.BASELINE_TORQUE, dp.Controls(wrist_torque=wrist_torque))
+    t, th1, th2, w1, w2 = r["t"], r["theta1"], r["theta2"], r["omega1"], r["omega2"]
+    m_c, c, i_c = p.club
+    e1 = np.array([np.sin(th1), -np.cos(th1)])
+    e2 = np.array([np.sin(th2), -np.cos(th2)])
+    r_w = p.arm_length * e1
+    r_g = r_w + c * e2
+    v_g = p.arm_length * w1 * np.array([np.cos(th1), np.sin(th1)])
+    v_g = v_g + c * w2 * np.array([np.cos(th2), np.sin(th2)])
+    ang_mom = m_c * _cross(r_g, v_g) + i_c * w2
+    locked = r["phase"] == "locked"
+    couple = np.array(r["wrist_torque_on_club"], dtype=float)
+    y = np.array([th1, th2, w1, w2])
+    couple[locked] = [
+        dp.locked_wrist_torque(p, tt, yy, drive)
+        for tt, yy in zip(t[locked], y.T[locked], strict=True)
+    ]
+    weight = np.array([np.zeros_like(t), -p.g_plane * m_c * np.ones_like(t)])
+    terms = {
+        "grip": _trapz(_cross(r_w, r["grip_force"]), t),
+        "gravity": _trapz(_cross(r_g, weight), t),
+        "couple": _trapz(couple, t),
+    }
+    change = float(ang_mom[-1] - ang_mom[0])
+    total = sum(terms.values())
+    return {"change": change, "impulse": total, "terms": terms, "residual": change - total}
+
+
+def segment_peak_order(wrist_torque: float = 0.0) -> bool:
+    """True if the arm's angular speed peaks before the club's (a proximal-to-distal order)."""
+    r = dp.simulate(dp.DPParams(), dp.BASELINE_TORQUE, dp.Controls(wrist_torque=wrist_torque))
+    return bool(np.argmax(-r["omega1"]) < np.argmax(-r["omega2"]))

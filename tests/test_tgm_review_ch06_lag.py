@@ -23,3 +23,10 @@ def test_holding_torque_peak_falls_with_a_torque_ramp():
     ramp = m.holding_torque_peak(0.05)
     assert abs(step["peak"] - 44.2) < 0.5 and step["peak_time"] == 0.0
     assert 30.0 < ramp["peak"] < step["peak"] and ramp["release_time"] > step["release_time"]
+
+
+def test_no_downswing_reaches_impact_without_a_wrist_couple():
+    z = m.zero_couple_counterfactual()
+    assert z["n_feasible"] == 0
+    assert sum(x["impact"] for x in z["runs"]) > 0
+    assert z["baseline"]["max_cock"] > 115.0 and z["baseline"]["stop_torque"] > 0.0

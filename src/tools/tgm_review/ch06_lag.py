@@ -223,3 +223,44 @@ def verdict_sensitivity() -> list[Any]:
     from .ch05_accumulators import SENSITIVITY_CASES
 
     return [_case_metrics(*case) for case in SENSITIVITY_CASES]
+
+
+ZC_COCK0_DEG = (60.0, 75.0, 90.0, 105.0)  # initial wrist cock (deg), assumptions
+ZC_SCALES = (0.5, 1.0, 1.5, 2.0)  # multiples of the baseline shoulder-torque peak
+ZC_RAMPS = (0.15, 0.30, 0.60)  # s, time for the shoulder torque to ramp to zero
+
+
+def zero_couple_counterfactual() -> dict[str, Any]:
+    """Search for a downswing that reaches impact with no wrist couple at all.
+
+    The wrist is free from the top (release_time = 0) and no muscular torque acts. A run counts
+    as feasible only if it reaches impact without driving the wrist into its passive end stop,
+    which would itself be a couple (from tissue, not muscle) and in this model means cocking
+    beyond the assumed 115-degree anatomical limit.
+    """
+    runs = []
+    for cock0 in ZC_COCK0_DEG:
+        p = dp.DPParams(wrist_cock_0=np.radians(cock0))
+        for scale in ZC_SCALES:
+            for ramp in ZC_RAMPS:
+
+                def torque(t: float, s: float = scale, rp: float = ramp) -> float:
+                    return s * dp.BASELINE_PEAK * max(0.0, 1.0 - t / rp)
+
+                r = dp.simulate(p, torque, dp.Controls(release_time=0.0, t_max=1.0))
+                cock = np.degrees(r["theta2"] - r["theta1"])
+                impact = bool(r["theta1"][-1] <= 1e-3)
+                stop = float(np.abs(r["wrist_torque_on_club"]).max())
+                runs.append(
+                    {
+                        "cock0": cock0,
+                        "scale": scale,
+                        "ramp": ramp,
+                        "impact": impact,
+                        "max_cock": float(cock.max()),
+                        "stop_torque": stop,
+                        "feasible": impact and stop == 0.0,
+                    }
+                )
+    base = next(x for x in runs if x["cock0"] == 90.0 and x["scale"] == 1.0 and x["ramp"] == 0.30)
+    return {"runs": runs, "n_feasible": sum(x["feasible"] for x in runs), "baseline": base}
