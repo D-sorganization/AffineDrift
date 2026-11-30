@@ -9,6 +9,7 @@ and Vickers (1999) and Sprigings and Mackenzie (2002), run in our own model.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -18,15 +19,17 @@ from ._style import PALETTE, new_axes, png_path, save
 DELAYS = np.round(np.arange(0.0, 0.1201, 0.01), 3)  # s after natural release
 
 
-def _run(release_time):
+def _run(release_time: float | None) -> dict[str, Any]:
+    """Baseline downswing with the given release time (None = natural release)."""
     return dp.simulate(dp.DPParams(), dp.BASELINE_TORQUE, dp.Controls(release_time=release_time))
 
 
 def natural_release_time() -> float:
+    """Time (s) at which the baseline wrist releases naturally."""
     return float(_run(None)["release_time"])
 
 
-def release_sweep() -> tuple:
+def release_sweep() -> tuple[Any, ...]:
     """Return (release_times, impact_speeds); first entry is the natural release."""
     t_nat = natural_release_time()
     times = t_nat + DELAYS
@@ -34,7 +37,7 @@ def release_sweep() -> tuple:
     return times, speeds
 
 
-def release_sweep_geometry() -> tuple:
+def release_sweep_geometry() -> tuple[Any, ...]:
     """Return (release_times, arm_angle_at_impact_deg) for the same sweep."""
     t_nat = natural_release_time()
     times = t_nat + DELAYS
@@ -42,7 +45,7 @@ def release_sweep_geometry() -> tuple:
     return times, np.array([np.degrees(r["theta1"][-1]) for r in runs])
 
 
-def early_free_comparison() -> dict:
+def early_free_comparison() -> dict[str, Any]:
     """Wrist free from the start (cocks further against a passive stop) versus natural."""
     nat, free = _run(None), _run(0.0)
     cock = np.degrees(free["theta2"] - free["theta1"])
@@ -53,7 +56,8 @@ def early_free_comparison() -> dict:
     }
 
 
-def plot_release_sweep(path) -> Path:
+def plot_release_sweep(path: Path) -> Path:
+    """Plot impact speed and arm geometry against release delay; returns the PNG path."""
     path = png_path(path)
     times, speeds = release_sweep()
     _, arm = release_sweep_geometry()
@@ -72,7 +76,8 @@ def plot_release_sweep(path) -> Path:
     return save(fig, path)
 
 
-def energy_flow_summary() -> dict:
+def energy_flow_summary() -> dict[str, Any]:
+    """Arm and club kinetic energies of the baseline downswing, peak and at impact."""
     r = _run(None)
     total = r["ke_arm"] + r["ke_club"]
     return {
@@ -86,7 +91,8 @@ def energy_flow_summary() -> dict:
     }
 
 
-def plot_energy_flow(path) -> Path:
+def plot_energy_flow(path: Path) -> Path:
+    """Plot the energy flow from arm to club over the downswing; returns the PNG path."""
     path = png_path(path)
     r = _run(None)
     t_ms = 1e3 * r["t"]
@@ -108,7 +114,7 @@ def plot_energy_flow(path) -> Path:
     return save(fig, path)
 
 
-SENSITIVITY_CASES = (
+SENSITIVITY_CASES: tuple[tuple[str, dict[str, Any], float], ...] = (
     ("baseline", {}, 1.0),
     ("arm mass -20%", {"arm_mass": 4.0, "arm_inertia_com": 0.24}, 1.0),
     ("arm mass +20%", {"arm_mass": 6.0, "arm_inertia_com": 0.36}, 1.0),
@@ -122,7 +128,8 @@ SENSITIVITY_CASES = (
 )
 
 
-def _case_row(name: str, overrides: dict, torque_scale: float) -> dict:
+def _case_row(name: str, overrides: dict[str, Any], torque_scale: float) -> dict[str, Any]:
+    """Late energy transfer to the club for one robustness case."""
     p = dp.DPParams(**overrides)
     r = dp.simulate(p, lambda t: torque_scale * dp.BASELINE_TORQUE(t))
     late = r["t"] >= r["t"][-1] - 0.030
@@ -139,12 +146,12 @@ def _case_row(name: str, overrides: dict, torque_scale: float) -> dict:
     }
 
 
-def sensitivity() -> list:
+def sensitivity() -> list[Any]:
     """Re-run the baseline with one parameter changed at a time (ranges are assumptions)."""
     return [_case_row(*case) for case in SENSITIVITY_CASES]
 
 
-def drag_decomposition() -> dict:
+def drag_decomposition() -> dict[str, Any]:
     """Split the club's pull on the hands into the wrist-acceleration part and the rest.
 
     From F = m_c (a_w + a_rel - g): m_c a_w is proportional to the leading segment's (the hands')
@@ -172,7 +179,7 @@ def drag_decomposition() -> dict:
     }
 
 
-def plot_sensitivity(path) -> Path:
+def plot_sensitivity(path: Path) -> Path:
     """Tornado chart: impact speed and natural-release time under one-at-a-time changes."""
     path = png_path(path)
     rows = sensitivity()

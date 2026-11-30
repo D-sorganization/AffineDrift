@@ -9,6 +9,7 @@ and Cross (2014). The grip impulse during the roughly 0.45 ms contact (Ujihashi'
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -20,7 +21,7 @@ COR_TYPICAL = 0.80  # representative driver impact; Penner (2003) reviews 0.78 a
 COR_RULE_EQUIV = 0.830  # COR matching the driver CT limit, 239 us + 18 us (tgmUSGAHistory)
 
 
-def impact_1d(head_mass: float, ball_mass: float, cor: float, head_speed: float) -> tuple:
+def impact_1d(head_mass: float, ball_mass: float, cor: float, head_speed: float) -> tuple[Any, ...]:
     """Return (ball_speed, head_speed_after) for a head striking a ball at rest.
 
     Preconditions: masses positive, 0 <= cor <= 1. Postcondition: momentum is conserved.
@@ -33,7 +34,7 @@ def impact_1d(head_mass: float, ball_mass: float, cor: float, head_speed: float)
     return v_ball, v_head
 
 
-def kelley_check() -> dict:
+def kelley_check() -> dict[str, Any]:
     """Test the numbers in TGM 2-E for internal consistency.
 
     Kelley's example: head 100 mph before impact, 80 mph after, ball 150 mph.
@@ -62,7 +63,7 @@ def smash_factor(head_mass: float, cor: float) -> float:
     return impact_1d(head_mass, BALL_MASS, cor, 1.0)[0]
 
 
-def plot_impact_mass(path) -> Path:
+def plot_impact_mass(path: Path) -> Path:
     """Ball speed ratio versus head mass for several COR values."""
     path = png_path(path)
     fig, ax = new_axes(width=7.0, height=4.2)
@@ -83,7 +84,7 @@ def plot_impact_mass(path) -> Path:
     return save(fig, path)
 
 
-def plot_kelley_check(path) -> Path:
+def plot_kelley_check(path: Path) -> Path:
     """Compare Kelley's two worked examples with momentum and restitution."""
     path = png_path(path)
     r = kelley_check()
@@ -114,7 +115,7 @@ CONTACT_TIME = 0.45e-3  # s, mid-range of Ujihashi's 420-480 us, as reviewed by 
 GRIP_FORCE_ALONG_PATH = 50.0  # N, generous upper bound (assumption); model value is ~6 N late
 
 
-def grip_impulse_bound(head_mass: float = 0.2, head_speed: float = 45.0) -> dict:
+def grip_impulse_bound(head_mass: float = 0.2, head_speed: float = 45.0) -> dict[str, Any]:
     """Compare the ball's impulse on the head with any push the hands could add during contact.
 
     Even a sustained 50 N push along the path (several times the late tangential grip force in

@@ -19,6 +19,7 @@ direction) is 0.76 for drivers, the player-test mean in Wood, Henrikson and Broa
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -44,13 +45,13 @@ def model_club_rate_deg_s() -> float:
     return float(abs(np.degrees(run["omega2"][-1])))
 
 
-def start_line_shift(face_change_deg, face_weight: float = DRIVER_FACE_WEIGHT):
+def start_line_shift(face_change_deg: Any, face_weight: float = DRIVER_FACE_WEIGHT) -> Any:
     """Change in horizontal launch direction (deg) for a face-angle change, path fixed."""
     require(0.0 <= face_weight <= 1.0, "face weight must be in [0, 1]", face_weight)
     return face_weight * np.asarray(face_change_deg, dtype=float)
 
 
-def wrist_effect(extension_deg: float, forearm_rotation_deg: float) -> tuple:
+def wrist_effect(extension_deg: float, forearm_rotation_deg: float) -> tuple[Any, ...]:
     """Return (loft_change, face_change) in degrees for a lead-wrist extension.
 
     forearm_rotation_deg = 0 is Kelley's 'vertical' hand (back of hand toward the target);
@@ -67,7 +68,7 @@ def wrist_effect(extension_deg: float, forearm_rotation_deg: float) -> tuple:
     return float(loft), float(face)
 
 
-def plot_contact_rotation(path) -> Path:
+def plot_contact_rotation(path: Path) -> Path:
     """Angle swept during contact versus rotation rate, with the lateral consequence."""
     path = png_path(path)
     rates = np.linspace(0.0, 3000.0, 121)
@@ -93,7 +94,7 @@ def plot_contact_rotation(path) -> Path:
     return save(fig, path)
 
 
-def plot_wrist_decomposition(path) -> Path:
+def plot_wrist_decomposition(path: Path) -> Path:
     """Loft and face change per 10 deg of lead-wrist extension versus forearm rotation."""
     path = png_path(path)
     beta = np.linspace(-90.0, 90.0, 181)

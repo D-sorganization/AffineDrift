@@ -15,10 +15,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
 from ._contracts import require
+
+GRAVITY_M_S2 = 9.81  # standard gravity (m/s^2)
 
 WRIST_STOP_HI = np.radians(115.0)  # passive limit on cocking (assumption)
 WRIST_STOP_LO = np.radians(-60.0)  # passive limit on over-release (assumption)
@@ -40,7 +43,7 @@ class DPParams:
     head_mass: float = 0.200
     shaft_mass: float = 0.110
     shaft_com: float = 0.45
-    g_plane: float = 9.81 * np.cos(np.radians(30.0))
+    g_plane: float = GRAVITY_M_S2 * np.cos(np.radians(30.0))
     theta1_0: float = np.radians(150.0)
     wrist_cock_0: float = np.radians(90.0)
 
@@ -53,7 +56,7 @@ class DPParams:
         require(0.0 < self.shaft_com < self.club_length, "shaft_com must lie on the shaft")
 
     @property
-    def club(self) -> tuple:
+    def club(self) -> tuple[Any, ...]:
         """Club (mass, COM distance from the wrist, moment of inertia about the COM)."""
         mass = self.head_mass + self.shaft_mass
         length, s_com = self.club_length, self.shaft_com
@@ -67,9 +70,9 @@ class DPParams:
 class Drive:
     """Signed drive functions: shoulder torque tau_s(t), wrist torque tau_w(t, y), hub(t)."""
 
-    tau_s: Callable
-    tau_w: Callable
-    hub_accel: Callable | None = None
+    tau_s: Callable[..., Any]
+    tau_w: Callable[..., Any]
+    hub_accel: Callable[..., Any] | None = None
 
 
 def passive_wrist(cock: float) -> float:
@@ -94,7 +97,7 @@ def _mass_matrix(p: DPParams, th1: float, th2: float) -> np.ndarray:
     return np.array([[m11, m12], [m12, m22]])
 
 
-def _bias(p: DPParams, state, field_xy) -> np.ndarray:
+def _bias(p: DPParams, state: Any, field_xy: tuple[Any, ...]) -> np.ndarray:
     """Velocity-product plus field terms on the left-hand side; state = (th1, th2, w1, w2)."""
     th1, th2, w1, w2 = state
     m2, c2, _ = p.club
@@ -106,20 +109,21 @@ def _bias(p: DPParams, state, field_xy) -> np.ndarray:
     return np.array([b1, b2])
 
 
-def _field(p: DPParams, hub_accel: Callable | None, t: float) -> tuple:
+def _field(p: DPParams, hub_accel: Callable[..., Any] | None, t: float) -> tuple[Any, ...]:
     """Effective field (gravity minus hub acceleration) in the plane at time t."""
     hx, hy = hub_accel(t) if hub_accel else (0.0, 0.0)
     return (-hx, -p.g_plane - hy)
 
 
-def rhs_free(p: DPParams, drive: Drive) -> Callable:
+def rhs_free(p: DPParams, drive: Drive) -> Callable[..., Any]:
     """Right-hand side with the wrist hinge free (wrist torque plus passive stops act).
 
     Preconditions: p is a DPParams and drive a Drive.
     """
     require(isinstance(p, DPParams) and isinstance(drive, Drive), "need DPParams and Drive")
 
-    def f(t, y):
+    def f(t: float, y: Any) -> list[Any]:
+        """State derivative with the wrist free."""
         th1, th2, w1, w2 = y
         m = _mass_matrix(p, th1, th2)
         tw = drive.tau_w(t, y) + passive_wrist(th2 - th1)
@@ -130,21 +134,23 @@ def rhs_free(p: DPParams, drive: Drive) -> Callable:
     return f
 
 
-def _locked_accel(p: DPParams, drive: Drive, t: float, y) -> tuple:
+def _locked_accel(p: DPParams, drive: Drive, t: float, y: Any) -> tuple[Any, ...]:
+    """Common angular acceleration with the wrist held, plus the mass matrix and bias terms."""
     th1, th2, w1, _ = y
     m = _mass_matrix(p, th1, th2)
     b = _bias(p, (th1, th2, w1, w1), _field(p, drive.hub_accel, t))
     return (drive.tau_s(t) - b.sum()) / m.sum(), m, b
 
 
-def rhs_locked(p: DPParams, drive: Drive) -> Callable:
+def rhs_locked(p: DPParams, drive: Drive) -> Callable[..., Any]:
     """Right-hand side with the wrist angle held fixed (one rigid body about the hub).
 
     Preconditions: p is a DPParams and drive a Drive.
     """
     require(isinstance(p, DPParams) and isinstance(drive, Drive), "need DPParams and Drive")
 
-    def f(t, y):
+    def f(t: float, y: Any) -> list[Any]:
+        """State derivative with the wrist angle held."""
         w1 = y[2]
         acc = _locked_accel(p, drive, t, y)[0]
         return [w1, w1, acc, acc]
@@ -152,7 +158,7 @@ def rhs_locked(p: DPParams, drive: Drive) -> Callable:
     return f
 
 
-def locked_wrist_torque(p: DPParams, t: float, y, drive: Drive) -> float:
+def locked_wrist_torque(p: DPParams, t: float, y: Any, drive: Drive) -> float:
     """Wrist torque the hands must supply to keep the cocking angle fixed.
 
     Precondition: y is a 4-vector state. Its sign change marks the natural release.

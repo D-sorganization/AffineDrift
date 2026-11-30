@@ -20,17 +20,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
 from ._contracts import require
+from ._events import Event
 from ._style import PALETTE, new_axes, png_path, save
+from .dp_dynamics import GRAVITY_M_S2
 
 BALL_RADIUS = 0.04267 / 2.0  # m, regulation minimum diameter (Penner 2003)
 SHAPE_K = 0.4  # I = k m r^2 for a uniform sphere (assumption)
 SHAFT_MPL = 0.06  # kg/m (assumption)
-G_PLANE = 9.81
+G_PLANE = GRAVITY_M_S2
 
 
 @dataclass(frozen=True)
@@ -44,7 +47,7 @@ class ImpactConfig:
     contact_s: float = 0.45e-3  # s, middle of 420-480 us (Penner 2003)
 
 
-def collinear(cfg: ImpactConfig) -> tuple:
+def collinear(cfg: ImpactConfig) -> tuple[Any, ...]:
     """Return (ball_speed, head_speed_after) for a central, collinear impact."""
     require(cfg.head_mass > 0.0 and cfg.ball_mass > 0.0, "masses must be positive")
     require(0.0 < cfg.cor <= 1.0, "COR must be in (0, 1]", cfg.cor)
@@ -54,7 +57,8 @@ def collinear(cfg: ImpactConfig) -> tuple:
     return vb, vh
 
 
-def _kv_constants(cfg: ImpactConfig) -> tuple:
+def _kv_constants(cfg: ImpactConfig) -> tuple[Any, ...]:
+    """Kelvin-Voigt stiffness and damping that give the configured COR and contact time."""
     mu = cfg.ball_mass * cfg.head_mass / (cfg.ball_mass + cfg.head_mass)
     ln_e = np.log(cfg.cor)
     zeta = -ln_e / np.sqrt(np.pi**2 + ln_e**2)
@@ -63,23 +67,25 @@ def _kv_constants(cfg: ImpactConfig) -> tuple:
     return mu * wn**2, 2.0 * zeta * mu * wn
 
 
-def kv_impact(cfg: ImpactConfig, head_force: float = 0.0) -> dict:
+def kv_impact(cfg: ImpactConfig, head_force: float = 0.0) -> dict[str, Any]:
     """Integrate a Kelvin-Voigt contact; head_force is an extra push on the head (N)."""
     require(cfg.contact_s > 0.0, "contact time must be positive", cfg.contact_s)
     k, c = _kv_constants(cfg)
 
-    def contact_force(y):
+    def contact_force(y: Any) -> Any:
+        """Kelvin-Voigt contact force for the state y."""
         return k * (y[0] - y[2]) + c * (y[1] - y[3])
 
-    def rhs(_t, y):
+    def rhs(_t: float, y: Any) -> list[Any]:
+        """State derivative of head and ball during contact."""
         f = contact_force(y)
         return [y[1], (head_force - f) / cfg.head_mass, y[3], f / cfg.ball_mass]
 
-    def release(_t, y):
+    def release_force(_t: float, y: Any) -> Any:
+        """Contact force; contact ends when it falls through zero."""
         return contact_force(y)
 
-    release.terminal = True
-    release.direction = -1
+    release = Event(release_force, direction=-1.0)
     y0 = [0.0, cfg.head_speed, 0.0, 0.0]
     sol = solve_ivp(
         rhs, (0.0, 4.0 * cfg.contact_s), y0, events=release, max_step=2e-6, rtol=1e-10, atol=1e-13
@@ -115,7 +121,7 @@ def flexural_length(bending_stiffness: float, mass_per_length: float, contact_s:
     return float(speed * contact_s)
 
 
-def _head_lag(run: dict, v0: float) -> float:
+def _head_lag(run: dict[str, Any], v0: float) -> float:
     """How far (m) the decelerating head falls behind a head that kept its speed."""
     return float(np.trapezoid(v0 - run["v_head"], run["t"]))
 
@@ -141,7 +147,8 @@ def tension_stiffening(bending_stiffness: float, tension: float, cfg: ImpactConf
     return float(tension * length**2 / (3.0 * bending_stiffness))
 
 
-def _oblique_velocities(loft_deg: float, cfg: ImpactConfig) -> tuple:
+def _oblique_velocities(loft_deg: float, cfg: ImpactConfig) -> tuple[Any, ...]:
+    """Ball normal and tangential launch speeds for a lofted face (rigid-body impact)."""
     big, m, v, e = cfg.head_mass, cfg.ball_mass, cfg.head_speed, cfg.cor
     lo = np.radians(loft_deg)
     v_n, v_t = v * np.cos(lo), v * np.sin(lo)
@@ -151,7 +158,7 @@ def _oblique_velocities(loft_deg: float, cfg: ImpactConfig) -> tuple:
     return lo, v_n, v_t, vb_n, vb_t, spin
 
 
-def oblique_impact(loft_deg: float, cfg: ImpactConfig) -> dict:
+def oblique_impact(loft_deg: float, cfg: ImpactConfig) -> dict[str, Any]:
     """Ball speed, launch angle, spin and energy shares for a lofted face, rolling exit."""
     require(0.0 <= loft_deg < 90.0, "loft must be in [0, 90) deg", loft_deg)
     big, m = cfg.head_mass, cfg.ball_mass
@@ -173,7 +180,7 @@ def oblique_impact(loft_deg: float, cfg: ImpactConfig) -> dict:
     }
 
 
-def plot_impact_trace(path) -> Path:
+def plot_impact_trace(path: Path) -> Path:
     """Head and ball speed and contact force through a 0.45 ms impact."""
     path = png_path(path)
     cfg = ImpactConfig()
@@ -201,7 +208,7 @@ def plot_impact_trace(path) -> Path:
     return save(fig, path)
 
 
-def plot_shaft_bound(path) -> Path:
+def plot_shaft_bound(path: Path) -> Path:
     """Upper bound on shaft force during contact as a share of the contact force."""
     path = png_path(path)
     stiff = np.linspace(2.0, 8.0, 61)
@@ -221,7 +228,7 @@ def plot_shaft_bound(path) -> Path:
     return save(fig, path)
 
 
-def plot_energy_partition(path) -> Path:
+def plot_energy_partition(path: Path) -> Path:
     """Where the head's kinetic energy goes, versus loft (rolling-exit model)."""
     path = png_path(path)
     lofts = np.linspace(8.0, 60.0, 53)
@@ -246,7 +253,7 @@ WOOD_VERTICAL = (
 )  # Wood et al. 2018 Table 1; lofts assumed
 
 
-def plot_launch_ratio(path) -> Path:
+def plot_launch_ratio(path: Path) -> Path:
     """Launch angle / loft and spin versus loft; Wood et al. (2018) means overlaid."""
     path = png_path(path)
     lofts = np.linspace(6.0, 60.0, 55)

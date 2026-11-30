@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -25,7 +26,9 @@ from scipy.optimize import minimize_scalar
 
 from . import ch10_impact as imp
 from ._contracts import require
+from ._events import Event
 from ._style import PALETTE, new_axes, png_path, save
+from .dp_dynamics import GRAVITY_M_S2
 
 RHO = 1.204
 NU = 1.5e-5
@@ -43,8 +46,8 @@ WOOD_ROBOT_7IRON = (33.0, 0.63, 0.04)  # Wood et al. 2018 Table 1, robot, n = 15
 
 @dataclass(frozen=True)
 class Launch:
-    velocity: tuple  # m/s, (x, y, z)
-    spin: tuple  # rad/s vector
+    velocity: tuple[Any, ...]  # m/s, (x, y, z)
+    spin: tuple[Any, ...]  # rad/s vector
 
 
 @dataclass(frozen=True)
@@ -57,7 +60,7 @@ class ClubDelivery:
     attack_deg: float = 0.0
 
 
-def aero_coeffs(spin_factor: float, reynolds: float) -> tuple:
+def aero_coeffs(spin_factor: float, reynolds: float) -> tuple[Any, ...]:
     """Return (C_L, C_D) for spin factor S = r*omega/V and Reynolds number Re."""
     require(spin_factor >= 0.0, "spin factor must be non-negative", spin_factor)
     require(reynolds > 0.0, "Reynolds number must be positive", reynolds)
@@ -69,6 +72,7 @@ def aero_coeffs(spin_factor: float, reynolds: float) -> tuple:
 
 
 def _accel(t: float, state: np.ndarray, spin0: np.ndarray) -> np.ndarray:
+    """State derivative of the ball in flight: gravity, drag and spin lift (spin decays)."""
     vel = state[3:]
     speed = np.linalg.norm(vel)
     omega = spin0 * np.exp(-SPIN_DECAY * t)
@@ -77,20 +81,20 @@ def _accel(t: float, state: np.ndarray, spin0: np.ndarray) -> np.ndarray:
     c_l, c_d = aero_coeffs(s, speed * 2.0 * RADIUS / NU)
     q = 0.5 * RHO * AREA * speed / MASS
     lift = q * c_l * speed * cross / np.linalg.norm(cross) if np.any(cross) else np.zeros(3)
-    acc = -q * c_d * vel + lift + np.array([0.0, -9.81, 0.0])
+    acc = -q * c_d * vel + lift + np.array([0.0, -GRAVITY_M_S2, 0.0])
     return np.concatenate([vel, acc])
 
 
-def simulate_flight(launch: Launch) -> dict:
+def simulate_flight(launch: Launch) -> dict[str, Any]:
     """Integrate until the ball returns to launch height. Returns path and summary."""
     require(float(np.linalg.norm(launch.velocity)) > 0.0, "launch speed must be positive")
     spin0 = np.asarray(launch.spin, dtype=float)
 
-    def land(_t, y, *_a):
+    def height(_t: float, y: Any, *_a: Any) -> Any:
+        """Height above launch; the flight ends when it falls through zero."""
         return y[1]
 
-    land.terminal = True
-    land.direction = -1
+    land = Event(height, direction=-1.0)
     y0 = np.concatenate([np.zeros(3), np.asarray(launch.velocity, dtype=float)])
     sol = solve_ivp(
         _accel, (0.0, 20.0), y0, args=(spin0,), events=land, max_step=0.01, rtol=1e-8, atol=1e-10
@@ -108,7 +112,7 @@ def simulate_flight(launch: Launch) -> dict:
     }
 
 
-def launch_backspin(speed: float, elevation_deg: float, spin_rpm: float, tilt_deg: float):
+def launch_backspin(speed: float, elevation_deg: float, spin_rpm: float, tilt_deg: float) -> Launch:
     """Launch toward the target; negative spin_rpm is topspin; + tilt curves right."""
     require(speed > 0.0, "speed must be positive", speed)
     require(-90.0 < elevation_deg < 90.0, "elevation must be in (-90, 90) deg", elevation_deg)
@@ -122,6 +126,7 @@ def launch_backspin(speed: float, elevation_deg: float, spin_rpm: float, tilt_de
 
 
 def _unit(theta_up: float, theta_right: float) -> np.ndarray:
+    """Unit vector at elevation theta_up and rightward angle theta_right (degrees)."""
     a, b = np.radians(theta_up), np.radians(theta_right)
     return np.array([np.cos(a) * np.cos(b), np.sin(a), np.cos(a) * np.sin(b)])
 
@@ -157,7 +162,7 @@ def carry_for_attack(attack_deg: float, dynamic_loft: float = 12.0) -> float:
     return simulate_flight(launch_from_club(club))["carry"]
 
 
-def best_carry_for_attack(attack_deg: float) -> tuple:
+def best_carry_for_attack(attack_deg: float) -> tuple[Any, ...]:
     """Return (carry, dynamic loft) maximising carry for an attack angle (loft 8-24 deg)."""
     require(-20.0 <= attack_deg <= 20.0, "attack angle must be within +/-20 deg", attack_deg)
     res = minimize_scalar(
@@ -169,7 +174,7 @@ def best_carry_for_attack(attack_deg: float) -> tuple:
     return float(-res.fun), float(res.x)
 
 
-def plot_spin_trajectories(path) -> Path:
+def plot_spin_trajectories(path: Path) -> Path:
     """Side view: same launch speed and angle, different spin."""
     path = png_path(path)
     fig, ax = new_axes(width=8.0, height=3.9)
@@ -192,7 +197,7 @@ def plot_spin_trajectories(path) -> Path:
     return save(fig, path)
 
 
-def plot_face_path(path) -> Path:
+def plot_face_path(path: Path) -> Path:
     """Top view: start line follows the face, curvature follows face-to-path."""
     path = png_path(path)
     cases = (
@@ -214,7 +219,7 @@ def plot_face_path(path) -> Path:
     return save(fig, path)
 
 
-def plot_face_weight(path) -> Path:
+def plot_face_weight(path: Path) -> Path:
     """Model face weight versus loft with Wood et al. (2018) horizontal means overlaid."""
     path = png_path(path)
     lofts = np.linspace(6.0, 60.0, 55)
@@ -237,7 +242,7 @@ def plot_face_weight(path) -> Path:
     return save(fig, path)
 
 
-def plot_attack_carry(path) -> Path:
+def plot_attack_carry(path: Path) -> Path:
     """Driver carry versus attack angle: fixed dynamic lofts and the best-loft envelope."""
     path = png_path(path)
     attacks = np.linspace(-5.0, 5.0, 11)

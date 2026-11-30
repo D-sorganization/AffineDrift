@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -43,30 +45,35 @@ def tgm_chapter(claim_id: str) -> str:
     return "Glossary" if head == "CG" else f"Ch. {int(head[1:])}"
 
 
-def _rows(csv_path) -> list:
+def _rows(csv_path: Path) -> list[Any]:
+    """All ledger rows as dictionaries."""
     with open(csv_path, newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
-def claim_count(csv_path) -> int:
+def claim_count(csv_path: Path) -> int:
+    """Number of claims in the ledger. Precondition: the CSV exists."""
     require(Path(csv_path).exists(), "ledger CSV not found", str(csv_path))
     return len(_rows(csv_path))
 
 
-def provisional_count(csv_path) -> int:
+def provisional_count(csv_path: Path) -> int:
+    """Number of verdicts still marked provisional. Precondition: the CSV exists."""
     require(Path(csv_path).exists(), "ledger CSV not found", str(csv_path))
     return sum("(provisional)" in r["verdict"] for r in _rows(csv_path))
 
 
-def verdict_matrix(csv_path, by: str) -> tuple:
+def verdict_matrix(csv_path: Path, by: str) -> tuple[Any, ...]:
     """Counts with rows = domain groups or TGM chapters and columns = VERDICTS."""
     require(by in ("domain", "chapter"), "by must be domain or chapter", by)
     rows = _rows(csv_path)
-    key = (
-        (lambda r: domain_group(r["physics_domain"]))
-        if by == "domain"
-        else (lambda r: tgm_chapter(r["claim_id"]))
-    )
+    field = "physics_domain" if by == "domain" else "claim_id"
+    group: Callable[[str], str] = domain_group if by == "domain" else tgm_chapter
+
+    def key(r: dict[str, str]) -> str:
+        """Row group label."""
+        return group(r[field])
+
     labels = sorted({key(r) for r in rows}, key=_sort_key)
     mat = np.zeros((len(labels), len(VERDICTS)), dtype=int)
     for r in rows:
@@ -75,13 +82,14 @@ def verdict_matrix(csv_path, by: str) -> tuple:
     return mat, labels, VERDICTS
 
 
-def _sort_key(label: str):
+def _sort_key(label: str) -> tuple[int, int | str]:
+    """Order TGM chapters numerically, then other labels alphabetically."""
     if label.startswith("Ch. "):
         return (0, int(label[4:]))
     return (1, label)
 
 
-def plot_heatmap(csv_path, by: str, path) -> Path:
+def plot_heatmap(csv_path: Path, by: str, path: Path) -> Path:
     """Heatmap of verdict counts by domain group or by TGM chapter."""
     path = png_path(path)
     mat, labels, cols = verdict_matrix(csv_path, by)
@@ -107,15 +115,17 @@ def review_chapter(notes: str) -> str:
     return match.group(1) if match else ""
 
 
-def _keys(refs: str) -> list:
+def _keys(refs: str) -> list[Any]:
+    """Citation keys from a ';'- or ','-separated evidence field."""
     return [k.strip() for k in refs.replace(",", ";").split(";") if k.strip()]
 
 
 def _cell(text: str) -> str:
+    """Text made safe for one Markdown table cell."""
     return " ".join(text.replace("|", "/").split())
 
 
-def ledger_table(csv_path) -> str:
+def ledger_table(csv_path: Path) -> str:
     """Markdown pipe table of the whole ledger, one line per claim."""
     require(Path(csv_path).exists(), "ledger CSV not found", str(csv_path))
     lines = [
@@ -136,7 +146,7 @@ def ledger_table(csv_path) -> str:
     return "\n".join(lines)
 
 
-def missing_keys(csv_path, bib_paths) -> list:
+def missing_keys(csv_path: Path, bib_paths: list[Path]) -> list[Any]:
     """Evidence keys in the ledger that no bibliography file defines."""
     require(len(list(bib_paths)) > 0, "need at least one bib file")
     text = "".join(Path(p).read_text(encoding="utf-8") for p in bib_paths)
@@ -158,7 +168,7 @@ _TALLY_RE = re.compile(
 )
 
 
-def tally(csv_path) -> dict:
+def tally(csv_path: Path) -> dict[str, Any]:
     """Verdict counts from the ledger CSV, '(provisional)' stripped."""
     require(Path(csv_path).exists(), "ledger CSV not found", str(csv_path))
     counts = dict.fromkeys(VERDICTS, 0)
@@ -167,7 +177,7 @@ def tally(csv_path) -> dict:
     return counts
 
 
-def tally_from_ledger_table(text: str) -> dict:
+def tally_from_ledger_table(text: str) -> dict[str, Any]:
     """Verdict counts from the Appendix B pipe table (the Verdict column, fourth cell)."""
     require(isinstance(text, str), "text must be a string")
     counts = dict.fromkeys(VERDICTS, 0)
@@ -177,7 +187,7 @@ def tally_from_ledger_table(text: str) -> dict:
     return counts
 
 
-def tally_phrase(counts: dict) -> str:
+def tally_phrase(counts: dict[str, Any]) -> str:
     """The abstract's wording, e.g. '4 supported, 28 partly supported, ... and 11 unfalsifiable'."""
     require(set(counts) == set(VERDICTS), "counts must cover the five verdicts", counts)
     n = [counts[v] for v in ABSTRACT_ORDER]
@@ -187,7 +197,7 @@ def tally_phrase(counts: dict) -> str:
     )
 
 
-def parse_tally_phrase(text: str) -> dict | None:
+def parse_tally_phrase(text: str) -> dict[str, int] | None:
     """Counts from the first tally phrase in text (line breaks allowed), or None if absent."""
     match = _TALLY_RE.search(" ".join(text.split()))
     if match is None:

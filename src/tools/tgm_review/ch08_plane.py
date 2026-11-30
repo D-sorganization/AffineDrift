@@ -9,6 +9,7 @@ n = (0, sin beta, cos beta). Pure geometry; no physical parameters are assumed.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -18,7 +19,8 @@ from ._style import PALETTE, new_axes, png_path, save
 HANDS_UP_PLANE = 0.9  # m from the plane line to the hands, measured up the plane (assumption)
 
 
-def _plane_vectors(plane_deg: float) -> tuple:
+def _plane_vectors(plane_deg: float) -> tuple[Any, ...]:
+    """In-plane unit vector toward the plane line and the plane normal for a plane angle."""
     b = np.radians(plane_deg)
     u = np.array([0.0, -np.cos(b), np.sin(b)])
     n = np.array([0.0, np.sin(b), np.cos(b)])
@@ -46,7 +48,8 @@ def miss_distance(shaft_angle: float, hub_offset: float = 0.0, plane_deg: float 
     return float(abs(ground[1]))
 
 
-def plot_miss_distance(path) -> Path:
+def plot_miss_distance(path: Path) -> Path:
+    """Plot how far the shaft's extension misses the plane line against hand offset."""
     path = png_path(path)
     fig, ax = new_axes(width=7.0, height=4.0)
     offsets = np.linspace(0.0, 0.30, 61)
@@ -60,7 +63,7 @@ def plot_miss_distance(path) -> Path:
     return save(fig, path)
 
 
-def attack_and_path(x: float, radius: float, plane_deg: float) -> tuple:
+def attack_and_path(x: float, radius: float, plane_deg: float) -> tuple[Any, ...]:
     """Attack angle and path (deg) where the head crosses target-line position x.
 
     The head moves on a circle of the given radius in the inclined plane with its low point at
@@ -76,7 +79,8 @@ def attack_and_path(x: float, radius: float, plane_deg: float) -> tuple:
     return float(attack), float(path_deg)
 
 
-def plot_attack_path(path) -> Path:
+def plot_attack_path(path: Path) -> Path:
+    """Plot angle of attack and club path against ball position for two plane angles."""
     path = png_path(path)
     fig, ax = new_axes(width=7.0, height=4.0)
     xs = np.linspace(-0.15, 0.15, 121)
@@ -99,7 +103,7 @@ ARC_RADIUS = 1.6  # m, clubhead arc radius about the hub near impact (model rang
 BALL_X = -0.05  # m, ball 5 cm before the arc's low point (descending strike; assumption)
 
 
-def strike_after_shift(plane_deg: float, rotation_deg: float) -> tuple:
+def strike_after_shift(plane_deg: float, rotation_deg: float) -> tuple[Any, ...]:
     """Attack angle and path (deg) at the ball after a plane change.
 
     A hinged shift changes plane_deg about the fixed plane line (Kelley's rule). A rotation
@@ -113,7 +117,7 @@ def strike_after_shift(plane_deg: float, rotation_deg: float) -> tuple:
     return attack, path_deg + rotation_deg
 
 
-def plot_plane_rotation(path) -> Path:
+def plot_plane_rotation(path: Path) -> Path:
     """Path and attack at the ball: hinged plane shifts versus rotating the plane line."""
     path = png_path(path)
     betas = np.linspace(45.0, 75.0, 31)

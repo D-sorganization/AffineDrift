@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from math import comb
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -58,7 +59,7 @@ def subset_count(n: int) -> int:
     return sum(comb(n, k) for k in range(1, n + 1))
 
 
-def log10_pattern_range() -> tuple:
+def log10_pattern_range() -> tuple[Any, ...]:
     """(low, high) log10 of the product of variation counts across the 24 components."""
     require(len(COMPONENTS) == 24, "Kelley lists 24 components", len(COMPONENTS))
     lo = sum(np.log10(c[2]) for c in COMPONENTS)
@@ -66,7 +67,7 @@ def log10_pattern_range() -> tuple:
     return float(lo), float(hi)
 
 
-def planar_jacobian(q) -> np.ndarray:
+def planar_jacobian(q: Any) -> np.ndarray:
     """2x3 map from absolute link angular rates to clubhead velocity (x, y)."""
     require(len(q) == len(LINKS), "need one angle per link", len(q))
     return np.array(
@@ -78,11 +79,12 @@ def planar_jacobian(q) -> np.ndarray:
 
 
 def _null_vector(jac: np.ndarray) -> np.ndarray:
+    """Null-space direction of the Jacobian, scaled so the trunk rate is 1."""
     vec = np.linalg.svd(jac)[2][-1]
     return vec / vec[0]
 
 
-def joint_rates_for(speed: float, null_amount: float, q=IMPACT_POSTURE) -> np.ndarray:
+def joint_rates_for(speed: float, null_amount: float, q: Any = IMPACT_POSTURE) -> np.ndarray:
     """Joint rates giving clubhead speed along +x, shifted by null_amount (rad/s of trunk)."""
     require(speed >= 0.0, "speed must be non-negative", speed)
     require(len(q) == len(LINKS), "need one angle per link", len(q))
@@ -91,7 +93,7 @@ def joint_rates_for(speed: float, null_amount: float, q=IMPACT_POSTURE) -> np.nd
     return base + null_amount * _null_vector(jac)
 
 
-def plot_catalog(path) -> Path:
+def plot_catalog(path: Path) -> Path:
     """Variation counts per component and the cumulative number of patterns (log scale)."""
     path = png_path(path)
     names = [f"{n}. {name}" for n, name, _, _ in COMPONENTS]
@@ -119,7 +121,7 @@ def plot_catalog(path) -> Path:
     return save(fig, path)
 
 
-def plot_redundancy(path) -> Path:
+def plot_redundancy(path: Path) -> Path:
     """Joint-rate combinations that give the same 44.5 m/s clubhead velocity."""
     path = png_path(path)
     amounts = np.linspace(-8.0, 8.0, 81)

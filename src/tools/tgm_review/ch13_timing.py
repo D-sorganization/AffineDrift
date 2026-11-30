@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -23,7 +24,7 @@ TEMPO_FACTORS = (0.25, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5)
 
 
 @lru_cache(maxsize=32)
-def tempo_run(k: float, gravity: bool = True) -> dict:
+def tempo_run(k: float, gravity: bool = True) -> dict[str, Any]:
     """Downswing with the baseline torque scaled by dynamic similarity factor k."""
     require(k > 0.0, "tempo factor must be positive", k)
     p = dp_model.DPParams()
@@ -32,6 +33,7 @@ def tempo_run(k: float, gravity: bool = True) -> dict:
     root = np.sqrt(k)
 
     def torque(t: float) -> float:
+        """Baseline shoulder torque time-scaled for the slower stroke."""
         return k * dp_model.BASELINE_TORQUE(root * t)
 
     run = dp_model.simulate(p, torque, dp_model.Controls(t_max=3.0))
@@ -52,7 +54,7 @@ def shaft_deg_per_ms() -> float:
     return float(abs(np.degrees(run["omega2"][-1])) / 1000.0)
 
 
-def plot_tempo_scaling(path) -> Path:
+def plot_tempo_scaling(path: Path) -> Path:
     """Relative timing and impact speed against tempo, with and without gravity."""
     path = png_path(path)
     ks = np.array(TEMPO_FACTORS)
@@ -74,7 +76,7 @@ def plot_tempo_scaling(path) -> Path:
     return save(fig, path)
 
 
-def plot_timing_window(path) -> Path:
+def plot_timing_window(path: Path) -> Path:
     """Shaft angle from its impact position around impact; a +/-1 ms window."""
     path = png_path(path)
     p = dp_model.DPParams()

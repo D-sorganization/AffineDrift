@@ -9,6 +9,7 @@ explored by Sprigings and Neal (2000).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -20,7 +21,8 @@ TORQUE_LEVELS = (-10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0)  # N m
 HOLD_EXTRA = 0.11  # s beyond natural release for the 'held lag' case
 
 
-def _natural():
+def _natural() -> dict[str, Any]:
+    """Baseline downswing with natural release."""
     return dp.simulate(dp.DPParams(), dp.BASELINE_TORQUE)
 
 
@@ -30,7 +32,8 @@ def angular_speed_ratio() -> float:
     return float(r["omega2"][-1] / r["omega1"][-1])
 
 
-def plot_angular_speeds(path) -> Path:
+def plot_angular_speeds(path: Path) -> Path:
+    """Plot arm and club angular speeds over the baseline downswing; returns the PNG path."""
     path = png_path(path)
     r = _natural()
     t_ms = 1e3 * r["t"]
@@ -46,7 +49,7 @@ def plot_angular_speeds(path) -> Path:
     return save(fig, path)
 
 
-def wrist_torque_sweep() -> tuple:
+def wrist_torque_sweep() -> tuple[Any, ...]:
     """Return (levels, impact_speeds) for constant post-release wrist torques."""
     p = dp.DPParams()
     speeds = [
@@ -56,7 +59,8 @@ def wrist_torque_sweep() -> tuple:
     return TORQUE_LEVELS, np.array(speeds)
 
 
-def plot_wrist_torque(path) -> Path:
+def plot_wrist_torque(path: Path) -> Path:
+    """Plot impact speed against a constant wrist torque; returns the PNG path."""
     path = png_path(path)
     levels, speeds = wrist_torque_sweep()
     fig, ax = new_axes(width=7.0, height=4.0)
@@ -71,7 +75,7 @@ def plot_wrist_torque(path) -> Path:
     return save(fig, path)
 
 
-def held_lag_comparison() -> tuple:
+def held_lag_comparison() -> tuple[Any, ...]:
     """Return (natural_speed, held_speed) where the angle is held HOLD_EXTRA s past natural."""
     nat = _natural()
     held = dp.simulate(
@@ -85,7 +89,8 @@ def held_lag_comparison() -> tuple:
 CASE_TORQUE = 10.0  # N m of post-release wrist torque for the third history (assumption)
 
 
-def _cock_history(run: dict) -> dict:
+def _cock_history(run: dict[str, Any]) -> dict[str, Any]:
+    """Wrist-cock angle (deg) and clubhead speed over a run."""
     return {
         "t": run["t"],
         "cock_deg": np.degrees(run["theta2"] - run["theta1"]),
@@ -94,7 +99,7 @@ def _cock_history(run: dict) -> dict:
     }
 
 
-def cock_histories() -> dict:
+def cock_histories() -> dict[str, Any]:
     """Wrist-cock angle and clubhead speed for natural release, held lag and a 10 N m hit."""
     nat = _natural()
     held = dp.simulate(
@@ -110,7 +115,7 @@ def cock_histories() -> dict:
     }
 
 
-def plot_cock_angle(path) -> Path:
+def plot_cock_angle(path: Path) -> Path:
     """(a) wrist-cock angle and (b) clubhead speed through the downswing, three cases."""
     path = png_path(path)
     h = cock_histories()
@@ -134,7 +139,7 @@ def plot_cock_angle(path) -> Path:
     return save(fig, path)
 
 
-def holding_torque_terms(t: float) -> dict:
+def holding_torque_terms(t: float) -> dict[str, Any]:
     """The three terms of eq-ch06-hold (N m) at time t of the baseline run, before release.
 
     Signs are flipped from the model convention so that positive means pushing the club in the
@@ -145,7 +150,8 @@ def holding_torque_terms(t: float) -> dict:
     return _hold_terms(nat, dp.DPParams(), t)
 
 
-def _hold_terms(run: dict, p, t: float) -> dict:
+def _hold_terms(run: dict[str, Any], p: dp.DPParams, t: float) -> dict[str, Any]:
+    """Terms of the wrist holding torque (N m) at time t of a run with the wrist held."""
     m2, c2, i2 = p.club
     th1, th2, w1, a1 = (
         np.interp(t, run["t"], run[k]) for k in ("theta1", "theta2", "omega1", "alpha1")
@@ -167,14 +173,15 @@ def _hold_terms(run: dict, p, t: float) -> dict:
 RAMP_RISE = 0.05  # s, rise time of the shoulder torque in the ramp sensitivity case (assumption)
 
 
-def holding_torque_peak(rise_time: float = RAMP_RISE) -> dict:
+def holding_torque_peak(rise_time: float = RAMP_RISE) -> dict[str, Any]:
     """Peak holding torque (N m) when the shoulder torque builds up linearly over rise_time.
 
     rise_time = 0 is the baseline step. Precondition: 0 <= rise_time < 0.3 s.
     """
     require(0.0 <= rise_time < 0.3, "rise_time must lie in [0, 0.3) s", rise_time)
 
-    def torque(t):
+    def torque(t: float) -> float:
+        """Shoulder torque ramped up over rise_time."""
         scale = 1.0 if rise_time == 0.0 else min(1.0, t / rise_time)
         return scale * dp.BASELINE_TORQUE(t)
 
@@ -191,10 +198,12 @@ def holding_torque_peak(rise_time: float = RAMP_RISE) -> dict:
     }
 
 
-def _case_metrics(name: str, overrides: dict, torque_scale: float) -> dict:
+def _case_metrics(name: str, overrides: dict[str, Any], torque_scale: float) -> dict[str, Any]:
+    """Impact metrics for one robustness case (natural, held and hit downswings)."""
     p = dp.DPParams(**overrides)
 
-    def torque(t):
+    def torque(t: float) -> float:
+        """Baseline shoulder torque scaled for this case."""
         return torque_scale * dp.BASELINE_TORQUE(t)
 
     nat = dp.simulate(p, torque)
@@ -209,7 +218,7 @@ def _case_metrics(name: str, overrides: dict, torque_scale: float) -> dict:
     }
 
 
-def verdict_sensitivity() -> list:
+def verdict_sensitivity() -> list[Any]:
     """For each chapter 5 sensitivity case: angular-speed ratio, held-lag penalty, torque gain."""
     from .ch05_accumulators import SENSITIVITY_CASES
 

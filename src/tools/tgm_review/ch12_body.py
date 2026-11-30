@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -29,7 +30,7 @@ SIN_PLANE = np.sin(np.radians(PLANE_DEG))
 
 
 @lru_cache(maxsize=1)
-def _baseline() -> tuple:
+def _baseline() -> tuple[Any, ...]:
     """Clubhead path relative to the hub, run past impact; ball at the arc's lowest point."""
     p = dp_model.DPParams()
     run = dp_model.simulate(
@@ -42,21 +43,22 @@ def _baseline() -> tuple:
     return run["t"], x - x[i_ball], y - y[i_ball], i_ball
 
 
-def hub_ramp(t, duration: float, distance: float) -> np.ndarray:
+def hub_ramp(t: Any, duration: float, distance: float) -> np.ndarray:
     """Smooth hub displacement from rest (0) to distance at t = duration."""
     require(duration > 0.0, "duration must be positive", duration)
     s = np.clip(np.asarray(t, dtype=float) / duration, 0.0, 1.0)
     return distance * s * s * (3.0 - 2.0 * s)
 
 
-def _shifted_path(forward_m: float, vertical_m: float) -> tuple:
+def _shifted_path(forward_m: float, vertical_m: float) -> tuple[Any, ...]:
+    """Baseline clubhead path with the hub moved forward and up by impact."""
     t, x, y, i_ball = _baseline()
     dx = hub_ramp(t, t[i_ball], forward_m)
     dy = hub_ramp(t, t[i_ball], vertical_m / SIN_PLANE)
     return x + dx, y + dy
 
 
-def strike(forward_m: float, vertical_m: float) -> dict:
+def strike(forward_m: float, vertical_m: float) -> dict[str, Any]:
     """Low point, height error at the ball and attack angle for a given hub shift."""
     require(abs(forward_m) < 0.3 and abs(vertical_m) < 0.3, "hub shifts must be under 0.3 m")
     xs, ys = _shifted_path(forward_m, vertical_m)
@@ -74,7 +76,7 @@ def strike(forward_m: float, vertical_m: float) -> dict:
     }
 
 
-def plot_hub_paths(path) -> Path:
+def plot_hub_paths(path: Path) -> Path:
     """Clubhead path near the ball for a fixed hub and three hub movements."""
     path = png_path(path)
     cases = (
@@ -98,7 +100,7 @@ def plot_hub_paths(path) -> Path:
     return save(fig, path)
 
 
-def plot_hub_sensitivity(path) -> Path:
+def plot_hub_sensitivity(path: Path) -> Path:
     """Low point and strike-height error versus hub shift."""
     path = png_path(path)
     shifts = np.linspace(-0.06, 0.06, 13)

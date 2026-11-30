@@ -12,11 +12,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
 from ._contracts import require
+from ._events import Event
 from .dp_dynamics import (
     WRIST_STOP_HI,
     WRIST_STOP_K,
@@ -70,9 +72,9 @@ class Controls:
     or a time (s) at which a held wrist is freed. hub_accel: optional callable t -> (ax, ay).
     """
 
-    wrist_torque: float | Callable = 0.0
+    wrist_torque: float | Callable[..., Any] = 0.0
     release_time: float | None = None
-    hub_accel: Callable | None = None
+    hub_accel: Callable[..., Any] | None = None
     t_max: float = 0.6
     stop_at_impact: bool = True
 
@@ -83,11 +85,15 @@ class Controls:
         require(rt is None or rt >= 0.0, "release_time must be None or non-negative", rt)
 
 
-def _as_fn(val) -> Callable:
-    return val if callable(val) else (lambda t, _v=float(val): _v)
+def _as_fn(val: float | Callable[..., Any]) -> Callable[..., Any]:
+    """Return *val* if it is callable, otherwise a constant function of time."""
+    if callable(val):
+        return val
+    const = float(val)
+    return lambda t: const
 
 
-def signed_drive(shoulder_torque, c: Controls | None = None) -> Drive:
+def signed_drive(shoulder_torque: float | Callable[..., Any], c: Controls | None = None) -> Drive:
     """Drive functions in the model's sign convention (downswing = negative rotation).
 
     Precondition: shoulder_torque is a number or a callable of time.
@@ -96,26 +102,31 @@ def signed_drive(shoulder_torque, c: Controls | None = None) -> Drive:
     c = c or Controls()
     tau_s = _as_fn(shoulder_torque)
     wt = c.wrist_torque
-    tau_w = wt if callable(wt) else (lambda t, y, _v=float(wt): _v)
+    if callable(wt):
+        tau_w = wt
+    else:
+        wt_const = float(wt)
+        tau_w = lambda t, y: wt_const  # noqa: E731
     # The downswing is negative rotation, so both magnitudes enter with a minus sign.
     return Drive(lambda t: -tau_s(t), lambda t, y: -tau_w(t, y), c.hub_accel)
 
 
-def _impact_event(t, y, *args):
-    return y[1]
+def _impact_angle(t: float, y: Any, *args: Any) -> float:
+    """Arm angle; it crosses zero downward at impact."""
+    return float(y[1])
 
 
-_impact_event.terminal = True
-_impact_event.direction = -1
+_impact_event = Event(_impact_angle, direction=-1.0)
 
 
-def _locked_segment(p: DPParams, drive: Drive, c: Controls, y0: list):
-    def natural(t, y):
+def _locked_segment(p: DPParams, drive: Drive, c: Controls, y0: list[Any]) -> Any:
+    """Integrate with the wrist held until natural release, the set release time or impact."""
+
+    def natural(t: float, y: Any) -> float:
+        """Holding torque the wrist needs; release is natural when it reaches zero."""
         return locked_wrist_torque(p, t, y, drive)
 
-    natural.terminal = True
-    natural.direction = 0
-    events = [natural] if c.release_time is None else []
+    events = [Event(natural)] if c.release_time is None else []
     t_end = c.t_max if c.release_time is None else min(c.release_time, c.t_max)
     return solve_ivp(
         rhs_locked(p, drive),
@@ -128,7 +139,8 @@ def _locked_segment(p: DPParams, drive: Drive, c: Controls, y0: list):
     )
 
 
-def _free_segment(p: DPParams, drive: Drive, c: Controls, start: tuple):
+def _free_segment(p: DPParams, drive: Drive, c: Controls, start: tuple[Any, ...]) -> Any:
+    """Integrate the free-wrist phase from *start* = (t0, y0) to impact or t_max."""
     t0, y0 = start
     return solve_ivp(
         rhs_free(p, drive),
@@ -144,7 +156,7 @@ def _free_segment(p: DPParams, drive: Drive, c: Controls, start: tuple):
 _LEGACY_ORDER = ("wrist_torque", "release_time", "hub_accel", "t_max", "stop_at_impact")
 
 
-def _controls_from(args: tuple, kwargs: dict) -> Controls:
+def _controls_from(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Controls:
     """Accept ``controls=Controls(...)`` or the pre-refactor argument list (deprecated).
 
     The old signature was simulate(p, shoulder_torque, wrist_torque, release_time, hub_accel,
@@ -166,7 +178,12 @@ def _controls_from(args: tuple, kwargs: dict) -> Controls:
     return Controls(**named, **kwargs)
 
 
-def simulate(p: DPParams, shoulder_torque=BASELINE_TORQUE, *args, **kwargs) -> dict:
+def simulate(
+    p: DPParams,
+    shoulder_torque: float | Callable[..., Any] = BASELINE_TORQUE,
+    *args: Any,
+    **kwargs: Any,
+) -> dict[str, Any]:
     """Integrate a downswing and return the result dictionary (see ``dp_post.postprocess``).
 
     Call as ``simulate(p, shoulder_torque, Controls(...))``. The shoulder torque is a magnitude

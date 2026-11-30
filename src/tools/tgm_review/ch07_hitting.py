@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -37,7 +38,7 @@ class SwingCase:
         return self.torque_scale * dp.BASELINE_TORQUE(t)
 
 
-def _hand_torque(case: SwingCase, r: dict) -> np.ndarray:
+def _hand_torque(case: SwingCase, r: dict[str, Any]) -> np.ndarray:
     """Torque of the hands on the club, including the holding torque before release."""
     drive = dp.signed_drive(case.torque)
     y = np.vstack([r["theta1"], r["theta2"], r["omega1"], r["omega2"]])
@@ -47,7 +48,7 @@ def _hand_torque(case: SwingCase, r: dict) -> np.ndarray:
     return np.where(r["phase"] == "locked", np.array(locked), r["wrist_torque_on_club"])
 
 
-def power_components(wrist_torque: float = 0.0, case: SwingCase | None = None) -> dict:
+def power_components(wrist_torque: float = 0.0, case: SwingCase | None = None) -> dict[str, Any]:
     """Instantaneous power delivered to the club by each agent (W).
 
     Precondition: wrist_torque is finite. Postcondition (tested): the powers integrate to the
@@ -72,7 +73,7 @@ def power_components(wrist_torque: float = 0.0, case: SwingCase | None = None) -
     }
 
 
-def energy_partition(wrist_torque: float = 0.0, case: SwingCase | None = None) -> dict:
+def energy_partition(wrist_torque: float = 0.0, case: SwingCase | None = None) -> dict[str, Any]:
     """Work (J) done on the club by each agent from the top to impact."""
     require(bool(np.isfinite(wrist_torque)), "wrist torque must be finite", wrist_torque)
     pc = power_components(wrist_torque, case)
@@ -86,7 +87,8 @@ def energy_partition(wrist_torque: float = 0.0, case: SwingCase | None = None) -
     return out
 
 
-def _sensitivity_row(name: str, overrides: dict, torque_scale: float) -> dict:
+def _sensitivity_row(name: str, overrides: dict[str, Any], torque_scale: float) -> dict[str, Any]:
+    """Swing-versus-hit energy partition at impact for one robustness case."""
     case = SwingCase(dp.DPParams(**overrides), torque_scale)
     swing, hit = energy_partition(0.0, case), energy_partition(HIT_LEVELS[-1], case)
     total = sum(swing[k] for k in ("radial", "tangential", "wrist", "gravity"))
@@ -100,14 +102,15 @@ def _sensitivity_row(name: str, overrides: dict, torque_scale: float) -> dict:
     }
 
 
-def partition_sensitivity() -> list:
+def partition_sensitivity() -> list[Any]:
     """Energy shares for a pure swing and a 20 N m hit under each chapter 5 sensitivity case."""
     from .ch05_accumulators import SENSITIVITY_CASES
 
     return [_sensitivity_row(*c) for c in SENSITIVITY_CASES]
 
 
-def plot_power_partition(path) -> Path:
+def plot_power_partition(path: Path) -> Path:
+    """Plot the power delivered to the club by each force component; returns the PNG path."""
     path = png_path(path)
     pc = power_components()
     t_ms = 1e3 * pc["t"]
@@ -132,7 +135,7 @@ def plot_power_partition(path) -> Path:
 HIT_LEVELS = (0.0, 10.0, 20.0)  # N m of post-release wrist torque (assumption)
 
 
-def partition_comparison() -> list:
+def partition_comparison() -> list[Any]:
     """Energy partition for a pure 'swing' (no post-release torque) and two 'hits'."""
     rows = []
     for lv in HIT_LEVELS:
@@ -142,7 +145,8 @@ def partition_comparison() -> list:
     return rows
 
 
-def plot_hit_vs_swing(path) -> Path:
+def plot_hit_vs_swing(path: Path) -> Path:
+    """Plot the impact energy partition for swinging versus hitting; returns the PNG path."""
     path = png_path(path)
     rows = partition_comparison()
     fig, ax = new_axes(width=7.0, height=4.2)
@@ -170,7 +174,7 @@ def plot_hit_vs_swing(path) -> Path:
     return save(fig, path)
 
 
-def clubhead_radius_range() -> dict:
+def clubhead_radius_range() -> dict[str, Any]:
     """Distance from hub to clubhead over the baseline downswing (m)."""
     p = dp.DPParams()
     r = dp.simulate(p, dp.BASELINE_TORQUE)
@@ -188,7 +192,7 @@ def clubhead_radius_range() -> dict:
 CONTINUUM_LEVELS = tuple(float(v) for v in range(-10, 31, 5))  # N m (assumption)
 
 
-def wrist_share_continuum() -> tuple:
+def wrist_share_continuum() -> tuple[Any, ...]:
     """(levels, hand-couple share of club energy, impact speed) across wrist-torque levels."""
     levels = np.array(CONTINUUM_LEVELS)
     shares, speeds = [], []
@@ -200,7 +204,7 @@ def wrist_share_continuum() -> tuple:
     return levels, np.array(shares), np.array(speeds)
 
 
-def plot_continuum(path) -> Path:
+def plot_continuum(path: Path) -> Path:
     """Hand-couple share of club energy rises smoothly with wrist torque: no gap, no switch."""
     path = png_path(path)
     levels, share, speed = wrist_share_continuum()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 from . import (
     ch09_wrist,
@@ -41,7 +42,8 @@ JOBS = (
 )
 
 
-def build_all(out_dir: Path = FIG_DIR) -> list:
+def build_all(out_dir: Path = FIG_DIR) -> list[Any]:
+    """Write every chapter 9-16 figure into out_dir and return their paths."""
     require(isinstance(out_dir, Path), "out_dir must be a Path", out_dir)
     paths = [fn(out_dir / name) for name, fn in JOBS]
     for by in ("domain", "chapter"):

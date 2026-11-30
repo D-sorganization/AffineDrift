@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 
 from ._contracts import require
 from .dp_dynamics import DPParams, Drive, _mass_matrix, passive_wrist, rhs_free, rhs_locked
 
 
-def stitch(segs: list) -> tuple:
+def stitch(segs: list[Any]) -> tuple[Any, ...]:
     """Concatenate (phase, solution) segments into t, y and a per-sample phase label.
 
     Precondition: every phase label is "locked" or "free".
@@ -21,7 +24,8 @@ def stitch(segs: list) -> tuple:
     return t, y, phase
 
 
-def _accelerations(p: DPParams, drive: Drive, run: tuple) -> np.ndarray:
+def _accelerations(p: DPParams, drive: Drive, run: tuple[Any, ...]) -> np.ndarray:
+    """Angular accelerations at each sample, using the phase's right-hand side."""
     t, y, phase = run
     locked, free = rhs_locked(p, drive), rhs_free(p, drive)
     rows = [
@@ -31,7 +35,8 @@ def _accelerations(p: DPParams, drive: Drive, run: tuple) -> np.ndarray:
     return np.array(rows).T
 
 
-def _hub_kinematics(hub_accel, t) -> tuple:
+def _hub_kinematics(hub_accel: Callable[..., Any] | None, t: np.ndarray) -> tuple[Any, ...]:
+    """Hub velocity and acceleration components over the time samples (zeros if fixed)."""
     if hub_accel is None:
         z = np.zeros_like(t)
         return z, z, z, z
@@ -41,12 +46,15 @@ def _hub_kinematics(hub_accel, t) -> tuple:
     return vx, vy, a[:, 0], a[:, 1]
 
 
-def _unit(th) -> np.ndarray:
+def _unit(th: Any) -> np.ndarray:
     """Unit vector perpendicular to a segment at absolute angle th (direction of d/dth)."""
     return np.array([np.cos(th), np.sin(th)])
 
 
-def _kinematics(p: DPParams, y: np.ndarray, acc: np.ndarray, hub: tuple) -> dict:
+def _kinematics(
+    p: DPParams, y: np.ndarray, acc: np.ndarray, hub: tuple[Any, ...]
+) -> dict[str, Any]:
+    """Segment centre-of-mass and clubhead velocities and accelerations over a run."""
     th1, th2, w1, w2 = y
     a1, a2 = acc
     hvx, hvy, hax, hay = hub
@@ -69,7 +77,8 @@ def _kinematics(p: DPParams, y: np.ndarray, acc: np.ndarray, hub: tuple) -> dict
     return {"vw": vw, "vh_rel": vh_rel, "vh": vh_rel + hv, "ac2": ac2, "vc1": vc1, "vc2": vc2}
 
 
-def _grip(p: DPParams, y: np.ndarray, ac2: np.ndarray) -> dict:
+def _grip(p: DPParams, y: np.ndarray, ac2: np.ndarray) -> dict[str, Any]:
+    """Force the arm exerts on the club at the grip, split along and across the shaft."""
     th2 = y[1]
     n = th2.shape[0]
     grip = p.club[0] * (ac2 - np.array([np.zeros(n), -p.g_plane * np.ones(n)]))
@@ -84,7 +93,8 @@ def _grip(p: DPParams, y: np.ndarray, ac2: np.ndarray) -> dict:
     }
 
 
-def _energies(p: DPParams, y: np.ndarray, kin: dict, hub_free: bool) -> dict:
+def _energies(p: DPParams, y: np.ndarray, kin: dict[str, Any], hub_free: bool) -> dict[str, Any]:
+    """Kinetic and potential energies of arm and club over a run."""
     th1, th2, w1, w2 = y
     m2, c2, i2 = p.club
     ke_arm = 0.5 * p.arm_mass * (kin["vc1"] ** 2).sum(0) + 0.5 * p.arm_inertia_com * w1**2
@@ -102,7 +112,8 @@ def _energies(p: DPParams, y: np.ndarray, kin: dict, hub_free: bool) -> dict:
     return {"kinetic": kinetic, "potential": pot, "ke_arm": ke_arm, "ke_club": ke_club}
 
 
-def _powers(drive: Drive, run: tuple) -> dict:
+def _powers(drive: Drive, run: tuple[Any, ...]) -> dict[str, Any]:
+    """Shoulder and wrist torques over a run and the power each delivers."""
     t, y, phase = run
     ts = np.array([drive.tau_s(tt) for tt in t])
     tw = np.array(
@@ -118,7 +129,7 @@ def _powers(drive: Drive, run: tuple) -> dict:
     }
 
 
-def postprocess(p: DPParams, drive: Drive, segs: list) -> dict:
+def postprocess(p: DPParams, drive: Drive, segs: list[Any]) -> dict[str, Any]:
     """Turn integrator segments into the result dictionary used by every chapter module.
 
     Precondition: at least one segment.

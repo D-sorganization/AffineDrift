@@ -10,6 +10,7 @@ Positive g favours an external focus. "Distance" is distal versus proximal exter
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy.stats import norm
@@ -39,7 +40,7 @@ def shrinkage(outcome: str) -> float:
     return CHUA_2021[outcome][0] - MCKAY_2024[outcome]
 
 
-def plot_focus_forest(path) -> Path:
+def plot_focus_forest(path: Path) -> Path:
     """Forest-style comparison of the two meta-analyses."""
     path = png_path(path)
     names = list(CHUA_2021)
@@ -66,7 +67,7 @@ def prob_superiority(g: float) -> float:
     return float(norm.cdf(g / np.sqrt(2.0)))
 
 
-def published_mean_under_null(n_per_group: int, z_crit: float = 1.96) -> tuple:
+def published_mean_under_null(n_per_group: int, z_crit: float = 1.96) -> tuple[Any, ...]:
     """(mean published g, smallest significant g) if the true effect is zero and only
     positive significant results are published. Two equal groups; SE of g ~ sqrt(2/n)."""
     require(n_per_group >= 2, "need at least two per group", n_per_group)

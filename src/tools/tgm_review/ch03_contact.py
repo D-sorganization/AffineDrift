@@ -10,8 +10,10 @@ All values are stated modelling assumptions.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -45,7 +47,7 @@ class ContactSetup:
         require(self.coupling_stiffness >= 0.0, "coupling stiffness must be non-negative")
 
 
-def contact_law(s: ContactSetup) -> tuple:
+def contact_law(s: ContactSetup) -> tuple[Any, ...]:
     """Spring stiffness k and dashpot c giving the setup's contact time and restitution.
 
     For a linear spring-dashpot with reduced mass mu: e = exp(-zeta pi / sqrt(1 - zeta^2)) and
@@ -59,8 +61,11 @@ def contact_law(s: ContactSetup) -> tuple:
     return mu * omega_n**2, 2.0 * zeta * mu * omega_n
 
 
-def _rhs(s: ContactSetup, k: float, c: float):
-    def f(_t, y):
+def _rhs(s: ContactSetup, k: float, c: float) -> Callable[..., list[Any]]:
+    """Right-hand side for grip, head and ball with contact stiffness k and damping c."""
+
+    def f(_t: float, y: Any) -> list[Any]:
+        """State derivative (positions then velocities of grip, head and ball)."""
         xg, xh, xb, vg, vh, vb = y
         overlap, rate = xh - xb, vh - vb
         fc = max(0.0, k * overlap + c * rate) if overlap > 0.0 else 0.0
@@ -77,7 +82,7 @@ def _rhs(s: ContactSetup, k: float, c: float):
     return f
 
 
-def contact_impact(s: ContactSetup) -> dict:
+def contact_impact(s: ContactSetup) -> dict[str, Any]:
     """Integrate the impact; returns ball speed, head speed after, contact time and histories.
 
     Precondition: s is a ContactSetup. Postcondition: the ball leaves faster than the head.
@@ -103,14 +108,14 @@ def contact_impact(s: ContactSetup) -> dict:
     return out
 
 
-def rigid_reference(s: ContactSetup | None = None) -> tuple:
+def rigid_reference(s: ContactSetup | None = None) -> tuple[Any, ...]:
     """Instantaneous-impact (rigid-body) result for the same head, ball and restitution."""
     s = s or ContactSetup()
     require(isinstance(s, ContactSetup), "need a ContactSetup")
     return impact_1d(s.head_mass, BALL_MASS, s.cor, s.head_speed)
 
 
-def coupling_sweep(stiffnesses) -> np.ndarray:
+def coupling_sweep(stiffnesses: Any) -> np.ndarray:
     """Ball speed for each coupling stiffness (N/m). Precondition: all values >= 0."""
     ks = np.asarray(stiffnesses, dtype=float)
     require(bool(np.all(ks >= 0.0)), "stiffnesses must be non-negative")
@@ -118,7 +123,7 @@ def coupling_sweep(stiffnesses) -> np.ndarray:
     return np.array([contact_impact(replace(base, coupling_stiffness=k))["ball_speed"] for k in ks])
 
 
-def plot_contact(path) -> Path:
+def plot_contact(path: Path) -> Path:
     """(a) contact force history; (b) ball speed against shaft coupling stiffness."""
     path = png_path(path)
     run = contact_impact(ContactSetup())

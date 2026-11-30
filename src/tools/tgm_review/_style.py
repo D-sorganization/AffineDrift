@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 
@@ -24,7 +25,7 @@ PALETTE = {
 }
 
 
-def new_axes(ncols: int = 1, width: float = 7.0, height: float = 4.2):
+def new_axes(ncols: int = 1, width: float = 7.0, height: float = 4.2) -> tuple[Any, Any]:
     """Return (fig, axes) with house styling applied. Precondition: positive sizes."""
     require(ncols >= 1 and width > 0 and height > 0, "bad figure geometry", (ncols, width, height))
     plt.rcParams.update(
@@ -44,7 +45,7 @@ def new_axes(ncols: int = 1, width: float = 7.0, height: float = 4.2):
     return fig, axes
 
 
-def save(fig, path) -> Path:
+def save(fig: Any, path: Path) -> Path:
     """Save and close a figure, creating parent folders. Returns the Path."""
     require(fig is not None, "no figure to save")
     out = Path(path)
@@ -55,7 +56,7 @@ def save(fig, path) -> Path:
     return out
 
 
-def png_path(path) -> Path:
+def png_path(path: Path) -> Path:
     """Precondition helper for every plot function: the output must be a .png path."""
     out = Path(path)
     require(out.suffix.lower() == ".png", "figure path must end in .png", str(out))

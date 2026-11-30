@@ -8,7 +8,9 @@ the real, measurable counterpart of the 'centrifugal pull' that a golfer feels.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -21,11 +23,12 @@ PULL_DISTANCE = 0.08  # m, the order of hand pull-in reported by Miura (2001)
 PULL_DURATION = 0.040  # s, the impact-stage window used by Miura (2001)
 
 
-def baseline_run() -> dict:
+def baseline_run() -> dict[str, Any]:
+    """Baseline downswing with natural release."""
     return dp.simulate(dp.DPParams(), dp.BASELINE_TORQUE)
 
 
-def grip_force_summary() -> dict:
+def grip_force_summary() -> dict[str, Any]:
     """Peak shaft tension versus late tangential (lever-like) grip force."""
     r = baseline_run()
     t = r["t"]
@@ -42,7 +45,8 @@ def grip_force_summary() -> dict:
     }
 
 
-def plot_grip_force(path) -> Path:
+def plot_grip_force(path: Path) -> Path:
+    """Plot shaft tension and the across-shaft grip force; returns the PNG path."""
     path = png_path(path)
     r = baseline_run()
     t_ms = 1e3 * r["t"]
@@ -69,17 +73,19 @@ def plot_grip_force(path) -> Path:
     return save(fig, path)
 
 
-def _pull_profile(t_start: float):
+def _pull_profile(t_start: float) -> Callable[[float], tuple[float, float]]:
     """Constant upward hub acceleration that moves the hub PULL_DISTANCE in PULL_DURATION."""
     accel = 2.0 * PULL_DISTANCE / PULL_DURATION**2
 
-    def hub(t: float) -> tuple:
+    def hub(t: float) -> tuple[float, float]:
+        """Hub acceleration (x, y) at time t."""
         return (0.0, accel) if t_start <= t <= t_start + PULL_DURATION else (0.0, 0.0)
 
     return hub
 
 
-def _pull_runs() -> tuple:
+def _pull_runs() -> tuple[Any, ...]:
+    """Baseline run and a run with the hub pulled inward just before impact."""
     base = baseline_run()
     t_start = float(base["t"][-1]) - PULL_DURATION
     pulled = dp.simulate(
@@ -88,13 +94,14 @@ def _pull_runs() -> tuple:
     return base, pulled
 
 
-def inward_pull_speeds() -> tuple:
+def inward_pull_speeds() -> tuple[Any, ...]:
     """Horizontal (ball-direction) clubhead speed at impact without and with an inward pull."""
     base, pulled = _pull_runs()
     return float(abs(base["v_head"][0, -1])), float(abs(pulled["v_head"][0, -1]))
 
 
-def plot_inward_pull(path) -> Path:
+def plot_inward_pull(path: Path) -> Path:
+    """Plot clubhead speed with and without the late inward pull; returns the PNG path."""
     path = png_path(path)
     base, pulled = _pull_runs()
     fig, ax = new_axes(width=7.0, height=4.2)
@@ -126,7 +133,7 @@ def fictitious_force_work_inertial(n: int = 2001) -> float:
     return float(np.trapezoid((tension * vel).sum(0), t))
 
 
-def rotating_frame_terms() -> dict:
+def rotating_frame_terms() -> dict[str, Any]:
     """Fictitious-force magnitudes (N) on the club, in a frame turning with the arm.
 
     With the hub fixed, r is the hub-to-club-COM vector and v_rel the COM velocity seen in the
@@ -153,7 +160,7 @@ def rotating_frame_terms() -> dict:
     }
 
 
-def plot_frame_terms(path) -> Path:
+def plot_frame_terms(path: Path) -> Path:
     """The three fictitious forces on the club in the arm's rotating frame."""
     path = png_path(path)
     f = rotating_frame_terms()
@@ -170,7 +177,8 @@ def plot_frame_terms(path) -> Path:
     return save(fig, path)
 
 
-def _tension_growth(name: str, overrides: dict, torque_scale: float) -> dict:
+def _tension_growth(name: str, overrides: dict[str, Any], torque_scale: float) -> dict[str, Any]:
+    """Shaft tension at impact relative to release for one robustness case."""
     p = dp.DPParams(**overrides)
     r = dp.simulate(p, lambda t: torque_scale * dp.BASELINE_TORQUE(t))
     tension = -r["grip_radial"]
@@ -184,7 +192,7 @@ def _tension_growth(name: str, overrides: dict, torque_scale: float) -> dict:
     }
 
 
-def tension_growth_sensitivity(cases=None) -> list:
+def tension_growth_sensitivity(cases: Any = None) -> list[Any]:
     """C02-24 robustness: shaft tension at impact over tension at release, per case."""
     from .ch05_accumulators import SENSITIVITY_CASES
 

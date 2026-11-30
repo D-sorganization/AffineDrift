@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -22,17 +23,18 @@ _COLOURS = (PALETTE["teal"], PALETTE["gold"], PALETTE["grey"], PALETTE["violet"]
 
 
 def _clean(verdict: str) -> str:
+    """Verdict with any '(provisional)' tag removed."""
     return verdict.replace("(provisional)", "").strip()
 
 
-def row_count(csv_path) -> int:
+def row_count(csv_path: Path) -> int:
     """Number of claim rows. Precondition: the CSV file exists."""
     require(Path(csv_path).is_file(), "claims CSV not found", str(csv_path))
     with open(csv_path, newline="", encoding="utf-8") as fh:
         return sum(1 for _ in csv.DictReader(fh))
 
 
-def verdict_counts(csv_path) -> dict:
+def verdict_counts(csv_path: Path) -> dict[str, Any]:
     """Count verdicts, ignoring the provisional suffix. Unknown labels raise ValueError."""
     require(Path(csv_path).is_file(), "claims CSV not found", str(csv_path))
     with open(csv_path, newline="", encoding="utf-8") as fh:
@@ -43,7 +45,8 @@ def verdict_counts(csv_path) -> dict:
     return dict(counts)
 
 
-def plot_verdicts(csv_path, path) -> Path:
+def plot_verdicts(csv_path: Path, path: Path) -> Path:
+    """Plot the verdict counts from the ledger as bars; returns the PNG path."""
     path = png_path(path)
     counts = verdict_counts(csv_path)
     fig, ax = new_axes(width=7.0, height=3.6)
@@ -91,12 +94,12 @@ def equivalent_variations(total: int, components: int) -> float:
     return float(np.exp(np.log(float(total)) / components))
 
 
-def plot_pattern_count(path) -> Path:
+def plot_pattern_count(path: Path) -> Path:
     """Patterns versus a lifetime of swings and versus a main-effects screening experiment."""
     path = png_path(path)
     levels = np.arange(2, 7)
-    patterns = [pattern_count(TGM_COMPONENTS, v) for v in levels]
-    runs = [screening_runs(TGM_COMPONENTS, v) for v in levels]
+    patterns = [pattern_count(TGM_COMPONENTS, int(v)) for v in levels]
+    runs = [screening_runs(TGM_COMPONENTS, int(v)) for v in levels]
     fig, ax = new_axes(width=7.0, height=4.2)
     ax.semilogy(levels, patterns, "o-", color=PALETTE["accent"], label="Distinct stroke patterns")
     ax.semilogy(

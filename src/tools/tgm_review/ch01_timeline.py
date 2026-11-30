@@ -8,6 +8,7 @@ catalogue records in REFERENCES.bib. No date here is inferred.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -15,7 +16,7 @@ from . import dp_model as dp
 from ._contracts import require
 from ._style import PALETTE, new_axes, png_path, save
 
-EVENTS = [
+EVENTS: list[dict[str, Any]] = [
     {"year": 1929, "label": "Arrives in Tacoma from Minnesota", "source": "tgmTGMLLCKelley"},
     {"year": 1940, "label": "Begins the notes that become TGM", "source": "tgmTGMLLCKelley"},
     {"year": 1960, "label": "Quits his job to write full time", "source": "tgmTGMLLCKelley"},
@@ -38,7 +39,7 @@ EVENTS = [
 ]
 
 
-def plot_timeline(path) -> Path:
+def plot_timeline(path: Path) -> Path:
     """Draw the sourced timeline; returns the PNG path."""
     path = png_path(path)
     fig, ax = new_axes(width=8.0, height=4.6)
@@ -69,7 +70,7 @@ def plot_timeline(path) -> Path:
     return save(fig, path)
 
 
-def strobe_frames(interval: float = 0.02) -> list:
+def strobe_frames(interval: float = 0.02) -> list[Any]:
     """Hub, wrist and clubhead positions (m) at fixed intervals of the baseline downswing.
 
     This is the two-lever model of Williams (1967) and Cochran and Stobbs (1968), run with the
@@ -89,7 +90,7 @@ def strobe_frames(interval: float = 0.02) -> list:
     return frames
 
 
-def plot_strobe(path) -> Path:
+def plot_strobe(path: Path) -> Path:
     """Multi-exposure ('strobe') picture of the model downswing, 20 ms between frames."""
     path = png_path(path)
     frames = strobe_frames(0.02)

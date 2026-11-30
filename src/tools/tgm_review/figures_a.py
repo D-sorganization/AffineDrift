@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 from . import (
     ch01_timeline,
@@ -46,7 +47,8 @@ JOBS = (
 )
 
 
-def build_all(out_dir: Path = FIG_DIR) -> list:
+def build_all(out_dir: Path = FIG_DIR) -> list[Any]:
+    """Write every chapter 1-8 figure into out_dir and return their paths."""
     require(isinstance(out_dir, Path), "out_dir must be a Path", out_dir)
     paths = [fn(out_dir / name) for name, fn in JOBS]
     paths.append(ch02_ledger.plot_verdicts(CLAIMS_CSV, out_dir / "ch02-verdicts.png"))
