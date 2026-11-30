@@ -245,6 +245,7 @@ def zero_couple_counterfactual() -> dict[str, Any]:
             for ramp in ZC_RAMPS:
 
                 def torque(t: float, s: float = scale, rp: float = ramp) -> float:
+                    """Shoulder torque ramping linearly from s times the peak to zero."""
                     return s * dp.BASELINE_PEAK * max(0.0, 1.0 - t / rp)
 
                 r = dp.simulate(p, torque, dp.Controls(release_time=0.0, t_max=1.0))
