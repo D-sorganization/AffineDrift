@@ -27,7 +27,8 @@ from . import dp_model as dp
 from ._contracts import require
 from ._style import PALETTE, new_axes, png_path, save
 
-CONTACT_TIMES_S = (0.40e-3, 0.45e-3, 0.50e-3)  # brackets 420-480 us (Penner 2003)
+# Brackets 420-480 us (Penner 2003) and 446-490 us measured directly (Roberts 2001).
+CONTACT_TIMES_S = (0.40e-3, 0.45e-3, 0.50e-3)
 DRIVER_FACE_WEIGHT = 0.76  # Wood, Henrikson and Broadie 2018, Table 1 (players, driver)
 CARRY_M = 230.0  # illustrative driver carry (assumption)
 

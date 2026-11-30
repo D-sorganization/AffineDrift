@@ -111,7 +111,7 @@ def plot_kelley_check(path: Path) -> Path:
     return save(fig, path)
 
 
-CONTACT_TIME = 0.45e-3  # s, mid-range of Ujihashi's 420-480 us, as reviewed by Penner (2003)
+CONTACT_TIME = 0.45e-3  # s, mid-range of 420-480 us (Penner 2003); cf. 446 us (Roberts 2001)
 GRIP_FORCE_ALONG_PATH = 50.0  # N, generous upper bound (assumption); model value is ~6 N late
 
 

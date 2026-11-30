@@ -44,7 +44,7 @@ class ImpactConfig:
     ball_mass: float = 0.0459  # kg (regulation maximum 45.93 g)
     head_speed: float = 44.5  # m/s (shared double-pendulum baseline, chapter 4-6 model)
     cor: float = 0.80  # Penner (2003) reviews 0.78 at 45 m/s; 0.83 matches the CT limit
-    contact_s: float = 0.45e-3  # s, middle of 420-480 us (Penner 2003)
+    contact_s: float = 0.45e-3  # s, middle of 420-480 us (Penner 2003); 446-490 us (Roberts 2001)
 
 
 def collinear(cfg: ImpactConfig) -> tuple[Any, ...]:
