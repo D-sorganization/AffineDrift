@@ -1,0 +1,138 @@
+## The Body: Stationary Head, Balance, Pivot and the Ground {#sec-ch12}
+
+::: {.callout-tip appearance="simple"}
+## Key Takeaways
+- Where the swing's hub is at impact sets the strike height and the low point of the arc, one for one. Kelley's concern about the hub is correct.
+- The head is not the hub, and skilled golfers' heads and hubs both move during the downswing. "Keep the head stationary" is contradicted as a description of skill (C01-05).
+- What separates skilled from novice golfers in the hub study we found is a *consistent* hub path, not a still one.
+- A forward shift of the hub is one way to strike an iron before the low point: 5 cm of shift moves the low point 5 cm forward and steepens the attack to about −1.8° (about 1.7° steeper than with the hub fixed).
+- Balance holds up and is given content by ground-reaction research; a quiet gaze may be the real benefit of a "still head". The three essentials together are partly supported (C02-02).
+:::
+
+::: {.callout-note}
+## In Layman's Terms
+"Keep your head still" is probably the most repeated tip in golf. Kelley made it one of his three essentials of a precision stroke, alongside balance and rhythm. The idea is simple: the club swings in a circle around a centre somewhere in the upper body, and if that centre stays put, the bottom of the circle comes back to the ball.
+
+The geometry is right. Where the circle bottoms out depends on where its centre is at impact. If the centre drops by two centimetres, the club hits two centimetres lower, which with an iron is the difference between a good strike and a heavy one. If the centre slides toward the target, the bottom of the swing slides with it.
+
+But the conclusion, that the head must be stationary, does not follow, and measurements of skilled golfers show that it is not what they do. Their heads move during the downswing. The centre of their swing also moves, in a consistent pattern from swing to swing, and moving it toward the target is how good iron players get the club to bottom out in front of the ball. What matters is that the centre's movement is repeatable, not that it is zero. Balance, Kelley's second essential, holds up well; the evidence on how the feet push on the ground supports it. Rhythm, the third, is taken up in the next chapter.
+:::
+
+### What the Book Claims {#sec-ch12-claims}
+
+- **Three essentials (2-0).** A precision stroke requires a stationary head, balance and rhythm [@tgmKelley2006, sec. 2-0, p. 12 of our copy]. <!-- VERIFY-PAGE --> Ledger entry: C02-02.
+- **The post (1-L).** Among the features of the machine, the stationary head is the post that accurately returns the clubhead through the ball, giving a centred arc; the post may turn, in the Pivot, but does not sway or bob [@tgmKelley2006, sec. 1-L, p. 11 of our copy]. Ledger entry: C01-05.
+- **Shoulder geometry (2-H).** The spine between the shoulders is the centre of the shoulder turn. On-plane motion of the right shoulder is possible only by tilting that axis; the geometry of shoulder control concerns only the right shoulder, because there are no guide lines for the left; and variation in the right shoulder's location varies the left shoulder's location at impact, and with it the location of the low point [@tgmKelley2006, sec. 2-H, pp. 28-29 of our copy]. <!-- VERIFY-PAGE --> Ledger entry: C02-19, recorded in @sec-ch08.
+- **Three zones (chapter 9).** The stroke divides into three zones: body control (the Pivot), club control (the Power Package) and ball control (impact). Zone 2 is for generating clubhead power; Zone 3 can be no better than the support given by Zones 1 and 2; power comes first [@tgmKelley2006, secs. 9-1 to 9-3, pp. 122-131 of our copy]. <!-- VERIFY-PAGE --> The OCR of these pages is poor, and this summary will be checked against the improved transcription. Ledger entry: C09-01.
+
+### Arcs, Hubs and the Low Point, Stated Properly {#sec-ch12-geometry}
+
+Any point on the club moves relative to the ground with the velocity of the hub of its motion plus its velocity relative to the hub. For the clubhead,
+
+$$
+\mathbf{r}_{\text{head}}(t) = \mathbf{r}_{\text{hub}}(t) + \boldsymbol{\rho}(t), \qquad
+\mathbf{v}_{\text{head}} = \dot{\mathbf{r}}_{\text{hub}} + \dot{\boldsymbol{\rho}} ,
+$$ {#eq-ch12-hub}
+
+where $\boldsymbol{\rho}$ is the vector from the hub to the clubhead. "Hub" here is a modelling choice. In our two-segment model it is the pivot of the arm segment, placed between the shoulders (@sec-ch05-model, and the glossary in @sec-appA); other two-segment models put it at the lead shoulder, and coaching descriptions often put it at the base of the neck. Sanders and Owens located it empirically, as the point about which the clubhead's path is momentarily circular, and found that it is not fixed in skilled golfers [@tgmSandersOwens1992Hub].
+
+@eq-ch12-hub has two consequences that capture what is right in Kelley's "post".
+
+1. **A vertical hub displacement moves the strike height one for one.** If the hub is $h$ lower at impact than it was at address, and the relative arc $\boldsymbol{\rho}$ is unchanged, the club reaches $h$ lower at the ball.
+2. **A hub displacement along the target line moves the low point one for one.** If the hub is $s$ further toward the target at impact, the arc's lowest point is $s$ further forward, so the ball is met earlier in the arc, with a steeper attack (@eq-ch08-attack-path).
+
+We checked both with the shared double-pendulum baseline of @sec-ch05. We took the model's arm and club angles over the downswing, added a prescribed hub displacement that grows smoothly from zero at the top to its full value when the club reaches the ball, and placed the ball at the lowest point of the fixed-hub arc. This is kinematic superposition: it ignores the effect of hub motion on the segment dynamics, which @sec-ch07 treats as a source of power, and asks only where the arc goes. The plane is inclined at 60°.
+
+@fig-ch12-hub-paths shows the clubhead's height above the bottom of the ball near impact. With the hub fixed, the arc bottoms out at the ball. With the hub 2 cm lower, the arc passes 2.0 cm below the bottom of the ball, a heavy strike. With the hub 5 cm toward the target, the low point moves 5.0 cm forward, the attack steepens from −0.1° to −1.8°, and the strike height at the ball changes by less than a millimetre. Adding a 2 cm rise to that shift lifts the whole strike by 2.1 cm, a thin or topped shot. @fig-ch12-hub-sensitivity generalises: the low point tracks a sideways shift one for one, with about 0.33° of attack angle per centimetre, and strike height tracks a vertical shift one for one.
+
+![Where the Arc Bottoms Out When the Hub Moves](figures/ch12-hub-paths.png){#fig-ch12-hub-paths fig-alt="Clubhead height above the bottom of the ball against distance along the plane line, from 35 centimetres behind to 35 centimetres past the ball. The fixed-hub arc touches zero exactly at the ball. A hub moved 5 centimetres toward the target gives a similar arc whose lowest point is 5 centimetres past the ball, still at the right height at the ball. A hub moved 5 centimetres toward the target and 2 centimetres up passes about 2 centimetres above the ball. A hub 2 centimetres lower passes 2 centimetres below the bottom of the ball."}
+
+<!-- Figure generated by src/tools/tgm_review/ch12_body.py::plot_hub_paths; dp_model baseline angles; hub ramp s(t) = d (t/T)^2 (3 - 2 t/T); plane 60 deg; kinematic superposition only. -->
+
+![Sensitivity of Low Point, Attack Angle and Strike Height to Hub Movement](figures/ch12-hub-sensitivity.png){#fig-ch12-hub-sensitivity fig-alt="Two panels. Left: as the hub shift toward the target at impact goes from minus 6 to plus 6 centimetres, the low point relative to the ball moves from minus 6 to plus 6 centimetres along a straight line, and the attack angle, on a second axis, goes from about plus 2 to about minus 2 degrees. Right: as the hub rises or drops by up to 3 centimetres, the clubhead's height at the ball changes by the same amount, along a straight line through zero."}
+
+<!-- Figure generated by src/tools/tgm_review/ch12_body.py::plot_hub_sensitivity. -->
+
+### Worked Example: How Much Does a Centimetre Matter? {#sec-ch12-worked}
+
+The one-for-one rule sounds abstract until it is turned into turf and ball. Take an iron struck with the hub shifted forward so that the club descends at about 4° when it reaches the ball. In our model a forward hub shift of 11 cm does this: the low point moves 11.0 cm past the ball, and the attack angle becomes −3.8°. The shift is not quite free. Because the ball is now met 11 cm before the bottom of the arc, the club is slightly higher there, by $d^2/2R$ along an arc of effective radius $R$, and by $\sin\beta \, d^2/2R$ vertically on a plane inclined at $\beta$; with $d = 0.11$ m and $\beta = 60°$ the model gives 3.8 mm, which corresponds to $R \approx 1.4$ m, a little less than the combined length of arm and club because the arc's curvature near the bottom is set by the moving wrist as well as the hub. A golfer who shifts forward must therefore also let the hub drop by a few millimetres to keep the strike height, which is what the measured downward movement of skilled golfers' hubs would do [@tgmSandersOwens1992Hub].
+
+Now let the hub sit 1 cm lower at impact than intended, everything else unchanged. The clubhead passes 1 cm below the bottom of the ball. Descending at 4°, it reached the level of the ball's bottom, the ground, a distance
+
+$$
+\Delta x = \frac{h}{\tan\gamma} = \frac{0.01\ \text{m}}{\tan 4^\circ} \approx 14\ \text{cm}
+$$ {#eq-ch12-fat}
+
+before the ball. A centimetre of bob becomes a club that enters the turf 14 cm behind the ball: a heavy shot. At a shallower 2° descent the same centimetre puts the entry point 29 cm behind the ball. The steeper the attack, the more forgiving the strike is of a low hub, which is one mechanical reason good iron players hit down.
+
+Let the hub instead sit 1 cm higher. The leading edge meets the ball 1 cm above its lowest point. The ball's radius is 21 mm, so the edge is still below the equator, and the strike is thin but playable. A 2 cm rise puts the edge at the equator: a topped shot. The asymmetry is worth noting: for an iron from the turf, a low hub is punished by the ground, a high one only by the ball's shape.
+
+These numbers are geometry, not measurement, and they assume a rigid arc. But they show why Kelley was right to treat vertical hub control as essential, and why a centimetre is the right order of tolerance to have in mind.
+
+### The Stationary Head as the Post: C01-05 {#sec-ch12-c0105}
+
+**Steelman.** Kelley's post is a hub, and his rule is a rule about the hub: keep it from swaying or bobbing so that the arc returns to the ball. @fig-ch12-hub-sensitivity shows that this is exactly the right concern for vertical motion. A centimetre of bob is a centimetre of fat or thin, and a golfer whose hub height varies by a centimetre from swing to swing will see it in the strike. Kelley also allows the post to turn, which is necessary: the shoulders and thorax must rotate for the club to swing.
+
+**Test.** The claim fails in three ways.
+
+First, the head is not the hub. The arm segment swings from the shoulder, and the shoulder is carried by the thorax, which rotates and translates during the downswing. The head sits on a flexible neck above the thorax and can move differently from it. Horan and Kavanagh measured head, thorax and pelvis motion in fourteen professional golfers and found that the head moved during the downswing, and that its motion was much less tightly coupled to the thorax than the thorax was to the pelvis (average $R^2$ of 0.76 between head and thorax, against 0.92 between thorax and pelvis) [@tgmHoranKavanagh2012Head]. A still head does not imply a still hub, and a moving head does not imply a moving hub.
+
+Second, the hub of skilled players moves. Sanders and Owens found that the hub of elite golfers was not fixed, that its pattern of movement was consistent from swing to swing, and that the radius from hub to clubhead reached its maximum near impact; in novices the maximum came after impact and the hub patterns were inconsistent [@tgmSandersOwens1992Hub]. What separated skill from its absence was consistency, not stillness. The study is small (six elite and six novice players, all male, with a 3-wood), so it supports this distinction rather than settling it.
+
+Third, moving the hub toward the target is useful. For iron shots from the turf, Kelley himself wants the ball struck before the low point (@sec-ch11-c0220). @fig-ch12-hub-sensitivity shows one way to get there: shift the hub forward during the downswing, and the low point moves forward with it. Patterns of pressure under the feet show that many skilled golfers do move their centre of pressure toward the lead foot in the downswing, though not all do so in the same way [@tgmBallBest2007; @tgmOkuda2010]. A forward shift of the body that moves the hub forward is a sway by Kelley's definition, but it is a sway with a mechanical purpose.
+
+::: {.callout-important}
+## Verdict: Contradicted (C01-05)
+The geometry is right: where the swing's hub is at impact sets the strike height and the low point, one for one. But the head is not the hub, skilled golfers' heads and hubs both move during the downswing, and what distinguishes skill is a consistent hub path rather than a stationary one. A deliberate forward shift of the hub is one way to strike the ball before the low point.
+:::
+
+### Sensitivity of the Verdict {#sec-ch12-c0105-sensitivity}
+
+How firmly does the Contradicted verdict depend on our reading and our sources? We tried three alternatives.
+
+1. **Read "stationary" as "consistent".** If Kelley's post meant only "keep the hub's movement the same from swing to swing", the claim would be supported by the hub evidence. But Kelley describes the post as something that may turn yet must not sway or bob [@tgmKelley2006, sec. 1-L, p. 11 of our copy], which is a statement about displacement, not repeatability. We judged the claim as written; a "consistent hub" restatement is in @sec-ch16-restatement.
+2. **Change the model.** The one-for-one transfer of hub displacement into low point and strike height is exact for any arc that keeps its shape, @eq-ch12-hub, so it does not depend on our double-pendulum parameters. The attack-angle change per centimetre does: the vertical attack angle changes by about $\sin\beta/R$ radians per metre of shift, which is 0.28 to 0.35° per centimetre for an effective radius between 1.8 and 1.4 m on a 60° plane; our model gives 0.33° per centimetre. None of this changes the verdict.
+3. **Discount the old hub study.** Without Sanders and Owens, the verdict would rest on the head-movement data of Horan and Kavanagh [@tgmHoranKavanagh2012Head] and on the foot-pressure patterns of skilled golfers [@tgmBallBest2007; @tgmOkuda2010]. The head would still be shown to move; that the hub moves would rest on the pressure data and on mechanics. The verdict on the head would survive, and the evidence on the hub would be weaker.
+
+The verdict is therefore robust for the claim as stated. It would move to Partly supported only under a reading that the text does not support.
+
+### What a Kelley Defender Would Say {#sec-ch12-defender}
+
+**"Kelley meant the head as a reference, not literally frozen. Every teacher allows some movement."** Then the rule needs a tolerance, and TGM does not give one. Without a tolerance, "stationary" cannot be checked, and a golfer who takes it literally is told to suppress the forward shift that @fig-ch12-hub-sensitivity shows is useful. The worked example in @sec-ch12-worked suggests the tolerance that matters is about a centimetre *vertically* at the hub, not at the head, and much larger along the target line.
+
+**"The post may turn, so the head can rotate. Your head-movement data mostly show rotation."** Horan and Kavanagh report that the head moves and that its motion is only loosely coupled to the thorax [@tgmHoranKavanagh2012Head]. We read the abstract, not the full paper, and cannot separate rotation from translation in their data, so this objection has some force against that source. It has none against the hub evidence or the low-point geometry, which concern translation.
+
+**"Kelley's 'sway' is a lateral slide of the whole body, not a shift of weight."** The hub, at the lead shoulder, moves toward the target only if the upper body does. A shift of pressure under the feet without any movement of the upper body would not move the low point. If Kelley permits the upper-body shift, his rule and our analysis agree; if he does not, the rule removes a useful option. The text, which forbids sway outright, supports the second reading.
+
+**Rebuttal in one line.** Kelley's insight is about the hub; his rule is about the head; the evidence favours the insight and not the rule.
+
+### Why a Still Head Might Still Help: Vision {#sec-ch12-gaze}
+
+There is a second, non-mechanical reason to keep the head quiet, and it may be the real reason the advice has survived so long. The eyes are in the head. A golfer who wants to see the ball clearly at the moment of striking it needs a stable gaze, and a stable gaze is easier with a stable head.
+
+The best evidence comes from putting, where the stroke is slow enough to study gaze in detail. Vickers fitted golfers with an eye-movement helmet and compared five low-handicap players with seven higher-handicap players on 3 m putts [@tgmVickers1992Gaze]. The skilled players made fewer gaze shifts, fixated the ball and the target for longer, and moved their eyes between locations more quickly. Comparing holed and missed putts, a steady fixation on the ball during the backswing and forward swing, and on the surface during contact, went with a higher chance of holing.
+
+This supports a version of Kelley's essential that he did not state: a quiet gaze, not a stationary head as a mechanical post. The two can come apart. A golfer's head can translate a few centimetres during a full swing while the eyes counter-rotate to hold the gaze on the ball, and nothing in @eq-ch12-hub depends on where the eyes are looking. The putting evidence also comes from a small sample and a slow stroke, and we found no comparable study of gaze in the full swing. For full shots, the vision argument is plausible but untested.
+
+### Balance and the Ground {#sec-ch12-balance}
+
+Kelley's second essential, balance, is not defined operationally in TGM, but it is easy to give it a mechanical meaning: the golfer must keep the whole-body centre of mass over the base of support well enough not to step or stagger, while generating and absorbing large forces through the feet. This is necessary and, in the sense of avoiding gross loss of balance, uncontroversial.
+
+The modern evidence goes further than Kelley, in a direction he would probably have welcomed. The ground is where the golfer's external forces come from. Horizontal and vertical ground reaction forces, and the torque the feet apply about a vertical axis, are associated with clubhead speed in skilled male golfers [@tgmHan2019]. The centre of pressure moves between the feet in recognisable patterns, and these patterns differ between golfers: cluster analysis of centre-of-pressure traces found distinct styles, including a front-foot style and a reverse style [@tgmBallBest2007]. Skilled golfers shift weight and rotate the trunk differently from less skilled ones [@tgmOkuda2010]. None of this contradicts "balance"; it gives it content.
+
+### The Three Essentials: C02-02 {#sec-ch12-c0202}
+
+Taken together, Kelley's three essentials fare unevenly.
+
+- **Stationary head:** contradicted as stated (@sec-ch12-c0105), although the underlying concern about hub consistency is sound.
+- **Balance:** supported, in the operational sense above, and enriched by the ground-reaction literature.
+- **Rhythm:** not defined in a measurable way in 2-0. @sec-ch13 shows that a measurable version, consistent relative timing, is well supported.
+
+**What a Kelley defender would say.** *"The three essentials are a package; judging them one at a time misses the point that each supports the others."* That is a fair description of how the essentials are meant to work in coaching, and nothing in our analysis denies that a quiet head, good balance and steady rhythm may help one another. But a package claim is only as testable as its parts, and the parts have different fates: balance survives, rhythm survives once it is given a measurable meaning, and the stationary head fails as stated. A package containing a failed part cannot be supported as a whole.
+
+**Sensitivity.** If the stationary head were reread as "a consistent hub", all three essentials would be supported and the verdict would rise to Supported. If balance were read as "weight stays centred", which some coaching traditions teach, the ground-reaction evidence of pressure moving toward the lead foot [@tgmBallBest2007; @tgmOkuda2010] would count against it and the verdict would fall. We judged the reading that the text supports, which lies between the two.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-02)
+Balance is well supported and, given a measurable definition, so is rhythm. The stationary head is contradicted as stated; its defensible core is a consistent hub path.
+:::

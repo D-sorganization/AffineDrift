@@ -1,0 +1,118 @@
+## Ball Flight: The "Venturi Effect", Spin and the Plane Line Versus the D-Plane {#sec-ch11}
+::: {.callout-tip appearance="simple"}
+## Key Takeaways
+- Backspin lifts a golf ball, a tilted spin axis curves it, and the force grows with speed: Kelley describes the effect correctly. His mechanism, a "Venturi effect", is wrong; the force comes from asymmetric boundary-layer separation, the Magnus effect (C02-06, Partly supported).
+- A ball with little or no backspin flies low and short on a smooth path; it does not "wobble erratically". Topspin pushes the ball down, and the duck hook is a backspinning ball on a steeply tilted axis, not an overspin shot (C02-07, Contradicted).
+- The ball does not start at right angles to the face. The face sets about three-quarters of a driver's start direction and less for lofted clubs; the difference between face and path sets the curve (C02-12, Partly supported).
+- With a teed driver, striking slightly upward gives more carry than striking down (C02-20, judged in @sec-ch08-assessment).
+- The widely quoted "85 percent face" figure traces to a 2009 TrackMan rule of thumb published without data; measured values are lower, about 60 to 76 percent, and fall with loft.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Once the ball leaves the face, the golfer has no more say. Three things decide where it goes: the speed and direction it starts with, how fast and about which axis it is spinning, and the air.
+
+A spinning ball drags the air around with it on one side and fights the air on the other. The flow behind the ball is pushed one way, and by Newton's third law the ball is pushed the other way. With backspin, the air is thrown downward behind the ball and the ball is pushed up. That push is called lift, or the Magnus effect. Kelley called it the Venturi effect. He had the direction right and the name wrong.
+
+He also said that a ball without backspin wobbles erratically and that a ball with overspin has no lift. Our flight model, and the wind-tunnel measurements it is built on, say something different. A ball with little spin does not wobble. It flies a lower, shorter, smooth arc, because it has little lift. A ball with topspin does worse than have no lift: it is pushed down.
+
+Last, Kelley said the ball starts at right angles to the face. That is close, but not quite right. The start direction lies between where the face points and where the club is moving, much nearer the face. Measurements on real golfers put the face's share at about 60 to 75 percent, depending on the club, and it is the difference between face and path that curves the ball. This is the idea golfers now call the D-plane.
+:::
+
+### What the Book Claims {#sec-ch11-claims}
+
+- **Venturi effect (2-B).** A spinning ball is subject to what Kelley calls the Venturi effect: air passing over the side of the ball turning with the flow moves faster, so it exerts less pressure than the air passing the side turning against it, and the ball is pushed toward the faster side. Backspin gives vertical lift; a tilted spin axis gives a hook or slice. The action is definite, not wavering, and more airspeed gives more effect for a given spin [@tgmKelley2006, sec. 2-B, p. 14 of our copy]. Ledger entry: C02-06.
+- **Wobble and overspin (2-B).** Without backspin the ball wobbles along erratically, and the dimpled cover greatly magnifies the control of the wobble. A ball with overspin has no lift, which Kelley identifies with the duck hook [@tgmKelley2006, sec. 2-B, p. 14 of our copy]. Ledger entry: C02-07.
+- **Direction (2-D).** The ball's direction is practically at right angles to the face, square to its leading edge, at separation, unless there is enough time and speed for spin to bend it [@tgmKelley2006, sec. 2-D, p. 23 of our copy]. Ledger entry: C02-12.
+- **Low point (2-J).** The ball should always be struck before the low point of the downstroke, even with a driver, except under special conditions [@tgmKelley2006, sec. 2-J, p. 31 of our copy]. Ledger entry: C02-20, recorded in @sec-ch08; this chapter adds the ball-flight evidence for the driver.
+
+### The Flight Model {#sec-ch11-model}
+
+We integrate the motion of the ball as a point mass with gravity, drag and lift:
+
+$$
+m\,\dot{\mathbf{v}} = m\mathbf{g}
+ - \tfrac12 \rho A C_D\, |\mathbf{v}|\,\mathbf{v}
+ + \tfrac12 \rho A C_L\, |\mathbf{v}|^2\, \frac{\boldsymbol{\omega}\times\mathbf{v}}{|\boldsymbol{\omega}\times\mathbf{v}|} ,
+$$ {#eq-ch11-flight}
+
+with $m = 45.9$ g, $A = \pi r^2$ for a 42.67 mm ball, and air density $\rho = 1.204$ kg/m³ (20 °C at sea level, an assumption). The lift acts perpendicular to both the velocity and the spin axis, in the direction of $\boldsymbol{\omega}\times\mathbf{v}$. For the coefficients we use the model of Smits and Smith as reproduced by Mehta and Pallis [@tgmSmitsSmith1994Aero; @tgmMehtaPallis2001]:
+
+$$
+C_L = 0.54\,S^{0.4}, \qquad
+C_D = 0.24 + 0.18\,S + 0.06\,\sin\!\left(\pi\,\frac{\mathrm{Re} - 90{,}000}{200{,}000}\right),
+$$ {#eq-ch11-coeffs}
+
+where $S = r|\boldsymbol{\omega}|/|\mathbf{v}|$ is the spin factor and $\mathrm{Re} = |\mathbf{v}|\,d/\nu$ the Reynolds number. The fit was stated for $70{,}000 < \mathrm{Re} < 210{,}000$ and $0.08 < S < 0.2$, the range of a driven ball. We clip Re to that range and note where a calculation extrapolates in $S$. Spin decays at 4 percent per second, the rate used by Lyu and colleagues [@tgmLyu2018StillAir]. The model is deliberately standard. It has no unsteady side forces, so it cannot represent knuckling, and it has no reverse Magnus effect; both are discussed below.
+
+Launch conditions come from the oblique impact of @sec-ch10-model, written in three dimensions. With face normal $\hat{\mathbf{n}}$ (set by loft and face angle) and head velocity $\mathbf{V}$ (set by attack angle and path), the ball leaves with
+
+$$
+\mathbf{v}_b = \frac{(1+e)(\mathbf{V}\cdot\hat{\mathbf{n}})}{1+m/M}\,\hat{\mathbf{n}} + \frac{\mathbf{V}_t}{1 + 1/k + m/M},
+\qquad
+\boldsymbol{\omega} = -\frac{\hat{\mathbf{n}}\times \mathbf{v}_{b,t}}{k\,r},
+$$ {#eq-ch11-launch3d}
+
+where $\mathbf{V}_t = \mathbf{V} - (\mathbf{V}\cdot\hat{\mathbf{n}})\hat{\mathbf{n}}$ is the head's velocity along the face and $\mathbf{v}_{b,t}$ the ball's. This is @eq-ch10-oblique with directions attached. It contains the D-plane: the ball's velocity lies in the plane spanned by $\hat{\mathbf{n}}$ and $\mathbf{V}$, and its spin axis is perpendicular to that plane [@tgmJorgensen1999].
+
+### Worked Example: Lift and Drag on a Drive, by Hand {#sec-ch11-worked}
+
+It is worth seeing how large the aerodynamic forces are, because their size explains why spin matters so much. Take a drive leaving the face at $V = 70$ m/s with 2,500 rpm of backspin. The ball's radius is $r = 21.3$ mm, so its cross-section is $A = \pi r^2 = 1.43 \times 10^{-3}$ m² and its spin is $\omega = 2{,}500 \times 2\pi/60 = 262$ rad/s.
+
+1. **Spin factor.** $S = r\omega/V = 0.0213 \times 262 / 70 = 0.080$, at the bottom of the range of the coefficient fit.
+2. **Reynolds number.** $\mathrm{Re} = V d/\nu = 70 \times 0.0427 / (1.5\times10^{-5}) \approx 2.0 \times 10^5$, at the top of the fitted range.
+3. **Coefficients.** By @eq-ch11-coeffs, $C_L = 0.54 \times 0.080^{0.4} = 0.196$, and $C_D = 0.314$ at this $S$ and $\mathrm{Re}$.
+4. **Dynamic pressure times area.** $\tfrac12 \rho V^2 A = 0.5 \times 1.204 \times 70^2 \times 1.43\times10^{-3} = 4.22$ N.
+5. **Forces.** Lift $= 4.22 \times 0.196 = 0.83$ N; drag $= 4.22 \times 0.314 = 1.32$ N. The ball's weight is $0.0459 \times 9.81 = 0.45$ N.
+
+At launch, then, the lift on a well-struck drive is nearly twice the ball's weight, and the drag nearly three times. That is why a drive climbs after it leaves the tee instead of falling away at once, and why a drive with too little spin, which loses most of that lift, falls out of the sky early (@fig-ch11-spin-trajectories). Drag slows the ball quickly, the lift falls as the ball slows (roughly as $V^{1.6}$ at fixed spin), and the spin decays, so both forces shrink through the flight; the flight model integrates all of this.
+
+The same numbers show what Kelley got right. The lift force is "definite": with these coefficients it is a steady function of speed and spin. And it grows with speed: at 60 m/s with the same spin, the hand calculation gives 0.65 N of lift, at 80 m/s 1.03 N.
+
+### Lift Is Magnus, Not Venturi: C02-06 {#sec-ch11-c0206}
+
+**Steelman.** Kelley's description gets four things right. The ball is pushed toward the side of the ball that turns with the flow, so backspin lifts and a tilted axis curves the ball sideways. Faster flow does go with lower pressure along a streamline outside the thin layer of air next to the ball. The effect is steady and predictable, not wavering. And for a given spin rate, more airspeed gives more force: by @eq-ch11-flight and @eq-ch11-coeffs, lift grows as $|\mathbf{v}|^2 S^{0.4}$, and with $S$ falling as $1/|\mathbf{v}|$ the force still grows as $|\mathbf{v}|^{1.6}$.
+
+**Test.** What Kelley gets wrong is the mechanism, and with it the name. A Venturi is a constriction in a pipe: flow speeds up in the narrow part because the same volume must pass through less area. Nothing constricts the flow past a ball. The modern explanation runs through the boundary layer, the thin film of air dragged along by the ball's surface. On the side moving with the flow, the boundary layer clings to the ball longer before separating; on the side moving against it, it separates earlier. The wake behind the ball is therefore deflected, downward for backspin. Pushing air down means, by Newton's third law, that the air pushes the ball up [@tgmBearman1976; @tgmMehta1985; @tgmNathan2008]. The pressure difference Kelley describes is real, but it is a consequence of the asymmetric separation, not of a Venturi.
+
+The distinction matters for predictions. A pure "faster side, lower pressure" picture cannot explain why a ball's lift can reverse sign. Lyu, Kensrud and Smith measured a reverse Magnus effect in three commercial golf balls at low Reynolds number ($5 \times 10^4 < \mathrm{Re} < 7 \times 10^4$, ball speeds of roughly 17 to 25 m/s) and modest spin (750 to 2,250 rpm), with lift coefficients as negative as $-0.15$ [@tgmLyu2020ReverseMagnus]. Their explanation runs through the drag crisis, the sudden change in boundary-layer behaviour with Reynolds number; a Venturi picture has nothing to say about it. Dimples matter for the same reason: they trip the boundary layer into turbulence, which delays separation, cuts drag and increases lift [@tgmChoi2006; @tgmBearman1976].
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-06)
+The direction of the force, its dependence on spin-axis tilt, its steadiness and its growth with speed are all correct. The mechanism is not a Venturi effect but asymmetric boundary-layer separation and wake deflection, which also explains effects the Venturi picture cannot, such as the reverse Magnus effect at low Reynolds number.
+:::
+
+**What a Kelley defender would say.** *"'Venturi' is just Kelley's name for Bernoulli's principle, and Bernoulli is correct: faster air, lower pressure. Quibbling over the name is pedantry."* Bernoulli's relation between speed and pressure does hold along streamlines outside the boundary layer, and the pressure difference across a spinning ball is real. The objection fails on two counts. First, the name carries a mechanism, a constriction that speeds the flow, and that mechanism is absent; a reader who takes it seriously will expect the force to depend on the gap between the ball and something else, which it does not. Second, and more important, a pure speed-pressure picture predicts that lift always has the sign of the spin. The reverse Magnus effect measured by Lyu and colleagues [@tgmLyu2020ReverseMagnus] shows that it does not, and only the boundary-layer account explains why. A mechanism that makes a wrong prediction is not a matter of naming.
+
+**Sensitivity.** The verdict does not depend on our flight model. It rests on the direction of the force, which every source agrees on, and on the mechanism, which is settled in the fluid-dynamics literature [@tgmBearman1976; @tgmMehta1985; @tgmMehtaPallis2001]. Had Kelley written "pressure difference" without "Venturi", the claim would be Supported.
+
+### Low Spin, No Spin and Overspin: C02-07 {#sec-ch11-c0207}
+
+@fig-ch11-spin-trajectories launches the same ball at 70 m/s and 11° with backspin from 3,500 rpm down to zero, and with 1,500 rpm of topspin. Carries are 219, 214, 202, 173 and 116 m for 3,500, 2,500, 1,500, 500 and 0 rpm of backspin, and 66 m with topspin; the apex falls from 33 m to 7 m with no spin and 3 m with topspin. Below about 2,500 rpm at launch speed, $S$ is below the range of the coefficient fit and the curves are extrapolations, but the qualitative result is robust: lift falls smoothly to zero with spin, and changes sign with topspin.
+
+![Less Spin Means Less Lift, Not Wobble](figures/ch11-spin-trajectories.png){#fig-ch11-spin-trajectories fig-alt="Side-view trajectories of a ball launched at 70 metres per second and 11 degrees. With 3,500 rpm of backspin it carries 219 metres with an apex of 33 metres; 2,500 rpm carries 214; 1,500 rpm 202; 500 rpm 173; zero spin a low smooth arc to 116 metres; and 1,500 rpm of topspin a very low arc that lands at 66 metres. All trajectories are smooth."}
+
+<!-- Figure generated by src/tools/tgm_review/ch11_flight.py::plot_spin_trajectories; Smits-Smith coefficients as reproduced in tgmMehtaPallis2001; 4 %/s spin decay (tgmLyu2018StillAir); air density assumed. Low-spin curves extrapolate the coefficient fit. -->
+
+**Steelman.** Kelley was right that backspin is essential for a long, high drive and that a ball with overspin dives. There is also a real phenomenon behind "wobble": a ball that is not spinning at all can move erratically. Watts and Sawyer measured the forces on a slowly rotating baseball and showed that the seams, as they turn, produce lateral forces that change during flight, the knuckleball [@tgmWattsSawyer1975Knuckle]. The same mechanism, asymmetric boundary-layer separation caused by surface features on a ball that is not spinning fast enough to average them out, is also behind the swing of a cricket ball, whose seam trips the boundary layer on one side only [@tgmMehtaPallis2001]. A golf ball's dimples are designed to be symmetric, but a ball launched with almost no spin could in principle show small unsteady forces of the same kind.
+
+**Test.** That steelman does not rescue the claim as stated. First, Kelley says the ball wobbles *without backspin*, not with near-zero spin. Every ball struck by a lofted club leaves with substantial backspin by @eq-ch10-oblique; a ball with low backspin, say 1,000 to 1,500 rpm off a driver, is spinning far too fast to knuckle, and our model and the wind-tunnel data behind it show it flying a smooth, low arc. Second, we found no published measurement of knuckling in golf balls; the evidence is for seamed balls. Third, "overspin has no lift" understates the effect: topspin gives *negative* lift, pushing the ball down, as in @fig-ch11-spin-trajectories. Finally, the duck hook is not an overspin shot. A ball struck with a lofted face leaves with backspin; a duck hook is a ball launched low and left, with a face closed to the path, so that its backspin axis is tilted steeply left and much of its "lift" acts sideways. Topspin off a club face is possible only when the ball is struck above its equator, for example by the leading edge in a topped shot.
+
+::: {.callout-important}
+## Verdict: Contradicted (C02-07)
+Low backspin gives low lift and a smooth, low flight, not erratic wobble; knuckling needs near-zero spin and is documented for seamed balls, not golf balls. A ball with topspin does have no upward lift, as Kelley says, but it is actually pushed down. The duck hook is a backspinning ball on a steeply tilted spin axis, not an overspin shot.
+:::
+### Sensitivity of the Verdict on Spin {#sec-ch11-c0207-sensitivity}
+
+Two parts of our argument rest on assumptions, so we checked how the verdict would change if they failed.
+
+**Low-spin coefficients.** Below about 2,500 rpm at drive speed the coefficient fit is extrapolated, and measured lift at low spin may be smaller than the fit predicts, or even negative at low speed [@tgmLyu2018StillAir; @tgmLyu2020ReverseMagnus]. Suppose the worst case, that lift vanishes entirely below 1,500 rpm. Then the 500 rpm drive in @fig-ch11-spin-trajectories would fly like the zero-spin drive: lower and shorter, but no less smooth. Smoothness is not an output of our model that could be wrong in this way; it follows from the forces being steady, and the question is only whether a golf ball with low spin experiences unsteady forces.
+
+**Could a low-spin golf ball knuckle?** Knuckling needs the surface features to stay in roughly the same place relative to the flow for a large part of the flight, so that their asymmetry is not averaged out. Watts and Sawyer showed that the lateral force on a knuckleball depends on the orientation of its seams, which changes only slowly because the ball barely rotates on its way to the plate [@tgmWattsSawyer1975Knuckle].
+ A golf ball with 1,000 rpm of backspin turns about 100 times in a six-second flight. Even at 100 rpm it would turn ten times. Only a ball struck with almost no spin at all could knuckle, and a ball struck by a lofted face does not leave with almost no spin (@eq-ch10-oblique). A ball struck by a putter or a bladed shot is a possible exception; we found no measurement either way.
+
+The verdict, Contradicted, would change only if knuckling were measured in golf balls at the spin rates of full shots. We consider that very unlikely, but it is the experiment that would settle it (@sec-ch16-agenda).
+
+**What a Kelley defender would say.** *"Kelley says the dimples 'magnify control of the wobble'. He means the dimples stabilise the flight, which is true."* Dimples do stabilise flight, by fixing the point where the boundary layer separates, and they cut drag and increase lift [@tgmChoi2006]. If that is what the sentence means, it is correct. But it is attached to a claim that a ball *without backspin* wobbles erratically, and that claim is still false: a ball with low backspin flies smoothly whether its dimples are there or not; dimples change how far, not how steadily.
+

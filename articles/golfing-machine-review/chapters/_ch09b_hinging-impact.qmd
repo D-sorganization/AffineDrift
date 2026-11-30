@@ -1,0 +1,119 @@
+### Same RPM as the Left Arm: C02-17 {#sec-ch09-rpm}
+
+::: {.callout-note}
+## In Layman's Terms
+Hold your left arm straight out in front of you with a club in your hand and the wrist flat. Now, without bending the wrist backwards or forwards, let the club swing down from pointing at the sky to pointing at the ground. It can: the wrist "uncocks" sideways, toward the little-finger side. A flat wrist locks only one of the wrist's two hinges. That second, unlocked hinge is how the club overtakes the arm in the downswing, and why the clubhead moves so much faster than the hands.
+:::
+
+**What Kelley says.** In 2-G Kelley says that, because of the flat left wrist, the club must always travel at the same RPM as the left arm [@tgmKelley2006, sec. 2-G, p. 27 of our copy]. <!-- VERIFY-PAGE --> 2-P makes the same claim about the hands and the clubhead [@tgmKelley2006, sec. 2-P, p. 41 of our copy]. <!-- VERIFY-PAGE --> @sec-ch06-assessment records the ledger verdicts on both. This section adds the anatomical reason the orbital reading fails, because it follows directly from the wrist kinematics above.
+
+A flat wrist fixes flexion and extension. It does not fix radial and ulnar deviation, the motion Kelley himself calls cocking and uncocking. In the plane of the swing, the angle between the lead arm and the shaft is set by deviation, and its rate of change is the difference between the two angular velocities:
+
+$$
+\omega_{\text{club}} = \omega_{\text{arm}} + \dot{\theta}_{\text{wrist}} ,
+$$ {#eq-ch09-rpm}
+
+where $\dot{\theta}_{\text{wrist}}$ is the rate of uncocking. "Same RPM" in the orbital sense requires $\dot{\theta}_{\text{wrist}} = 0$, and every double-pendulum model of the swing gets its clubhead speed from a large positive $\dot{\theta}_{\text{wrist}}$ late in the downswing [@tgmCochran1968; @tgmJorgensen1999; @tgmSprigingsMackenzie2002]. In the shared baseline model the arm turns at about 11 rad/s (640 °/s) at impact and the club at about 34 rad/s (1,930 °/s); @sec-ch06 shows the full time histories. Measured kinematic sequences agree: the club still overtakes the arm late in the downswing [@tgmCheetham2008], and in elite golfers the segments peak in order out to the hands [@tgmTinmark2010].
+
+The context of 2-G supports a narrower reading, which @sec-ch06-assessment adopts as the charitable one: with the wrist Flat and Vertical, the face cannot turn relative to the lead forearm unless the forearm turns, so face roll keeps pace with forearm rotation. That is @eq-ch09-chain with the two wrist angles held fixed, and it is approximately true. The two readings are different claims about different rotations, and only the narrow one survives.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-17; Recorded in Chapter 6)
+On the roll reading, a flat and vertical lead wrist links face roll to forearm rotation, which is approximately right. On the orbital reading it fails: a flat wrist leaves radial and ulnar deviation free, and the club uncocks through that hinge to about three times the arm's angular speed at impact. The orbital claim is recorded as C02-30, Contradicted (@sec-ch06-assessment).
+:::
+
+### Where the Face's Roll Comes From: C02-18 {#sec-ch09-roll}
+
+Kelley's position in 2-G is that the face closes through impact because the torso turns and the arms orbit, not because the hands roll [@tgmKelley2006, sec. 2-G, p. 27 of our copy]. As noted above, he also allows a deliberate rotation of the hands, the Swivel, before impact.
+
+**Steelman.** The hands cannot roll by themselves. Pronation and supination happen in the forearm, and the forearm is carried by the upper arm, which is carried by the trunk. Kelley's claim is then a warning against a conscious hand action, together with an observation that the face closes relative to the target line simply because it is carried around a curved path by a rotating body. That observation is correct. A face that is square to an arc, and stays square to it, rotates relative to the ground at the same rate as the arc's tangent. With the baseline model's club rate of about 1,930 °/s at impact, the tangent of the arc turns by about 0.9° during a 0.45 ms contact, and in a swing plane inclined at 60° from the horizontal some of that rotation appears as face closure seen from above.
+
+**Test.** Kelley's attribution is an empirical claim about which joints supply the rotation, and he does not measure it. The face's angular velocity about the shaft is the sum of contributions along the whole chain:
+
+$$
+\boldsymbol{\omega}_{\text{face}} = \boldsymbol{\omega}_{\text{trunk}} + \boldsymbol{\omega}_{\text{arm/trunk}} + \boldsymbol{\omega}_{\text{forearm/arm}} + \boldsymbol{\omega}_{\text{hand/forearm}} + \boldsymbol{\omega}_{\text{shaft twist}} ,
+$$ {#eq-ch09-roll}
+
+each term a relative angular velocity. Nothing in mechanics forbids any term from being large. The second term, rotation of the lead arm at the shoulder, is anatomically an arm rotation, so in that sense Kelley is right that the arm supplies roll. The third term, forearm rotation, is what golfers normally mean by "rolling the hands". Three-dimensional forward-dynamics models represent the squaring of the face with several joint rotations rather than one [@tgmMacKenzie2009Model], and the shaft's own deflection and twist at impact also change face angle [@tgmMacKenzie2009Deflection]. How much each term contributes in real golfers is a measurable quantity, and the published literature we found does not settle the shares. Kelley's flat "not by the hands" cannot be accepted or rejected without that measurement.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-18)
+It is true that the hands cannot roll on their own and that a face carried around a rotating arc closes relative to the target line without any hand action. It is not established that forearm rotation contributes nothing, and Kelley's own Swivel admits it can. The face's rotation is a sum over the whole chain, @eq-ch09-roll, whose shares must be measured.
+:::
+
+### The Three Hinge Actions {#sec-ch09-hinges}
+
+Kelley's three Hinge Actions describe how the face's orientation changes relative to the plane of the swing through and after impact [@tgmKelley2006, secs. 2-G and 10-10, pp. 27-28 and photos 174-176 of our copy]. <!-- VERIFY-PAGE --> In modern terms they are three values of a single continuous quantity: the rate at which the face rotates about the shaft, relative to the plane, as the club passes the ball.
+
+- **Horizontal hinging** (Kelley's swinging door) keeps the face vertical to the ground through the follow-through. Relative to the inclined plane, the face closes.
+- **Vertical hinging** (the pendulum) keeps the face square to the plane, so that it ends up looking at the sky in a follow-through on a steep plane. Relative to the plane, the face does not close.
+- **Angled hinging** lies between the two.
+
+This is good geometry and useful vocabulary. It also gives a testable prediction. A golfer who swings with horizontal hinging should show a higher face-closure rate through impact, measured relative to the swing plane, than one who swings with vertical hinging. Modern launch monitors and inertial sensors on the club can measure face-closure rate, so the classification could be checked directly. We found no published study that has done so.
+
+What the hinge actions cannot do is control the ball during impact. That is the claim of 2-D, tested next.
+
+### Hinge Deviations During Impact: C02-13 {#sec-ch09-c0213}
+
+**What Kelley says.** In 2-D Kelley says that horizontal hinge deviations during impact change the ball's direction but not its trajectory, and vertical hinge deviations change its trajectory but not its direction [@tgmKelley2006, sec. 2-D, p. 23 of our copy].
+
+**Steelman.** Read as geometry, this is right. A rotation of the face about a vertical axis changes the face angle, which mainly changes the ball's start direction. A rotation about a horizontal axis along the face changes loft, which mainly changes launch angle and spin. @sec-ch11 quantifies both effects. Kelley's directional split is a fair first approximation, with one correction: a change of face angle also tilts the spin axis and so curves the ball, which changes the trajectory in the horizontal plane (@sec-ch11).
+
+**Test.** The problem is "during impact". Two numbers settle it.
+
+*How much can the face turn while the ball is on it?* Contact lasts about 0.45 ms for a driver [@tgmPenner2003]. The angle swept in that time is the product of the rotation rate and the contact time:
+
+$$
+\Delta\psi = \Omega\,\tau .
+$$ {#eq-ch09-sweep}
+
+The fastest rotation of the club in our model is its swing in the plane, about 1,930 °/s at impact. Over 0.40 ms, 0.45 ms and 0.50 ms of contact that gives 0.77°, 0.87° and 0.97°. Face rotation about the shaft is a different rotation, but no plausible face-closure rate is large enough to change this order of magnitude: it would need to be over 2,000 °/s just to reach one degree in contact. @fig-ch09-contact-rotation shows @eq-ch09-sweep and its consequence. If all of a 0.87° rotation were face rotation, and if the face at separation set the start line, the ball would start 2.7 m further left at 230 m than if the face had stayed frozen at its first-contact angle. The real effect is smaller. The ball's launch direction is set by the direction of the total impulse it receives, and in a rigid-body impact model that impulse is accumulated over the whole contact [@tgmTaylor2005]. If the face turns at a steady rate, the force-weighted mean face angle lies near the middle of the sweep, so the bound should be roughly halved. This halving is our modelling estimate, not a measured value.
+
+![Rotation During the Contact Interval and Its Largest Possible Effect](figures/ch09-contact-rotation.png){#fig-ch09-contact-rotation fig-alt="Two panels. Left: angle swept during ball contact against rotation rate from 0 to 3000 degrees per second, as three straight lines for contact times of 0.40, 0.45 and 0.50 milliseconds; at the model's club rate of about 1930 degrees per second the swept angle is 0.8 to 1.0 degrees. Right: the start-line offset at 230 metres that would result if all of that rotation were face rotation, rising linearly to about 4.5 metres at 3000 degrees per second, with about 2.7 metres at the model's rate."}
+
+<!-- Figure generated by src/tools/tgm_review/ch09_wrist.py::plot_contact_rotation; contact times bracket 420-480 us (tgmPenner2003); club rate from the shared dp_model baseline; face weight 0.76 from tgmWood2018FacePath; carry 230 m assumed. -->
+
+*Can the golfer change that rotation once contact has begun?* No. Any change to the head's rotation must arrive through the shaft. A bending disturbance travels along a shaft at a finite speed, and @sec-ch10-shaft shows that during a 0.45 ms contact only the last 9 to 13 cm of shaft can take part. The force the hands can send to the head in that time is a fraction of a percent of the force between ball and face. The rotation that happens during contact was therefore fixed before contact by the head's angular velocity going in, which was in turn set by everything the golfer did in the preceding tenths of a second.
+
+The defensible version of 2-D is a claim about the face's orientation and rotation rate at the moment of first contact, not a claim about deviations during impact. That version is the subject of the D-plane analysis in @sec-ch11.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-13)
+The geometric split is a fair first approximation: face-angle changes mainly move the start line and loft changes mainly move the launch angle, although face angle also tilts the spin axis and curves the ball. The timing is wrong. The face turns less than one degree while the ball is on it, that rotation is set by the head's motion before contact, and the hands cannot alter it in time. Hinge actions matter only through how the face arrives at the ball. Ledger change: from Contradicted (provisional) to Partly supported.
+:::
+
+**What a Kelley defender would say.** *"Kelley's 'during impact' means the impact zone, the last few inches before and after the ball, not the half-millisecond of contact. Read that way, hinge deviations do change direction and trajectory."* This is the strongest defence, and if it is right the claim is supported as geometry. But TGM distinguishes impact from the approach to it elsewhere, defines an "Impact Interval", and in 2-E speaks of what the golfer can do while the ball is on the face (@sec-ch10-shaft). The text supports the narrow reading at least as well as the broad one. Under the broad reading the verdict would rise to Supported; under the narrow reading it is Partly supported. We chose the narrow reading because it is the one that leads to instructions, such as holding the face through the ball, that cannot work.
+
+**Sensitivity.** The time-scale argument does not depend on our model. With any contact time between 0.40 and 0.50 ms [@tgmPenner2003] and any rotation rate up to 2,000 °/s, the face turns less than one degree in contact (@eq-ch09-sweep). Even if the face did turn a full degree, with a face weight of 0.76 [@tgmWood2018FacePath] the start line would move by about 0.8°, and that rotation would have been set before contact began.
+
+### What Survives for Coaching {#sec-ch09-survives}
+
+- **The flat left wrist as a gateway.** A consistent lead-wrist angle at impact removes one source of variation in loft and face angle, and @eq-ch09-split explains why the effect lands mainly on loft when the hand is near Vertical. As a checkpoint it is sound.
+- **The three wrist families.** Kelley's Horizontal, Vertical and Rotational conditions are the three anatomical rotations of the hand, correctly identified. Teachers can map them to flexion and extension, deviation and forearm rotation without losing anything.
+- **Hinge actions as face-closure rate.** The door, pendulum and angled hinges are a useful vocabulary for the face's rotation relative to the plane, and they make a testable prediction about face-closure rate.
+
+What does not survive is the idea that wrist action during the contact interval steers the ball, and the claim that a flat wrist makes the club and arm rotate together.
+
+### What This Shows and What It Does Not {#sec-ch09-caveats}
+
+::: {.callout-note}
+## What This Shows
+- Kelley's wrist taxonomy maps one to one onto the three anatomical rotations of the hand, and a flat lead wrist with a Vertical hand sends wrist errors mainly into loft (@eq-ch09-split).
+- A flat wrist does not make the club rotate at the arm's orbital rate. Uncocking through radial and ulnar deviation is free, and the club reaches about three times the arm's angular speed at impact; only the narrower roll reading of 2-G survives.
+- The face rotates by less than one degree during contact, and that rotation is fixed before contact.
+:::
+
+::: {.callout-note}
+## What This Does Not Show
+- It does not show what share of face closure comes from the trunk, the arm, the forearm or the shaft in real golfers. That needs measurement with markers or sensors on the arm, hand and club.
+- It does not show that a flat lead wrist at impact is the best or only way to deliver the face; grip and forearm rotation can compensate for a different wrist angle.
+- @eq-ch09-split is a small-angle geometric model, not a fit to measured swings, and the 1,930 °/s rate comes from a planar model, not from a measured face-closure rate.
+:::
+
+### Further Reading {#sec-ch09-reading}
+
+- **Nesbit (2005)** [@tgmNesbit2005Kinetic]: a full-body kinematic and kinetic study of the swing that highlights the wrists' role in generating speed and orienting the face.
+- **Sprigings and Neal (2000)** [@tgmSprigingsNeal2000] and **Sprigings and Mackenzie (2002)** [@tgmSprigingsMackenzie2002]: simulations of wrist torque and delayed release.
+- **Betzler et al. (2012)** [@tgmBetzler2012]: shaft stiffness, clubhead presentation and wrist kinematics measured together.
+- **Roberts et al. (2001)** [@tgmRoberts2001]: how short ball contact really is.
+- **Wood, Henrikson and Broadie (2018)** [@tgmWood2018FacePath]: how much of a face-angle change shows up in the start line.

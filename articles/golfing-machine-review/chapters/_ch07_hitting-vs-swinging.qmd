@@ -1,0 +1,186 @@
+## Hitting Versus Swinging {#sec-ch07}
+
+::: {.callout-note}
+## Key Takeaways
+- The club receives energy in only four ways: the pull of the hands along the shaft, their push across it, the twisting couple of the hands, and gravity. This split is exact and measurable.
+- In a pure swing the pull along the shaft supplies 89 to 95 percent of the club's energy across all our sensitivity cases. Even then the hands supply a couple before release, though while the wrist angle is held that couple passes energy from arm to club rather than adding any.
+- Adding a push from the wrists after release turns the dial smoothly toward hitting and adds speed. Nothing in the mechanics stops a golfer doing both, so Kelley's claim that the two procedures are mutually exclusive fails.
+- TGM's machine is driven through impact by a force toward the plane line. The force that actually does the work near impact points the other way, from the clubhead toward the hands.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley divided golfers into two camps. *Hitters* drive the club with a push from the right arm, like pushing an axe handle. *Swingers* drive it with a pull, like swinging a weight on a rope. He said the two methods cannot be combined.
+
+There is a real difference underneath. A rope can only pull along its length; a rigid handle can also push sideways and twist. So for any swing we can ask how much of the club's energy came from pulling along the shaft and how much from pushing across it or twisting it at the wrists. We answered that for a pure "rope" swing and for two "axe" swings with extra twist from the wrists.
+
+The methods turn out to be mixed in every swing. Even the rope swing needs the hands to hold the wrist angle early on, and even the hardest axe swing gets about two thirds of its energy from the pull along the shaft. Hitting and swinging are two ends of one scale.
+:::
+
+### What the Book Claims {#sec-ch07-claims}
+
+In 10-19-0 Kelley classifies the loading of the club into procedures that differ in how the club is accelerated, and says they are mutually exclusive: both cannot be applied at the same time [@tgmKelley2006, sec. 10-19-0, photo 202 of our copy]. <!-- VERIFY-PAGE --> Hitting uses drive loading, the axe handle technique, an out-and-out right-arm thrust against the club; swinging uses the rope handle, in which the club is pulled and accelerated longitudinally [@tgmKelley2006, sec. 10-19-A, photo 203 of our copy; @tgmKelley2006, Glossary, photo 246 of our copy] <!-- VERIFY-PAGE -->. Kelley summarises the distinction as push or pull [@tgmKelley2006, sec. 10-19-0, photo 202 of our copy] <!-- VERIFY-PAGE -->. Two features of the machine in 1-L bear on it: no part of the lever assembly can move ahead on its own, and it travels in a circle whatever drives it; and through impact the lever assembly must be propelled by a force that acts in the plane and is directed toward the plane line [@tgmKelley2006, sec. 1-L, p. 11 of our copy].
+
+Ledger entries: C10-01, C01-07 and C01-08.
+
+### The Mechanics, Stated Properly {#sec-ch07-mechanics}
+
+The club, considered as a free body, is acted on by exactly three things: the force of the hands at the grip, the couple (net torque) of the hands, and gravity. By @eq-ch03-power its kinetic energy changes at the rate
+
+$$
+\frac{\mathrm{d}T_c}{\mathrm{d}t}
+= \underbrace{F_r\,(\mathbf{v}_w\cdot\mathbf{e}_r)}_{\text{pull along shaft}}
++ \underbrace{F_t\,(\mathbf{v}_w\cdot\mathbf{e}_t)}_{\text{push across shaft}}
++ \underbrace{\tau_h\,\omega_c}_{\text{hand couple}}
++ \underbrace{m_c\,\mathbf{g}\cdot\mathbf{v}_G}_{\text{gravity}} ,
+$$ {#eq-ch07-partition}
+
+where the grip force is split as in @eq-ch04-grip-power, $\tau_h$ is the couple of the hands on the club and $\omega_c$ the club's angular velocity [@tgmTaylor2005]. This decomposition is exact: the four terms sum to the rate of change of the club's kinetic energy at every instant, and the automated tests confirm that their time integrals sum to the club's kinetic energy at impact to within one percent. It is the same kind of decomposition used in the energy analyses of Nesbit and Serrano and of Sprigings and Mackenzie [@tgmNesbitSerrano2005; @tgmSprigingsMackenzie2002].
+
+@eq-ch07-partition gives Kelley's distinction a precise form. A rope handle can transmit only the first term: tension along its length, no cross-shaft force, no couple. A rigid handle can transmit all three. A pure swing in the rope-handle sense would have $F_t = 0$ and $\tau_h = 0$; any push across the shaft or couple at the hands is a hitting contribution. Note that the decomposition depends on the reference point: we resolve forces at the grip, which is where the hands act, and that is the physically natural choice.
+
+#### Deriving the Partition Step by Step
+
+@eq-ch07-partition follows from the work-energy theorem for a rigid body in three steps [@tgmTaylor2005].
+
+1. The club's kinetic energy is $T_c = \tfrac12 m_c v_G^2 + \tfrac12 I_G \omega_c^2$, where $v_G$ is the speed of its centre of mass and $I_G$ its moment of inertia about that centre.
+2. Differentiating, $\mathrm{d}T_c/\mathrm{d}t = m_c \mathbf{a}_G\cdot\mathbf{v}_G + I_G\,\omega_c\dot\omega_c$. Newton's second law for the centre of mass and the angular-momentum equation about it replace $m_c\mathbf{a}_G$ by the sum of external forces, and $I_G\dot\omega_c$ by the sum of external moments about $G$.
+3. The external loads are the grip force $\mathbf{F}$ acting at the wrist point, the hands' couple $\tau_h$, and gravity $m_c\mathbf{g}$ acting at $G$. The velocity of the wrist point is $\mathbf{v}_w = \mathbf{v}_G + \boldsymbol\omega_c \times \mathbf{r}_{G\to w}$, so the force's power about $G$, plus the power of its moment, collapses to $\mathbf{F}\cdot\mathbf{v}_w$. This leaves $\mathrm{d}T_c/\mathrm{d}t = \mathbf{F}\cdot\mathbf{v}_w + \tau_h\omega_c + m_c\mathbf{g}\cdot\mathbf{v}_G$. Resolving $\mathbf{F}$ along and across the shaft gives the four terms.
+
+The derivation has a consequence that is easy to miss. A force can do work on the club only if the point where it acts is moving in the force's direction. Tension along the shaft does work only when the hands move along the shaft, away from the clubhead.
+
+#### A Worked Example at the Moment of Peak Power
+
+The pull's power peaks 203 ms into the baseline downswing, 47 ms before impact. At that instant the hands pull on the club with a tension of 225 N. The wrist point is moving at 9.5 m/s, and 8.6 m/s of that is along the shaft, directly away from the clubhead. The power is therefore $225 \times 8.6 \approx 1{,}950$ W, almost two kilowatts delivered through the shaft's tension. At impact the tension has risen to 334 N, but the hands' velocity along the shaft has fallen to 2.0 m/s of their 7.0 m/s, so the power has dropped to 655 W. The peak tension and the peak power do not coincide. Tension measures how hard the club is pulling on the hands (@sec-ch04); power measures how much of that pull is being turned into clubhead speed. Kelley's rope handle can deliver all of the second only if the hands keep moving along the rope's direction, which is what a well-timed hand path achieves [@tgmNesbitMcGinnis2009; @tgmMiura2001].
+
+### Evidence {#sec-ch07-evidence}
+
+#### Where the Club's Energy Comes From
+
+@fig-ch07-power-partition shows the four power terms of @eq-ch07-partition through the baseline downswing, in which the wrist is held until natural release and then left free. Before release, the hand couple supplies power to the club (the hands push the club forward to hold the angle, @sec-ch06), and the pull along the shaft begins to grow. That power is not muscular work at the wrist. While the angle is held the same couple takes equal power from the arm, so the joint's net power, torque times the rate of change of the wrist angle, is zero; the couple routes the arm's energy into the club [@tgmSprigingsMackenzie2002]. After release the hand couple is zero, the push across the shaft is tiny and slightly negative, and the pull along the shaft delivers nearly all the power, peaking near 2 kW about 50 ms before impact. Integrated from the top to impact, the pull along the shaft supplies 212 J of the club's 231 J (92 percent), the hand couple 14.5 J, gravity 6.5 J and the push across the shaft −2.3 J.
+
+![Power Delivered to the Club by Each Agent](figures/ch07-power-partition.png){#fig-ch07-power-partition fig-alt="Line chart of power delivered to the club, in kilowatts, against time over the 250 millisecond downswing. The pull along the shaft rises from zero to a peak of about 1.95 kilowatts near 200 milliseconds and falls to about 0.65 at impact. The hand couple supplies up to about 0.2 kilowatts before natural release at 107 milliseconds and zero afterwards. Gravity and the push across the shaft stay close to zero throughout."}
+
+<!-- Figure generated by src/tools/tgm_review/ch07_hitting.py::plot_power_partition; totals from energy_partition(). -->
+
+The dominance of the pull along the shaft agrees with Sprigings and Mackenzie, who found that the main source of power delivered to the club was the passive joint force at the wrist [@tgmSprigingsMackenzie2002]. It is the physical core of Kelley's swinging: the club is driven, late in the downswing, almost entirely by the hands pulling along the shaft while they move, which is why the inward pull of @sec-ch04 adds speed.
+
+#### A Pure Swing and Two Hits
+
+To test whether hitting and swinging are exclusive, we repeat the analysis with a constant wrist couple of 10 or 20 N·m added after release, in the uncocking direction, the kind of active right-hand thrust Kelley associates with hitting. Representing hitting as a pure couple is our assumption. Kelley's thrust is delivered by the right hand, which sits below the lead hand on the grip, and a push there is mechanically a force at that point: equivalent to the same force acting at the wrist plus a couple equal to the force times the distance between the hands. The couple is what we model. The force at the wrist adds a small cross-shaft push of the kind that @eq-ch07-partition already tracks, and since the cross-shaft term carries little power in every case below, we do not expect it to change the conclusions. @fig-ch07-hit-vs-swing compares the three cases.
+
+![Sources of Club Energy for a Pure Swing and Two Hits](figures/ch07-hit-vs-swing.png){#fig-ch07-hit-vs-swing fig-alt="Stacked bar chart of work done on the club from the top to impact, in joules, for three post-release wrist torques. At 0 newton metres the club gains 231 joules, almost all from pull along the shaft, with a small hand-couple share. At 10 newton metres it gains 243 joules, about 185 from pull and 49 from the hand couple. At 20 newton metres it gains 256 joules, about 161 from pull and 83 from the hand couple. Gravity and push across the shaft are small in all cases."}
+
+<!-- Figure generated by src/tools/tgm_review/ch07_hitting.py::plot_hit_vs_swing; HIT_LEVELS are assumptions. -->
+
+| Post-release wrist couple | Club energy at impact | Pull along shaft | Hand couple | Push across shaft | Gravity |
+|---|---|---|---|---|---|
+| 0 N·m (pure swing) | 231 J | 212 J (92%) | 14.5 J | −2.3 J | 6.5 J |
+| 10 N·m | 243 J | 185 J (76%) | 49 J | 1.8 J | 6.5 J |
+| 20 N·m | 256 J | 161 J (63%) | 83 J | 5.8 J | 6.5 J |
+
+: Work Done on the Club From the Top to Impact {#tbl-ch07-partition}
+
+Three things stand out. First, every case mixes the mechanisms. The pure swing needs a hand couple before release, and the hardest hit still gets nearly two thirds of its energy from the pull along the shaft. Second, the mechanisms interact rather than add. The 20 N·m couple does 83 J of work on the club but raises its final energy by only 26 J, because applying it changes the club's motion relative to the arm and so reduces the work done by the pull. Third, applying both at once is not only possible but beneficial in this model: each extra newton-metre of couple adds clubhead speed (@fig-ch06-wrist-torque), in line with the simulation results of Sprigings and Neal [@tgmSprigingsNeal2000].
+
+The interaction can be traced term by term. Going from the pure swing to the 20 N·m hit, the hand couple's work rises by 68.6 J, the push across the shaft adds 8.1 J and gravity is unchanged, but the pull along the shaft does 51.0 J less work. The net gain is 25.8 J (from 230.7 to 256.5 J), about a third of what the couple alone delivered. The couple closes the wrist angle faster (@fig-ch06-cock-angle), so the club reaches impact sooner, after a shorter period of pulling, and with the hands moving less directly along the shaft.
+
+@fig-ch07-continuum extends the comparison to nine wrist-torque levels, from −10 N·m (resisting release) to +30 N·m. The hand couple's share of the club's energy rises from −9 percent to 43 percent, and impact speed from 43.4 to 48.6 m/s. Both rise smoothly, in steps of 5 to 7 percentage points and 0.5 to 0.8 m/s per 5 N·m. There is no threshold at which one mechanism switches off and the other on, and no gap that would mark the two procedures as separate kinds. In this model, a swinger and a hitter are two settings of the same dial.
+
+![Hand-Couple Share of Club Energy and Impact Speed Across Wrist Torques](figures/ch07-continuum.png){#fig-ch07-continuum fig-alt="Line chart with two vertical axes against post-release wrist torque from minus 10 to plus 30 newton metres. The hand couple's share of club energy rises steadily from about minus 9 percent to about 43 percent, passing about 6 percent at zero torque. Clubhead speed at impact, on the right axis, rises steadily from about 43.4 to about 48.6 metres per second. Neither curve has a jump or gap."}
+
+<!-- Figure generated by src/tools/tgm_review/ch07_hitting.py::plot_continuum; levels CONTINUUM_LEVELS are assumptions. -->
+
+#### The Hub Moves and the Path Is Not a Circle
+
+In our model the hub is fixed, by assumption, and even so the clubhead does not move in a circle. Its distance from the hub grows from 1.28 m at the top (wrist cocked at 90 degrees) to 1.72 m at impact, as the wrist uncocks. In real swings the hub itself moves on a path of continuously changing radius with a moving centre of curvature, and Nesbit and McGinnis found that a non-circular hub path delivered more clubhead speed for less load on the golfer than a constant-radius one [@tgmNesbitMcGinnis2009]; optimising the hand path increased clubhead speed for all four subjects in a later study [@tgmNesbitMcGinnis2014]. Miura's inward pull, which @sec-ch04 reproduced, is one specific non-circular motion of the hub that adds speed [@tgmMiura2001].
+
+#### How Robust Is the Partition?
+
+We repeated the partition for each of the ten sensitivity cases of @sec-ch05-model, for a pure swing and for a 20 N·m hit (`ch07_hitting.partition_sensitivity()`). In the pure swing the pull along the shaft supplies between 89 percent (initial wrist cock 75 degrees) and 95 percent (no gravity) of the club's energy, and the pre-release hand couple between 5 and 8 percent. In the 20 N·m hit the pull still supplies between 55 percent (shoulder torque reduced by 20 percent) and 69 percent (shoulder torque increased by 20 percent), and the couple between 28 and 39 percent. In every case the four terms balance the club's energy gain to better than 0.1 percent. None of the three verdicts below depends on a particular parameter choice: the pull dominates a pure swing, a pure swing still needs a couple, and the mechanisms mix in every hit. What the parameters do change is how much of a hit's energy the couple provides. A weaker body drive makes the hands' contribution relatively larger, as Sprigings and Neal's simulations also suggest [@tgmSprigingsNeal2000].
+
+### Assessment {#sec-ch07-assessment}
+
+#### Hitting and Swinging as Exclusive Procedures: C10-01
+
+The steelman is real and worth stating clearly. There is a physical difference between driving a club by tension along the shaft (what a rope can do) and driving it by force across the shaft and by a couple (what only a rigid handle can do). @eq-ch07-partition makes the difference exact and measurable, and instrumented grips or inverse dynamics could measure where any golfer's swing lies [@tgmNesbit2005Kinetic; @tgmNesbitSerrano2005]. Kelley deserves credit for identifying a dimension along which swings genuinely differ, and his push-or-pull summary names its two ends.
+
+What does not survive is exclusivity. The two kinds of force are not alternatives; they are components of a single force and couple that the hands always exert, and both are present in every swing we simulated. The pure swing requires a substantial couple before release; adding a couple after release while the pull continues is entirely possible and, in our model and in Sprigings and Neal's, adds speed [@tgmSprigingsNeal2000]. A golfer can lean toward one end or the other, but there is no mechanical barrier between them, and the evidence suggests the most effective swings use both at different times.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C10-01)
+The distinction between driving the club by pull along the shaft and by push or couple across it is real and can be measured exactly (@eq-ch07-partition). The claim that the two are mutually exclusive is not supported: every simulated swing mixes them, a pure swing needs a hand couple before release, and adding a couple after release while the pull continues increases clubhead speed [@tgmSprigingsNeal2000].
+:::
+
+#### What a Kelley Defender Would Say (C10-01)
+
+*Defence.* Kelley's exclusivity is about intention and technique, not about the forces present. A golfer cannot simultaneously concentrate on pulling a rope and thrusting an axe, so a stroke must be organised around one or the other. The mixture in the physics does not refute a claim about how a stroke should be learned and executed.
+
+*Rebuttal.* This is a reasonable claim about motor control, but it is a different claim from the one in 10-19-0, which says the two cannot be applied together [@tgmKelley2006, sec. 10-19-0, photo 202 of our copy] <!-- VERIFY-PAGE -->. Read as a claim about attention, it predicts that golfers instructed to combine the two would perform worse than those instructed in one. That is testable and untested. The research on attentional focus suggests that the content of a golfer's attention does affect performance, though recent meta-analyses have questioned the size of the effect [@tgmWulf2013; @tgmMcKay2024]. Read as a claim about mechanics, which is how TGM presents it, exclusivity is false in every case we simulated.
+
+#### No Portion Swings Forward Independently; It Moves in a Circle: C01-07
+
+The first half of the claim has a trivial true reading (the club cannot accelerate without forces from the hands, by @eq-ch03-newton2) and a substantive false one. The club does swing forward relative to the arm, at three times the arm's angular speed by impact (@sec-ch06), and in the free phase it does so with no torque at the wrist at all, driven only by the force at the grip. That is the motion Kelley's word overtaking describes; it is hard to see how it could be called anything but swinging forward independently of the arm's rotation. The second half is false in our model, where the clubhead's distance from the fixed hub changes by more than 40 cm during the downswing, and false in measured swings, where the hub path is itself non-circular and its shape matters for clubhead speed [@tgmNesbitMcGinnis2009; @tgmNesbitMcGinnis2014].
+
+::: {.callout-important}
+## Verdict: Contradicted (C01-07)
+The club swings forward relative to the arm, reaching three times its angular speed by impact, without any wrist torque. The clubhead path is not a circle even about a fixed hub, and measured hub paths are non-circular, with their shape affecting clubhead speed [@tgmNesbitMcGinnis2009; @tgmNesbitMcGinnis2014].
+:::
+
+#### What a Kelley Defender Would Say (C01-07)
+
+*Defence.* Kelley's circle is an idealisation, like the frictionless plane of a physics textbook, and no portion swinging forward independently means only that nothing moves without being driven.
+
+*Rebuttal.* Idealisations are useful when the error they introduce is small compared with the effect being explained. Here the clubhead's distance from a fixed hub changes by 44 cm, a third of the club's length, and the departure from a circle is the very mechanism (@fig-ch05-energy-flow, @sec-ch04) by which energy moves from the arm to the club. A circle about a fixed hub would have no such transfer. As for the second half, a club that swings forward in the free phase with zero wrist torque is driven only by a force at the grip that is almost exactly along the shaft. In what sense it is not swinging forward independently of the arm, TGM does not say.
+
+#### Driven Through Impact by a Force Toward the Plane Line: C01-08
+
+Two problems arise, one about impact and one about direction. During the 0.45 ms of contact the hands cannot drive the club in any useful sense (@sec-ch03). Before contact, the force of the hands on the club near impact is overwhelmingly a tension along the shaft, pulling the club toward the hands (@sec-ch04). If the shaft points at the plane line, as Kelley's own machine requires, that force points away from the plane line, not toward it. The charitable reading is that "on-plane force moving toward the plane line" describes the hands' motion or the direction of the club's travel, not the force. The planar model is planar by construction, so the force is certainly in the plane there; but the mechanism that drives the club through the last part of the downswing is a pull directed away from the ball, while the hands move so that this pull does work (@eq-ch04-grip-power), not a push toward the ball.
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C01-08)
+The club is not driven through impact: the grip's contribution during contact is negligible. Before contact, the dominant force of the hands on the club is a tension pulling the club toward the hands, directed away from the plane line, and the club gains energy because the hands move while they pull [@tgmMiura2001; @tgmSprigingsMackenzie2002]. TGM's description reverses the direction of the force that does the work.
+:::
+
+#### What a Kelley Defender Would Say (C01-08)
+
+*Defence.* The force toward the plane line is the force the golfer applies to the hands, through the arms, not the force of the hands on the club. The golfer drives the hands down toward the ball, and the club follows.
+
+*Rebuttal.* This is the most plausible reading, and with it the claim becomes a statement about the arm's motion, which is roughly correct: the hands do move down and toward the ball through much of the downswing. But it no longer describes what drives the club, which is what 1-L is about [@tgmKelley2006, sec. 1-L, p. 11 of our copy]. Around 50 ms before impact, most of the hands' velocity is along the shaft, away from the clubhead, and that component is what makes the tension do work. A golfer who took the claim literally and pushed the hands toward the ball through impact would reduce that component, and with it the energy the pull delivers.
+
+### Muscles, Hitters and Swingers {#sec-ch07-muscles}
+
+TGM extends the distinction to muscles. In 2-M-3 Kelley assigns hitters' power almost entirely to the right triceps and pectoral muscles and describes swingers' left-arm power as coming with body momentum [@tgmKelley2006, sec. 2-M-3, pp. 37-38 of our copy]. <!-- VERIFY-PAGE --> Statements of this kind cannot be tested by a model like ours, and they are harder to test than they look. Joint torques can be computed from motion and force data by inverse dynamics, as Nesbit did for a large sample of golfers [@tgmNesbit2005Kinetic], but many muscles cross each joint, so a given joint torque can be produced by many different combinations of muscle forces. Attributing a swing's power to particular muscles requires electromyography combined with musculoskeletal modelling, and even then the answer depends on modelling assumptions. TGM's muscle assignments are best read as coaching cues about what a golfer should feel, not as claims about which muscles do the work.
+
+The electromyographic evidence that exists does not suggest a right-sided power source in skilled players. Jobe and colleagues recorded shoulder muscles on both sides in seven professional golfers. Pectoralis major and latissimus dorsi were markedly active on both sides during the acceleration phase, and the deltoids were largely inactive [@tgmJobe1986]. The study did not classify its golfers as hitters or swingers, so it cannot test Kelley's claim directly. It does show that the trailing-side pectoral muscle Kelley names is active, together with its lead-side counterpart and the latissimus dorsi. The redundancy problem also limits what such recordings can prove. Because many muscles can produce the same joint torque, the forces in individual muscles have to be estimated by an optimisation criterion, and different criteria give different answers [@tgmCrowninshield1981].
+
+### A Test That Could Settle It {#sec-ch07-test}
+
+Kelley's claim and our alternative make different predictions that a single instrument could check. A grip-mounted six-axis load cell, or a strain-gauged shaft combined with motion capture, can measure the force and couple of the hands on the club throughout the downswing, and hence each term of @eq-ch07-partition [@tgmBetzler2012; @tgmNesbitSerrano2005].
+
+- **If hitting and swinging are distinct, non-mixable procedures,** then across a large sample of skilled golfers the share of club energy delivered by the post-release couple should fall into two separate clusters, near zero for swingers and substantial for hitters, with few golfers in between.
+- **If they are ends of a continuum,** as our analysis suggests, the share should be distributed continuously, every golfer should show a pre-release holding couple, and the pull along the shaft should supply most of the club's energy for everyone.
+
+Either result would be informative, and the first would be a striking confirmation of a central idea in TGM. The point of stating the test is that Kelley's distinction, unlike many claims in the book, is precise enough to be tested. We have not found a study that has done so.
+
+### A Note on History: The Weight on a String {#sec-ch07-history}
+
+The rope-handle image predates TGM by decades. The teacher Ernest Jones, whose book *Swinging into Golf* appeared in 1937, taught that the greatest force a golfer can create is centrifugal. In a 1949 magazine article he described demonstrating it by whirling a weight on the end of a string, then swinging it to and fro to show what swinging meant [@tgmJones1949]. Jones's string, like Kelley's rope, can transmit only tension, and the demonstration captures the physics of @fig-ch07-power-partition well: the hand at the end of the string supplies energy by moving while it pulls. The same article also shows how loosely physical terms were used in instruction. It defines force as speed times weight (that is momentum, not force), and it states that a swing, like a pendulum, takes the same time whatever its length, so a longer swing is faster [@tgmJones1949]. A pendulum's period is independent of amplitude only for small swings [@tgmTaylor2005], and a golf swing is driven, not a free pendulum. Kelley inherited both the useful image and the habit of borrowing physics vocabulary without its definitions. TGM's achievement was to try to make the vocabulary systematic, and its failure, as this chapter shows, was to stop short of the equations that would have tested it.
+
+### Steelman: The Axe and the Rope {#sec-ch07-steelman}
+
+The axe-handle and rope-handle images are among the most vivid in TGM, and the physics behind them is better than the exclusivity claim built on them. A rope transmits only tension; a handle transmits tension, shear and couple. The power each delivers to the club can be computed exactly, and doing so reveals something many golfers would find surprising: the rope-like pull along the shaft is the dominant source of clubhead energy even in a swing with a strong wrist thrust. Kelley's swinger, driving the club by pulling, is closer to the mechanics of every fast swing than his hitter. But his hitter is not wrong either, because adding a well-timed couple adds speed. The two are not rival procedures between which a golfer must choose; they are two contributions that every golfer combines.
+
+### What This Shows and What It Does Not {#sec-ch07-caveats}
+
+- **Shows:** that the work done on the club splits exactly into pull along the shaft, push across it, hand couple and gravity (@eq-ch07-partition); that in our model the pull supplies 92 percent of the club's energy in a pure swing and still about 63 percent with a 20 N·m post-release couple; that the couple and the pull interact rather than add; that hitting and swinging mechanisms coexist in every simulated swing; and that the clubhead path is not circular even about a fixed hub.
+- **Does not show:** the partition in real golfers, which would require grip-force measurement or inverse dynamics with a flexible club model [@tgmNesbit2005Kinetic]. Our model is planar with a fixed hub, and the post-release couples are constant assumptions, not optimised or measured profiles.
+- **Assumptions:** all parameters in @tbl-ch05-params; post-release couples of 10 and 20 N·m chosen to span the range explored by Sprigings and Neal [@tgmSprigingsNeal2000].
+
+### Further Reading {#sec-ch07-further}
+
+- Sprigings and Mackenzie [@tgmSprigingsMackenzie2002]: a muscle-model simulation that identifies the passive force at the wrist as the main source of the club's power.
+- Nesbit and Serrano [@tgmNesbitSerrano2005]: work and power analysis of real golfers' swings, segment by segment.
+- Nesbit and McGinnis [@tgmNesbitMcGinnis2009; @tgmNesbitMcGinnis2014]: why the hands' path, not just their force, sets how much energy reaches the club.
+- Jobe and colleagues [@tgmJobe1986]: one of the first electromyographic studies of the golf swing, and a caution against assigning power to one side of the body.

@@ -1,0 +1,193 @@
+"""Chapter 4: what Kelley calls centrifugal force, computed in an inertial frame.
+
+The force the hands exert on the club is F = m_c (a_G - g), where a_G is the acceleration of
+the club's centre of mass (Newton's second law for the club as a free body; Taylor 2005).
+Its component along the shaft, pointing from clubhead toward the hands, is the shaft tension:
+the real, measurable counterpart of the 'centrifugal pull' that a golfer feels.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from . import dp_model as dp
+from ._contracts import require
+from ._style import PALETTE, new_axes, png_path, save
+
+LATE_WINDOW = 0.030  # s before impact used for the 'late' tangential comparison
+PULL_DISTANCE = 0.08  # m, the order of hand pull-in reported by Miura (2001)
+PULL_DURATION = 0.040  # s, the impact-stage window used by Miura (2001)
+
+
+def baseline_run() -> dict:
+    return dp.simulate(dp.DPParams(), dp.BASELINE_TORQUE)
+
+
+def grip_force_summary() -> dict:
+    """Peak shaft tension versus late tangential (lever-like) grip force."""
+    r = baseline_run()
+    t = r["t"]
+    late = t >= t[-1] - LATE_WINDOW
+    tension = -r["grip_radial"]
+    return {
+        "peak_tension": float(tension.max()),
+        "tension_at_impact": float(tension[-1]),
+        "peak_abs_tangential_late": float(np.abs(r["grip_tangential"][late]).max()),
+        "peak_abs_tangential": float(np.abs(r["grip_tangential"]).max()),
+        "impact_speed": r["impact_speed"],
+        "release_time": r["release_time"],
+        "impact_time": float(t[-1]),
+    }
+
+
+def plot_grip_force(path) -> Path:
+    path = png_path(path)
+    r = baseline_run()
+    t_ms = 1e3 * r["t"]
+    fig, ax = new_axes(width=7.0, height=4.2)
+    ax.plot(t_ms, -r["grip_radial"], color=PALETTE["ink"], label="Shaft tension (along shaft)")
+    ax.plot(
+        t_ms,
+        r["grip_tangential"],
+        color=PALETTE["accent"],
+        label="Grip force across shaft (tangential)",
+    )
+    ax.axvline(1e3 * r["release_time"], color=PALETTE["grey"], ls="--", lw=0.9)
+    ax.text(
+        1e3 * r["release_time"] + 3,
+        ax.get_ylim()[1] * 0.85,
+        "Natural release",
+        fontsize=8,
+        color=PALETTE["grey"],
+    )
+    ax.set_xlabel("Time from start of downswing (ms)")
+    ax.set_ylabel("Force from hands on club (N)")
+    ax.set_title("Grip Force Components in a Planar Double-Pendulum Downswing")
+    ax.legend(fontsize=8, loc="upper left")
+    return save(fig, path)
+
+
+def _pull_profile(t_start: float):
+    """Constant upward hub acceleration that moves the hub PULL_DISTANCE in PULL_DURATION."""
+    accel = 2.0 * PULL_DISTANCE / PULL_DURATION**2
+
+    def hub(t: float) -> tuple:
+        return (0.0, accel) if t_start <= t <= t_start + PULL_DURATION else (0.0, 0.0)
+
+    return hub
+
+
+def _pull_runs() -> tuple:
+    base = baseline_run()
+    t_start = float(base["t"][-1]) - PULL_DURATION
+    pulled = dp.simulate(
+        dp.DPParams(), dp.BASELINE_TORQUE, dp.Controls(hub_accel=_pull_profile(t_start))
+    )
+    return base, pulled
+
+
+def inward_pull_speeds() -> tuple:
+    """Horizontal (ball-direction) clubhead speed at impact without and with an inward pull."""
+    base, pulled = _pull_runs()
+    return float(abs(base["v_head"][0, -1])), float(abs(pulled["v_head"][0, -1]))
+
+
+def plot_inward_pull(path) -> Path:
+    path = png_path(path)
+    base, pulled = _pull_runs()
+    fig, ax = new_axes(width=7.0, height=4.2)
+    for r, col, lab in (
+        (base, PALETTE["grey"], "Fixed hub"),
+        (pulled, PALETTE["teal"], "Hub pulled 8 cm in the last 40 ms"),
+    ):
+        ax.plot(1e3 * r["t"], np.hypot(*r["v_head"]), color=col, label=lab)
+    ax.set_xlim(150, 1e3 * max(base["t"][-1], pulled["t"][-1]) + 5)
+    ax.set_xlabel("Time from start of downswing (ms)")
+    ax.set_ylabel("Clubhead speed (m/s)")
+    ax.set_title("Effect of Pulling the Hub Inward Late in the Downswing")
+    ax.legend(fontsize=8, loc="upper left")
+    return save(fig, path)
+
+
+def fictitious_force_work_inertial(n: int = 2001) -> float:
+    """Work done by the real (centripetal) string force on a mass in uniform circular motion.
+
+    In the inertial frame there is no centrifugal force; the inward tension is perpendicular
+    to the velocity at every instant, so its power, and hence its work, is zero.
+    """
+    require(n >= 3, "need at least three samples", n)
+    mass, radius, omega = 0.2, 1.0, 40.0
+    t = np.linspace(0.0, 2 * np.pi / omega, n)
+    pos = radius * np.array([np.cos(omega * t), np.sin(omega * t)])
+    vel = radius * omega * np.array([-np.sin(omega * t), np.cos(omega * t)])
+    tension = -mass * omega**2 * pos
+    return float(np.trapezoid((tension * vel).sum(0), t))
+
+
+def rotating_frame_terms() -> dict:
+    """Fictitious-force magnitudes (N) on the club, in a frame turning with the arm.
+
+    With the hub fixed, r is the hub-to-club-COM vector and v_rel the COM velocity seen in the
+    frame rotating at the arm's rate w1 (angular acceleration a1). The three terms of
+    eq-ch04-rotating are m w1^2 |r| (centrifugal), 2 m |w1| |v_rel| (Coriolis) and m |a1| |r|
+    (Euler). No precondition: the baseline run is fixed.
+    """
+    p = dp.DPParams()
+    r = baseline_run()
+    m2, c2, _ = p.club
+    th1, th2, w1, w2 = r["theta1"], r["theta2"], r["omega1"], r["omega2"]
+    pos = p.arm_length * np.array([np.sin(th1), -np.cos(th1)])
+    pos = pos + c2 * np.array([np.sin(th2), -np.cos(th2)])
+    vel = p.arm_length * w1 * np.array([np.cos(th1), np.sin(th1)])
+    vel = vel + c2 * w2 * np.array([np.cos(th2), np.sin(th2)])
+    v_rel = vel - w1 * np.array([-pos[1], pos[0]])
+    radius = np.hypot(*pos)
+    return {
+        "t": r["t"],
+        "centrifugal": m2 * w1**2 * radius,
+        "coriolis": 2.0 * m2 * np.abs(w1) * np.hypot(*v_rel),
+        "euler": m2 * np.abs(r["alpha1"]) * radius,
+        "release_time": r["release_time"],
+    }
+
+
+def plot_frame_terms(path) -> Path:
+    """The three fictitious forces on the club in the arm's rotating frame."""
+    path = png_path(path)
+    f = rotating_frame_terms()
+    t_ms = 1e3 * f["t"]
+    fig, ax = new_axes(width=7.0, height=4.2)
+    ax.plot(t_ms, f["centrifugal"], color=PALETTE["ink"], label="Centrifugal")
+    ax.plot(t_ms, f["coriolis"], color=PALETTE["accent"], label="Coriolis")
+    ax.plot(t_ms, f["euler"], color=PALETTE["gold"], label="Euler (frame acceleration)")
+    ax.axvline(1e3 * f["release_time"], color=PALETTE["grey"], ls=":", lw=0.9)
+    ax.set_xlabel("Time from start of downswing (ms)")
+    ax.set_ylabel("Fictitious force on the club (N)")
+    ax.set_title("In the Arm's Rotating Frame, Centrifugal Force Is One Term of Three")
+    ax.legend(fontsize=8, loc="upper left")
+    return save(fig, path)
+
+
+def _tension_growth(name: str, overrides: dict, torque_scale: float) -> dict:
+    p = dp.DPParams(**overrides)
+    r = dp.simulate(p, lambda t: torque_scale * dp.BASELINE_TORQUE(t))
+    tension = -r["grip_radial"]
+    at_release = float(np.interp(r["release_time"], r["t"], tension))
+    return {
+        "case": name,
+        "tension_release": at_release,
+        "tension_impact": float(tension[-1]),
+        "growth": float(tension[-1] / at_release),
+        "peak_before_impact_ms": float(1e3 * (r["t"][-1] - r["t"][int(np.argmax(tension))])),
+    }
+
+
+def tension_growth_sensitivity(cases=None) -> list:
+    """C02-24 robustness: shaft tension at impact over tension at release, per case."""
+    from .ch05_accumulators import SENSITIVITY_CASES
+
+    cases = SENSITIVITY_CASES if cases is None else cases
+    require(len(cases) > 0, "at least one sensitivity case is required", cases)
+    return [_tension_growth(*case) for case in cases]
