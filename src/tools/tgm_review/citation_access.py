@@ -49,6 +49,7 @@ def untagged_or_invalid(bib_path: Path) -> list[Any]:
 
 
 def _keys(refs: str) -> list[str]:
+    """Split a ledger references cell into its citation keys."""
     return [k.strip() for k in refs.replace(",", ";").split(";") if k.strip()]
 
 
