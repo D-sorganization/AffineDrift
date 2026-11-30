@@ -3,14 +3,15 @@ import numpy as np
 from src.tools.tgm_review import ch14_catalog as m
 
 
-def test_twenty_four_components_with_valid_ranges():
+def test_twenty_four_components_sum_to_kelleys_total():
     assert len(m.COMPONENTS) == 24
-    assert all(1 <= lo <= hi for _, _, lo, hi in m.COMPONENTS)
+    assert all(count >= 1 for _, _, count in m.COMPONENTS)
+    assert sum(count for _, _, count in m.COMPONENTS) == m.KELLEY_TOTAL_VARIATIONS == 144
 
 
-def test_pattern_count_range_is_astronomical():
-    lo, hi = m.log10_pattern_range()
-    assert 15 < lo < hi < 25
+def test_pattern_count_is_exact_product():
+    assert m.pattern_count() == 446_512_500_000_000_000
+    assert 17.6 < m.log10_pattern_count() < 17.7
 
 
 def test_combination_count_matches_kelley_pressure_points():

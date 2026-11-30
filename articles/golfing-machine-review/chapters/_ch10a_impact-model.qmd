@@ -1,9 +1,9 @@
 ## Impact: The Line of Compression, "Compression Leakage" and Clubhead Deceleration {#sec-ch10}
 ::: {.callout-tip appearance="simple"}
 ## Key Takeaways
-- Impact lasts less than half a millisecond. During it, the clubhead behaves as a free body: the shaft and the golfer cannot act on it in time.
-- Kelley's Line of Compression, the line of the impact force through the ball's centre, is a sound definition (CG-02, Supported), and off-centre forces do make spin (C02-05, Supported).
-- His "70 percent" is a correctly defined coefficient of restitution, and his first worked example conserves momentum; his second does not. The head's slowing is the momentum given to the ball, not something the golfer can resist (C02-14, Misapplied physics).
+- Impact lasts less than half a millisecond, as Kelley himself said. During it, the clubhead behaves as a free body: the shaft and the golfer cannot act on it in time.
+- Kelley's Line of Compression, the direction of the impact force relative to the ball's centrelines, is a sound definition (CG-02, Supported), and off-centre forces do make spin (C02-05, Supported).
+- His "70 percent" is a correctly used coefficient of restitution (though his glossary misdefines the term), and his first worked example conserves momentum; his second does not. The head's slowing is the momentum given to the ball, not something the golfer can resist (C02-14, Misapplied physics).
 - Shaft tension does stiffen the shaft, as Kelley says, but the shaft can deliver less than half a percent of the contact force during impact (C02-15, Misapplied physics).
 - "Compression leakage" is better understood as the partition of the head's energy among ball speed, spin, the head's remaining motion and losses (C02-09, Misapplied physics).
 :::
@@ -26,7 +26,7 @@ Kelley's account of impact occupies most of 2-A to 2-E of TGM, with a definition
 - **One point, one line (2-C-0).** For control, the face must compress the ball through one point along one straight line, and the original contact points of face and ball must stay together through the whole impact interval. The ball leaves with a force proportional to the compression produced. Any imprecision lets compression "leak", and lost compression cannot be recovered. Kelley's main defences are the Flat Left Wrist, Hinge Action and a downstroke that moves in all three dimensions [@tgmKelley2006, sec. 2-C-0, p. 15 of our copy]. Ledger entries: C02-08, C02-09, C02-10.
 - **Deceleration (2-E).** The ball acquires about 70 percent of the head's approach speed but all of the separation speed, so zero deceleration through impact would give maximum ball speed. Centrifugal pull and the prestress of acceleration stiffen the shaft so that it resists deceleration [@tgmKelley2006, sec. 2-E, p. 25 of our copy]. Ledger entries: C02-14, C02-15.
 - **Square at separation (1-L).** The face need be square to the line of flight only at separation [@tgmKelley2006, sec. 1-L, p. 11 of our copy]. Ledger entry: C01-10.
-- **Line of Compression (glossary).** The direction of the impact force relative to the centres of ball and club [@tgmKelley2006, glossary, photo 248 of our copy]. <!-- VERIFY-PAGE --> Ledger entry: CG-02.
+- **Line of Compression (glossary).** The direction of the impact force relative to the ball's various centrelines, used to determine how the ball behaves; Kelley's illustration is a baseball pierced by a bullet, the line running through the middle of the zone that the displaced material flows away from [@tgmKelley2006, Glossary, p. 236 of our copy]. Ledger entry: CG-02.
 
 Two related claims are judged elsewhere: that the Line of Compression is the single principle of golf mechanics (C02-01, @sec-ch02), and that ball speed depends on head speed both before and after impact (C01-09, @sec-ch03). @sec-ch03-2e has also checked the arithmetic of the 2-E examples against momentum conservation. This chapter does not repeat that check; it asks whether the conclusion Kelley draws from it could be acted on.
 
@@ -51,7 +51,7 @@ $$ {#eq-ch10-kv}
 
 where $\delta$ is the compression of the contact and $F_{\text{ext}}$ is any extra force on the head, for example from the shaft. We choose $k$ and $c$ so that the contact lasts 0.45 ms, the middle of the 420 to 480 µs measured for ball impacts [@tgmPenner2003], and so that the bounce reproduces $e = 0.80$. Contact ends when $F$ returns to zero. This model is known to be simplistic: a linear damper implies a small tensile force near separation, which is why Hunt and Crossley proposed a damping force that scales with compression [@tgmHuntCrossley1975]. For the question asked here, how much an outside force can change the outcome, the simplification does not matter.
 
-@fig-ch10-impact-trace shows the result. Contact lasts 0.43 ms; the force rises to a peak of about 10.6 kN and averages about 7.0 kN; the ball leaves at 65.4 m/s and the head at 29.5 m/s, matching @eq-ch10-collinear to within half a percent.
+@fig-ch10-impact-trace shows the result. Kelley put the duration of contact at four ten-thousandths of a second, which is right [@tgmKelley2006, sec. 14-0, p. 232 of our copy]. In our model contact lasts 0.43 ms; the force rises to a peak of about 10.6 kN and averages about 7.0 kN; the ball leaves at 65.4 m/s and the head at 29.5 m/s, matching @eq-ch10-collinear to within half a percent.
 
 ![Head and Ball Speeds and the Contact Force During a Driver Impact](figures/ch10-impact-trace.png){#fig-ch10-impact-trace fig-alt="Two panels against time from first contact, 0 to about 430 microseconds. Left: clubhead speed falls smoothly from 44.5 to about 29.5 metres per second while ball speed rises from 0 to about 65 metres per second; the curves cross at about 220 microseconds. Right: contact force rises from near zero to a peak of about 10.6 kilonewtons at 190 microseconds and falls back to zero at about 430 microseconds. An annotation notes that a 500 newton push applied directly to the head would change ball speed by 1.29 percent."}
 
@@ -73,7 +73,7 @@ For a 10.5° driver at 44.5 m/s, @eq-ch10-oblique gives a ball speed of 64.1 m/s
 
 ### The Line of Compression as a Definition: CG-02 {#sec-ch10-cg02}
 
-Kelley's glossary defines the Line of Compression as the direction of the impact force relative to the centres of the ball and the club [@tgmKelley2006, glossary, photo 248 of our copy]. <!-- VERIFY-PAGE --> In standard terms this is the line of action of the contact impulse, $\mathbf{J} = \int \mathbf{F}\,\mathrm{d}t$, together with its offset from the ball's centre. That is a well-defined and important quantity. Its component normal to the face sets the ball's speed through @eq-ch10-collinear; its component along the face, through friction, sets the spin through @eq-ch10-oblique; and its offset from the head's centre of mass sets how much the head twists, the origin of gear effect [@tgmPenner2001Bulge].
+Kelley's glossary defines the Line of Compression as the direction of the impact force relative to the ball's various centrelines [@tgmKelley2006, Glossary, p. 236 of our copy]. In standard terms this is the line of action of the contact impulse, $\mathbf{J} = \int \mathbf{F}\,\mathrm{d}t$, together with its offset from the ball's centre. That is a well-defined and important quantity. Its component normal to the face sets the ball's speed through @eq-ch10-collinear; its component along the face, through friction, sets the spin through @eq-ch10-oblique; and its offset from the head's centre of mass sets how much the head twists, the origin of gear effect [@tgmPenner2001Bulge].
 
 ::: {.callout-tip}
 ## Verdict: Supported (CG-02)

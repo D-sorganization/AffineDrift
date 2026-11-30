@@ -62,7 +62,9 @@ def plot_verdicts(csv_path: Path, path: Path) -> Path:
 
 TGM_COMPONENTS = 24  # TGM 7-0: twenty-four basic stroke components, each with variations
 LIFETIME_SWINGS = 100 * 300 * 50  # swings: 100 a day, 300 days a year, 50 years (assumption)
-KELLEY_STATED_TOTAL = 446_512_500_000_000_000  # stated total of combinations (tgmSwingEngineerBook)
+# Product of the variation counts in Kelley's chapter 11 tables (pp. 210-218 of our copy;
+# see ch14_catalog.pattern_count); also stated by tgmSwingEngineerBook.
+KELLEY_STATED_TOTAL = 446_512_500_000_000_000
 
 
 def pattern_count(components: int, variations: int) -> int:
