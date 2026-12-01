@@ -8,8 +8,10 @@ in all new code.
 
 ### Formatter and Linter
 
-AffineDrift uses **ruff** for both formatting and linting, with **black** as
-secondary formatter for consistency:
+AffineDrift lints with **ruff** and formats with **black** at `--line-length 100`.
+CI enforces `black --check --line-length 100`, so `ruff format` must never be run
+in this repository — it disagrees with black on line placement and would fail the
+formatting gate:
 
 ```powershell
 # Lint (check only)
@@ -19,7 +21,7 @@ python -m ruff check .
 python -m ruff check --fix .
 
 # Format
-python -m ruff format .
+python -m black --line-length 100 .
 
 # Type check
 python -m mypy .
