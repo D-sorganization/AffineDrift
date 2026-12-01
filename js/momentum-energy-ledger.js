@@ -6,6 +6,7 @@ const STATE_FIELDS = [
 ];
 const WRENCH_FIELDS = ['force_x', 'force_y', 'torque_about_com'];
 const HALF = 0.5;
+const IDENTITY_ABS_TOLERANCE = 1e-12;
 
 function finiteNumber(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -60,6 +61,7 @@ function segmentLedger(state, gravity) {
   const speedSq = segment.com_vx ** 2 + segment.com_vy ** 2;
   const kinetic = HALF * (segment.mass * speedSq + segment.inertia_about_com * segment.angular_velocity ** 2);
   const potential = segment.mass * weight * segment.com_y;
+  if (kinetic < -IDENTITY_ABS_TOLERANCE) throw new Error('kinetic_energy must be non-negative');
   return {
     linear_momentum_x: momentumX,
     linear_momentum_y: momentumY,
@@ -124,5 +126,46 @@ function advanceConstantWrench(state, wrench, gravity, duration) {
   return {final_state: finalState, balance};
 }
 
-const MomentumEnergyLedger = {segmentLedger, advanceConstantWrench};
+function requireEntryList(payload, name) {
+  if (!Array.isArray(payload)) throw new Error(`${name} must be a list`);
+  if (payload.length === 0) throw new Error(`${name} must contain at least one entry`);
+  return payload;
+}
+
+/** Folds same-shaped records into one total; iteration order keeps the Python float parity. */
+function summedRecords(records) {
+  const iterator = records[Symbol.iterator]();
+  const total = {...iterator.next().value};
+  for (const record of iterator) {
+    for (const key of Object.keys(record)) {
+      total[key] += record[key];
+    }
+  }
+  return total;
+}
+
+/** Mirrors momentum_energy_ledger.py::system_ledger. */
+function systemLedger(segments, gravity) {
+  const weight = requireGravity(gravity);
+  const entries = requireEntryList(segments, 'segments');
+  return summedRecords(entries.map((segment) => segmentLedger(segment, weight)));
+}
+
+/** Mirrors momentum_energy_ledger.py::advance_constant_wrenches. */
+function advanceConstantWrenches(segments, wrenches, gravity, duration) {
+  const entries = requireEntryList(segments, 'segments');
+  const loads = requireEntryList(wrenches, 'wrenches');
+  if (loads.length !== entries.length) throw new Error('wrenches must match segments');
+  const weight = requireGravity(gravity);
+  const advanced = entries.map((segment, index) =>
+    advanceConstantWrench(segment, loads[index], weight, duration));
+  return {
+    final_states: advanced.map((item) => item.final_state),
+    balance: summedRecords(advanced.map((item) => item.balance)),
+  };
+}
+
+const MomentumEnergyLedger = {
+  segmentLedger, advanceConstantWrench, systemLedger, advanceConstantWrenches,
+};
 if (typeof module !== 'undefined') module.exports = MomentumEnergyLedger;
