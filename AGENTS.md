@@ -4,11 +4,10 @@
 # AGENTS.md
 
 Entry point for AI agents working in AffineDrift, a Quarto-rendered textbook. This file
-is injected into every agent run, so it is budget-bound and enforced by
-`tests/test_agents_md_budget.py`: rules that change what you type live here; everything
-explanatory lives in the owned docs linked below and is read on demand. Treat a stale
-line here as a defect — verify against the current source before relying on it, and
-prefer fixing the doc to working around it.
+is injected into every agent run, so it is budget-bound: rules that change what you type
+live here; everything explanatory lives in the owned docs linked below and is read on
+demand. Treat a stale line here as a defect — verify against the current source before
+relying on it, and prefer fixing the doc to working around it.
 
 ## Pre-Push Quality Gate (Mandatory)
 
