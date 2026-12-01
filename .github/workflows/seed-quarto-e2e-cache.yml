@@ -49,8 +49,11 @@ jobs:
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Restore cached Quarto render
+        # Restore-only (#5342 follow-up): the combined actions/cache step saved
+        # in its job-end post phase, so a seed cancelled near the 90-minute
+        # timeout (observed 2026-11-26 and 2026-11-29) persisted nothing.
         id: quarto_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             _site
@@ -92,10 +95,14 @@ jobs:
         if: steps.quarto_cache.outputs.cache-hit != 'true'
         run: quarto render --to html
 
-      - name: Sync frontend assets after render
+      - name: Save seeded Quarto render cache
+        # Saved right after the render, not in a job-end post step: the cached
+        # contract is the pure `quarto render` output (all three producers now
+        # agree), and consumers re-run asset sync on hit and miss alike.
         if: steps.quarto_cache.outputs.cache-hit != 'true'
-        run: |
-          python3 scripts/sync_frontend_assets.py
-          python3 scripts/bundle_css.py
-          python3 scripts/prune_internal_docs_from_deploy.py --docs-dir _site
-          python3 scripts/public_site_manifest.py
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _site
+            .quarto
+          key: ${{ steps.quarto_cache_key.outputs.key }}

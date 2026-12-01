@@ -641,9 +641,14 @@ jobs:
         # fallback -- an inexact match must never restore a _site/ tree that does
         # not reflect this commit, so any changed render input falls through to
         # the full render below, unchanged from before this cache existed.
+        # Restore-only by design (#5342 follow-up): the combined actions/cache
+        # step deferred its save to the job-end post phase, which never ran for
+        # a failed or timeout-cancelled job, so every rerun of an unchanged
+        # head re-paid the full render. The save step below persists the render
+        # at the point of production instead.
         id: quarto_cache
         if: steps.e2e_changes.outputs.run == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             _site
@@ -727,6 +732,21 @@ jobs:
         # exact match, so _site/ already is what this render would produce.
         if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
         run: quarto render --to html
+      - name: Save Quarto render cache
+        # Persist the render the moment it exists (#5342 follow-up): the Playwright
+        # and axe-core steps below run ~20 more minutes against a 90-minute job
+        # timeout, and any later failure or cancellation used to strand the render
+        # because the combined actions/cache post step only saves on job success.
+        # The cached tree is exactly the render output; "Sync Frontend Assets"
+        # below runs on hit and miss alike, so both paths converge on the same
+        # _site/ before the gates execute.
+        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _site
+            .quarto
+          key: ${{ steps.quarto_cache_key.outputs.key }}
       - name: Sync Frontend Assets
         if: steps.e2e_changes.outputs.run == 'true'
         run: |
