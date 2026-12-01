@@ -32,16 +32,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Compute Quarto render cache key
-        # Same key as ci-standard.yml's e2e-tests job (#4595) so a render already
-        # produced for the current tree is reused instead of rebuilt nightly.
+        # Same helper as ci-standard.yml's e2e-tests job and the seed workflow
+        # (#4595). The key was previously forked here as an inline sha256sum of
+        # `git ls-files` under a v2 prefix: it excluded different paths and
+        # hashed different bytes than scripts/quarto_cache_key.py, so the
+        # nightly never shared a cache entry with the PR lanes despite the
+        # comment claiming otherwise — every night started cold. Because this
+        # job runs on refs/heads/main, its saves are default-branch scoped and
+        # also re-seed keys the seed workflow's path filter does not cover.
         id: quarto_cache_key
         shell: bash
         run: |
-          key=$(git ls-files -s -- . ':(exclude)tests/**' ':(exclude).github/**' ':(exclude)docs/development/**' | sha256sum | cut -c1-64)
-          echo "key=quarto-render-v2-${key}" >> "$GITHUB_OUTPUT"
+          key=$(python3 scripts/quarto_cache_key.py --repo-root .)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Restore cached Quarto render
         id: quarto_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             _site
@@ -78,6 +84,17 @@ jobs:
         if: steps.quarto_cache.outputs.cache-hit != 'true'
         timeout-minutes: 60
         run: quarto render --to html
+      - name: Save Quarto render cache
+        # #5301's cold-night failure mode closed at the save side: persist the
+        # render before the artifact upload (or any later step) can fail or be
+        # cancelled and strand a job-end post save.
+        if: steps.quarto_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _site
+            .quarto
+          key: ${{ steps.quarto_cache_key.outputs.key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cross-browser-site
