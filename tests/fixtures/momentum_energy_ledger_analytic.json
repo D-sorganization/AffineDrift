@@ -1,8 +1,12 @@
 {
-  "schema": "affinedrift/momentum-energy-ledger-analytic/v1",
+  "schema": "affinedrift/momentum-energy-ledger-analytic/v2",
   "gravity": 10.0,
-  "tolerance": { "abs": 1e-12, "rel": 1e-12 },
-  "notes": "Planar rigid segment. y is up. gravity is the downward acceleration. External force acts at the centre of mass. Expected numbers are closed form, independent of either runtime. Kinetic energy is Konig's split. Origin angular momentum is r cross p plus I omega.",
+  "tolerance": {
+    "policy": "adr-0002-closed-form/v1",
+    "abs": 1e-12,
+    "rel": 1e-12
+  },
+  "notes": "Planar rigid segments. y is up. gravity is the downward acceleration. External force acts at the centre of mass. Expected numbers are closed form, independent of either runtime. Kinetic energy is Konig's split. Origin angular momentum is r cross p plus I omega. A system ledger is the element-wise sum of its segment ledgers: angular_momentum_about_com is the sum of spins about each segment's own centre of mass.",
   "ledgers": [
     {
       "id": "spinning-translation",
@@ -160,6 +164,152 @@
         "linear_impulse_y": -10.0,
         "angular_impulse_about_origin": -1.5,
         "work_at_com": 1.25
+      }
+    }
+  ],
+  "systems": [
+    {
+      "id": "two-segment-free-fall",
+      "segments": [
+        {
+          "mass": 2.0,
+          "inertia_about_com": 0.5,
+          "com_x": 3.0,
+          "com_y": 4.0,
+          "com_vx": 1.0,
+          "com_vy": -2.0,
+          "angular_velocity": 4.0
+        },
+        {
+          "mass": 1.0,
+          "inertia_about_com": 0.0,
+          "com_x": 1.0,
+          "com_y": 2.0,
+          "com_vx": 0.0,
+          "com_vy": 0.0,
+          "angular_velocity": 0.0
+        }
+      ],
+      "wrenches": [
+        { "force_x": 0.0, "force_y": 0.0, "torque_about_com": 0.0 },
+        { "force_x": 0.0, "force_y": 0.0, "torque_about_com": 0.0 }
+      ],
+      "duration": 0.2,
+      "expected_ledger": {
+        "linear_momentum_x": 2.0,
+        "linear_momentum_y": -4.0,
+        "angular_momentum_about_com": 2.0,
+        "angular_momentum_about_origin": -18.0,
+        "kinetic_energy": 9.0,
+        "potential_energy": 100.0,
+        "mechanical_energy": 109.0
+      },
+      "expected_final_states": [
+        {
+          "mass": 2.0,
+          "inertia_about_com": 0.5,
+          "com_x": 3.2,
+          "com_y": 3.4,
+          "com_vx": 1.0,
+          "com_vy": -4.0,
+          "angular_velocity": 4.0
+        },
+        {
+          "mass": 1.0,
+          "inertia_about_com": 0.0,
+          "com_x": 0.0,
+          "com_y": 1.8,
+          "com_vx": 0.0,
+          "com_vy": -2.0,
+          "angular_velocity": 0.0
+        }
+      ],
+      "expected_final_ledger": {
+        "linear_momentum_x": 2.0,
+        "linear_momentum_y": -10.0,
+        "angular_momentum_about_com": 2.0,
+        "angular_momentum_about_origin": -30.4,
+        "kinetic_energy": 23.0,
+        "potential_energy": 86.0,
+        "mechanical_energy": 109.0
+      },
+      "expected_balance": {
+        "linear_impulse_x": 0.0,
+        "linear_impulse_y": -6.0,
+        "angular_impulse_about_origin": -12.4,
+        "work_at_com": 0.0
+      }
+    },
+    {
+      "id": "actuated-pair-transfer",
+      "segments": [
+        {
+          "mass": 2.0,
+          "inertia_about_com": 0.5,
+          "com_x": 0.0,
+          "com_y": 1.0,
+          "com_vx": 0.0,
+          "com_vy": 0.0,
+          "angular_velocity": 0.0
+        },
+        {
+          "mass": 1.0,
+          "inertia_about_com": 0.0,
+          "com_x": 2.0,
+          "com_y": 1.0,
+          "com_vx": 0.0,
+          "com_vy": 0.0,
+          "angular_velocity": 0.0
+        }
+      ],
+      "wrenches": [
+        { "force_x": 3.0, "force_y": 0.0, "torque_about_com": 0.0 },
+        { "force_x": -3.0, "force_y": 0.0, "torque_about_com": 0.0 }
+      ],
+      "duration": 0.2,
+      "expected_ledger": {
+        "linear_momentum_x": 0.0,
+        "linear_momentum_y": 0.0,
+        "angular_momentum_about_com": 0.0,
+        "angular_momentum_about_origin": 0.0,
+        "kinetic_energy": 0.0,
+        "potential_energy": 30.0,
+        "mechanical_energy": 30.0
+      },
+      "expected_final_states": [
+        {
+          "mass": 2.0,
+          "inertia_about_com": 0.5,
+          "com_x": 0.03,
+          "com_y": 0.8,
+          "com_vx": 0.3,
+          "com_vy": -2.0,
+          "angular_velocity": 0.0
+        },
+        {
+          "mass": 1.0,
+          "inertia_about_com": 0.0,
+          "com_x": 1.94,
+          "com_y": 0.8,
+          "com_vx": -0.6,
+          "com_vy": -2.0,
+          "angular_velocity": 0.0
+        }
+      ],
+      "expected_final_ledger": {
+        "linear_momentum_x": 0.0,
+        "linear_momentum_y": -6.0,
+        "angular_momentum_about_com": 0.0,
+        "angular_momentum_about_origin": -4.0,
+        "kinetic_energy": 6.27,
+        "potential_energy": 24.0,
+        "mechanical_energy": 30.27
+      },
+      "expected_balance": {
+        "linear_impulse_x": 0.0,
+        "linear_impulse_y": -6.0,
+        "angular_impulse_about_origin": -4.0,
+        "work_at_com": 0.27
       }
     }
   ]
