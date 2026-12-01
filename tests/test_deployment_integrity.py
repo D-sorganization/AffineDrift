@@ -314,6 +314,22 @@ def test_no_workflow_recomputes_the_quarto_cache_key_inline() -> None:
         assert "quarto-render-v" not in workflow.read_text(encoding="utf-8"), workflow
 
 
+def test_pr_axe_lane_retries_transient_subresource_drops() -> None:
+    """A dropped local-server connection is transient noise, not an 80-minute rerun.
+
+    Run 46688743757 lost the axe lane to net::ERR_CONNECTION_CLOSED on three
+    vendored MathJax woff requests after every one of the 1,216 cells scanned
+    clean. The #5544 bounded evidence reload only engages when
+    ``--document-retries`` is non-zero, and the axe step never passed it.
+    """
+    content = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    axe_step = _step_block(content, "Run axe-core on every route")
+
+    assert "--document-retries 2" in axe_step
+    assert "--document-retry-delay-ms 500" in axe_step
+    assert "--axe fail" in axe_step, "retry hardening must not soften the axe gate"
+
+
 @pytest.mark.integration
 def test_quarto_render_and_resource_declarations_avoid_metadata_exclusions() -> None:
     """Current Quarto inputs must not overlap the SPEC.md or changes exclusions."""
