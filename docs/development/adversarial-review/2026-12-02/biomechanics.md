@@ -139,6 +139,10 @@ between fiber velocity and projected muscle length. A rigid tendon removes tendo
 extension; it does not by itself set fiber velocity equal to whole-unit velocity.
 Keep this finding separate from whether the cited benchmark used pennation.
 The algebraic sign finding does not require checking the external preprint.
+The site itself gives the consistent negative-transpose convention in
+`articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.qmd:353`
+through line 364 and derives it in Chapter 16 at lines 87–117. This is also
+a concrete cross-page inconsistency, not merely an unstated alternative convention.
 
 ## BIO-05: An Unobserved Correlated Parameter Can Learn Marginally
 
@@ -265,3 +269,39 @@ to other reviewers and are outside this report's ownership.
    support validity and hardware safety claims.
 4. Independently rerun all source receipts and compare manuscript/PDF companions
    before closing a claim that a monograph has been comprehensively validated.
+
+## Additional Physics of Golf Sampling
+
+At the physics reviewer's request, selected muscle and motor-control textbook
+sections were inspected after the first checkpoint. These do not constitute a
+complete read of the seven chapters. Sampled locations:
+
+- Chapter 16, `ch16_muscle_to_joint_torques.qmd:77` through 155 and 250–340:
+  moment-arm signs, virtual work, biarticular power, and constrained inverse force
+  allocation are consistent; no new finding in those sections.
+- Chapter 17, `ch17_muscle_force_generation.qmd:140` through 210, 302–367,
+  and 405–461: Hill-curve slope matching and maximum-power calculation, fixed-height
+  pennation power, moment-arm signs, and augmented activation-input affinity were
+  checked algebraically. They support the correction in BIO-04.
+- Chapter 24, `ch24_motor_control_brain.qmd:190` through 280 and 350–410:
+  bounded input allocation, remaining-time impulse, event sensitivity and covariance
+  equations were sampled. The qualification that delay alone does not determine
+  stability is correctly retained.
+- Chapter 25, `ch25_motor_learning.qmd:130` through 300 and equation-centered
+  search of later sections: covariance examples, Gaussian reliability weighting,
+  projectile scaling and scalar learning fixed-point/stability examples are
+  internally consistent under their stated manufactured assumptions.
+- Chapter 26, `ch26_remarkable_brain.qmd:130` through 250: the delayed first-order
+  actuator's integrated angular response and moving-reference energy treatment
+  were checked algebraically; their scope is appropriately distinguished from
+  measured golf performance.
+- Chapter 27, `ch27_passive_distributed_control.qmd:90` through 233 and 307–383
+  via equation-centered search: mechanical passivity, moving-reference power, and
+  equilibrium-versus-tracking stability assumptions were sampled. No new finding
+  in the inspected equations.
+- Chapter 18 was searched for inverse-dynamics/constraint formulas but not deeply
+  adjudicated; no claim of full chapter coverage is made.
+
+These checks did not rerun the textbook's figure generators, render its HTML, or
+validate its physiological citations against full primary papers. A clean selected
+example is evidence only about that example.

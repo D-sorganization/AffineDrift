@@ -141,3 +141,26 @@ Close equation/prose review: `articles/theory-part1.qmd` through `theory-part5.q
 Targeted claim screening, not a complete line-by-line proof audit: `articles/tangent-hyperplane-articles/Tangent_Hyperplanes_Unified_Thesis.qmd`, `TABLE_OF_CONTENTS.qmd`, `LAYMANS_TERMS_SUMMARY.qmd`, and Advanced `Residual-Aware_Control.qmd`, `Contraction_Tangent_Unification.qmd`, `Hybrid_Tangent_Spaces.qmd` and their lay summaries. Screening checked claims about exactness, first variations, propagated remainder, contraction, hybrid jumps, optimization, and MPC guarantees. The reviewed text generally now states that first variations are exact derivatives rather than exact finite rollouts; it includes propagated remainder bounds and distinguishes iLQR from full DDP. No additional confirmed defect was established in those sampled claims. This is not certification of all equations, implementations, or citations in those long documents.
 
 Explicitly outside this lane: excluded historical draft directories, critic pages excluded from site rendering, all unrelated books, empirical literature verification, browser rendering, PDF/TeX parity, and the live deployment's exact revision. The parent review inventory must keep those limitations visible. Existing disclosures about unvalidated human predictions, model-conditioned attribution, nonadditive forward trajectories, and qualified contact modes should be retained; the findings above identify contradictions or calculations that survive those disclosures.
+
+## Additional Verification and Book Coverage
+
+A second independent TH-01 check integrated the kinetic-energy Hessian using 24-point Gauss–Legendre quadrature and central differences of `body_point` for the modal Jacobian. This avoids the source's hand-written `eta_column`. At eta=.03 m it returned
+
+```text
+M_from_actual_placement = [[0.6863001308461237, 0.2503690909091014],
+                           [0.2503690909091014, 0.2222852420305550]]
+M_published            = [[0.6863000666666668, 0.2498927272727273],
+                           [0.2498927272727273, 0.2222852420306966]]
+```
+
+The actual-placement cross term agrees with the analytic correction above. The modal diagonal agrees, isolating the defect rather than disputing every coefficient. The tiny angular-diagonal difference is the omitted quartic term.
+
+At the physics reviewer's request, this lane also reviewed the main mathematical text of these *Physics of Golf* chapters:
+
+- `articles/The_Physics_of_Golf/quarto/ch05_affine_structure.qmd` (494 lines).
+- `articles/The_Physics_of_Golf/quarto/ch06_zero_torque_counterfactual.qmd` (390 lines).
+- `articles/The_Physics_of_Golf/quarto/ch07_constraint_forces.qmd` (666 lines).
+- `articles/The_Physics_of_Golf/quarto/ch09_parallel_mechanisms.qmd` (654 lines).
+- `articles/The_Physics_of_Golf/quarto/ch09b_passive_stabilization.qmd` (416 lines).
+
+No additional confirmed defect was established in the checked double-pendulum matrices and bias, conditional control-affine decomposition, constraint Schur solve, ideal reaction power, capture impulse loss, loop mobility counts, bilateral grasp rank, COP reference-point formulas, loaded-loop Hessian, variable-spring energy identity, or scaled UCM covariance definitions. The chapters explicitly qualify many claims that would otherwise overreach. Chapter 6 in particular distinguishes retained elastic static bias from the input operand, supporting the recommended clarification in TH-04. These are analytical review outcomes, not claims that chapter tests, cited papers, generated figures, or every numerical example were independently rerun. Review of chapters 3, 8, 10, impact/flight/putting/shaft remains with the physics lane.
