@@ -15,7 +15,7 @@ own assertions as verification. No new P1 or P2 mathematical defect was establis
 One narrow P3 explanation defect is reported below. Fifteen independent check
 families passed; these do not prove every theorem or establish empirical golf validity.
 
-Although `_quarto.yml:30` excludes this file as an independent render target,
+Although `_quarto.yml:28` excludes this file as an independent render target,
 `articles/The_Geometry_of_Motion/quarto/volume2.qmd:29` includes it. It is therefore
 reader-visible through the Volume II page. A file-level render exclusion is not
 a content exclusion.
