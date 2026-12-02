@@ -15,10 +15,22 @@ function expectRecord(actual, expected, tolerance, label) {
   }
 }
 
+function closureBalance(initial, final) {
+  return {
+    linear_impulse_x: final.linear_momentum_x - initial.linear_momentum_x,
+    linear_impulse_y: final.linear_momentum_y - initial.linear_momentum_y,
+    angular_impulse_about_origin:
+      final.angular_momentum_about_origin - initial.angular_momentum_about_origin,
+    work_at_com: final.mechanical_energy - initial.mechanical_energy,
+  };
+}
+
 describe('momentum and energy ledger parity fixture', () => {
-  test('declares the analytic schema and closed-form tolerance', () => {
-    expect(fixture.schema).toBe('affinedrift/momentum-energy-ledger-analytic/v1');
-    expect(fixture.tolerance).toEqual({abs: 1e-12, rel: 1e-12});
+  test('declares the analytic schema and versioned tolerance policy', () => {
+    expect(fixture.schema).toBe('affinedrift/momentum-energy-ledger-analytic/v2');
+    expect(fixture.tolerance.policy).toBe('adr-0002-closed-form/v1');
+    expect(fixture.tolerance.abs).toBeLessThanOrEqual(1e-12);
+    expect(fixture.tolerance.rel).toBeLessThanOrEqual(1e-12);
   });
 
   test('replays every analytic ledger', () => {
@@ -44,6 +56,27 @@ describe('momentum and energy ledger parity fixture', () => {
         `${item.id}.ledger`,
       );
       expectRecord(advanced.balance, item.expected_balance, fixture.tolerance, `${item.id}.balance`);
+      const closure = closureBalance(
+        ledger.segmentLedger(item.state, fixture.gravity),
+        ledger.segmentLedger(advanced.final_state, fixture.gravity));
+      expectRecord(advanced.balance, closure, fixture.tolerance, `${item.id}.closure`);
+    }
+  });
+
+  test('replays every analytic system', () => {
+    for (const item of fixture.systems) {
+      const initial = ledger.systemLedger(item.segments, fixture.gravity);
+      expectRecord(initial, item.expected_ledger, fixture.tolerance, `${item.id}.initial`);
+      const advanced = ledger.advanceConstantWrenches(
+        item.segments, item.wrenches, fixture.gravity, item.duration);
+      expect(advanced.final_states).toHaveLength(item.expected_final_states.length);
+      advanced.final_states.forEach((state, index) => expectRecord(
+        state, item.expected_final_states[index], fixture.tolerance, `${item.id}.final[${index}]`));
+      const final = ledger.systemLedger(advanced.final_states, fixture.gravity);
+      expectRecord(final, item.expected_final_ledger, fixture.tolerance, `${item.id}.final_ledger`);
+      expectRecord(advanced.balance, item.expected_balance, fixture.tolerance, `${item.id}.balance`);
+      expectRecord(advanced.balance, closureBalance(initial, final),
+        fixture.tolerance, `${item.id}.closure`);
     }
   });
 
@@ -55,5 +88,22 @@ describe('momentum and energy ledger parity fixture', () => {
       .toThrow('mass must be positive');
     expect(() => ledger.advanceConstantWrench(point, wrench, fixture.gravity, 0.2))
       .toThrow('torque_about_com requires positive inertia');
+  });
+
+  test('rejects malformed system segment and wrench lists', () => {
+    const spinning = fixture.ledgers[0].state;
+    const zero = {force_x: 0, force_y: 0, torque_about_com: 0};
+    expect(() => ledger.systemLedger([], fixture.gravity))
+      .toThrow('segments must contain at least one entry');
+    expect(() => ledger.systemLedger('segments', fixture.gravity))
+      .toThrow('segments must be a list');
+    expect(() => ledger.systemLedger([spinning, 'segment'], fixture.gravity))
+      .toThrow('state must be an object');
+    expect(() => ledger.advanceConstantWrenches([spinning], [], fixture.gravity, 0.2))
+      .toThrow('wrenches must contain at least one entry');
+    expect(() => ledger.advanceConstantWrenches([spinning, spinning], [zero], fixture.gravity, 0.2))
+      .toThrow('wrenches must match segments');
+    expect(() => ledger.advanceConstantWrenches([spinning], zero, fixture.gravity, 0.2))
+      .toThrow('wrenches must be a list');
   });
 });

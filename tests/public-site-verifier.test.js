@@ -271,6 +271,101 @@ describe('public-site verifier contracts (WEB-D)', () => {
       expect(shouldRetryEvidenceAttempt([], {}, { baseUrl: 'https://affinedrift.com' })).toBe(false);
     });
 
+    test('hasTransientSubresourceFailure recognizes dropped local subresource connections (#5927)', () => {
+      // Run 46688743757 lost the whole 80-minute axe lane to a burst of
+      // net::ERR_CONNECTION_CLOSED on three vendored MathJax woff requests.
+      expect(hasTransientSubresourceFailure([
+        'requestfailed: /npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2/MathJax_Main-Bold.woff: net::ERR_CONNECTION_CLOSED',
+      ])).toBe(true);
+      expect(hasTransientSubresourceFailure([
+        'requestfailed: /css/site.css: net::ERR_CONNECTION_RESET',
+      ])).toBe(true);
+      expect(hasTransientSubresourceFailure([
+        'requestfailed: /css/site.css: net::ERR_EMPTY_RESPONSE',
+      ])).toBe(true);
+      // Other request failures stay hard: ERR_ABORTED is a page-driven cancel,
+      // "failed" is the unknown-error fallback, neither proves the server works.
+      expect(hasTransientSubresourceFailure([
+        'requestfailed: /css/site.css: net::ERR_ABORTED',
+      ])).toBe(false);
+      expect(hasTransientSubresourceFailure([
+        'requestfailed: /css/site.css: failed',
+      ])).toBe(false);
+    });
+
+    test('shouldRetryEvidenceAttempt reloads localhost evidence after a dropped subresource connection (#5927)', () => {
+      expect(shouldRetryEvidenceAttempt(
+        [
+          'requestfailed: /npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2/MathJax_Math-BoldItalic.woff: net::ERR_CONNECTION_CLOSED',
+        ],
+        {},
+        { baseUrl: 'http://127.0.0.1:8000' },
+      )).toBe(true);
+    });
+
+    test('collectEvidenceWithSubresourceRetries recovers from a single dropped subresource connection (#5927)', async () => {
+      const page = {
+        goto: jest.fn().mockResolvedValue({ status: () => 200, ok: () => true }),
+      };
+      const item = {
+        route: '/articles/index.html',
+        pageKind: 'book',
+        viewport: { id: 'desktop-small', width: 1024, height: 768 },
+        theme: 'light',
+      };
+      const sleeps = [];
+      const sleepFn = (ms) => { sleeps.push(ms); return Promise.resolve(); };
+      const options = {
+        baseUrl: 'http://127.0.0.1:8000',
+        documentRetries: 2,
+        documentRetryDelayMs: 500,
+        sleepFn,
+      };
+
+      const failedRequests = [];
+      const listeners = {
+        consoleErrors: [],
+        pageErrors: [],
+        failedRequests,
+        transientResponses: [],
+        resetAttemptEvidence: jest.fn(() => {
+          failedRequests.length = 0;
+        }),
+      };
+
+      let attemptCount = 0;
+      const pageVerification = {
+        waitForSettledPage: jest.fn().mockResolvedValue(undefined),
+        inspectRenderedPage: jest.fn().mockImplementation(() => {
+          attemptCount += 1;
+          if (attemptCount === 1) {
+            failedRequests.push(
+              '/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2/MathJax_Main-Bold.woff: net::ERR_CONNECTION_CLOSED',
+            );
+          }
+          return Promise.resolve({
+            failures: [],
+            canonical: `http://127.0.0.1:8000${item.route}`,
+          });
+        }),
+        canonicalPathMatches: () => true,
+      };
+
+      const result = await collectEvidenceWithSubresourceRetries(
+        page,
+        item,
+        options,
+        listeners,
+        pageVerification,
+      );
+
+      expect(result.failures).toEqual([]);
+      expect(result.subresourceRetried).toBe(true);
+      expect(result.evidenceAttemptCount).toBe(2);
+      expect(sleeps).toEqual([500]); // 500 * 2^0
+      expect(listeners.resetAttemptEvidence).toHaveBeenCalled();
+    });
+
     test('collectEvidenceWithSubresourceRetries reloads evidence when subresource 503 causes heading viewport failure (#5544)', async () => {
       const page = {
         goto: jest.fn().mockResolvedValue({ status: () => 200, ok: () => true }),

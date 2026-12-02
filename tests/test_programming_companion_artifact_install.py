@@ -67,6 +67,23 @@ def _args(bundle: Path, commit: str, store: Path, *extra: str) -> cli.argparse.N
 
 
 @pytest.mark.unit
+def test_durable_snapshot_policy_rejects_expiring_artifact_urls() -> None:
+    commit = "a" * 40
+    policy = ConsumerPolicy.committed_snapshot(f"{commit}-{'b' * 16}")
+    url = policy.object_url(commit, policy.manifest_path)
+    assert url.endswith(f"data/companion/snapshots/{commit}-{'b' * 16}/manifest.json")
+    assert "actions/artifacts" not in url
+    policy.validate_url(url, commit, policy.manifest_path)
+    actions = POLICY.object_url(commit, POLICY.manifest_path)
+    with pytest.raises(AcquisitionError):
+        policy.validate_url(actions, commit, policy.manifest_path)
+    with pytest.raises(AcquisitionError):
+        policy.validate_url(url, "c" * 40, policy.manifest_path)
+    with pytest.raises(AcquisitionError):
+        ConsumerPolicy.committed_snapshot("not-a-snapshot")
+
+
+@pytest.mark.unit
 def test_artifact_policy_addresses_the_named_artifact_by_exact_commit() -> None:
     commit = "a" * 40
     url = POLICY.object_url(commit, POLICY.manifest_path)
@@ -150,7 +167,10 @@ def test_install_writes_lock_snapshot_and_acquisition_receipt(tmp_path: Path) ->
     assert lock.source_commit == commit
     active_manifest = _active_manifest_bytes()
     assert lock.manifest_sha256 == hashlib.sha256(active_manifest).hexdigest()
-    assert lock.manifest_url == POLICY.object_url(commit, POLICY.manifest_path)
+    durable = ConsumerPolicy.committed_snapshot(lock.snapshot_id)
+    assert lock.manifest_url == durable.object_url(commit, durable.manifest_path)
+    assert lock.schema_url == durable.object_url(commit, durable.schema_path)
+    assert "actions/artifacts" not in lock.manifest_url
     payloads = SnapshotStore(store).snapshot_bytes(lock)
     assert payloads["manifest.json"] == active_manifest
     receipt = json.loads((store / "acquisition.json").read_text(encoding="utf-8"))
@@ -159,6 +179,8 @@ def test_install_writes_lock_snapshot_and_acquisition_receipt(tmp_path: Path) ->
     assert receipt["artifact_id"] == 42 and receipt["workflow_run_id"] == 7
     assert receipt["attestation"] == "skipped"
     assert receipt["fetched_on"] == "2026-09-03"
+    assert receipt["source_kind"] == "committed-snapshot"
+    assert receipt["durable_snapshot"] == f"data/companion/snapshots/{lock.snapshot_id}"
     assert receipt["bundle_files_sha256"][POLICY.manifest_path] == lock.manifest_sha256
     # Re-installing the identical pin is idempotent.
     assert cli.install(_args(bundle, commit, store), bundle, commit) == 0
@@ -233,14 +255,18 @@ def test_replacing_a_pin_requires_the_active_lock_digest(tmp_path: Path) -> None
 
 
 @pytest.mark.unit
-def test_committed_acquisition_receipt_requires_verified_provenance() -> None:
-    """The repo pin must cite a verified Actions artifact, not a skipped local install."""
-    receipt_path = REPO_ROOT / "data/companion/acquisition.json"
-    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    assert receipt.get("artifact_id") is not None, "committed artifact_id must not be null"
-    assert receipt.get("workflow_run_id") is not None, "committed workflow_run_id must not be null"
+def test_clean_checkout_verifies_committed_snapshot_without_actions_artifact() -> None:
+    """A clean checkout verifies the pin from committed bytes, not an Actions artifact."""
+    assert cli.main(["--verify"]) == 0
+    lock = json.loads((REPO_ROOT / "data/companion/active-lock.json").read_text(encoding="utf-8"))
+    assert "actions/artifacts" not in lock["manifest"]["url"]
+    assert "actions/artifacts" not in lock["schema"]["url"]
+    receipt = json.loads(
+        (REPO_ROOT / "data/companion/acquisition.json").read_text(encoding="utf-8")
+    )
+    assert receipt["source_kind"] == "committed-snapshot"
+    assert receipt["durable_snapshot"] == f"data/companion/snapshots/{lock['snapshot']['id']}"
     attestation = str(receipt.get("attestation", ""))
-    assert attestation != "skipped", "committed acquisition must not use skip-attestation"
     assert attestation.startswith("verified"), attestation
 
 
