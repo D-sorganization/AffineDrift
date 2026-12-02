@@ -1,6 +1,6 @@
 # Golf Physics, Impact, Flight, and Putting Review
 
-Review date: 2026-12-02. Baseline inspected: `dcf5c438357f79c970c0c4f29d1553087b335ea4`.
+Review date: 2026-12-02. Baseline inspected: `b3ad040b2ea33a24fbacdfc61e732b86eb77a6b6`.
 This is a source-level adversarial review, supplemented by numerical execution. It does
 not certify the deployed website or constitute experimental validation of golf equipment.
 Line references below refer to the inspected source, not this report.
@@ -183,10 +183,22 @@ The following checks were executed on the actual machine, not inferred from test
    pendulum energy reduction against their displayed derivations. No additional
    confirmed mathematical failure was identified in those inspected expressions.
 
-The system interpreter supplied NumPy 2.3.5 and SciPy 1.17.0. An attempted targeted
-pytest invocation failed before collection because that interpreter had no pytest.
-That is an environment limitation, not an observed test failure. Full project gates
-are the responsibility of the integrating review lane and are not claimed here.
+The system interpreter supplied NumPy 2.3.5 and SciPy 1.17.0. Its initial pytest
+invocation failed before collection because pytest was absent. After the parent
+prepared `/workspace/review-venv`, this targeted command succeeded (96 collected
+tests, all passed; coverage disabled for this deliberately bounded selection):
+
+```bash
+/workspace/review-venv/bin/python -m pytest \
+  tests/test_impact_aerodynamics_rigor.py tests/test_putting_roll_rigor.py \
+  tests/test_impact_vector_rigor.py tests/test_double_pendulum_chapter_rigor.py \
+  tests/test_triple_pendulum_rigor.py tests/test_drag_physics_rigor.py \
+  tests/test_swing_plane_launch_rigor.py -q --no-cov
+```
+
+Those tests include independent COM-assembly, RK4-refinement and energy checks;
+they do not negate the prose/notation defects above. Full project gates are the
+responsibility of the integrating review lane and are not claimed here.
 
 ## Coverage and Limits
 
@@ -206,6 +218,7 @@ it does not mean every citation was opened or every equation independently deriv
 | `articles/Launch_Monitor_Technology_Review/sections/04-radar-systems.tex` | Detailed first 160 lines: Doppler, phase ambiguity, spin harmonics and trajectory inversion. Remaining manuscript sections not fully audited here. |
 | POG `ch03_double_pendulum.qmd` | Detailed derivation and worked-state review, with later chaos/projection sections surveyed. |
 | POG `ch08_triple_pendulum.qmd` | Detailed setup, inertia, bias, release, energy and worked examples; notation issue confirmed against LaTeX. |
+| POG `ch10_energy_transfer.qmd` | Whole-system balance, passive two-rod examples, impact energy and lag/release sections inspected (lines 1–190 and 300–510); no new confirmed defect. |
 | POG `ch11_flexible_shaft.qmd` | Detailed base-motion, energy, stiffness and counterfactual reading. |
 | POG `ch19_aerodynamic_drag.qmd` | Detailed drag, generalized power, pendulum and flight/environment reading. |
 | POG `ch28_impact_collision.qmd` | Full source reading and numerical/dimensional checks; LaTeX compared for GP01/GP03. |

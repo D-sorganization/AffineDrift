@@ -18,4 +18,23 @@ High severity means a central scientific inference or executable result can be w
 
 ## Reports
 
-Reports are being assembled incrementally. The final checkpoint will index completed domain reports and validation results here.
+| Report | Focus | Current Observations |
+|---|---|---|
+| [Core Theory](theory.md) | Dynamics, counterfactuals, flexible pendulum, control theory | TH-01–TH-06 |
+| [Geometry and Books](geometry-books.md) | Geometric mechanics and linked manuscript definitions | GOM-01–GOM-02 |
+| [Golf Physics](golf-physics.md) | Impact, gear effect, pendulum notation, ball flight | GP01–GP03 |
+| [Biomechanics](biomechanics.md) | Muscle mechanics, matching, inference, contact validity | BIO-01–BIO-06 |
+| [Evidence](evidence-audit.md) | Population inference, citations, provenance, trust ledgers | EVID-01–EVID-02 |
+| [Technical Pages](technical-pages.md) | Companion contracts, reserve optimization, null-space metrics | TP-01–TP-03 |
+
+These are 22 observations, not 22 unrelated root causes: conflicting ZVCF definitions recur across source routes. Read the severity, caveats and publication status in each report. Unpublished draft findings are useful author feedback and do not establish an unqualified claim on a public page.
+
+## Priority for Independent Review
+
+First reproduce TH-01 and TH-02: the declared placement Jacobian and computed velocity bias fail independent inertia/energy checks. Resolve BIO-04's muscle length-rate sign before using its draft derivation. Reconcile TP-01's velocity order and frame contract against the pinned upstream source. Next align the several ZVCF definitions, correct EVID-01/02's inference mechanics, and review the remaining bounded examples and missing hypotheses.
+
+One cross-review narrowed BIO-02: its posterior formula is valid in the restricted linear-Gaussian case with unpenalized nuisance parameters. The report now treats missing assumptions as medium severity rather than alleging that this restricted formula is always wrong. Independent checks also preserve the correctly scoped zero-depth impact toy in GP01 and the valid Euclidean theorem in TP-03.
+
+## Further Coverage
+
+Additional source families are being reviewed in supplemental reports. No claim of exhaustive full-text literature verification, six-volume proof certification, live deployment parity, or human experimental validation is made. Inventory rows alone never count as completed reviews.

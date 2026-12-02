@@ -12,7 +12,7 @@ validation of the underlying research.
 | ID | Severity | Confidence | Topic | Publication Status |
 |---|---|---|---|---|
 | BIO-01 | Medium | High | Hermite–Simpson example aliases exactly as the rejected trapezoid | Forward-matching manuscript, labeled local draft |
-| BIO-02 | High | High | Posterior information requires eliminating nuisance priors jointly | Forward-matching manuscript, labeled local draft |
+| BIO-02 | Medium | High | Posterior-information formula needs restrictions on nuisance priors | Forward-matching manuscript, labeled local draft |
 | BIO-03 | Medium | High | Adding joint coordinates does not automatically enlarge muscle-force nullity | Explicitly unpublished article draft |
 | BIO-04 | High | High | Muscle length-rate sign conflicts with the torque moment-arm convention | Explicitly unpublished article draft |
 | BIO-05 | Medium | High | Conditional independence does not imply an unchanged marginal posterior | Forward-matching manuscript, labeled local draft |
@@ -48,7 +48,7 @@ Then explicitly retain the warning that a whole-period Hermite–Simpson interva
 also misses the excursion. Add the whole-period case to the existing worked-example
 reproducer when the source correction is implemented.
 
-## BIO-02: Profiled Data Information Plus a Prior Is Not the General Posterior
+## BIO-02: Posterior Information Needs Explicit Nuisance-Prior Assumptions
 
 **Locations:** `articles/forward_dynamics_matching/18_adaptive_design.qmd:96`
 through line 121, especially the displayed posterior-information equation at
@@ -56,10 +56,15 @@ lines 117–118.
 
 The chapter projects dimension sensitivities out of the *unregularized* nuisance
 column space and defines data information as `Jtheta_tilde.T Jtheta_tilde`.
-It then states `I_posterior = I_data + Lambda_prior`. This is correct only under
+It then states `I_posterior = I_data + Lambda_prior`. The displayed outer penalty
+`P_k(theta_s)` at lines 17–31 acts only on shared dimensions, so this formula is
+valid for a restricted local linear-Gaussian calculation with unpenalized nuisance
+variables. This is a missing-scope/generalization finding, not a demonstrated
+algebraic error under that restricted formulation. It is correct only under
 additional restrictions, such as unpenalized nuisance variables and an independent
 prior only on the dimensions of interest. Earlier the fitting system includes
-nuisance controls, camera parameters, and initial states, which commonly have
+nuisance controls, camera parameters, and initial states; line 55 explicitly
+discusses adding translation priors. Those variables commonly have
 informative penalties or priors. A prior on nuisance variables changes how much
 they can compensate for a geometry change.
 
