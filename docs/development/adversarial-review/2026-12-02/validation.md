@@ -44,7 +44,7 @@ limitations. These do not establish empirical validation.
 
 The repository's pinned `requirements.txt` was installed in
 `/workspace/review-venv`; PyQt6 was added as prescribed by the repository's CI.
-An official Go archive was installed in `/workspace/review-tools/go` after
+Additional selected examples used MuJoCo 3.4.0 and Gymnasium 1.3.0 installed in the same review environment, with execution results recorded in the individual reports. An official Go archive was installed in `/workspace/review-tools/go` after
 verifying its SHA-256 against the official release metadata. This replaces the
 unrelated `/usr/bin/go` program for gitleaks installation. TLS and artifact
 verification remained enabled.
@@ -68,7 +68,7 @@ corrections; a future correction lane must regenerate any bound trust artifacts.
 Direct retrieval of `https://affinedrift.com` returned proxy HTTP 403. A network
 draft adding `affinedrift.com` and `www.affinedrift.com` was successfully saved;
 saving does not apply or publish it. The product requires reviewing and saving
-the changes in environment settings, then publishing the environment. No live
+the changes in environment settings, then publishing the environment. The draft also includes the required arXiv, DOI/Crossref and official rules destinations, and complete `install_script` and `start_skill` fields for the source-review workflow. No live
 website parity is claimed. Some official rules/paper destinations were similarly
 unavailable; affected findings explicitly retain that verification limitation.
 

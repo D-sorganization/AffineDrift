@@ -1,5 +1,9 @@
 # Adversarial Technical Review — December 2, 2026
 
+The completed source-review package indexes **57 numbered observations**, including **five high-priority findings**. Counts include related occurrences and terminology defects; they are not a count of independent failed models. Historical objections and provisional external-rule questions are excluded from the numbered index. All findings remain available for independent peer review.
+
+The five priorities are TH-01/02 (flexible-pendulum inertia and energy), BIO-04 (muscle length-rate sign), TP-01 (floating-base frame/order contract), and GMB01 (printed fixed-base gravity initialization). See the domain reports for scope: several defects affect prose or a draft while the corresponding implementation is correct.
+
 ## Scope and Baseline
 
 Requested deliverable: detailed adversarial review of AffineDrift website technical content, preserved in incremental commits and a draft pull request. Baseline: `b3ad040b2ea33a24fbacdfc61e732b86eb77a6b6` on `main`. Review artifacts do not change scientific content or certify its correctness.
@@ -49,4 +53,16 @@ The supplemental reports extend the main six domain reports. Start with [the cov
 - [Technology and Conventions](supplemental-technology.md), [Additional Pages](supplemental-final-pages.md), and [Shared Includes](supplemental-includes.md)
 - [Published Critiques](supplemental-critiques.md)
 
-Additional source families are still receiving full-text completion passes. The ledger records actual completed work and remaining gaps. No claim of exhaustive full-text literature verification, six-volume proof certification, live deployment parity, or human experimental validation is made. Inventory rows alone never count as completed reviews.
+Completed final source-reading passes:
+
+- [Forward-Matching Completion](supplemental-forward-completion.md)
+- [Technology Completion](supplemental-technology-completion.md)
+- [Physics Theory Completion](supplemental-pog-theory.md) and [Remaining Physics Chapters](supplemental-pog-final.md)
+- [Biomechanical Physics Chapters](supplemental-pog-coverage.md)
+- [Lay Biomechanics Chapters](supplemental-lay-biomechanics.md)
+- [Geometry Foundations](supplemental-gom-foundations.md), [Geometry Volume I](supplemental-gom-completion.md), and [Articulated-Body Gravity Check](supplemental-gom-biomechanics.md)
+- [Linked Volume III](supplemental-linked-volume-iii.md), [Volume IV](supplemental-linked-volume-iv.md), and [Volume V](supplemental-linked-volume-v.md)
+- [PDF Publication Check](supplemental-publication.md)
+- [Launch-Monitor Manuscript](supplemental-launch-manuscript.md)
+
+The ledger records completed source reading and genuine remaining verification limits. Full reads do not certify every theorem, figure, primary citation, runtime or real-world inference. No claim of exhaustive full-text literature verification, six-volume proof certification, live deployment parity, or human experimental validation is made. Inventory rows alone never count as completed reviews.

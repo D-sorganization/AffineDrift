@@ -167,3 +167,16 @@ The package therefore provides comprehensive cross-family source scrutiny with
 honest differences in depth, confirmed counterexamples, positive independent
 checks and a reproducible follow-up map. It does not certify every scientific
 assertion, external artifact or runtime workflow as correct.
+
+
+## Final Completion Reconciliation
+
+The final supplements supersede earlier checkpoint depth limits where explicitly listed:
+
+- `supplemental-forward-completion.md`: all early chapters 01–14 plus index/configuration; together with later-chapter review the current numbered manuscript prose is covered. There is no numbered chapter 28.
+- `supplemental-technology-completion.md`: all 505 force-measurement and 478 vendor-reference source lines, recovering the earlier truncated passages.
+- `supplemental-pog-theory.md`: full five-chapter theory prose (2,620 lines), beyond the initial principal-mathematics screening.
+- `supplemental-pog-final.md`: full six remaining physics chapter sources and includes (3,572 lines), beyond initial selected passages. These finish source reading of the book's current technical chapter families when combined with the other POG supplements.
+- `supplemental-launch-manuscript.md`: complete 3,913-line launch-monitor manuscript TeX corpus, replacing the earlier selected-chapter limitation. Primary vendor/paper evidence and live PDF parity remain outside that completion.
+
+Earlier partial labels remain useful historical descriptions of each lane's original pass; they must not override these explicit completion records. Conversely, no completion here upgrades generated artwork, every table cell, external linked publications, historical edition parity, native-engine qualification or live deployment into independently certified evidence.

@@ -1,28 +1,45 @@
 id,report,heading_line,severity,finding
-BIO-01,biomechanics.md,25,see report,Whole-Period Hermite–Simpson Also Misses the Excursion
-BIO-02,biomechanics.md,51,see report,Posterior Information Needs Explicit Nuisance-Prior Assumptions
-BIO-03,biomechanics.md,95,see report,More Coordinates Do Not Establish a Wider Muscle Null Space
-BIO-04,biomechanics.md,120,see report,Muscle Moment-Arm and Length-Velocity Maps Have Opposite Signs
-BIO-05,biomechanics.md,152,see report,An Unobserved Correlated Parameter Can Learn Marginally
-BIO-06,biomechanics.md,178,see report,An In-Polygon ZMP Is Not a Contact-Feasibility Certificate
+BIO-01,biomechanics.md,25,Medium,Whole-Period Hermite–Simpson Also Misses the Excursion
+BIO-02,biomechanics.md,51,Medium,Posterior Information Needs Explicit Nuisance-Prior Assumptions
+BIO-03,biomechanics.md,95,Medium,More Coordinates Do Not Establish a Wider Muscle Null Space
+BIO-04,biomechanics.md,120,High,Muscle Moment-Arm and Length-Velocity Maps Have Opposite Signs
+BIO-05,biomechanics.md,152,Medium,An Unobserved Correlated Parameter Can Learn Marginally
+BIO-06,biomechanics.md,178,Medium,An In-Polygon ZMP Is Not a Contact-Feasibility Certificate
 EVID-01,evidence-audit.md,7,Medium,Population Outcome Labels Are Hardcoded Rather Than Evaluated
 EVID-02,evidence-audit.md,42,Medium,A Sample Range Is Presented as an Uncertainty Interval and Used to Classify Bias
 GOM-01,geometry-books.md,10,P2,A Full Velocity-Reset Acceleration Is Incorrectly Equated With the Control Operand
 GOM-02,geometry-books.md,54,P2,The Book Route Still Publishes Incompatible ZVCF Definitions
-GP01,golf-physics.md,20,see report,Flat Faces Can Produce Gear-Effect Sidespin
-GP02,golf-physics.md,96,see report,Triple-Pendulum Notation Is Internally Contradictory
-GP03,golf-physics.md,136,see report,COM and Rotational Contact Velocity Changes Are Equated
+GP01,golf-physics.md,20,Medium,Flat Faces Can Produce Gear-Effect Sidespin
+GP02,golf-physics.md,96,Medium,Triple-Pendulum Notation Is Internally Contradictory
+GP03,golf-physics.md,136,Low,COM and Rotational Contact Velocity Changes Are Equated
 CQ-01,supplemental-critiques.md,13,Medium,The Impact Defense Confuses Lack of New Neural Feedback With Zero Mechanical Input Influence
 CQ-02,supplemental-critiques.md,23,Medium,The Static-Fallacy Response Endorses an Unsupported “Noise Floor” Conclusion
 CQ-03,supplemental-critiques.md,33,Medium,The Normative-Ambiguity Adjudication Still Calls High Passive Drift Necessary for Ball Speed
 CQ-04,supplemental-critiques.md,43,Medium,Present-Tense Status Text Still Describes Derivation Omissions That the Current Source Has Repaired
+CAT-01,supplemental-final-catalogs.md,7,Medium,The On-Ramp Teaches Readers to Infer Scientific Status From Software Maturity
+CAT-02,supplemental-final-catalogs.md,19,Medium,SwingNet Percentages Omit Their Metric and Evaluation Conditions
+FP-01,supplemental-final-pages.md,7,P2,Axial-Couple Bounds Alone Cannot Move the Stated Force-Square Optimum
+FP-02,supplemental-final-pages.md,25,P3,The Planned Book-Review List Misclassifies Penner's Journal Review
+FP-03,supplemental-final-pages.md,33,P3,The Offline Policy Omits Automatic App-Shell Prefetching
+FDC01,supplemental-forward-completion.md,9,Medium,Muscle-Count Exercise Overstates What Rank Proves About Feasible Uniqueness
 FDM-01,supplemental-forward-matching.md,8,Medium,A General Feedback Gain Is Not Positive Semidefinite
 SG-01,supplemental-geometry.md,23,P3,The Resonance Explanation Invokes a Bounded Particular Solution That Does Not Exist
+GMB01,supplemental-gom-biomechanics.md,7,High,Fixed-Base ABA Gravity Initialization Reverses Gravity
+GCI-01,supplemental-gom-completion.md,29,P3,Constraint Mobility Is Called Operational-Space Inertia
+MI-01,supplemental-includes.md,3,Medium,A Listed Falsifier Does Not Refute the Registered Metric-Dependence Claim
 INT-01,supplemental-integration.md,7,Medium,Vendored MJCF Files Do Not Reproduce Their Declared Upstream Revision
 INT-02,supplemental-integration.md,58,Low,A SHA-256 Digest Is Described as a Signature
 INT-03,supplemental-integration.md,66,Low,The Tools Catalog's Claimed Program-Record Link Has No Source Anchor
+LMM01,supplemental-launch-manuscript.md,31,Medium,Appendix E Mixes Z-Up Formulas Into Its Explicit Y-Up Delivery Frame
+LC-P01,supplemental-lay-physics.md,36,Low,“Gravity-Only” Table Row Omits Retained Static Loads
 SM-01,supplemental-mechanics.md,17,P3,The Lagrangian Reference Reintroduces ZVCF for the Baseline It Just Distinguished
 MOD-01,supplemental-models.md,7,Medium,Equipment Contrast Measurement Variance Is Understated Under Independent Trial Errors
+PBC-01,supplemental-pog-coverage.md,9,Medium,The Reaction Reset Zeros Control in Prose but Retains It in Algebra
+POG-F01,supplemental-pog-final.md,18,Low,Manufactured Carry Table Contains an Arithmetic Error
+POG-F02,supplemental-pog-final.md,36,Low,Drag-Only Carry Column Does Not Reproduce Its Declared Inputs
+POG-P01,supplemental-pog-physics.md,29,Low,The Ordering Warning Names the Same Ordering Twice
+PD-01,supplemental-proximal-distal.md,29,P2,The Negative-Couple Interval Starts Before Peak Speed
+PD-02,supplemental-proximal-distal.md,68,P2,Additional Incompatible ZVCF Definitions Within the Monograph
 TS-01,supplemental-tangent-series.md,9,Low,State Which Dimension Appears in the Hyperplane Criterion
 ST-01,supplemental-technology.md,11,P2,The Normative Z-Up Delivery Table Sends Horizontal Azimuth Toward the Vertical Axis
 ST-02,supplemental-technology.md,21,P2,Gear-Effect Scale Factors Have the Wrong Dimensions in the Implementation Inventory
@@ -33,9 +50,9 @@ ST-06,supplemental-technology.md,61,P3,Scope Summary Needs a More Precise Weight
 TP-01,technical-pages.md,13,P1,The Conventions Reference Gives Incompatible Floating-Base Contracts
 TP-02,technical-pages.md,56,P2,"Reserve RMS Is an Optimization Residual, Not Proof of Muscle Infeasibility"
 TP-03,technical-pages.md,99,P2,The Force-Fibre Article Reuses an Orthonormal Basis as a Scaled Basis
-TH-01,theory.md,16,see report,Flexible-Pendulum Inertia Does Not Follow From the Declared Placement
-TH-02,theory.md,39,see report,Reference Implementation Does Not Satisfy Its Advertised Power Balance
-TH-03,theory.md,65,see report,Two Published Definitions of ZVCF Describe Different Experiments
-TH-04,theory.md,77,see report,Switching Off Velocity and Gravity Does Not Isolate Input When Elastic Loads Remain
-TH-05,theory.md,89,see report,Lay Explanation Treats Mechanical Classification as Physiological Separation
-TH-06,theory.md,101,see report,Worked Example Confuses Acceleration With the Full Drift Field
+TH-01,theory.md,16,High,Flexible-Pendulum Inertia Does Not Follow From the Declared Placement
+TH-02,theory.md,39,High,Reference Implementation Does Not Satisfy Its Advertised Power Balance
+TH-03,theory.md,65,Medium,Two Published Definitions of ZVCF Describe Different Experiments
+TH-04,theory.md,77,Medium,Switching Off Velocity and Gravity Does Not Isolate Input When Elastic Loads Remain
+TH-05,theory.md,89,Medium,Lay Explanation Treats Mechanical Classification as Physiological Separation
+TH-06,theory.md,101,Low,Worked Example Confuses Acceleration With the Full Drift Field
