@@ -56,7 +56,8 @@ review; a gravity-free example alone cannot detect this error.
 - **Severity:** P2 for scientific source consistency; no additional independent
   dynamical error is claimed beyond the conflicting operand definitions.
 - **Confidence:** High for current-source and pinned-source text; PDF contents were
-  not independently extracted.
+  not independently extracted in the original lane; the later parent check in
+  `supplemental-publication.md` now supplies actual PDF evidence.
 - **Locations:**
   - `articles/The_Geometry_of_Motion/Volume_0/chapters/glossary.tex:88`.
   - `articles/The_Geometry_of_Motion/Volume_I/chapters/glossary.tex:88`.

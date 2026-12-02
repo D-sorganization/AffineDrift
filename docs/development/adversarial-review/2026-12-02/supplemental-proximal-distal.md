@@ -204,7 +204,7 @@ The expansion challenged the following substantive connections:
   governed human evidence.
 
 One narrow editorial issue also remains at
-`_ch06d_uncertainty_control.qmd:160–169`: the discussion refers to
+`_ch06d_uncertainty_control.qmd:153–160`: the discussion refers to
 `max(m,n)=6` “on the 3x2 map” while discussing a separated three-dimensional
 point-force map with rank five. That stacked force-to-wrench map is 6x6 (two
 three-component forces to a six-component wrench), not 3x2. The stated factor6
