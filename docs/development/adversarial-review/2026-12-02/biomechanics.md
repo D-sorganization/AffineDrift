@@ -173,8 +173,8 @@ conditional prior and matched shared marginal prior.
 ## BIO-06: An In-Polygon ZMP Is Not a Contact-Feasibility Certificate
 
 **Locations:** `articles/upstreamdrift-humanoid-balance.qmd:29` through line 59;
-`is_valid` description at line 41 and denominator/normal-force discussion at
-lines 45–59. Supplementary implementation inspected:
+`is_valid` description at line 40 and denominator/normal-force discussion at
+lines 44–56. Supplementary implementation inspected:
 `/workspace/UpstreamDrift/src/robotics/locomotion/zmp_computer.py:188` through
 line 222 in the currently available checkout.
 

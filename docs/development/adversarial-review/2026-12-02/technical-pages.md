@@ -96,6 +96,24 @@ for w in (1, 100):
 
 Executed during review; output agrees with the values above. This independently verifies the objective's implication; a full MuJoCo muscle simulation was not executed.
 
+### TP-03 — The Force-Fibre Article Reuses an Orthonormal Basis as a Scaled Basis
+
+**Severity:** P2. **Confidence:** high for the stated mathematical incompatibility. **Status:** confirmed prose/notation error; no claim of a runtime solver defect.
+
+**Locations:** `articles/after-one-solution-null-space-exploration.qmd:244–256`, especially the P4 orthonormality hypothesis, radius-bound proof, normalized residual equation, and final sentence that “The basis N already carries variable_scale”.
+
+P4 assumes Euclidean-orthonormal columns of N. Its radius bound uses `||z-z0|| = ||x-x0||`, which requires precisely that assumption. Immediately afterward the numerical classifier changes the denominator to `||s_x * c||`, asserts the residual is in `[0,1]`, and explains that N already contains the variable scaling. A general positive diagonal scaling does not preserve Euclidean orthonormality. The same N cannot serve both contracts without a conversion.
+
+**Counterexample if N retains P4's meaning:** take `A=[1,0]`, `N=(0,1)^T`, `c=(0,1)^T`, and `s_x=(1,0.1)`. The displayed normalized residual is `1/0.1=10`, contradicting `[0,1]`. Every hypothesis about the basis is satisfied.
+
+**Counterexample if N instead means the scaled basis:** take `N_s=(0,0.1)^T`, `Omega={(0,t): 0<=t<=1}`, `x0=(0,0)`, and enclosing physical Euclidean radius `R=1`. Reusing that N in P4(iv) gives a variation bound `||N_s^T c|| R=0.1`, while the actual change in `c^T x` reaches 1. This demonstrates why the scaled classifier basis must not be substituted into the theorem.
+
+**Correct formulation:** Let D=diag(s_x), choose Euclidean-orthonormal Z spanning `ker(A D)` in normalized coordinates, and define the physical basis `N_s=D Z`. The numerical residual `||Z^T D^T c||/||D^T c||` is at most one. Keep P4's physical orthonormal basis distinct, or restate its enclosing radius in the normalized-coordinate metric and use N_s consistently. Define zero-functional behavior separately.
+
+**Impact:** The article concerns identifiability and certified allocation envelopes. Mixing these basis contracts can misclassify near-invariance under unit changes and understate a physical variation bound. The exact row-space theorem itself remains correct; the problem is the numerical bridge and symbol reuse.
+
+**Recommended correction:** Use separate symbols for the physical orthonormal basis, normalized orthonormal basis, and scaled physical basis; state which coordinate norm defines every radius. Add an anisotropic-scale example that checks both the classifier and bound. The all-unit-scale example currently shown cannot expose this inconsistency.
+
 ## Items Examined Without a New Confirmed Finding
 
 A clean result here means no additional defect was established in this pass, not mathematical certification.
@@ -123,3 +141,5 @@ A clean result here means no additional defect was established in this pass, not
 **Additional mathematical articles:** inspected `articles/degrees-of-freedom-and-dimensionality.qmd` (dimension/cardinality distinction, reduced-grid example, passive flow, contraction conditions, algorithmic complexity, PCA); `articles/force-mobility-matrices.qmd` (budget metrics, reciprocal construction, rank handling, dynamics and compliance); `articles/drift-control-ratio.qmd` (main definition, norm transport, nonlinear coordinate counterexample, constant drift, short-time convexification, Gramian and event derivative); and later sections of `articles/null-space-constraint-jacobian.qmd` (moving constraint reduction, Lie-bracket caveats, projector proof). No new confirmed flaw was found in those inspected sections. These are partial source audits; not every example or linked test was independently executed.
 
 **Not completed in this lane:** a line-by-line audit of all 34 page sources; full glossary; all seven repository pages; every interactive tool and associated JS branch; full early null-space derivation; separate stability/reachability articles; authentication/security behavior of the live API; all external literature citations; live website rendering, interactive browser checks, or installed-engine parity. Other review lanes may cover parts of this list. These remain explicit coverage gaps unless the integrated ledger records otherwise.
+
+Additional coverage after the first checkpoint: read the complete `articles/secondary-axis-stability.qmd` free-body, forced-support, impulse and hypothetical-spectrum analysis; no new confirmed defect found. Read the first 180 lines of `articles/nonlinear-control-insights.qmd` and the first 340 lines of `articles/after-one-solution-null-space-exploration.qmd`; the latter produced TP-03. Remaining portions and runtime implementations were not comprehensively audited.
