@@ -57,6 +57,7 @@ The following were actually executed from `/workspace/AffineDrift`:
 - `python3 -m scripts.check_citation_resolution`: passed for 379 QMD files.
 - `python3 -m scripts.generate_claim_audit_inventory --check`: verified two generated reports.
 - Supplemental use of `check_citation_resolution` with `QMD_PATHS=('models', 'evidence', 'repositories')`: 39 documents including the root; no violations. The ordinary checker omits these directory families, but the supplemental check found no current unresolved keys there.
+- Recomputed all 32 SHA-256 entries in `resources/resources-datasets.qmd` against the matching checked-in schemas, ZTCF fixtures, and research-protocol files: no missing files or mismatches.
 - Independently recomputed SHA-256 for every AffineDrift-local software-provenance path in `data/trust/claim_registry.json`: no mismatches.
 
 The registry contains 13 claim records on 13 registered pages. It is explicitly a registry of registered claims; this is not evidence that every scientific assertion on every page has individual claim adjudication. Twelve records say `not_reviewed`; the DCR reachability record says `adjudicated`. The public claim ledger states its scope and scientific authority boundary. These are observed limits, not allegations of hidden validation.
