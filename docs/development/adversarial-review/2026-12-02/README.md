@@ -1,6 +1,6 @@
 # Adversarial Technical Review — December 2, 2026
 
-The completed source-review package indexes **57 numbered observations**, including **five high-priority findings**. Counts include related occurrences and terminology defects; they are not a count of independent failed models. Historical objections and provisional external-rule questions are excluded from the numbered index. All findings remain available for independent peer review.
+The completed source-review package indexes **56 numbered observations**, including **five high-priority findings**. Counts include related occurrences and terminology defects; they are not a count of independent failed models. Historical objections and provisional external-rule questions are excluded from the numbered index. All findings remain available for independent peer review.
 
 The five priorities are TH-01/02 (flexible-pendulum inertia and energy), BIO-04 (muscle length-rate sign), TP-01 (floating-base frame/order contract), and GMB01 (printed fixed-base gravity initialization). See the domain reports for scope: several defects affect prose or a draft while the corresponding implementation is correct.
 
@@ -37,6 +37,8 @@ These are 22 observations, not 22 unrelated root causes: conflicting ZVCF defini
 
 First reproduce TH-01 and TH-02: the declared placement Jacobian and computed velocity bias fail independent inertia/energy checks. Resolve BIO-04's muscle length-rate sign before using its draft derivation. Reconcile TP-01's velocity order and frame contract against the pinned upstream source. Next align the several ZVCF definitions, correct EVID-01/02's inference mechanics, and review the remaining bounded examples and missing hypotheses.
 
+Final cross-review removed the muscle-count exercise candidate because the source already restricts its rank argument to moment equations before inequalities. The rejected candidate is documented in the forward completion report and excluded from the index.
+
 One cross-review narrowed BIO-02: its posterior formula is valid in the restricted linear-Gaussian case with unpenalized nuisance parameters. The report now treats missing assumptions as medium severity rather than alleging that this restricted formula is always wrong. Independent checks also preserve the correctly scoped zero-depth impact toy in GP01 and the valid Euclidean theorem in TP-03.
 
 ## Further Coverage
@@ -55,7 +57,7 @@ The supplemental reports extend the main six domain reports. Start with [the cov
 
 Completed final source-reading passes:
 
-- [Forward-Matching Completion](supplemental-forward-completion.md)
+- [Forward-Matching Completion](supplemental-forward-completion.md) and [Remaining Late Chapters](supplemental-forward-late-completion.md)
 - [Technology Completion](supplemental-technology-completion.md)
 - [Physics Theory Completion](supplemental-pog-theory.md) and [Remaining Physics Chapters](supplemental-pog-final.md)
 - [Biomechanical Physics Chapters](supplemental-pog-coverage.md)

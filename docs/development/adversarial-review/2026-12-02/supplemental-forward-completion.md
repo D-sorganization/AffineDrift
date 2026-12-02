@@ -4,19 +4,28 @@
 
 Completed full source reading of chapters 01–14, including every long source line, displayed derivation, exercise, solution and reference/caveat paragraph. This closes the earlier partial-depth coverage rather than replacing previous findings. The 14 chapters total 1,493 lines. Also fully read `index.qmd`, `_quarto.yml` and `_metadata.yml`. The book has 27 numbered chapters plus the index: `_quarto.yml` lists 01–27, and there is no numbered 28 source chapter. The prior supplement covers 15–27.
 
-One additional bounded teaching inconsistency is recorded below. Existing BIO01 (Hermite–Simpson aliasing), BIO05 (conditional-prior versus marginal inference), BIO02 (adaptive-design assumption boundary) and FDM01 (feedback-gain semidefiniteness) retain their original reports and are not duplicated as new findings. No test repeats were run for this source-reading completion.
+No additional finding is retained after independent final cross-review; the rank/uniqueness candidate below was rejected. Existing BIO01 (Hermite–Simpson aliasing), BIO05 (conditional-prior versus marginal inference), BIO02 (adaptive-design assumption boundary) and FDM01 (feedback-gain semidefiniteness) retain their original reports and are not duplicated as new findings. No test repeats were run for this source-reading completion.
 
-## FDC01 — Muscle-Count Exercise Overstates What Rank Proves About Feasible Uniqueness
+## Rejected Candidate: Moment-Only Rank Versus Constrained Feasible Uniqueness
 
-**Severity:** Medium, localized exercise/solution inconsistency. **Confidence:** High.
+The exercise at `articles/forward_dynamics_matching/05_inverse_methods.qmd:77`
+explicitly says “before inequalities and muscle dynamics” and “six net moments
+alone.” Under that declared scope, rank at most six for eighteen freely varying
+force coordinates gives an affine null space of dimension at least twelve. The
+moment equations alone therefore do not identify a unique unconstrained solution.
+This is correct.
 
-**Evidence:** `articles/forward_dynamics_matching/05_inverse_methods.qmd:77` answers the 18 muscle/6 coordinate exercise by deriving algebraic nullity and concludes the count “immediately rules out uniqueness from six net moments alone.” Earlier line 23 explicitly recognizes a unique nonnegative solution can exist in a special case. The detailed nullity explanation at 59 correctly says `n-rank(R)` applies before inequality and muscle-force constraints. The exercise's final unconditional inference drops that qualification.
+A proposed critique used `R=.03[I6 I6 I6]` with nonnegative forces and zero moments:
+the feasible force set then contains only zero, despite algebraic nullity twelve.
+That counterexample is mathematically valid **but adds inequalities beyond the
+information the exercise says is being used alone**. The chapter already states
+that feasible bounds matter and explicitly recognizes exceptional unique
+nonnegative solutions. The proposed Medium finding was therefore withdrawn after
+independent peer review and is excluded from `findings-index.csv`.
 
-**Counterexample:** Let `R=.03[I6 I6 I6]` in metre moment arms,18 nonnegative tensile forces `f>=0`, and six measured net moments `tau=0`. This matrix has full row rank 6 and unconstrained nullity 12. Nonetheless each row requires the sum of three nonnegative forces to equal zero, uniquely giving all 18 forces zero. Its nonzero algebraic null directions leave the admissible nonnegative cone. If a nonzero bounded example is preferred, impose `0<=f_i<=100N` and `tau_j=9Nm`: each group of three must attain its upper bound, uniquely giving every force 100 N. These are declared mathematical configurations, not assertions that real golfers attain those conditions.
-
-**Impact:** The exercise teaches that raw redundancy counts prove nonuniqueness of the physically admissible inverse at every load. Generic muscle-allocation ambiguity is well supported, but this stronger statement is false and conflicts with the chapter's own caveat. A bound/prior selecting a solution still must not be represented as a new measurement.
-
-**Remediation:** State that the count proves an unconstrained force-map kernel of dimension at least 12 (exactly 12 at full row rank), so six moments alone do not generically identify 18 freely varying forces. Whether the admissible set at a particular moment is empty, unique or nonunique additionally depends on nonnegative tension, capacity, internal state and constraints. Preserve the valid general redundancy lesson without asserting uniqueness is impossible in every case.
+Preserve the useful distinction: unconstrained algebraic redundancy and feasible
+uniqueness are different questions. This rejected candidate does not justify a
+source correction. Its retention here documents how a false positive was removed.
 
 ## Exact Full-Read Inventory
 
