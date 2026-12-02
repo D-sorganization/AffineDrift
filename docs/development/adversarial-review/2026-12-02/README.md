@@ -37,4 +37,16 @@ One cross-review narrowed BIO-02: its posterior formula is valid in the restrict
 
 ## Further Coverage
 
-Additional source families are being reviewed in supplemental reports. No claim of exhaustive full-text literature verification, six-volume proof certification, live deployment parity, or human experimental validation is made. Inventory rows alone never count as completed reviews.
+The supplemental reports extend the main six domain reports. Start with [the coverage ledger](coverage-ledger.md), [the machine-readable finding index](findings-index.csv), and [validation evidence](validation.md).
+
+- [Compact Tangent Series](supplemental-tangent-series.md) and [Advanced Theory](supplemental-advanced-theory.md)
+- [Volume II Geometry](supplemental-geometry.md) and [Additional Mechanics](supplemental-mechanics.md)
+- [Primary Proximal–Distal Monograph](supplemental-proximal-distal.md)
+- [Forward Matching](supplemental-forward-matching.md)
+- [Impact and Scoring](supplemental-impact.md), [Additional Physics Chapters](supplemental-pog-physics.md), and [Lay Physics Chapters](supplemental-lay-physics.md)
+- [Model Protocols](supplemental-models.md), [Integration Provenance](supplemental-integration.md), and [Final Catalog Review](supplemental-final-catalogs.md)
+- [Resources and Learning Paths](supplemental-resources.md)
+- [Technology and Conventions](supplemental-technology.md), [Additional Pages](supplemental-final-pages.md), and [Shared Includes](supplemental-includes.md)
+- [Published Critiques](supplemental-critiques.md)
+
+Additional source families are still receiving full-text completion passes. The ledger records actual completed work and remaining gaps. No claim of exhaustive full-text literature verification, six-volume proof certification, live deployment parity, or human experimental validation is made. Inventory rows alone never count as completed reviews.
