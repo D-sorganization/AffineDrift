@@ -18,8 +18,9 @@ overrides the repository's ordinary bot-identity and ready-PR defaults.
 | `python -m ruff check .` | Passed |
 | `python -m black --check --line-length 100 .` | Passed with requirements-pinned Black |
 | Required direct mypy command | Failed: 21 errors in 14 unchanged files after installing Qt; initial missing-Qt run had 200 errors |
-| `python -m pytest tests/ --cov=src` | 10,327 passed, 123 skipped, 315 deselected; three npm-cache failures |
-| Cache-corrected rerun of `tests/test_prettier_drift_5102.py --cov=src --cov-append` | All three passed; combined coverage 89.72% |
+| Final `python -m pytest tests/ --cov=src` | 10,361 passed, 117 skipped, 315 deselected; two generated-root-artifact hygiene failures |
+| Final cleanup rerun of `tests/test_root_hygiene.py --cov=src --cov-append` | All six passed, including both failed cases; combined coverage 93.53% |
+| Final whole pre-push hook chain | Passed secrets, Ruff, Black, deferred validation, wildcard/debug/print checks, style, titles, SPEC, trust evidence, Bandit and unit tests; failed existing `noqa`, Prettier and mypy gates |
 | `python scripts/check_title_case.py` | Passed |
 | `python scripts/check_root_hygiene.py --check` | Passed |
 | `make check` | Passed after supported generation of ignored frontend mirrors |
@@ -31,6 +32,10 @@ The initial full-suite failures were specifically npm `ENOENT` errors trying to
 create `/home/agent/.npm/_cacache`, rather than failed scientific assertions.
 Setting `npm_config_cache=/workspace/review-cache/npm` fixed them. This rerun is
 reported separately; no claim is made that the initial command exited green.
+
+The final full run found two root-hygiene failures caused by wheel-building outputs left by the earlier run. Known task-generated `build/` and `dist/` trees were preserved under `/workspace/review-build-artifacts/f12cc248/`, rather than deleted or admitted to the root allowlist. All six root-hygiene tests then passed on rerun, including the two failures. The initial final-suite invocation itself exited nonzero; this is a full run plus a corrected-environment rerun, not one all-green invocation. Coverage reached 93.53%. Startup instructions now document preserving these generated outputs outside the checkout before repeated suites.
+
+The final full suite began at report checkpoint `0111d438ed0788ac8dbea3455374ed8aba8eebcf`. Subsequent changes refine only this review package, including rejection of the qualified muscle-count critique. Git comparison verifies application, scientific source, tests, configuration and bound data remained identical throughout the run. No exact-head CI or merge-readiness claim is made.
 
 Skipped tests include unavailable Quarto/native engines and explicitly obsolete
 helpers. There was no full Quarto build, native-engine qualification, browser
@@ -83,5 +88,15 @@ unmodified source has outstanding type errors. The user has been asked for a
 narrow exception to permit a reports-only draft PR with documented baseline
 failures. No unanswered question is treated as permission.
 
-Final clean-checkout hook results and remote handoff status are recorded at the
-final checkpoint.
+The final clean-checkout hook run reproduced three remaining gate failures:
+`check-noqa-justification`, Prettier (13 pre-existing formatting rewrites outside
+review scope), and isolated-hook mypy (14 errors in eight source files). The
+required direct mypy command separately reports 21 errors in fourteen files.
+All unintended hook-generated edits were restored; root-generated wheel outputs
+were preserved outside the checkout. Source and protected evidence remain unchanged.
+
+Remote status: no push or draft PR has been created because the requested explicit
+exception remains unanswered. A draft PR body, verified Git bundle and patch series
+are prepared under `/workspace/scratch/`. These are concrete local handoff artifacts,
+not a claim of GitHub publication or fresh-task restoration. Review/additional
+configuration is saved as a draft, not published.
