@@ -52,6 +52,8 @@ SNAPSHOT_MANIFEST = "manifest.json"
 SNAPSHOT_SCHEMA = "schema.json"
 ARTIFACT_NAME_PATTERN = re.compile(r"^upstreamdrift-companion-([0-9a-f]{40})$")
 SIDE_CAR_PATTERN = re.compile(r"^([0-9a-f]{64})\s+(\S+)\s*$")
+EXPLICIT_SKIP_ATTESTATION = "skipped"
+VERIFIED_ATTESTATION_PREFIX = "verified:"
 
 
 def read_sidecar_digest(bundle: Path, name: str) -> str:
@@ -170,7 +172,11 @@ def fetch_artifact(name: str, destination: Path) -> tuple[int, int]:
 
 
 def verify_attestation(bundle: Path, manifest_name: str) -> str:
-    """Return the ``gh attestation verify`` outcome as a short evidence string."""
+    """Return the ``gh attestation verify`` outcome as a short evidence string.
+
+    A missing ``gh`` returns an ``unverified:`` string. That string records why
+    verification did not run; it is not authorization to install.
+    """
     try:
         result = subprocess.run(
             [
@@ -259,13 +265,32 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 def _attest_source_bundle(args: argparse.Namespace, bundle: Path) -> str:
     """Attest the original artifact manifest, or record an explicit skip."""
     if args.skip_attestation:
-        return "skipped"
+        return EXPLICIT_SKIP_ATTESTATION
     manifest_name = ConsumerPolicy.upstreamdrift_actions_artifact().manifest_path
     return verify_attestation(bundle, manifest_name)
 
 
+def _attestation_authorizes_install(attestation: str, *, explicit_skip: bool) -> bool:
+    """Allow a pin write only after verification, or an explicit operator skip.
+
+    Preconditions:
+        ``explicit_skip`` is true only when ``--skip-attestation`` was passed.
+        ``attestation`` is the evidence string from that same invocation.
+    Postcondition:
+        True only for the literal explicit skip or a ``verified:`` outcome.
+        An unavailable verifier (``unverified:``) is not authorization.
+    """
+    if explicit_skip:
+        return attestation == EXPLICIT_SKIP_ATTESTATION
+    return attestation.startswith(VERIFIED_ATTESTATION_PREFIX)
+
+
 def _install_staged(args: argparse.Namespace, bundle: Path, staged: Path, commit: str) -> int:
     """Install the staged snapshot and record a committed-snapshot receipt."""
+    attestation = _attest_source_bundle(args, bundle)
+    if not _attestation_authorizes_install(attestation, explicit_skip=args.skip_attestation):
+        write_stderr(f"refusing to install: {attestation}")
+        return 1
     digest = hashlib.sha256((staged / SNAPSHOT_MANIFEST).read_bytes()).hexdigest()
     policy = ConsumerPolicy.committed_snapshot(f"{commit}-{digest[:16]}")
     prefix = policy.object_url(commit, policy.manifest_path)[: -len(policy.manifest_path)]
@@ -273,10 +298,6 @@ def _install_staged(args: argparse.Namespace, bundle: Path, staged: Path, commit
         policy, DirectoryTransport(staged, prefix), SnapshotStore(args.store)
     )
     request = build_request(policy, staged, commit)
-    attestation = _attest_source_bundle(args, bundle)
-    if attestation.startswith("failed"):
-        write_stderr(f"refusing to install: {attestation}")
-        return 1
     if args.replace:
         lock = consumer.replace_pin(request, args.expected_active_lock_sha256)
     else:
