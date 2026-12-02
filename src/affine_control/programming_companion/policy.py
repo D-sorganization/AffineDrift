@@ -10,16 +10,29 @@ from .models import COMMIT_PATTERN, ImportRequest
 
 DEFAULT_MAX_PAYLOAD_BYTES = 5_000_000
 RAW_OBJECT_TEMPLATE = "https://{host}/{owner}/{repository_name}/{commit}/{path}"
-# UpstreamDrift publishes the companion bundle as the GitHub Actions artifact
-# `upstreamdrift-companion-<sha>` (release.yml "Publish exact-commit companion
-# artifact", attested with actions/attest-build-provenance). Artifacts are
-# addressed by name, not by a raw-object URL, so the lock records this
-# name-addressed identity; resolve it with
-# `gh api repos/{owner}/{repo}/actions/artifacts?name=<name>` (AffineDrift #4123).
+SNAPSHOT_PREFIX_LENGTH = 16
+# Main-branch publication uploads `upstreamdrift-companion-<sha>` with 30-day
+# retention (UpstreamDrift release.yml). That URL can fetch a still-live
+# artifact. It is not a durable lock address: Actions artifacts expire.
+# The lock records ConsumerPolicy.committed_snapshot (AffineDrift #4123).
 ACTIONS_ARTIFACT_TEMPLATE = (
     "https://{host}/{owner}/{repository_name}/actions/artifacts/"
     "upstreamdrift-companion-{commit}/{path}"
 )
+DURABLE_SNAPSHOT_TEMPLATE = (
+    "https://{host}/{owner}/{repository_name}/data/companion/snapshots/{commit}-{prefix}/{path}"
+)
+
+
+def _split_snapshot_id(snapshot_id: str) -> str:
+    """Return the digest prefix of ``<40-hex>-<16-hex>`` or reject the id."""
+    commit, separator, prefix = snapshot_id.partition("-")
+    prefix_is_hex = len(prefix) == SNAPSHOT_PREFIX_LENGTH and all(
+        character in "0123456789abcdef" for character in prefix
+    )
+    if separator != "-" or COMMIT_PATTERN.fullmatch(commit) is None or not prefix_is_hex:
+        raise AcquisitionError("committed snapshot id must be <40-hex>-<16-hex>")
+    return prefix
 
 
 @dataclass(frozen=True)
@@ -51,7 +64,7 @@ class ConsumerPolicy:
 
     @classmethod
     def upstreamdrift_actions_artifact(cls) -> ConsumerPolicy:
-        """Return the policy for the published ``upstreamdrift-companion-<sha>`` artifact."""
+        """Return the 30-day Actions fetch address, not the durable lock URL."""
         return cls(
             host="github.com",
             owner="D-sorganization",
@@ -61,6 +74,33 @@ class ConsumerPolicy:
             schema_path="upstreamdrift-companion-v1.schema.json",
             schema_id=("https://upstreamdrift.dev/schemas/upstreamdrift-companion-v1.schema.json"),
             url_template=ACTIONS_ARTIFACT_TEMPLATE,
+        )
+
+    @classmethod
+    def committed_snapshot(cls, snapshot_id: str) -> ConsumerPolicy:
+        """Return the policy whose lock URL is the committed snapshot directory.
+
+        ``repository_url`` stays the UpstreamDrift provider. The URL host path
+        is AffineDrift, where the snapshot bytes are committed.
+        """
+        prefix = _split_snapshot_id(snapshot_id)
+        template = DURABLE_SNAPSHOT_TEMPLATE.format(
+            host="{host}",
+            owner="{owner}",
+            repository_name="{repository_name}",
+            commit="{commit}",
+            prefix=prefix,
+            path="{path}",
+        )
+        return cls(
+            host="github.com",
+            owner="D-sorganization",
+            repository_name="AffineDrift",
+            repository_url="https://github.com/D-sorganization/UpstreamDrift",
+            manifest_path="manifest.json",
+            schema_path="schema.json",
+            schema_id=("https://upstreamdrift.dev/schemas/upstreamdrift-companion-v1.schema.json"),
+            url_template=template,
         )
 
     def object_url(self, commit: str, approved_path: str) -> str:

@@ -30,3 +30,4 @@ What becomes easier or more difficult to do because of this change?
 - [0002. Interactive Technology Stack](0002-interactive-technology-stack.md)
 - [0003. Humanoid Expansion Scope and Phase Gates](0003-humanoid-expansion-scope-and-phase-gates.md)
 - [0004. Result and Lifecycle Contract](0004-lifecycle-and-result-contract.md)
+- [0005. Durable Companion Lock Source](0005-durable-companion-lock-source.md)

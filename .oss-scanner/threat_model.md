@@ -53,9 +53,11 @@ Treat these as the entry points, most important first:
    - The Quarto `post-render` hooks `scripts/post_render_citations.py` and
      `scripts/move_skip_link.py` rewrite the rendered HTML with BeautifulSoup.
 4. **Supply chain of the build.**
-   - `scripts/install_programming_companion.py` downloads a GitHub Actions artifact
-     with `gh` and extracts a zip. A member-name guard runs before `extractall`; check it
-     for zip-slip gaps, for example backslashes or absolute names.
+   - `scripts/install_programming_companion.py` may download a short-lived GitHub
+     Actions artifact with `gh` and extract a zip. The durable pin is the committed
+     snapshot verified by `--verify`, not that artifact. A member-name guard runs
+     before `extractall`; check it for zip-slip gaps, for example backslashes or
+     absolute names.
    - `src/affine_control/programming_companion/` (`transport.py`, `consumer.py`,
      `validation.py`, `store.py`) fetches upstream manifests over HTTPS, without
      redirects and with a byte cap, and verifies SHA-256 digests and schemas. A bypass
