@@ -19,9 +19,9 @@ J0 = PIVOT_INERTIA + DENSITY * LENGTH**3 / 3 + HEAD_MASS * LENGTH**2
 P = DENSITY * LENGTH**2 / 2 + HEAD_MASS * LENGTH
 Q = DENSITY * LENGTH / 3 + HEAD_MASS
 
-# φ=(s/L)² and u_ax(s)=½ η² ∫ φ'². Cross factor 3/2 times ∫φ f ds=2/9 is μ/3.
-_SHAFT_CROSS_DENSITY = 1.0 / 3.0
-_HEAD_CROSS_DENSITY = 2.0  # (3/2) f(L) L, with f(L)=4/(3L)
+# φ=(s/L)². ∂b/∂η · (J b) integrates to μ/9 on the shaft and 2 m_H/(3L) at the head.
+_SHAFT_CROSS_DENSITY = 1.0 / 9.0
+_HEAD_CROSS_DENSITY = 2.0 / 3.0
 # ∫_0^L f² ds = 16/(63 L) and f(L)² = 16/(9 L²).
 _MODAL_INTEGRAL_NUMERATOR = 16.0
 _SHAFT_MODAL_DENOMINATOR = 63.0
@@ -82,7 +82,7 @@ def body_point(arc: float, eta: float) -> np.ndarray:
 def mass(eta: float) -> np.ndarray:
     """Return the Hessian of the foreshortened planar kinetic energy."""
     inertial = J0 - GEOMETRIC_STIFFENING_RATIO * A * eta**2
-    cross = B - CROSS_MASS_ETA2 * eta**2
+    cross = B + CROSS_MASS_ETA2 * eta**2
     modal = A + MODAL_MASS_ETA2 * eta**2
     return np.array([[inertial, cross], [cross, modal]])
 
@@ -92,8 +92,8 @@ def mass_rate(eta: float, modal_rate: float) -> np.ndarray:
     scale = modal_rate
     return scale * np.array(
         [
-            [-2.0 * GEOMETRIC_STIFFENING_RATIO * A * eta, -2.0 * CROSS_MASS_ETA2 * eta],
-            [-2.0 * CROSS_MASS_ETA2 * eta, 2.0 * MODAL_MASS_ETA2 * eta],
+            [-2.0 * GEOMETRIC_STIFFENING_RATIO * A * eta, 2.0 * CROSS_MASS_ETA2 * eta],
+            [2.0 * CROSS_MASS_ETA2 * eta, 2.0 * MODAL_MASS_ETA2 * eta],
         ]
     )
 
@@ -113,7 +113,7 @@ def gradient(theta: float, eta: float) -> np.ndarray:
 def velocity_bias(theta: float, eta: float, theta_rate: float, modal_rate: float) -> np.ndarray:
     """Return Christoffel velocity loads through quadratic foreshortening."""
     coupling = -2.0 * GEOMETRIC_STIFFENING_RATIO * A * eta * theta_rate * modal_rate
-    modal_drag = -2.0 * CROSS_MASS_ETA2 * eta * modal_rate**2
+    modal_drag = 2.0 * CROSS_MASS_ETA2 * eta * modal_rate**2
     quadratic_coupling = 0.0236165869 * eta**2 * theta_rate * modal_rate
     centrifugal = GEOMETRIC_STIFFENING_RATIO * A * eta * theta_rate**2
     centrifugal_quadratic = -0.0118053739 * eta**2 * theta_rate**2
@@ -141,6 +141,11 @@ def quadrature_nodes(degree: int = 12) -> tuple[np.ndarray, np.ndarray]:
     return (nodes + 1.0) * LENGTH / 2.0, weights * LENGTH / 2.0
 
 
+def _modal_column(arc: float, eta: float) -> np.ndarray:
+    """Return ∂b/∂η for the foreshortened placement at arc length ``arc``."""
+    return np.array([phi(arc), eta * foreshorten_density(arc)])
+
+
 def _rotation(theta: float) -> np.ndarray:
     """Return the planar rotation matrix for angle ``theta``."""
     cos_t, sin_t = np.cos(theta), np.sin(theta)
@@ -156,12 +161,12 @@ def mass_from_quadrature(
     for arc, measure in zip(nodes, weights, strict=True):
         point = body_point(arc, eta)
         theta_column = rotation @ np.array([-point[1], point[0]])
-        eta_column = rotation @ np.array([phi(arc), -eta * foreshorten_density(arc)])
+        eta_column = rotation @ _modal_column(arc, eta)
         jacobian = np.column_stack([theta_column, eta_column])
         assembled += DENSITY * measure * jacobian.T @ jacobian
     point = body_point(LENGTH, eta)
     theta_column = rotation @ np.array([-point[1], point[0]])
-    eta_column = rotation @ np.array([phi(LENGTH), -eta * foreshorten_density(LENGTH)])
+    eta_column = rotation @ _modal_column(LENGTH, eta)
     jacobian = np.column_stack([theta_column, eta_column])
     assembled += HEAD_MASS * jacobian.T @ jacobian
     return assembled
