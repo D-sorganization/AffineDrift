@@ -200,6 +200,42 @@ Those tests include independent COM-assembly, RK4-refinement and energy checks;
 they do not negate the prose/notation defects above. Full project gates are the
 responsibility of the integrating review lane and are not claimed here.
 
+## Additional Rotation-Tool Checks
+
+The rotation converter's mathematical reference and `js/rotation-converter.js`
+were read, together with the Python adapter and the paired reference's rotation
+matrices, Euler extraction/rates, exponential Jacobian, quaternion and covariance
+formulas. No additional confirmed defect was found in these inspected equations.
+The scoped Python suite passed all 23 tests:
+
+```bash
+/workspace/review-venv/bin/python -m pytest \
+  tests/test_rotation_representations_reference.py \
+  tests/test_rotation_converter_widget.py \
+  tests/test_rotation_reference_kinematics.py -q --no-cov
+```
+
+An additional Node execution generated 10,000 deterministic Euler-angle triples
+`(0.013 i, 0.007 i, -0.009 i)` radians. For each, it converted the matrix through
+quaternion, axis-angle, rotation vector and Euler representations and back. The
+maximum absolute matrix-entry round-trip error was `1.3322676295501878e-15`.
+This is a numerical consistency test, not a live-browser UI or WebGL test and
+not an exhaustive floating-point-domain proof.
+
+`resources/research-review-shaft-flexibility.qmd` and
+`resources/research-review-interaction-forces.qmd` were read in full. They
+explicitly identify incomplete review status and evidence limits; no unsupported
+universal fitting claim was established there. The interaction-forces page's
+76-player study and reported correlation were not independently re-extracted
+from its primary paper in this pass.
+
+The launch-monitor manuscript's `sections/09-accuracy.tex` was read in full and
+`sections/03-impact-physics.tex` through its spin-axis section was inspected.
+Its distinctions between median bias, centered research bands, ICC, detection
+availability, agreement and reference accuracy are explicit. No new confirmed
+formula error was identified in those inspected passages; the quoted primary
+study statistics remain a literature-verification item.
+
 ## Coverage and Limits
 
 The corpus is large. “Examined” below means source reading at the stated depth;
@@ -232,8 +268,8 @@ review evidence, not a claim that this reviewer independently checked every page
 
 Outstanding scope includes remaining POG chapters not covered by those reviewers,
 full LaTeX-to-QMD equivalence, figures' detailed data provenance, complete primary
-literature and patent validation, live deployed HTML, all standalone vendor/rotation
-reference pages, every shot-study dataset row and numerical convergence experiment.
+literature and patent validation, live deployed HTML, all standalone vendor
+reference pages and the rotation converter UI/visualization implementation, every shot-study dataset row and numerical convergence experiment.
 The tracked POG PDF was text-extracted for inspection, but no current website link
 to that PDF was established; its differences from source are therefore not asserted
 as a deployed-website error.
