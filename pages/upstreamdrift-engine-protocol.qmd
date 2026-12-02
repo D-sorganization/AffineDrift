@@ -14,13 +14,13 @@ categories:
 - reference
 - tools
 caveats:
-  evidence-level: "Interface inventory read from a pinned UpstreamDrift commit; three examples were executed, the rest are sketches; UpstreamDrift's own selection guide, capability matrix and runtime capability manifest were cross-checked line by line at the same commit"
+  evidence-level: "Interface inventory and runnable examples at a pinned UpstreamDrift commit, including the observed MyoSuite loader limitation; the selection guide, capability matrix and runtime capability manifest were cross-checked line by line"
   establishes:
     - "Which methods the UpstreamDrift PhysicsEngine protocol declares, the array shapes and units its docstrings state, and how each engine computes its drift and control accelerations at commit ca9d8887f2ed46de484b64615dd4a50148e07bd0."
     - "Where the drift-plus-control sum equals the full acceleration by construction and where it does not."
   does-not-establish:
     - "That AffineDrift articles use identical drift definitions without conversion."
-    - "Behavior of Drake, Pinocchio, OpenSim, MyoSuite or JaxSim at run time: those engines were read, not executed, for this page."
+    - "Parity across engines or runtime coverage beyond the example models and calls."
     - "Biomechanical validation, population-level parity, or install reproducibility on a reader machine."
 ---
 
@@ -34,16 +34,13 @@ something means it was not found at that commit; it is not a claim about later c
 How each statement was established:
 
 - **Read** means the cited lines were read. Nothing was executed.
-- **Run** means the snippet in [Runnable Examples](#minimal-usage) was executed against that commit
-  with MuJoCo 3.3.4 and NumPy 2.5.1 on 2026-11-16. These scripts are not UpstreamDrift tests.
+- **Run** means the example in [Runnable Examples](#minimal-usage) was executed against that commit.
+  The original pendulum, MuJoCo, and `ode` examples ran with MuJoCo 3.3.4 and NumPy 2.5.1 on
+  2026-11-16. The optional-engine and putting checks ran with Python 3.12 on Linux.
 - **Cross-checked** means the claim was compared against UpstreamDrift's own prose guides and its runtime
   capability manifest at the same commit, not only against engine code. Those sources disagree with the
   code in five places, recorded in [Where UpstreamDrift's Own Guides Disagree](#ud-guide-divergences).
-- Drake, Pinocchio, OpenSim, MyoSuite and JaxSim were not installed in the environment used
-  for this page, so their rows are **read** only. The first two cannot be installed there: for the
-  ranges this suite pins, PyPI serves no Windows wheel for `drake` (checked 2026-11-28 for 1.57.0 and
-  1.58.0) or `pin` (checked for 3.8.0 through 4.1.0), and JaxSim is Linux-only per its
-  [README][jaxsim-readme].
+- The optional-engine examples use Linux. JaxSim lists Linux in its [README][jaxsim-readme].
 
 For array layouts, frames, and quaternion order when moving state between engines, see
 the [UpstreamDrift Conventions Reference](upstreamdrift-conventions.html). AffineDrift's
@@ -126,8 +123,9 @@ These were read in the engine sources; none was run unless the row says so.
 
 ## Runnable Examples {#minimal-usage}
 
-All paths are relative to an UpstreamDrift checkout at the pinned commit, run with the repository
-root on `PYTHONPATH`. The three scripts in this section were executed; the output quoted is what they printed.
+Run from the pinned UpstreamDrift checkout with the repository root on `PYTHONPATH`. Initialize
+its Tools dependency with `git submodule update --init vendor/ud-tools`, then install
+UpstreamDrift and the relevant extra from the table above.
 
 ### Pendulum Engine (Run)
 
@@ -229,32 +227,114 @@ backend = make_backend("ode", GolfModelParams.default())
 trace = backend.rollout(controls=None, horizon=200, dt=0.005)  # always pass dt explicitly
 ```
 
-### Sketches for the Other Engines (Not Run)
+### Drift and Control at the Loaded State (Run)
 
-These are patterns, not verified programs. Each engine's behavior is read from the cited source, and
-UpstreamDrift tests that exercise the same methods are linked so a reader can run them.
+Choose one setup below and then run the shared probe. Drake and Pinocchio use the same
+fixture with two joint coordinates. For unit generalized forces, both produce control
+accelerations of about `[-3.95252, 11.86941]` rad/s².
 
-- **Drake:** `DrakePhysicsEngine(time_step=0.001)`, then `load_from_path("model.urdf")` or `load_from_string(urdf, "urdf")`,
-  then `set_state`, `compute_drift_acceleration`, `compute_control_acceleration(tau)`
-  ([constructor][drake-init], [loading][drake-load]). Tests:
-  [`tests/unit/test_drake_physics_engine.py`](https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/unit/test_drake_physics_engine.py).
-- **Pinocchio:** `PinocchioPhysicsEngine()`, `load_from_string(urdf, "urdf")` or `load_from_path("model.urdf")`; `q` has length
-  `model.nq`, `v` and `tau` have length `model.nv`; `step(dt, integrator="semi_implicit")` overrides the default `"rk4"`
-  ([load][pin-load], [step][pin-step]). Tests:
-  [`tests/unit/pinocchio/test_pinocchio_physics_engine.py`](https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/unit/engines/pinocchio/test_pinocchio_physics_engine.py).
-- **OpenSim:** `OpenSimPhysicsEngine()`, `load_from_path("model.osim")`; `get_state` returns coordinate values and speeds
-  ([load][os-load]). The constructor warns that the engine is experimental. Tests:
-  [`tests/unit/test_opensim_physics_engine.py`](https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/unit/test_opensim_physics_engine.py).
-- **MyoSuite:** `MyoSuitePhysicsEngine()`, `load_from_path("<gym-env-id>")` with a registered environment ID such as
-  `myoElbowPose1D6MRandom-v0` (the class docstring's example); `step` takes the last `set_control` action and ignores `dt`
-  ([load][myo-init], [step][myo-core]). Tests:
-  [`tests/unit/engines/myosuite/test_myosuite_physics_engine.py`](https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/unit/engines/myosuite/test_myosuite_physics_engine.py).
-- **JaxSim:** `JaxSimBackend` exposes `compute_drift_acceleration` and `compute_control_acceleration(tau)` with `tau` of
-  shape `(6 + dofs,)` (floating base first); it defines no `compute_ztcf` or `compute_zvcf`
-  ([L390-L404][jax-dyn]). Tests:
-  [`tests/unit/engines/test_jaxsim_backend.py`](https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/unit/engines/test_jaxsim_backend.py).
-- **Putting green:** `SharedPuttingEngine()` is a two-DOF point-mass ball model; `q = [x, y]` and `v` are in m and m/s
-  ([drift][putt-dyn]).
+**Drake 1.58.0** ([loader][drake-load])
+
+```python
+from src.engines.physics_engines.drake.python.drake_physics_engine import DrakePhysicsEngine
+
+engine = DrakePhysicsEngine()
+engine.load_from_path("tests/fixtures/models/double_pendulum.urdf")
+```
+
+**Pinocchio 4.1.0** ([loader][pin-load])
+
+```python
+from src.engines.physics_engines.pinocchio.python.pinocchio_physics_engine import PinocchioPhysicsEngine
+
+engine = PinocchioPhysicsEngine()
+engine.load_from_path("tests/fixtures/models/double_pendulum.urdf")
+```
+
+**OpenSim 4.6** ([loader][os-load]) reports 39 coordinates and speeds for the bundled
+golfer. A headless run can emit warnings about missing display meshes while still
+computing the dynamics.
+
+```python
+from src.engines.physics_engines.opensim.python.opensim_physics_engine import OpenSimPhysicsEngine
+
+engine = OpenSimPhysicsEngine()
+engine.load_from_path("src/engines/physics_engines/opensim/models/golf_humanoid.osim")
+```
+
+**JaxSim 0.9.0** ([dynamics][jax-dyn]) uses the SDF fixture to avoid a URDF-to-SDF
+conversion. Its free body has seven position entries and six velocity entries.
+The drift is `[0, 0, 0, 0, 0, -9.81]` in the floating-base velocity order.
+
+```python
+from src.engines.physics_engines.jaxsim import JaxSimBackend
+
+engine = JaxSimBackend()
+engine.load_from_path("tests/fixtures/jaxsim/single_link.sdf")
+```
+
+**Putting Green** ([dynamics][putt-dyn]) uses a flat surface by default and needs
+no model file. At 1 m/s along `x`, the drift is about `[-0.54936, 0]` m/s².
+
+```python
+import numpy as np
+from src.engines.physics_engines.putting_green.python.shared_engine import SharedPuttingEngine
+
+engine = SharedPuttingEngine()
+engine.set_state(np.zeros(2), np.array([1.0, 0.0]))
+```
+
+**Shared probe.** The applied force has one entry per velocity coordinate.
+
+```python
+import numpy as np
+
+position, velocity = engine.get_state()
+drift = engine.compute_drift_acceleration()
+control = engine.compute_control_acceleration(np.ones_like(velocity))
+assert drift.shape == control.shape == velocity.shape
+assert np.isfinite(drift).all() and np.isfinite(control).all()
+print(position.shape, velocity.shape, drift, control)
+```
+
+### MyoSuite Native Step and Loader Compatibility (Run)
+
+The pinned [loader][myo-init] calls Gymnasium with an environment ID and expects
+the result to expose a MuJoCo `sim` object. Loading `myoElbowPose1D6MRandom-v0`
+through the adapter failed with MyoSuite 2.12.2 and 3.1.0 because their environments
+do not expose `sim`. The adapter needs support for their environment interface before
+it can load that model for a drift and control example.
+
+MyoSuite 2.12.2 can run the same environment directly. This headless step returns
+an observation of shape `(9,)` from a model with one velocity coordinate.
+
+```python
+import gymnasium as gym
+import myosuite  # Registers the Gymnasium environments.
+import numpy as np
+
+env = gym.make("myoElbowPose1D6MRandom-v0")
+try:
+    env.reset(seed=0)
+    observation, *_ = env.step(np.zeros(env.action_space.shape))
+    assert env.unwrapped.mj_data.qvel.shape == (1,)
+    assert observation.shape == (9,)
+    assert np.isfinite(observation).all()
+finally:
+    env.close()
+```
+
+### Simscape Capability Probe (Run)
+
+The pinned adapter declares drift unavailable. The capability probe runs without
+starting MATLAB.
+
+```python
+from src.engines.simscape.adapter import SimscapeAdapter
+from src.shared.python.engine_core.capabilities import CapabilityLevel
+
+assert SimscapeAdapter().get_capabilities().drift_acceleration == CapabilityLevel.NONE
+```
 
 ## What Is Inside Drift and Control? {#drift-control-semantics}
 
