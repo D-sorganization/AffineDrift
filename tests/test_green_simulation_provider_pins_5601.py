@@ -84,6 +84,32 @@ def test_cli_skip_remote_accepts_the_article() -> None:
     assert pin_cli.main(["--skip-remote", "--root", str(ROOT)]) == 0
 
 
+@pytest.mark.unit
+def test_cli_verifies_remote_pins_offline_with_injected_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise the default (non---skip-remote) CLI path without live network I/O."""
+    monkeypatch.setattr(
+        pin_cli,
+        "verify_source_pins",
+        lambda pins: verify_source_pins(pins, fetch=_text_for),
+    )
+    assert pin_cli.main(["--root", str(ROOT)]) == 0
+
+
+@pytest.mark.unit
+def test_cli_returns_nonzero_when_remote_needle_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        pin_cli,
+        "verify_source_pins",
+        lambda pins: verify_source_pins(pins, fetch=lambda _pin: ""),
+    )
+    assert pin_cli.main(["--root", str(ROOT)]) == 1
+
+
 @pytest.mark.integration
+@pytest.mark.requires_network
 def test_pinned_tools_sources_contain_the_cited_constants() -> None:
     assert pin_cli.main(["--root", str(ROOT)]) == 0
