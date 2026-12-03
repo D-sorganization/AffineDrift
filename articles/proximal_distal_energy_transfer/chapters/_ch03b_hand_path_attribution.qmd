@@ -71,17 +71,25 @@ along the achieved history produces a **stitched pointwise ZTCF trace**, not a
 single forward trajectory. In the analyses here, its
 inventory includes gravity and motion-dependent terms and includes a passive
 element only when that element belongs to the declared model. The **control
-increment** is total minus ZTCF at that identical state. The two close exactly
-because the state, constraints, parameters, and numerical protocol are held
-fixed.
+increment** is total minus ZTCF (`ztcf/1`) at that identical state and defines
+canonical **ZVCF** (`zvcf/2`):
+$a_{\mathrm{ZVCF}}(q,v,\tau) = a(q,v,\tau) - a(q,v,0) = H B \tau = M^{-1} P_c B \tau$,
+where $W = J M^{-1} J^T$, $P_c = I - J^T W^+ J M^{-1}$, and
+$H = M^{-1} - M^{-1} J^T W^+ J M^{-1} = M^{-1} P_c$ ($H = M^{-1}$ when
+unconstrained). All autonomous and passive terms (gravity, Coriolis/centrifugal,
+elastic/shaft recoil, damping, preload, and constraint curvature $\dot J v$)
+belong strictly to ZTCF, so total equals ZTCF plus canonical ZVCF identically
+because state, constraints, parameters, and numerical protocol are held fixed.
 
-The **ZVCF** is a different counterfactual: velocities are set to zero while
-the configuration and the declared commands are retained. Velocity-dependent
-terms disappear, but gravity, configuration-dependent stiffness, and the
-direct command generally remain. ZVCF is therefore not another name for the
-control increment. It answers which reactions and accelerations would remain
-at this configuration if the generalized velocity vanished under its stated
-protocol.
+The **ZVCP** (`zvcp/1`, zero-velocity control-preserved evaluation) is a
+different diagnostic: velocities are set to zero while the configuration and
+the declared commands are retained ($a(q,0,\tau) = \mathrm{ZVBL} + \mathrm{ZVCF}$).
+Velocity-dependent terms disappear, but gravity and configuration-dependent
+stiffness (**ZVBL**, `zvbl/1`, $a(q,0,0)$; legacy alias `zvcf/1`) and the
+direct command (`zvcf/2`) generally remain. ZVCP is therefore not another name
+for canonical ZVCF (`zvcf/2`, the control increment). It answers which reactions
+and accelerations would remain at this configuration if the generalized velocity
+vanished under its stated protocol.
 
 Finally, a **forward** or **branched ZTCF** starts a new trajectory after
 removing a command. It ceases to share the achieved state as soon as it is
@@ -310,7 +318,7 @@ normal component, and future geometric effect remain separately identifiable.
 global vector impulse from force work. For example, the two-arm sweep has a
 positive 5.57 N s target-direction resultant assembled from -0.40 N s drift
 and +5.97 N s control, yet its net force work is nearly zero because work also
-depends on the direction and speed of the mid-grip path. ZVCF bars are again
+depends on the direction and speed of the mid-grip path. ZVCP bars are again
 same-configuration projections, not a third additive share.
 
 ### Every Joint and Time Window {#sec-attribution-joint-atlas}
@@ -540,9 +548,9 @@ shares, cancellation indices, and closure residuals. Dense arrays retain the
 positive, negative, and absolute tangent-impulse accumulations and the
 pointwise force, couple, and total-power traces, so peak and sign-specific
 questions can be recomputed without reconstructing the dynamics. Path length
-and path-averaged force are reported separately. Total, drift, control, and
-ZVCF force traces are retained; ZVCF power is not called a realized quantity
-because its defining velocity is zero. A conclusion is called common across
+and path-averaged force are reported separately. Total, drift, control
+(canonical ZVCF, `zvcf/2`), and ZVCP (`zvcp/1`) force traces are retained; ZVCP
+power is not called a realized quantity because its defining velocity is zero. A conclusion is called common across
 tiers only when its sign and interpretation survive the declared differences
 in coordinates, mass representation, constraints, and control allocation.
 
