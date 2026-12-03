@@ -82,6 +82,13 @@ def test_table_ends_at_another_block_and_needs_a_symbol_table(block: str) -> Non
         parse("# Empty\n")
 
 
+@pytest.mark.parametrize("fence", ["```", "~~~~"])
+def test_fenced_tables_and_headings_are_skipped(fence: str) -> None:
+    fenced = f"{fence}markdown\n### Fake\n| Symbol | M |\n| --- | --- |\n| ex | doc |\n{fence}\n"
+    text = SYMBOL_TABLE + f"| v | V |\n\n{fenced}| w | W |\n" + SYMBOL_TABLE + "| u | U |\n"
+    assert [(entry.symbol, entry.section) for entry in parse(text)] == [("v", "S"), ("u", "S")]
+
+
 def test_inventory_covers_every_notation_section() -> None:
     by_section: dict[str, set[str]] = {}
     for entry in parse((ROOT / "NOTATION.md").read_text(encoding="utf-8")):

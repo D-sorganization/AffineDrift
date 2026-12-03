@@ -1,10 +1,8 @@
 """Generated inventory of every NOTATION.md symbol-table row (#5596).
 
-``data/symbol_references.json`` is the curated hover registry (one marker table)
-and ``data/agent/symbol_registry.json`` holds hand-written reserved-glyph
-contracts. This inventory is the exhaustive layer beneath both: every row of
-every NOTATION.md table whose header has a ``Symbol`` or ``Canonical symbol``
-column, or starts with ``Notation``, with its section and remaining columns.
+The exhaustive layer beneath the curated ``data/symbol_references.json`` and
+``data/agent/symbol_registry.json``: every row of every table whose header has a
+``Symbol`` or ``Canonical symbol`` column, or starts with ``Notation``.
 """
 
 from __future__ import annotations
@@ -27,7 +25,18 @@ _BOLD_SPAN_RE = re.compile(r"\*\*(.+?)\*\*")
 _DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
 # GFM block starts that end a table: heading, blockquote, list item, code fence.
 _BLOCK_START_RE = re.compile(r"^\s{0,3}(#{1,6}(\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~)")
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
 _Heading = tuple[str, str | None]
+
+
+def _fence_after(line: str, fence: str | None) -> str | None:
+    """Return the fence open after ``line``; a GFM closer matches char, length >= opener."""
+    match = _FENCE_RE.match(line)
+    if fence is None:
+        return match.group(1) if match else None
+    marker, rest = (match.group(1), match.group(2)) if match else ("", "x")
+    closes = marker[:1] == fence[:1] and len(marker) >= len(fence) and not rest.strip()
+    return None if closes else fence
 
 
 @dataclass(frozen=True)
@@ -54,11 +63,7 @@ def _cells(line: str) -> list[str]:
 
 
 def _is_separator(line: str) -> bool:
-    """Return True for a line shaped like a GFM delimiter row (``| --- | :-: |``).
-
-    Any one delimiter-shaped cell qualifies; ``_check_delimiter`` then validates
-    every cell, so a malformed delimiter fails loudly instead of hiding the table.
-    """
+    """True when any cell is delimiter-shaped; ``_check_delimiter`` validates them all."""
     return _is_row(line) and any(_DELIMITER_CELL_RE.match(cell) for cell in _cells(line))
 
 
@@ -85,11 +90,7 @@ def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) 
 
 
 def _table_rows(lines: list[str], start: int) -> int:
-    """Return the index just past the table whose header is at ``start``.
-
-    As in GFM, the table runs to the first blank line or other block start, so a
-    body line without a pipe is a (ragged) row rather than a silent end of the table.
-    """
+    """Index past the table at ``start``: GFM ends it at a blank line or block start."""
     end = start + 2
     while end < len(lines) and lines[end].strip() and not _BLOCK_START_RE.match(lines[end]):
         end += 1
@@ -124,8 +125,13 @@ def parse_notation_inventory(text: str) -> tuple[InventoryEntry, ...]:
     lines = text.splitlines()
     heading: _Heading = ("", None)
     entries: list[InventoryEntry] = []
+    fence: str | None = None
     index = 0
     while index < len(lines):
+        inside, fence = fence, _fence_after(lines[index], fence)
+        if inside is not None or fence is not None:
+            index += 1
+            continue
         match = _HEADING_RE.match(lines[index])
         if match:
             heading = (match.group(1), match.group(2))
