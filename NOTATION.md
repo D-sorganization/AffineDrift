@@ -75,7 +75,13 @@ $$
 
 where $k(q)$ is elastic and shaft-recoil force, $D(q)v$ is viscous damping,
 $p$ is preload, $B(q)$ is the actuation map, and $\beta(q,v)$ is
-input-independent Baumgarte stabilization. Define the locked operators
+input-independent Baumgarte stabilization. The historical acronym **ZVCF**
+(Zero-Velocity Counterfactual) names the **control** operand in the original
+MATLAB pipeline
+([`SCRIPT_ZVCF_GENERATOR.m`](https://github.com/D-sorganization/UpstreamDrift/blob/b700e58941205af6f673f13ebbffcd30f8cca9d8/src/engines/Simscape_Multibody_Models/2D_Golf_Model/matlab/Scripts/SCRIPT_ZVCF_GENERATOR.m)):
+torques on, generalized velocities zeroed, and gravity excluded from the ZVCF
+operand so gravity is counted once in drift. That protocol computed the control
+operand; it is not a separate physical state. Define the locked operators
 
 $$
 W = J M^{-1} J^{\mathsf T},
