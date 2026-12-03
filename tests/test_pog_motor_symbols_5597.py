@@ -62,5 +62,6 @@ def test_ch27_delay_is_d_and_disturbance_is_w(path: Path) -> None:
     assert r"\sin(\omega d)" in text
     assert r"I\ddot e+D\dot e+Ke=w" in text
     assert r"\dot V_e=-D\dot e^2+w\dot e" in text
-    for legacy in (r"e(t-\Delta)", r"\omega\Delta", "Ke=d,", "For $d=0$"):
+    assert r"I\ddot q=\tau+w" in text
+    for legacy in (r"e(t-\Delta)", r"\omega\Delta", "Ke=d,", "For $d=0$", r"\tau+d$"):
         assert legacy not in text

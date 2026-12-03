@@ -337,7 +337,7 @@ Unknown external work cannot be removed by saying that damping is sufficiently l
 ### Tracking and Finite-Time Recovery {#conditions-for-self-correction}
 []{#subsec-self_correction}
 
-A golf swing is a moving, finite-duration task. Absolute kinetic energy is nonzero on its desired trajectory, so it is generally unsuitable as a positive-definite tracking-error measure. To make the distinction exact, use a constant-inertia teaching plant $I\ddot q=\tau+d$ with
+A golf swing is a moving, finite-duration task. Absolute kinetic energy is nonzero on its desired trajectory, so it is generally unsuitable as a positive-definite tracking-error measure. To make the distinction exact, use a constant-inertia teaching plant $I\ddot q=\tau+w$ with
 
 $$
 \tau=I\ddot q_d-D\dot e-Ke,\qquad e=q-q_d.
