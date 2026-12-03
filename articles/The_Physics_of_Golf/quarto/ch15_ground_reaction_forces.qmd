@@ -352,20 +352,29 @@ would do after controls were removed.
 The retained state may contain activation or elastic energy from prior action;
 zero generalized torque and zero muscle excitation are different interventions.
 
-### Pointwise Zero-Velocity Reaction Evaluation (Not Site ZVCF)
+### Pointwise Zero-Velocity Reaction Evaluation (ZVCP, Not Site ZVCF)
 
-The pointwise **zero-velocity reaction evaluation** (legacy ground-reaction
-label in the pinned study) zeros velocity and declared control on the reaction
-split, then reports
+The pointwise **zero-velocity, control-preserved reaction evaluation**
+(`ZVCP` / `zvcp/1`, denoted $\lambda_{\mathrm{ZV0}}$ in the legacy
+ground-reaction label of the pinned study) zeros generalized velocity while
+**retaining** configuration, declared control $u$, and held external loads on
+the reaction split:
 
 $$
-\lambda_{\mathrm{ZV0}}=\lambda_0+\lambda_u+\lambda_e.
+\lambda_{\mathrm{ZV0}}=\lambda_{\mathrm{ZVCP}}=\lambda_0+\lambda_u+\lambda_e.
 $$
 
-This quantity is **not** the site-wide ZVCF control operand
-$a_{\mathrm{ZVCF}}=M^{-1}\tau$ in [NOTATION.md](../../../NOTATION.md). ZTCF
-and this zero-velocity reaction evaluation are not forward simulations. They
-overlap in $\lambda_0+\lambda_e$ and must not be added to reconstruct the total.
+By contrast, zeroing **both** velocity and declared control removes $\lambda_u$
+and yields the zero-velocity baseline reaction (`ZVBL` / `zvbl/1`),
+$\lambda_{\mathrm{ZVBL}}=\lambda_0+\lambda_e$. Neither
+$\lambda_{\mathrm{ZVCP}}$ nor $\lambda_{\mathrm{ZVBL}}$ is the site-wide
+canonical ZVCF (`zvcf/2`) control increment
+$a_{\mathrm{ZVCF}}=a(x, u)-a(x, 0)=H B \tau$ (unconstrained $M^{-1}\tau$) in
+[NOTATION.md](../../../NOTATION.md); on the reaction ledger, the corresponding
+control-induced reaction increment is $\lambda_u=\lambda(x, u)-\lambda(x, 0)$.
+ZTCF and this `ZVCP` ($\lambda_{\mathrm{ZV0}}$) reaction evaluation are not
+forward simulations. They overlap in $\lambda_0+\lambda_e$ and must not be added
+to reconstruct the total.
 
 ### Feasibility and Moving Constraints
 
@@ -393,10 +402,11 @@ $J\dot q+\Phi_t=0$, and the acceleration bias contains prescribed-motion
 terms that may survive at zero velocity. Zeroing all velocities may violate
 the velocity constraint itself. Reevaluate the complete equations, specify
 which support motion and external loads are retained, and label any
-velocity projection as a different intervention. The compact ZVCF expression
-above is valid only under its stationary-constraint and held-load assumptions.
-Even for a stationary support, a drag load reevaluated at zero velocity changes
-$\lambda_e$ unless the protocol explicitly freezes that load.
+velocity projection as a different intervention. The compact ZVCP
+($\lambda_{\mathrm{ZV0}}$) expression above is valid only under its
+stationary-constraint and held-load assumptions. Even for a stationary support,
+a drag load reevaluated at zero velocity changes $\lambda_e$ unless the
+protocol explicitly freezes that load.
 
 ::: {.callout-warning}
 ## What a GRF Residual Cannot Establish
@@ -423,8 +433,9 @@ same net joint moment.
 
 A vertical peak may combine configuration support, velocity-dependent whole-
 body acceleration, and input-induced reaction. Peak magnitude alone does not
-identify which term dominates. ZTCF and ZVCF provide model-based tests of
-which features persist after declared terms are removed.
+identify which term dominates. ZTCF and the zero-velocity reaction diagnostics
+(ZVCP / ZVBL) provide model-based tests of which features persist after
+declared terms are removed.
 
 ### Horizontal Shear
 
@@ -532,8 +543,8 @@ using the evaluation wrench that the model is supposed to predict.
 - Ideal stationary no-slip contact does zero work at the constrained point;
   this conditional statement does not eliminate muscular, tendon, shoe, or
   surface work.
-- Pointwise reaction ZTCF and ZVCF are overlapping diagnostics, not additive
-  causes and not forward simulations.
+- Pointwise reaction ZTCF and ZVCP ($\lambda_{\mathrm{ZV0}}$) are overlapping
+  diagnostics, not additive causes and not forward simulations.
 - A measured-minus-ZTCF residual combines control-induced reaction with model
   and measurement error; it does not reveal unique muscle torques.
 - Golfers exhibit multiple viable force and COP patterns. Evaluate individual
@@ -557,8 +568,9 @@ using the evaluation wrench that the model is supposed to predict.
    real shoe-ground interface may violate the idealization.
 4. Derive @eq-grf-lambda from @eq-grf-multibody and the acceleration
    constraint.
-5. Show algebraically why ZTCF plus ZVCF double-counts configuration and retained
-   external-load reaction. State the assumptions needed for the compact ZVCF.
+5. Show algebraically why ZTCF plus ZVCP ($\lambda_{\mathrm{ZV0}}$)
+   double-counts configuration and retained external-load reaction. State the
+   assumptions needed for the compact ZVCP expression.
 6. Give two different bilateral foot-force allocations with the same combined
    resultant and explain what additional measurements distinguish them.
 7. Design a held-out test that compares a COM-only GRF baseline, ZTCF, and the
