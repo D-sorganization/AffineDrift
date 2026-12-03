@@ -108,30 +108,30 @@ def _figure_ellipse(result: object) -> Figure:
 
 
 def _figure_sens_compare(result: object) -> Figure:
-    j_ev = np.asarray(result.j_event)
-    j_fx = np.asarray(result.j_fixed)
-    labels = (r"$\|\nabla v\|$", r"$\|\nabla\psi\|$")
+    sens_ev = np.asarray(result.composed_event_sensitivity)
+    sens_fx = np.asarray(result.composed_fixed_time_sensitivity)
+    labels = (r"Speed ($v$)", r"Path angle ($\psi$)")
     x = np.arange(2)
     width = 0.35
     fig, ax = plt.subplots(figsize=(6.5, 4.0), layout="constrained")
     ax.bar(
         x - width / 2,
-        [np.linalg.norm(j_ev[0]), np.linalg.norm(j_ev[1])],
+        [np.linalg.norm(sens_ev[0]), np.linalg.norm(sens_ev[1])],
         width,
-        label="Event time",
+        label=r"Event map ($J_e \Phi_e$)",
         color="C0",
     )
     ax.bar(
         x + width / 2,
-        [np.linalg.norm(j_fx[0]), np.linalg.norm(j_fx[1])],
+        [np.linalg.norm(sens_fx[0]), np.linalg.norm(sens_fx[1])],
         width,
-        label="Fixed grid time",
+        label=r"Fixed clock time ($J_e \Phi(t_e, t_0)$)",
         color="C1",
     )
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.set_ylabel("Gradient norm (mixed units)")
-    ax.set_title("Speed vs Path Sensitivity: Event Map vs Fixed Clock Time")
+    ax.set_ylabel("Composed sensitivity norm (mixed units)")
+    ax.set_title("Speed vs Path Sensitivity to Initial State: Event Map vs Fixed Clock Time")
     ax.legend()
     ax.grid(axis="y", alpha=0.25)
     return fig
@@ -200,6 +200,8 @@ def _figure_monte_carlo(result: object) -> Figure:
 def _results_dict(result: object) -> dict[str, object]:
     cfg = result.config
     mc = result.mc
+    sens_ev = np.asarray(result.composed_event_sensitivity)
+    sens_fx = np.asarray(result.composed_fixed_time_sensitivity)
     return {
         "config": {
             "duration_s": cfg.duration_s,
@@ -212,6 +214,12 @@ def _results_dict(result: object) -> dict[str, object]:
             "torque_noise_std": cfg.torque_noise_std,
         },
         "mc": mc,
+        "composed_sensitivity_norms": {
+            "event_speed": float(np.linalg.norm(sens_ev[0])),
+            "event_path": float(np.linalg.norm(sens_ev[1])),
+            "fixed_time_speed": float(np.linalg.norm(sens_fx[0])),
+            "fixed_time_path": float(np.linalg.norm(sens_fx[1])),
+        },
         "gradient_norms": {
             "event_speed": float(np.linalg.norm(result.j_event[0])),
             "event_path": float(np.linalg.norm(result.j_event[1])),

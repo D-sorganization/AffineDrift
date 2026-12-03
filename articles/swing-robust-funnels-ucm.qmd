@@ -111,7 +111,7 @@ $$
 
 FTLE is the average exponential growth rate of the worst-case error over the window; $\sigma_{\max}$ is how much that worst error has been multiplied by time $T$.
 
-[Part 2: Dynamics](../articles/tangent-hyperplanes-series/part-2-dynamics.html) derives $\Phi$ and warns that impact time moves under perturbation. An open UpstreamDrift sensitivity study ([#13789](https://github.com/D-sorganization/UpstreamDrift/issues/13789), **unreviewed, provisional**) reported $\sigma_{\max}\approx 124$ near impact for one planar 3DOF model. **Here,** the AffineDrift manufactured torque program in `src/affine_control/planar_5187.py` reaches $\sigma_{\max}(\Phi)\approx 42.7$ before nominal impact on the stored grid, while the event-time-corrected map used for $\Sigma_y$ has $\sigma_{\max}(\Phi_e)\approx 17.4$—same *kind* of object (variational growth before contact), different model and discretization, so UpstreamDrift numbers are **not** a comparative performance bound.
+[Part 2: Dynamics](../articles/tangent-hyperplanes-series/part-2-dynamics.html) derives $\Phi$ and warns that impact time moves under perturbation. An open UpstreamDrift sensitivity study ([#13789](https://github.com/D-sorganization/UpstreamDrift/issues/13789), **unreviewed, provisional**) reported $\sigma_{\max}\approx 124$ near impact for one planar 3DOF model. **Here,** the AffineDrift manufactured torque program in `src/affine_control/planar_5187.py` reaches a pre-impact grid peak of $\sigma_{\max}(\Phi)\approx 17.8$ at $t=60\,\mathrm{ms}$ (before nominal impact $t_e\approx 192\,\mathrm{ms}$; the full $300\,\mathrm{ms}$ stored grid reaches $\sigma_{\max}(\Phi)\approx 42.7$ only post-impact at $t=287.5\,\mathrm{ms}$), while the event-time-corrected map used for $\Sigma_y$ has $\sigma_{\max}(\Phi_e)\approx 17.4$—same *kind* of object (variational growth before contact), different model and discretization, so UpstreamDrift numbers are **not** a comparative performance bound.
 
 ![Singular-Value Growth of the Discrete Variational Transition Matrix $\Phi$ Along the Manufactured Planar Triple Pendulum; Last 150 ms Before Nominal Impact (Orange) and a 100–150 ms Latency Band (Green).](swing-robust-funnels-figures/fig-sigma-max.svg){#fig-sigma-max fig-alt="Plot of sigma max of Phi versus time in milliseconds with shaded last 150 ms and latency band before impact"}
 
@@ -171,7 +171,7 @@ Use the velocity blocks of $\nabla v$ and $\nabla\psi$ from the same state as th
 
 ![Linearized Covariance Ellipse for Clubhead Speed $v$ and In-Plane Path Angle $\psi$ at the Declared Impact Event; $\rho_{\mathrm{lin}}\approx -0.24$ for This Manufactured Program.](swing-robust-funnels-figures/fig-cov-ellipse.svg){#fig-cov-ellipse fig-alt="Two-dimensional covariance ellipse in speed versus path angle with linearized correlation"}
 
-![Gradient Norms for $v$ and $\psi$ at Event-Time $t_e$ Versus a Fixed Clock Sample Just Before $t_e$.](swing-robust-funnels-figures/fig-event-vs-fixed.svg){#fig-event-vs-fixed fig-alt="Bar chart comparing gradient norms at event time and fixed time"}
+![Composed Initial-State Sensitivity Row Norms for $v$ and $\psi$ Under the Event-Time Map ($J_e\Phi_e$) Versus Fixed Clock Time ($J_e\Phi(t_e, t_0)$) at Nominal Impact $t_e$.](swing-robust-funnels-figures/fig-event-vs-fixed.svg){#fig-event-vs-fixed fig-alt="Bar chart comparing composed initial-state sensitivity row norms for speed and path angle under the event-time map versus fixed clock time at nominal impact"}
 
 ## Worked Example: Planar 3DOF (#5187) {#sec-worked-example}
 
@@ -181,9 +181,11 @@ The **canonical model** is `GolfModel` in `src/affine_control/golf_model.py` wit
 
 | Quantity | Value |
 |----------|-------|
-| $\sigma_{\max}(\Phi)$, global max on grid | $\approx 42.7$ |
-| $\sigma_{\max}(\Phi)$, slice before $t_e$ | $\approx 13.5$ |
+| $\sigma_{\max}(\Phi)$, pre-impact max on grid ($t \le t_e$) | $\approx 17.8$ (at $0.060\,\mathrm{s}$) |
+| $\sigma_{\max}(\Phi)$, slice before $t_e$ | $\approx 13.5$ (at $0.190\,\mathrm{s}$) |
+| $\sigma_{\max}(\Phi)$, global max on full $300\,\mathrm{ms}$ grid | $\approx 42.7$ (at $0.2875\,\mathrm{s}$, post-impact) |
 | $\sigma_{\max}(\Phi_e)$ (event-corrected map) | $\approx 17.4$ |
+| Composed $\|J_e\Phi_e\|$ vs $\|J_e\Phi(t_e, t_0)\|$ for $(v,\psi)$ | $(6.75, 0.065)$ vs $(6.30, 1.02)$ |
 | Linear $\rho(v,\psi)$ at $t_e$ | $\approx -0.24$ |
 | Monte Carlo $\rho(v,\psi)$ at $t_e$ | $\approx -0.13$ |
 | $\cos_M\theta$ (velocity-block diagnostic) | $\approx -0.39$ |
@@ -195,7 +197,7 @@ The linear and Monte Carlo $\rho$ **disagree moderately** because the linearizat
 <details>
 <summary>Long description (SVG sensitivity figures)</summary>
 
-Long description: **fig-sigma-max** plots $\sigma_{\max}$ of the discrete variational transition matrix versus time (ms) for the manufactured planar triple pendulum; shaded bands mark the last 150 ms before nominal impact and a 100–150 ms latency band. **fig-cov-ellipse** shows the linearized covariance ellipse for clubhead speed $v$ versus in-plane path angle $\psi$ at the declared impact event, with the annotated linear correlation. **fig-event-vs-fixed** compares gradient norms for $v$ and $\psi$ at event time $t_e$ versus a fixed clock sample just before $t_e$. **fig-mc-linear** overlays Monte Carlo $(v,\psi)$ samples at impact with the linear $\pm 2\sigma$ ellipse from the same linearization point.
+Long description: **fig-sigma-max** plots $\sigma_{\max}$ of the discrete variational transition matrix versus time (ms) for the manufactured planar triple pendulum; shaded bands mark the last 150 ms before nominal impact and a 100–150 ms latency band. **fig-cov-ellipse** shows the linearized covariance ellipse for clubhead speed $v$ versus in-plane path angle $\psi$ at the declared impact event, with the annotated linear correlation. **fig-event-vs-fixed** compares composed initial-state sensitivity row norms $\|J_e\Phi_e\|$ (event-time map) versus $\|J_e\Phi(t_e, t_0)\|$ (fixed clock time at the same nominal instant $t_e$) for $v$ and $\psi$. **fig-mc-linear** overlays Monte Carlo $(v,\psi)$ samples at impact with the linear $\pm 2\sigma$ ellipse from the same linearization point.
 </details>
 
 **Regenerate** figures and JSON after changing the model: `PYTHONPATH=. python scripts/build_swing_robust_funnels_figures.py`.

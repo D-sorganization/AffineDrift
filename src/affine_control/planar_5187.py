@@ -73,8 +73,11 @@ class Planar5187PipelineResult:
     slices: tuple[VariationalSlice, ...]
     impact: ImpactState
     phi_nominal_to_event: Float64Matrix
+    phi_nominal_to_impact: Float64Matrix
     j_event: Float64Matrix
     j_fixed: Float64Matrix
+    composed_event_sensitivity: Float64Matrix
+    composed_fixed_time_sensitivity: Float64Matrix
     sigma_y: Float64Matrix
     rho_linear: float
     cos_m: float
@@ -435,6 +438,8 @@ def run_planar_5187_pipeline(cfg: Planar5187Config | None = None) -> Planar5187P
     j_event = _task_jacobian(bundle.model, x_evt, eps)
     fixed_idx = int(np.searchsorted(bundle.times_s, impact.time_s, side="right") - 1)
     j_fixed = _task_jacobian(bundle.model, bundle.states[fixed_idx], eps)
+    composed_event = j_event @ phi_event
+    composed_fixed_time = j_event @ phi_pre
 
     sigma0 = _initial_state_covariance(config)
     sigma_y, v11, _v12, v22, rho = _linear_task_stats(phi_event, sigma0, j_event)
@@ -446,7 +451,11 @@ def run_planar_5187_pipeline(cfg: Planar5187Config | None = None) -> Planar5187P
 
     s_event = np.linalg.svd(phi_event, compute_uv=False)
     sigma_max_event = float(s_event[0])
-    sigma_max_global = max(float(s.sigma_max) for s in slices)
+    pre_impact_slices = [s for s in slices if s.time_s <= impact.time_s]
+    if not pre_impact_slices:
+        raise ValueError("No variational slices precede nominal impact.")
+    pre_impact_peak = max(pre_impact_slices, key=lambda s: s.sigma_max)
+    global_peak = max(slices, key=lambda s: s.sigma_max)
 
     qei, qdei = _unpack(x_evt)
     v_nom = _speed(bundle.model, qei, qdei)
@@ -466,7 +475,10 @@ def run_planar_5187_pipeline(cfg: Planar5187Config | None = None) -> Planar5187P
         "linear_sigma_path_rad": float(np.sqrt(max(v22, 0.0))),
         "rho_linear": rho,
         "sigma_max_phi_event": sigma_max_event,
-        "sigma_max_global": sigma_max_global,
+        "sigma_max_pre_impact": float(pre_impact_peak.sigma_max),
+        "sigma_max_pre_impact_time_s": float(pre_impact_peak.time_s),
+        "sigma_max_global": float(global_peak.sigma_max),
+        "sigma_max_global_time_s": float(global_peak.time_s),
         "sigma_max_at_impact": float(slices[max(fixed_idx, 0)].sigma_max),
         "ftle_at_impact_per_s": float(slices[max(fixed_idx, 0)].ftle_s_inv),
         # The stored-grid window the rate above is averaged over. It is the nearest
@@ -480,8 +492,11 @@ def run_planar_5187_pipeline(cfg: Planar5187Config | None = None) -> Planar5187P
         slices=slices,
         impact=impact,
         phi_nominal_to_event=phi_event,
+        phi_nominal_to_impact=phi_pre,
         j_event=j_event,
         j_fixed=j_fixed,
+        composed_event_sensitivity=composed_event,
+        composed_fixed_time_sensitivity=composed_fixed_time,
         sigma_y=sigma_y,
         rho_linear=rho,
         cos_m=cos_m,
