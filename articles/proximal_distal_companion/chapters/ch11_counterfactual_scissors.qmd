@@ -40,7 +40,7 @@ modeled effect; the comparison no longer isolates an instantaneous term.
 |---|---|---|
 | Pointwise input change | Complete state and declared model mode | How does this input change the current acceleration or reaction? |
 | Pointwise ZTCF/ZVCF split (ZVCF = control only) | Complete state; ZTCF removes control, ZVCF keeps only the control term, so shaft elastic preload and gravity stay in drift | How much of this instant's acceleration is drift, and how much is the applied control? |
-| Gravity-only static acceleration (not ZVCF) | Pose; velocity and control set to zero | What acceleration does gravity alone give at this pose? |
+| Zero-velocity, zero-control baseline (`ZVBL` / `zvbl/1`, not ZVCF) | Pose; velocity and declared control set to zero, retaining gravity plus any modeled static elastic, preload, and contact loads (reduces to Gravity-only when non-gravitational static loads are absent or explicitly suppressed) | What static baseline acceleration acts at this pose with zero velocity and zero declared control? |
 | Copied-state forward branch | Complete initial state; declared future policies | What follows over the stated horizon? |
 | Changed preparation | Initial conditions and task contract as specified | What trajectory follows from a different whole-swing program? |
 | Mechanism ablation | Declared remaining model, with compatible states | Does this specified effect survive this removal? |
