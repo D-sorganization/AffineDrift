@@ -73,7 +73,7 @@ $$
 evaluate two **pointwise** accelerations at the same achieved state
 $(q,\dot q,z;p)$. The historical acronym **ZVCF** (Zero-Velocity
 Counterfactual) names the **control** operand in the original MATLAB pipeline
-(`SCRIPT_ZVCF_GENERATOR.m`): torques on, generalized velocities zeroed, and
+([`SCRIPT_ZVCF_GENERATOR.m`](https://github.com/D-sorganization/UpstreamDrift/blob/b700e58941205af6f673f13ebbffcd30f8cca9d8/src/engines/Simscape_Multibody_Models/2D_Golf_Model/matlab/Scripts/SCRIPT_ZVCF_GENERATOR.m)): torques on, generalized velocities zeroed, and
 gravity excluded from the ZVCF operand so gravity is counted once in drift.
 
 The **pointwise ZTCF (drift) acceleration** sets the declared applied control
