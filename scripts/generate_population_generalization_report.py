@@ -8,14 +8,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from src.affine_control import population_generalization_evidence as ev
 from src.affine_control.population_generalization import evaluate_population_prediction
-from src.affine_control.population_generalization_evidence import (
-    CALIBRATION_SLOPE_MAX,
-    CALIBRATION_SLOPE_MIN,
-    CALIBRATION_SLOPE_TARGET,
-    MEAN_BIAS_CONFIDENCE_LEVEL,
-    MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE,
-)
 from src.affine_control.population_generalization_fixtures import (
     manufactured_observations,
     manufactured_split,
@@ -45,11 +39,11 @@ def build_payload() -> dict[str, Any]:
         ),
         "participant_mean_bias_ci": None if ci is None else asdict(ci),
         "decision_rules": {
-            "calibration_slope_target": CALIBRATION_SLOPE_TARGET,
-            "calibration_slope_tolerance_max": CALIBRATION_SLOPE_MAX,
-            "calibration_slope_tolerance_min": CALIBRATION_SLOPE_MIN,
-            "mean_bias_confidence_level": MEAN_BIAS_CONFIDENCE_LEVEL,
-            "min_participant_clusters_for_mean_bias_ci": MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE,
+            "calibration_slope_target": ev.CALIBRATION_SLOPE_TARGET,
+            "calibration_slope_tolerance_max": ev.CALIBRATION_SLOPE_MAX,
+            "calibration_slope_tolerance_min": ev.CALIBRATION_SLOPE_MIN,
+            "mean_bias_confidence_level": ev.MEAN_BIAS_CONFIDENCE_LEVEL,
+            "min_participant_clusters_for_mean_bias_ci": ev.MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE,
         },
         "calibration": {
             "intercept": report.calibration.intercept,

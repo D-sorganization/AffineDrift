@@ -91,23 +91,17 @@ def _clean_zero(value: float) -> float:
     return 0.0 if abs(value) <= MEAN_BIAS_ZERO_TOLERANCE else value
 
 
-def _bias_direction(value: float) -> str:
-    """Return the descriptive sign direction of an observed mean error."""
-    if value > MEAN_BIAS_ZERO_TOLERANCE:
-        return "positive"
-    if value < -MEAN_BIAS_ZERO_TOLERANCE:
-        return "negative"
-    return "zero"
-
-
 def _linear_calibration(rows: tuple[Observation, ...]) -> Calibration:
     """Fit the deterministic least-squares calibration intercept and slope."""
-    x, y = [r.predicted for r in rows], [r.observed for r in rows]
-    x_mean, y_mean = sum(x) / len(x), sum(y) / len(y)
-    denominator = sum((v - x_mean) ** 2 for v in x)
+    x = [row.predicted for row in rows]
+    y = [row.observed for row in rows]
+    x_mean = sum(x) / len(x)
+    y_mean = sum(y) / len(y)
+    denominator = sum((value - x_mean) ** 2 for value in x)
     if not isfinite(denominator) or denominator == 0.0:
         raise ValueError("calibration slope is unavailable for constant or non-finite predictions")
-    slope = sum((px - x_mean) * (oy - y_mean) for px, oy in zip(x, y, strict=True)) / denominator
+    slope = sum((px - x_mean) * (oy - y_mean) for px, oy in zip(x, y, strict=True))
+    slope /= denominator
     intercept = y_mean - slope * x_mean
     if not (isfinite(slope) and isfinite(intercept)):
         raise ValueError("calibration slope or intercept is non-finite")
@@ -116,30 +110,21 @@ def _linear_calibration(rows: tuple[Observation, ...]) -> Calibration:
 
 def _cluster_mean_bias_ci(cluster_means: tuple[float, ...]) -> ClusterConfidenceInterval | None:
     """Compute a two-sided participant-cluster t-interval when enough finite clusters vary."""
-    n_clusters = len(cluster_means)
-    if n_clusters < MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE or not all(
-        isfinite(m) for m in cluster_means
-    ):
+    n = len(cluster_means)
+    if n < MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE or not all(isfinite(m) for m in cluster_means):
         return None
-    equal_mean = sum(cluster_means) / n_clusters
-    df = n_clusters - 1
-    variance = sum((m - equal_mean) ** 2 for m in cluster_means) / df
-    if not (isfinite(equal_mean) and isfinite(variance)):
+    mean, df = sum(cluster_means) / n, n - 1
+    var = sum((m - mean) ** 2 for m in cluster_means) / df
+    if not (isfinite(mean) and isfinite(var)):
         return None
-    std_err = sqrt(variance / n_clusters)
-    if not isfinite(std_err) or std_err <= MEAN_BIAS_ZERO_TOLERANCE * max(1.0, abs(equal_mean)):
+    se = sqrt(var / n)
+    if not isfinite(se) or se <= MEAN_BIAS_ZERO_TOLERANCE * max(1.0, abs(mean)):
         return None
-    half_width = float(stats.t.ppf(0.5 + MEAN_BIAS_CONFIDENCE_LEVEL / 2.0, df=df)) * std_err
-    lower, upper = _clean_zero(equal_mean - half_width), _clean_zero(equal_mean + half_width)
-    if not (isfinite(lower) and isfinite(upper)):
+    hw = float(stats.t.ppf(0.5 + MEAN_BIAS_CONFIDENCE_LEVEL / 2.0, df=df)) * se
+    lo, hi = _clean_zero(mean - hw), _clean_zero(mean + hw)
+    if not (isfinite(lo) and isfinite(hi)):
         return None
-    return ClusterConfidenceInterval(
-        lower=lower,
-        upper=upper,
-        confidence_level=MEAN_BIAS_CONFIDENCE_LEVEL,
-        participant_count=n_clusters,
-        degrees_of_freedom=df,
-    )
+    return ClusterConfidenceInterval(lo, hi, MEAN_BIAS_CONFIDENCE_LEVEL, n, df)
 
 
 def _evaluate_calibration_outcome(calibration: Calibration) -> Outcome:
@@ -150,25 +135,20 @@ def _evaluate_calibration_outcome(calibration: Calibration) -> Outcome:
             "unavailable",
             "Calibration slope or intercept is non-finite; evaluation is unavailable.",
         )
-    slope, intercept = _clean_zero(calibration.slope), _clean_zero(calibration.intercept)
+    s, ic = _clean_zero(calibration.slope), _clean_zero(calibration.intercept)
     band = f"[{CALIBRATION_SLOPE_MIN:.1f}, {CALIBRATION_SLOPE_MAX:.1f}]"
     lo = CALIBRATION_SLOPE_MIN - MEAN_BIAS_ZERO_TOLERANCE
     hi = CALIBRATION_SLOPE_MAX + MEAN_BIAS_ZERO_TOLERANCE
-    if lo <= slope <= hi:
+    head = f"Calibration slope {s:.3f} (intercept {ic:.3f}) is"
+    tail = f"the declared {band} tolerance around {CALIBRATION_SLOPE_TARGET:.1f}"
+    if lo <= s <= hi:
         return Outcome(
             "calibration-slope",
             "within-tolerance",
-            f"Calibration slope {slope:.3f} (intercept {intercept:.3f}) is within the declared "
-            f"{band} tolerance around {CALIBRATION_SLOPE_TARGET:.1f}; "
-            "manufactured-fixture check only.",
+            f"{head} within {tail}; manufactured-fixture check only.",
         )
-    direction = "below" if slope < lo else "above"
-    return Outcome(
-        "calibration-slope",
-        "negative",
-        f"Calibration slope {slope:.3f} (intercept {intercept:.3f}) is {direction} the declared "
-        f"{band} tolerance around {CALIBRATION_SLOPE_TARGET:.1f}.",
-    )
+    side = "below" if s < lo else "above"
+    return Outcome("calibration-slope", "negative", f"{head} {side} {tail}.")
 
 
 def _evaluate_mean_bias_outcome(
@@ -184,56 +164,55 @@ def _evaluate_mean_bias_outcome(
         observed_range.lower,
         observed_range.upper,
     )
-    if not all(isfinite(v) for v in vals) or (
-        cluster_ci is not None and not (isfinite(cluster_ci.lower) and isfinite(cluster_ci.upper))
-    ):
+    ci_ok = cluster_ci is None or (isfinite(cluster_ci.lower) and isfinite(cluster_ci.upper))
+    if not all(isfinite(v) for v in vals) or not ci_ok:
         return Outcome(
             "mean-bias",
             "unavailable",
             "Statistical mean-bias inference is unavailable due to non-finite summary metrics.",
         )
-    row_mean, equal_mean = _clean_zero(row_mean_error), _clean_zero(equal_participant_mean_error)
-    obs_low, obs_high = _clean_zero(observed_range.lower), _clean_zero(observed_range.upper)
-    n_clusters = observed_range.participant_count
-    ci_pct = int(round(MEAN_BIAS_CONFIDENCE_LEVEL * 100))
+    rm, em = _clean_zero(row_mean_error), _clean_zero(equal_participant_mean_error)
+    ol, oh = _clean_zero(observed_range.lower), _clean_zero(observed_range.upper)
+    n, pct = observed_range.participant_count, int(round(MEAN_BIAS_CONFIDENCE_LEVEL * 100))
+    rng = f"[{ol:.3f}, {oh:.3f}]"
     if cluster_ci is None:
-        cluster_word = "cluster" if n_clusters == 1 else "clusters"
+        unit = "cluster" if n == 1 else "clusters"
+        side = (
+            "positive"
+            if em > MEAN_BIAS_ZERO_TOLERANCE
+            else ("negative" if em < -MEAN_BIAS_ZERO_TOLERANCE else "zero")
+        )
         reason = (
-            f"minimum {MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE} required for a {ci_pct}% "
+            f"minimum {MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE} required for a {pct}% "
             "cluster-level t-interval"
-            if n_clusters < MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE
-            else f"degenerate zero or non-finite between-cluster variance ({ci_pct}% t-interval)"
+            if n < MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE
+            else f"degenerate zero or non-finite between-cluster variance ({pct}% t-interval)"
         )
-        return Outcome(
-            "mean-bias",
-            "unavailable",
-            f"Statistical mean-bias inference is unavailable with {n_clusters} participant "
-            f"{cluster_word} ({reason}); descriptive equal-participant mean error is "
-            f"{equal_mean:.3f} ({_bias_direction(equal_mean)}), row-weighted mean error is "
-            f"{row_mean:.3f}, and observed participant mean-error range is "
-            f"[{obs_low:.3f}, {obs_high:.3f}].",
+        msg = (
+            f"Statistical mean-bias inference is unavailable with {n} participant {unit} "
+            f"({reason}); descriptive equal-participant mean error is {em:.3f} ({side}), "
+            f"row-weighted mean error is {rm:.3f}, and observed participant mean-error range "
+            f"is {rng}."
         )
-    ci_low, ci_high = _clean_zero(cluster_ci.lower), _clean_zero(cluster_ci.upper)
-    ci_header = (
-        f"{ci_pct}% participant-cluster t-interval [{ci_low:.3f}, {ci_high:.3f}] "
+        return Outcome("mean-bias", "unavailable", msg)
+    cl, ch = _clean_zero(cluster_ci.lower), _clean_zero(cluster_ci.upper)
+    hdr = (
+        f"{pct}% participant-cluster t-interval [{cl:.3f}, {ch:.3f}] "
         f"(n={cluster_ci.participant_count}, df={cluster_ci.degrees_of_freedom})"
     )
-    if ci_low > MEAN_BIAS_ZERO_TOLERANCE or ci_high < -MEAN_BIAS_ZERO_TOLERANCE:
-        direction = "positive" if ci_low > MEAN_BIAS_ZERO_TOLERANCE else "negative"
-        return Outcome(
-            "mean-bias",
-            "negative",
-            f"{ci_header} excludes zero, indicating {direction} equal-participant mean bias "
-            f"({equal_mean:.3f}; row-weighted {row_mean:.3f}; observed range "
-            f"[{obs_low:.3f}, {obs_high:.3f}]).",
+    if cl > MEAN_BIAS_ZERO_TOLERANCE or ch < -MEAN_BIAS_ZERO_TOLERANCE:
+        side = "positive" if cl > MEAN_BIAS_ZERO_TOLERANCE else "negative"
+        msg = (
+            f"{hdr} excludes zero, indicating {side} equal-participant mean bias "
+            f"({em:.3f}; row-weighted {rm:.3f}; observed range {rng})."
         )
-    return Outcome(
-        "mean-bias",
-        "null",
-        f"{ci_header} includes zero (equal-participant mean error {equal_mean:.3f}; "
-        f"row-weighted {row_mean:.3f}; observed range [{obs_low:.3f}, {obs_high:.3f}]); "
-        "no statistically detectable mean bias at the declared cluster level.",
+        return Outcome("mean-bias", "negative", msg)
+    msg = (
+        f"{hdr} includes zero (equal-participant mean error {em:.3f}; "
+        f"row-weighted {rm:.3f}; observed range {rng}); no statistically detectable "
+        "mean bias at the declared cluster level."
     )
+    return Outcome("mean-bias", "null", msg)
 
 
 def _subgroups(rows: tuple[Observation, ...], minimum_size: int) -> tuple[SubgroupPerformance, ...]:

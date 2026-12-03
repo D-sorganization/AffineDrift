@@ -6,11 +6,13 @@ from dataclasses import replace
 
 import pytest
 
+from src.affine_control import population_generalization_evidence as ev
 from src.affine_control.population_generalization import (
     DatasetCard,
     EvidenceOrigin,
     LockedSplit,
     PopulationPromotionEvidence,
+    SplitAssignment,
     evaluate_population_prediction,
     population_claim_authorized,
     validate_split_integrity,
@@ -142,3 +144,106 @@ def test_split_contract_rejects_blank_lock_revision() -> None:
 
     with pytest.raises(ValueError, match="lock revision"):
         LockedSplit(**{**split.__dict__, "lock_revision": ""})
+
+
+def _eval(specs: tuple[tuple[str, str, float, float], ...]) -> ev.ValidationReport:
+    obs0, sp0 = manufactured_observations(), manufactured_split()
+    t0 = obs0[4]
+    rows = tuple(
+        replace(
+            t0,
+            record_id=f"r_{t}",
+            participant_id=p,
+            session_id=f"s_{t}",
+            trial_id=f"t_{t}",
+            predicted=x,
+            observed=y,
+        )
+        for t, p, x, y in specs
+    )
+    asgn = sp0.assignments[:4] + tuple(SplitAssignment(r.record_id, "test") for r in rows)
+    return evaluate_population_prediction(obs0[:4] + rows, replace(sp0, assignments=asgn), 2)
+
+
+def _clusters(errs: tuple[float, ...]) -> ev.ValidationReport:
+    return _eval(
+        tuple((f"c{i}", f"p_{i}", 10.0 + 2 * i, 10.0 + 2 * i + e) for i, e in enumerate(errs, 1))
+    )
+
+
+def _out(rep: ev.ValidationReport, oid: str) -> ev.Outcome:
+    return next(r for r in rep.outcomes if r.outcome_id == oid)
+
+
+def test_evid01_evid02_counterfactual_cluster_ci_and_edge_cases() -> None:
+    obs0, sp0 = manufactured_observations(), manufactured_split()
+    out = _out
+    for s, off, st, ct, bt in (
+        (1.0, 0.0, "within-tolerance", "1.000", "0.000 (zero)"),
+        (2.0, 10.0, "negative", "above", "25.000 (positive)"),
+        (1.0, -5.0, "within-tolerance", "1.000", "-5.000 (negative)"),
+    ):
+        rep = evaluate_population_prediction(
+            tuple(replace(r, observed=s * r.predicted + off) for r in obs0), sp0, 2
+        )
+        c, b = out(rep, "calibration-slope"), out(rep, "mean-bias")
+        assert rep.calibration.slope == pytest.approx(s) and not rep.authorizes_population_claim
+        assert (
+            c.status == st
+            and ct in c.finding.lower()
+            and b.status == "unavailable"
+            and bt in b.finding.lower()
+        )
+    stock = evaluate_population_prediction(obs0, sp0, 2)
+    r = stock.observed_participant_mean_error_range
+    assert not hasattr(stock, "participant_weighted_interval") and (
+        r.lower,
+        r.upper,
+        r.participant_count,
+    ) == (-5.0, 0.0, 2)
+    assert "[-5.000, 0.000]" in out(stock, "mean-bias").finding
+    rep4 = _clusters((-1.0, 100.0, 100.0, 100.0))
+    assert (
+        rep4.equal_participant_mean_error == pytest.approx(74.75)
+        and rep4.participant_mean_bias_ci is None
+    )
+    assert out(rep4, "mean-bias").status == "unavailable"
+    for errs, st, tok in (
+        ((-1.0, 100.0, 100.0, 100.0, 100.0, 100.0), "negative", "positive"),
+        ((-12.0, -10.0, -11.0, -9.0, -13.0, -11.0), "negative", "negative"),
+        ((-2.0, -1.0, 0.0, 0.0, 1.0, 2.0), "null", "includes zero"),
+    ):
+        rep = _clusters(errs)
+        b = out(rep, "mean-bias")
+        assert rep.participant_mean_bias_ci is not None and not rep.authorizes_population_claim
+        assert b.status == st and tok in b.finding.lower()
+    uneven = _eval(
+        (("5a", "p5", 10, 10), ("5b", "p5", 12, 12), ("5c", "p5", 14, 14), ("6a", "p6", 20, 16))
+    )
+    ur = uneven.observed_participant_mean_error_range
+    assert uneven.mean_error == pytest.approx(
+        -1.0
+    ) and uneven.equal_participant_mean_error == pytest.approx(-2.0)
+    assert ur.lower == pytest.approx(-4.0) and ur.upper == pytest.approx(0.0)
+    for errs in ((0.0,) * 5, (5.0,) * 5, (0.1,) * 7):
+        rep = _clusters(errs)
+        b = out(rep, "mean-bias")
+        assert rep.participant_mean_bias_ci is None and b.status == "unavailable"
+        assert "degenerate" in b.finding and "minimum" not in b.finding
+    nan = float("nan")
+    assert ev._evaluate_calibration_outcome(ev.Calibration(nan, nan)).status == "unavailable"
+    ci_nan = ev.ClusterConfidenceInterval(nan, nan, 0.95, 5, 4)
+    assert (
+        ev._evaluate_mean_bias_outcome(0.0, 0.0, ev.ObservedRange(0.0, 0.0, 5), ci_nan).status
+        == "unavailable"
+    )
+    with pytest.raises(ValueError, match="non-finite"):
+        _eval(tuple((f"ov{i}", f"po_{i}", -1e308 + i * 1e307, 1e308) for i in range(1, 6)))
+    for preds, s, off in (
+        ((0.1, 0.2, 0.3, 0.7, 1.1), 0.8, -2.7),
+        ((10.0, 13.0, 17.0, 21.0, 29.0), 1.2, 100.0),
+    ):
+        rep_b = _eval(
+            tuple((f"b{s}_{i}", f"pb_{i}", p, s * p + off) for i, p in enumerate(preds, 1))
+        )
+        assert out(rep_b, "calibration-slope").status == "within-tolerance"
