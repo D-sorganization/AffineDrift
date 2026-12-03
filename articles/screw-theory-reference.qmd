@@ -410,18 +410,29 @@ The retained plant includes the stated inertia, gravity, elasticity, damping, in
 The zeroed input level must be explicit: generalized torque, boundary wrench, activation command, and impedance command are different model choices.
 The construction does not identify muscle activation or physiological effort by itself.
 
-### Instantaneous Zero-Velocity Counterfactual Acceleration
+### Instantaneous Zero-Velocity Counterfactual and Static Baseline
 
-For unconstrained or appropriately reduced coordinates, write $M(\mathbf q)\ddot{\mathbf q}+\mathbf h(\mathbf q,\dot{\mathbf q},z;p)=B\mathbf u$.
-The instantaneous Zero-Velocity Counterfactual (ZVCF) acceleration is
+For a constrained or unconstrained mechanical model with generalized coordinates $\mathbf q$, velocities $\dot{\mathbf q}$, actuation map $B(\mathbf q)$, and active constraint Jacobian $J(\mathbf q)$, define $W = J M^{-1} J^\top$, $P_c = I - J^\top W^+ J M^{-1}$, and $H = M^{-1} - M^{-1} J^\top W^+ J M^{-1} = M^{-1} P_c$ (reducing to $H = M^{-1}$ when unconstrained).
+The canonical **Zero-Velocity Counterfactual (ZVCF, `zvcf/2`)** acceleration is the control-only component
 
 $$
-\mathbf a_{\mathrm{ZVCF}}(\mathbf q,z;p)
-=-M(\mathbf q)^{-1}\mathbf h(\mathbf q,0,z_0;p),
-\qquad \mathbf u=0.
+\mathbf a_{\mathrm{ZVCF}}(\mathbf q,\mathbf u;p)
+=\mathbf a(\mathbf q,\dot{\mathbf q},\mathbf u;p)-\mathbf a(\mathbf q,\dot{\mathbf q},0;p)
+=H(\mathbf q)B(\mathbf q)\mathbf u
+=M(\mathbf q)^{-1}P_c(\mathbf q)B(\mathbf q)\mathbf u.
 $$ {#eq-screw-zvcf}
 
-In @eq-screw-zvcf, $z_0$ zeros the declared velocity-like internal states and preserves the remaining internal state.
+All autonomous and passive terms—gravity, velocity coupling, elastic recoil, damping, preload, Baumgarte stabilization, and constraint curvature—belong strictly to ZTCF (`ztcf/1`), yielding the exact pointwise identity $\mathbf a_{\mathrm{ZTCF}}+\mathbf a_{\mathrm{ZVCF}}=\mathbf a_{\mathrm{full}}$.
+
+Distinct from `zvcf/2`, for unconstrained or appropriately reduced coordinates $M(\mathbf q)\ddot{\mathbf q}+\mathbf h(\mathbf q,\dot{\mathbf q},z;p)=B\mathbf u$, the instantaneous **zero-velocity static baseline (`zvbl/1`)** (formerly labeled `zvcf/1`, now a read-only legacy alias) is
+
+$$
+\mathbf a_{\mathrm{ZVBL}}(\mathbf q,z;p)
+=-M(\mathbf q)^{-1}\mathbf h(\mathbf q,0,z_0;p),
+\qquad \mathbf u=0.
+$$ {#eq-screw-zvbl}
+
+In @eq-screw-zvbl, $z_0$ zeros the declared velocity-like internal states and preserves the remaining internal state; the combined zero-velocity control-plus-baseline evaluation is `zvcp/1` $= \mathbf a(\mathbf q,0,\mathbf u;p) = \mathbf a_{\mathrm{ZVBL}} + \mathbf a_{\mathrm{ZVCF}}$ on the same constraint branch.
 Configuration, contact mode, and specified model parameters remain fixed.
 A constrained formulation instead evaluates its compatible constrained solve at those settings; feasibility must be checked for prescribed boundary motion.
 
