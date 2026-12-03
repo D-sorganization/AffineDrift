@@ -69,6 +69,20 @@ def test_parse_strips_every_bold_span_in_the_symbol_cell() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "table",
+    [
+        "Meaning | Symbol\n--- | ---\nVelocity | **v**\n",
+        "| Meaning | Symbol\n| --- | ---\n| Velocity | **v**\n",
+        "Meaning | Symbol |\n--- | --- |\nVelocity | **v** |\n",
+    ],
+    ids=["no-outer-pipes", "no-trailing-pipe", "no-leading-pipe"],
+)
+def test_parse_accepts_tables_without_outer_pipes(table: str) -> None:
+    entries = parse_notation_inventory("### S\n\n" + table)
+    assert [(entry.symbol, entry.columns) for entry in entries] == [("v", {"Meaning": "Velocity"})]
+
+
 def test_committed_symbols_carry_no_bold_markers() -> None:
     entries = parse_notation_inventory((ROOT / "NOTATION.md").read_text(encoding="utf-8"))
     assert [entry.symbol for entry in entries if "**" in entry.symbol] == []
@@ -121,6 +135,13 @@ def test_registry_check_fails_on_stale_inventory(
     stale = tmp_path / "notation_inventory.json"
     stale.write_text("{}\n", encoding="utf-8")
     monkeypatch.setattr(notation_inventory, "INVENTORY_PATH", stale)
+    assert check_agent_registries.main(["--check"]) == 1
+
+
+def test_registry_check_fails_on_missing_inventory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(notation_inventory, "INVENTORY_PATH", tmp_path / "absent.json")
     assert check_agent_registries.main(["--check"]) == 1
 
 

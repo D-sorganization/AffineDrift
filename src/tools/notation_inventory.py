@@ -37,14 +37,23 @@ class InventoryEntry:
     columns: dict[str, str]
 
 
+def _is_row(line: str) -> bool:
+    """Return True when ``line`` can be a GFM table row (an unescaped pipe)."""
+    return bool(line.strip()) and _CELL_SPLIT_RE.search(line) is not None
+
+
 def _cells(line: str) -> list[str]:
-    """Split one Markdown table row into stripped cells, keeping escaped pipes."""
-    return [cell.strip() for cell in _CELL_SPLIT_RE.split(line.strip())[1:-1]]
+    """Split one GFM table row into stripped cells; outer pipes are optional."""
+    row = line.strip()
+    row = row[1:] if row.startswith("|") else row
+    row = row[:-1] if row.endswith("|") and not row.endswith("\\|") else row
+    return [cell.strip() for cell in _CELL_SPLIT_RE.split(row)]
 
 
 def _is_separator(line: str) -> bool:
-    """Return True for a Markdown table's ``| --- | :-: |`` alignment row."""
-    return line.startswith("|") and set(line.strip()) <= set("|-: ")
+    """Return True for a GFM delimiter row such as ``| --- | :-: |`` or ``--- | ---``."""
+    row = line.strip()
+    return "-" in row and _is_row(row) and set(row) <= set("|-: ")
 
 
 def _symbol_column(header: list[str]) -> str | None:
@@ -65,7 +74,7 @@ def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) 
 def _table_rows(lines: list[str], start: int) -> int:
     """Return the index just past the table whose header is at ``start``."""
     end = start + 2
-    while end < len(lines) and lines[end].startswith("|"):
+    while end < len(lines) and _is_row(lines[end]):
         end += 1
     return end
 
@@ -102,11 +111,7 @@ def parse_notation_inventory(text: str) -> tuple[InventoryEntry, ...]:
         match = _HEADING_RE.match(lines[index])
         if match:
             heading = (match.group(1), match.group(2))
-        if (
-            lines[index].startswith("|")
-            and index + 1 < len(lines)
-            and _is_separator(lines[index + 1])
-        ):
+        if _is_row(lines[index]) and index + 1 < len(lines) and _is_separator(lines[index + 1]):
             entries.extend(_parse_table(lines, index, heading))
             index = _table_rows(lines, index)
             continue
