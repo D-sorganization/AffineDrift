@@ -35,11 +35,10 @@ Matrices, axis-angle descriptions and unit quaternions represent the same orient
 Let $\{s\}$ be a chosen spatial or laboratory frame and $\{b\}$ a frame rigidly attached to a modeled body. The laboratory frame is a reference, not an absolute stationary universe. For inertial dynamics we must either choose an adequate inertial approximation or account for the reference frame's acceleration. The kinematic transformations below do not themselves assert that a frame is inertial.
 
 Write $R=R_{sb}$ for the orientation of $\{b\}$ expressed in $\{s\}$. For a geometric vector with component columns $v_b$ and $v_s$,
-[]{#eq-frame_vector_rotation}
 
 $$
 v_s=R_{sb}v_b,\qquad v_b=R_{sb}^Tv_s.
-$$
+$$ {#eq-frame-vector-rotation}
 If $p_{sb}$ is the body origin's spatial position and $r_b$ is a point's body-relative position, the point's spatial position is $x_s=p_{sb}+R_{sb}r_b$. A direction such as a face normal transforms with $R$ alone; a point generally also requires the translation.
 
 ![Spatial and Body Frames With a Declared Component Map. The Body Axes Are the Columns of R; the Origin Offset Is p.](../figures/rotation_frames_review.svg){#fig-coordinate_frames fig-alt="Two right-handed three-dimensional frames. Spatial axes originate at zero. Body axes, rotated 35 degrees about the spatial z axis, originate at p. A dashed arrow marks the origin offset; the body axes are expressed as columns of R in spatial coordinates."}
@@ -55,11 +54,10 @@ If a spatial rotation increment $Q_s$ acts on a body orientation, $R^+=Q_sR$. If
 ### What Is a Rotation Matrix?
 
 The columns of $R_{sb}$ are the three unit body axes expressed in spatial components:
-[]{#eq-rotation_matrix_def}
 
 $$
 R_{sb}=\begin{bmatrix}|&|&|\\ \hat x_b^s&\hat y_b^s&\hat z_b^s\\|&|&|\end{bmatrix}.
-$$
+$$ {#eq-rotation-matrix-def}
 They are columns, not vertically stacked row vectors. Thus $Re_1$ is the body's first axis in the spatial frame. Orthonormal columns imply $R^TR=I$, so $R^{-1}=R^T$ and $\|Rv\|_2=\|v\|_2$. Requiring $\det R=1$ preserves handedness. An orthogonal matrix of determinant $-1$ reverses orientation and is not a proper rotation.
 
 ### Orthonormality Constraints
@@ -76,21 +74,18 @@ The three unit-length equations and three pairwise orthogonality equations impos
 
 
 For active right-hand rotations in a fixed right-handed basis, the elementary matrices are
-[]{#eq-Rx}
 
 $$
 R_x(\alpha)=\begin{bmatrix}1&0&0\\0&\cos\alpha&-\sin\alpha\\0&\sin\alpha&\cos\alpha\end{bmatrix},
-$$
-[]{#eq-Ry}
+$$ {#eq-Rx}
 
 $$
 R_y(\beta)=\begin{bmatrix}\cos\beta&0&\sin\beta\\0&1&0\\-\sin\beta&0&\cos\beta\end{bmatrix},
-$$
-[]{#eq-Rz}
+$$ {#eq-Ry}
 
 $$
 R_z(\gamma)=\begin{bmatrix}\cos\gamma&-\sin\gamma&0\\\sin\gamma&\cos\gamma&0\\0&0&1\end{bmatrix}.
-$$
+$$ {#eq-Rz}
 For $R_x$, the $x$ component is unchanged and the $yz$ components undergo the ordinary planar rotation $(y,z)\mapsto(y\cos\alpha-z\sin\alpha,y\sin\alpha+z\cos\alpha)$. The other formulas follow by cyclic permutation. This construction immediately verifies their columns, orthogonality and determinants. A positive rotation appears counterclockwise when viewed from the positive axis toward the origin.
 
 Rotation order matters. For example,
@@ -119,19 +114,17 @@ Define $SO(3)=\{R\in\mathbb R^{3\times3}:R^TR=I,\det R=1\}$. If $R_1,R_2$ satisf
 []{#princ-so3_principle}
 
 Consider $G:\mathbb R^{3\times3}\to\operatorname{Sym}(3)$, $G(R)=R^TR-I$. Its derivative is
-[]{#eq-rotation_constraint_derivative}
 
 $$
 DG_R[H]=R^TH+H^TR.
-$$
+$$ {#eq-rotation-constraint-derivative}
 At an orthogonal $R$, any symmetric $S$ is attained by $H=RS/2$. Thus $DG_R$ has rank six, the dimension of $\operatorname{Sym}(3)$. The regular-level-set theorem gives dimension $9-6=3$. Orthogonal matrices have determinant $\pm1$; the continuous determinant separates the two components, and restricting to $+1$ preserves local dimension. The set is closed and bounded in $\mathbb R^9$, hence compact.
 
 Its tangent vectors are the matrices $H$ satisfying $R^TH+H^TR=0$, equivalently
-[]{#eq-rotation_tangent_space}
 
 $$
 T_RSO(3)=\{R\Omega:\Omega^T=-\Omega\}.
-$$
+$$ {#eq-rotation-tangent-space}
 The local map $\delta\mapsto R\exp([\delta]_\times)$ has an invertible three-dimensional derivative at $\delta=0$ and supplies a local chart. It does not give a unique global three-vector coordinate system. In particular, compact $SO(3)$ cannot be globally diffeomorphic to an open subset of $\mathbb R^3$. A body that is free to rotate about a fixed point has configuration space $SO(3)$, while a hinge-constrained body has a different, lower-dimensional space.
 
 ## Euler Angles: Gimbal Lock and Beyond
@@ -212,12 +205,11 @@ Euler coordinates are useful on a domain that stays away from their singularity,
 []{#laymans-group_vs_algebra_reminder}
 
 The Lie algebra is the tangent space at identity, $\mathfrak{so}(3)=\{\Omega:\Omega^T=-\Omega\}$. The hat map identifies a three-vector with a skew matrix:
-[]{#eq-skew_symmetric}
 
 $$
 [\omega]_\times=\begin{bmatrix}0&-\omega_z&\omega_y\\\omega_z&0&-\omega_x\\-\omega_y&\omega_x&0\end{bmatrix},
  \qquad [\omega]_\times v=\omega\times v.
-$$
+$$ {#eq-skew-symmetric}
 For any orientation, left or right multiplication transports a tangent vector to this identity-space representation. The object need not be unrotated. A rotation vector has units of angle; an angular-velocity vector has units of angle per time. The vector space can represent either, but their physical meanings differ.
 
 The Lie bracket is the matrix commutator. Applying the vector triple-product identity to an arbitrary vector yields $[[a]_\times,[b]_\times]=[a\times b]_\times$. Although the algebra is a linear space, a nonlinear rigid-body dynamical equation expressed through it does not become a linear dynamical system. The exponential reconstructs finite rotations from constant increments, with ordering needed for changing noncommuting rates.
@@ -231,36 +223,38 @@ The Lie bracket is the matrix commutator. Applying the vector triple-product ide
 []{#thm-skew_cubic}
 
 Let $a$ be a unit axis and $A=[a]_\times$. For every vector $v$, $A^2v=a\times(a\times v)=a(a^Tv)-v$. Consequently
-[]{#eq-skew_squared}
+$$
+A^2=aa^T-I.
+$$ {#eq-skew-squared}
 
 $$
-A^2=aa^T-I,\qquad A^3=-A.
+A^3=-A.
+$$ {#eq-skew-cubic}
+
+Multiplying repeatedly gives
 $$
-[]{#eq-skew_cubic}
-Multiplying repeatedly gives $A^4=-A^2$, $A^5=A$, $A^6=A^2$, and the cycle continues. The unit-axis condition matters; for arbitrary $u$, $[u]_\times^3=-\|u\|^2[u]_\times$.
-[]{#eq-skew_power_cycle}
+A^4=-A^2,\qquad A^5=A,\qquad A^6=A^2,
+$$ {#eq-skew-power-cycle}
+and the cycle continues. The unit-axis condition matters; for arbitrary $u$, $[u]_\times^3=-\|u\|^2[u]_\times$.
 
 ### Taylor Expansion and Regrouping
 []{#thm-rodrigues_formula}
 
 The absolutely convergent matrix exponential series is
-[]{#eq-exp_taylor}
 
 $$
 \exp(\alpha A)=I+\alpha A+\frac{\alpha^2}{2}A^2+\frac{\alpha^3}{6}A^3+\cdots.
-$$
+$$ {#eq-exp-taylor}
 Regrouping its odd powers gives $(\alpha-\alpha^3/6+\cdots)A=\sin\alpha A$. Regrouping its positive even powers gives $(\alpha^2/2-\alpha^4/24+\cdots)A^2=(1-\cos\alpha)A^2$. Thus
-[]{#eq-rodrigues}
 
 $$
 \exp(\alpha[a]_\times)=I+\sin\alpha[a]_\times+(1-\cos\alpha)[a]_\times^2.
-$$
+$$ {#eq-rodrigues}
 Its vector action is
-[]{#eq-rodrigues_vector}
 
 $$
 Rv=v\cos\alpha+(a\times v)\sin\alpha+a(a^Tv)(1-\cos\alpha).
-$$
+$$ {#eq-rodrigues-vector}
 The parallel component stays fixed and the perpendicular component rotates in its plane. This independently derived matrix proof is the modern form used here; citing Rodrigues' historical memoir does not imply that the memoir used modern matrix exponentials.
 
 For a rotation vector $u=\alpha a$, use $I+\operatorname{sinc}(\alpha)[u]_\times+\operatorname{cosc}(\alpha)[u]_\times^2$, with $\operatorname{sinc}(\alpha)=\sin\alpha/\alpha$ and $\operatorname{cosc}(\alpha)=(1-\cos\alpha)/\alpha^2$. Their limits at zero are 1 and 1/2. Stable implementations use series or equivalent cancellation-resistant formulas near zero rather than divide by a tiny number after subtracting nearly equal cosines.
@@ -274,8 +268,11 @@ For a rotation vector $u=\alpha a$, use $I+\operatorname{sinc}(\alpha)[u]_\times
 
 ### Definition and Representation
 
-Use scalar-first Hamilton quaternions $q=(w,v)=(w,x,y,z)\in\mathbb H$, with $i^2=j^2=k^2=ijk=-1$. Then $ij=k$ while $ji=-k$, and cyclic permutations give the other products. Quaternion addition is componentwise. Unit quaternions form $S^3\subset\mathbb R^4$, not all of $\mathbb H$.
-[]{#eq-quaternion_def}
+Use scalar-first Hamilton quaternions
+$$
+q=(w,v)=(w,x,y,z)\in\mathbb H,
+$$ {#eq-quaternion-def}
+with $i^2=j^2=k^2=ijk=-1$. Then $ij=k$ while $ji=-k$, and cyclic permutations give the other products. Quaternion addition is componentwise. Unit quaternions form $S^3\subset\mathbb R^4$, not all of $\mathbb H$.
 
 ### Quaternion Operations
 
@@ -294,19 +291,17 @@ For example, with $c=1/\sqrt2$, $(c,c,0,0)\otimes(c,0,c,0)=(1,1,1,1)/2$. The fac
 
 
 Every unit quaternion can be written
-[]{#eq-quaternion_rotation}
 
 $$
 q=(\cos(\alpha/2),\;a\sin(\alpha/2)),\qquad \|a\|=1,\quad 0\le\alpha\le 2\pi.
-$$
+$$ {#eq-quaternion-rotation}
 For nonzero vector part, choose $\alpha=2\operatorname{atan2}(\|v\|,w)$ and $a=v/\|v\|$. At $q=1$ and $q=-1$, choose any axis, with $\alpha=0$ and $2\pi$, respectively. Both endpoints are required if the statement covers every unit quaternion.
 
 Represent a three-vector by the pure quaternion $(0,r)$. Two applications of the Hamilton product give the vector part of $q\otimes(0,r)\otimes q^*$ as
-[]{#eq-quaternion_sandwich_expansion}
 
 $$
 (w^2-v^Tv)r+2v(v^Tr)+2w(v\times r).
-$$
+$$ {#eq-quaternion-sandwich-expansion}
 Substituting the half-angle representation reproduces Rodrigues' vector formula. This proves both the action and the half-angle factor. Using $q^*$ instead of $q^{-1}$ without first normalizing a nonunit quaternion would scale the rotated vector by $\|q\|^2$. That is a concrete numerical error, not merely a different convention.
 
 ### Double Cover: Opposite Unit Quaternions Represent the Same Rotation {#double-cover-q-and--q-represent-the-same-rotation}
@@ -325,7 +320,6 @@ For a time series, align a new quaternion's sign to its predecessor when their d
 []{#thm-quat_to_matrix}
 
 The sandwich expansion gives the sign-safe polynomial formula $R=(w^2-v^Tv)I+2vv^T+2w[v]_\times$. For unit $q=(w,x,y,z)$ this becomes
-[]{#eq-quat_to_matrix}
 
 $$
 R(q)=\begin{bmatrix}
@@ -333,28 +327,26 @@ R(q)=\begin{bmatrix}
  2(xy+wz)&1-2(x^2+z^2)&2(yz-wx)\\
  2(xz-wy)&2(yz+wx)&1-2(x^2+y^2)
  \end{bmatrix}.
-$$
+$$ {#eq-quat-to-matrix}
 This avoids choosing a square-root sign for a half-angle. It also proves $R(p\otimes q)=R(p)R(q)$ by composition of the sandwich actions. Always verify scalar ordering and active/passive conventions at a software boundary.
 
 ### Rotation Matrix to Quaternion
 []{#thm-matrix_to_quat}
 
 Let $R\in SO(3)$ and $t=\operatorname{tr}R$. The diagonal entries determine four squared components:
-[]{#eq-quaternion_component_squares}
 
 $$
 (w^2,x^2,y^2,z^2)=\tfrac 14(1+t,\;1+2R_{11}-t,\;1+2R_{22}-t,\;1+2R_{33}-t).
-$$
+$$ {#eq-quaternion-component-squares}
 Choose the largest square and take its nonnegative root. Since the squares sum to one, this component is at least 1/2. The subsequent divisor is therefore at least 2 in exact arithmetic, including at half turns.
 
 If $w$ is selected, recover $x=(R_{32}-R_{23})/(4w)$, $y=(R_{13}-R_{31})/(4w)$ and $z=(R_{21}-R_{12})/(4w)$. If vector component $v_i$ is selected, let $(i,j,k)$ be a cyclic permutation of $(1,2,3)$ and use
-[]{#eq-quaternion_largest_component}
 
 $$
 w=\frac{R_{kj}-R_{jk}}{4v_i},\qquad
  v_j=\frac{R_{ji}+R_{ij}}{4v_i},\qquad
  v_k=\frac{R_{ki}+R_{ik}}{4v_i}.
-$$
+$$ {#eq-quaternion-largest-component}
 For $R=\operatorname{diag}(1,-1,-1)$, the algorithm selects $x=1$ and returns $(0,1,0,0)$. The trace-only branch would divide by $w=0$. In floating point, validate shape, finite entries, orthogonality and determinant within a stated tolerance. A final normalization removes small roundoff; it cannot make an arbitrary nonrotation into valid measured data. Fitting noisy matrices is a separate problem.
 
 ### Rotation Representation Comparison
@@ -375,18 +367,16 @@ For $R=\operatorname{diag}(1,-1,-1)$, the algorithm selects $x=1$ and returns $(
 An axis plus an angle stores four scalar entries with a unit-axis constraint and branch redundancy. A rotation vector $u=\alpha a$ stores three. They are related, but should not be given the same raw parameter count. The principal rotation vector has norm at most $\pi$, with opposite boundary axes identified; its inverse logarithm is ambiguous at half turns. At identity the rotation vector is zero while the separate axis is arbitrary.
 
 The derivative of the exponential has a different singularity. In spatial trivialization,
-[]{#eq-rotation_exponential_differential}
 
 $$
 J_l(u)=I+\frac{1-\cos\alpha}{\alpha^2}[u]_\times
        +\frac{\alpha-\sin\alpha}{\alpha^3}[u]_\times^2,\qquad \alpha=\|u\|,
-$$
+$$ {#eq-rotation-exponential-differential}
 with the continuous limit at zero. One derivation differentiates the matrix exponential and transports the result to identity, obtaining $J_l(u)=\int_0^1\exp(s[u]_\times)\,ds$. Along $u$ its eigenvalue is one; on the perpendicular plane its singular values are $2|\sin(\alpha/2)|/\alpha$. Thus
-[]{#eq-rotation_exponential_rank}
 
 $$
 \det J_l(u)=\left(\frac{2\sin(\alpha/2)}{\alpha}\right)^2.
-$$
+$$ {#eq-rotation-exponential-rank}
 It is nonsingular at $\pi$ and singular at nonzero multiples of $2\pi$. The principal-log cut and exponential differential singularity are distinct. A quaternion's double cover is yet another issue. Keeping these distinctions explicit prevents a coordinate choice from being mistaken for a physical singularity.
 
 ## Spherical Linear Interpolation (SLERP)
@@ -416,22 +406,20 @@ Consecutive SLERP segments are orientation-continuous at a shared endpoint, but 
 
 
 For a differentiable $R(t)=R_{sb}(t)$, differentiating $RR^T=I$ shows that $\dot RR^T$ is skew. Define $[\omega_s]_\times=\dot RR^T$. Multiplying by $R$ yields
-[]{#eq-R_dot_spatial}
 
 $$
 \dot R=[\omega_s]_\times R.
-$$
+$$ {#eq-R-dot-spatial}
 Each column obeys $\dot r_i=\omega_s\times r_i$, the velocity of a rotating unit axis. When $\omega_s\ne0$, its direction gives the instantaneous spin axis and its magnitude the angular speed in radians per second. At zero angular velocity there is no unique instantaneous axis.
 
 ### Angular Velocity in the Body Frame
 
 
 Differentiating $R^TR=I$ similarly makes $R^T\dot R$ skew. Define $[\omega_b]_\times=R^T\dot R$, giving
-[]{#eq-R_dot_body}
 
 $$
 \dot R=R[\omega_b]_\times,\qquad \omega_s=R\omega_b.
-$$
+$$ {#eq-R-dot-body}
 The second relation follows from $[\omega_s]_\times=R[\omega_b]_\times R^T$ and preservation of cross products by proper rotations. These are two component descriptions of the same angular velocity relative to the spatial frame. They cannot be interchanged in a numerical formula without transforming the components.
 
 ### Proof That Angular Velocity Lives in the Lie Algebra
@@ -440,12 +428,11 @@ The second relation follows from $[\omega_s]_\times=R[\omega_b]_\times R^T$ and 
 The derivative $\dot R$ itself lies in $T_RSO(3)$. The products $R^T\dot R$ and $\dot RR^T$ lie in $\mathfrak{so}(3)$. For example, $\dot R^TR+R^T\dot R=0$ implies $(R^T\dot R)^T=-R^T\dot R$. This proof applies at every orientation and explains precisely what is meant by an angular velocity "in the Lie algebra."
 
 For a unit quaternion carrying the same orientation, differentiation of the sandwich action gives
-[]{#eq-quaternion_kinematics}
 
 $$
 \dot q=\tfrac 12(0,\omega_s)\otimes q
        =\tfrac 12q\otimes(0,\omega_b).
-$$
+$$ {#eq-quaternion-kinematics}
 Indeed, a short body rotation has increment $(1,\omega_b\,dt/2)+O(dt^2)$ and postmultiplies $q$; a spatial increment premultiplies it. This also explains the factor of two in the Lie bracket of pure quaternions: their commutator is $(0,2a\times b)$. The Lie-algebra isomorphism from skew matrices to pure quaternions is $[a]_\times\mapsto(0,a/2)$ when both use their ordinary commutators.
 
 For constant spatial rate, $R(t+h)=\exp(h[\omega_s]_\times)R(t)$. For constant body rate, $R(t+h)=R(t)\exp(h[\omega_b]_\times)$. A changing noncommuting rate generally requires an ordered product or an appropriate numerical integrator. Substituting the integral of the rate into one exponential is not generally exact. Quaternion normalization controls a representation constraint; it does not remove integration phase error.
@@ -482,13 +469,12 @@ A numerical tolerance should reflect the expected error scale. The teaching conv
 []{#sec-rotation_tasks}
 
 Let a fixed body-frame clubface normal be $n_b$ and a fixed clubhead point be $r_b$. Their spatial values are $n_s=Rn_b$ and $x_s=p+Rr_b$. Under a small spatial orientation perturbation $R^+=\exp([\delta\alpha_s]_\times)R$,
-[]{#eq-clubface_point_sensitivity}
 
 $$
 \delta n_s=-[n_s]_\times\delta\alpha_s+O(\|\delta\alpha_s\|^2),
  \qquad
  \delta x_s=\delta p-[Rr_b]_\times\delta\alpha_s+O(\|\delta\alpha_s\|^2).
-$$
+$$ {#eq-clubface-point-sensitivity}
 A perturbation parallel to $n_s$ changes the full body orientation but leaves that normal unchanged to first order. The same perturbation can move an off-axis point. Face normal, strike position and complete orientation are related but different tasks. For a one-metre lever arm perpendicular to a small 0.01-radian rotation, the leading point displacement is 0.01 metres. This is a geometric example, not a measured swing or a prediction of ball dispersion.
 
 For a small zero-mean orientation error represented in body components, $\delta\alpha_s=R\delta\alpha_b$ gives $\Sigma_s=R\Sigma_bR^T$. A normal's first-order covariance is $[n_s]_\times\Sigma_s[n_s]_\times^T$. Position and orientation correlations must be included when propagating the point expression. Subtracting Euler angles or quaternion entries across a branch cut does not provide a consistent global orientation error. These linear covariance formulas require a sufficiently concentrated distribution within a common perturbation convention.
@@ -591,7 +577,7 @@ def from_axis_angle(axis: Array, angle: float) -> Array:
 
 
 def to_matrix(q: Array) -> Array:
-    """Rotation matrix of a unit quaternion, equation (eq:quat_to_matrix)."""
+    """Rotation matrix of a unit quaternion, display eq-quat-to-matrix."""
     w, x, y, z = normalize(q)
     return np.array(
         [
