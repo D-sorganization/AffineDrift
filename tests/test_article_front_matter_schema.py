@@ -183,6 +183,24 @@ def test_allowlist_entries_exist() -> None:
         assert full_path.is_file(), f"Allowlist entry does not exist on disk: {rel_path}"
 
 
+SEAT_AND_PEDALS = "articles/the-seat-and-the-pedals-drift-and-control.qmd"
+
+
+def test_seat_and_pedals_draft_satisfies_shared_schema() -> None:
+    """WP-1 of #5909 stays on the shared front-matter gate while unpublished."""
+    full_path = REPO_ROOT / SEAT_AND_PEDALS
+    content = full_path.read_text(encoding="utf-8")
+    front_matter, _body = split_frontmatter(content)
+    schema = load_article_frontmatter_schema(SCHEMA_PATH)
+    errors = list(jsonschema.Draft202012Validator(schema).iter_errors(front_matter))
+    assert not errors, [error.message for error in errors]
+    allowlist = {"core_pages": [SEAT_AND_PEDALS], "allowlist": []}
+    rule_errors = validate_article_frontmatter(
+        front_matter, SEAT_AND_PEDALS, allowlist_config=allowlist
+    )
+    assert rule_errors == []
+
+
 def test_contributing_docs_schema() -> None:
     """CONTRIBUTING.md must document the article front-matter schema."""
     contrib = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")

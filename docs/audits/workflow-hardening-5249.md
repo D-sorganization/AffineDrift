@@ -17,7 +17,6 @@
 | `link-checker.yml` | `contents: read, issues: write` | none | none |
 | `lint-workflow-files.yml` | `contents: read, pull-requests: write` | `L90: github.event.pull_request.number` | none |
 | `local-only-runner-guard.yml` | `contents: read` | none | none |
-| `pr-body-lint.yml` | `contents: read, issues: read, pull-requests: read` | none | none |
 | `release.yml` | `contents: write` | none | none |
 | `seed-quarto-e2e-cache.yml` | `contents: read` | none | none |
 | `spec-check.yml` | `contents: read, pull-requests: write` | `L54: github.event.pull_request.base.sha` | none |
