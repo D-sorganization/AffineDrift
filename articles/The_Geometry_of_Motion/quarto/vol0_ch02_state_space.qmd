@@ -17,7 +17,8 @@ This is a way to organize physics, not to leave physical space behind. Joint coo
 **Notation Note.** In this chapter $F$ names the point-mass force law in the first example and the full state
 vector field $\dot x=F(x,u,t)$ thereafter. $Q$ is the configuration manifold (written
 $\mathcal Q$ in Chapter 3), whereas subscripted $Q_{\rm in}$, $Q_{12}$ and $Q_o$ are
-volumetric flows in the tank example. $J$ is the task Jacobian $J(q)$ in the kinematics
+volumetric flows in the tank example, and $Q$ is also the positive-definite weight in
+the Lyapunov equation $A^TP+PA=-Q$. $J$ is the task Jacobian $J(q)$ in the kinematics
 example and the rotor inertia in the motor example. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
 
 ## State, Input, and Output

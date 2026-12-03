@@ -11,10 +11,9 @@ Linear algebra helps us ask a precise question about a complicated swing: **at t
 
 Those distinctions organize this chapter. A Jacobian describes instantaneous velocity transmission; an inertia matrix defines kinetic energy and momentum; a dynamics matrix propagates perturbations; a measurement matrix describes what is sensed. They are all matrices, but their physical meanings are determined by the equations in which they appear.
 
-**Notation Note.** In this chapter $M$ first names a generic matrix, a linear map between declared
-coordinate spaces, and later the joint-space mass matrix $M(\mathbf q)$ of the kinetic-energy
-examples; the dynamics chapters reserve $M$ for the mass matrix only. $C$ is a
-measurement matrix here, not the Coriolis matrix $C(q,\dot q)$ of the registry. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
+**Notation Note.** In this chapter $M$ names both a generic matrix, a linear map between declared
+coordinate spaces, and, in the kinetic-energy examples, the joint-space mass matrix $M(\mathbf q)$; the dynamics chapters reserve $M$ for the mass matrix only. $C$ is a
+measurement matrix here, not the Coriolis matrix $C(q,\dot q)$ of the registry. $I$ is the identity matrix and also a rigid-body inertia tensor (the plate of Exercise 1.4). See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
 
 ## Vectors, Coordinates and Matrices
 

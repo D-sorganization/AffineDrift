@@ -25,6 +25,7 @@ CH03B = _paired(
     "ch03b_induced_acceleration_biomechanics.qmd",
     "Volume_I/chapters/ch03b_induced_acceleration_biomechanics.tex",
 )
+CH07 = _paired("ch07_counterfactuals.qmd", "Volume_I/chapters/ch07_counterfactuals.tex")
 CH04 = _paired("ch04_contraction.qmd", "Volume_I/chapters/ch04_contraction.tex")
 CH05 = _paired("ch05_optimal_control.qmd", "Volume_I/chapters/ch05_optimal_control.tex")
 VOL0_CH01 = _paired("vol0_ch01_linear_algebra.qmd", "Volume_0/chapters/ch01_linear_algebra.tex")
@@ -68,6 +69,18 @@ def test_ch03b_constrained_ledger_uses_hm(path: Path) -> None:
     assert r"or $\mathcal{H}_M\Delta Q$ in the constrained case" in text
     for legacy in (r"W&=AM^{-1}A^{\mathsf T}", "$PQ_0+a_c$", r"$P\Delta Q$", "JPQ_k"):
         assert legacy not in text
+    # Print used A q'' = b with b = -A' v; the worked example's b=2 is gamma=-2.
+    assert r"$J_c=(1,1)$ and $\gamma=-2$" in text
+
+
+@pytest.mark.parametrize("path", CH07, ids=lambda p: p.suffix)
+def test_ch07_constrained_fields_use_canonical_symbols(path: Path) -> None:
+    text = _read(path)
+    assert r"a_0^c&=-P_vM^{-1}h-M^{-1}J_c^T K_c^{-1}\gamma" in text
+    assert r"B_a^c&=P_vM^{-1}B" in text
+    assert r"\lambda=-K_c^{-1}\{\gamma+J_cM^{-1}(Bu-h)\}" in text
+    for legacy in (r"\Lambda&=(AM^{-1}A^T)^{-1}", r"$A\dot v=-b$", r"$Av+\varphi_t=0$"):
+        assert legacy not in text
 
 
 def test_notation_md_drops_retired_ch03_alias() -> None:
@@ -94,8 +107,8 @@ def test_ch05_hamiltonian_distinct_from_control_hessian(path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("path", "symbols"),
-    [(p, ("mass matrix", "measurement matrix", "Coriolis")) for p in VOL0_CH01]
-    + [(p, ("$F$", "$Q$", "$J$", "rotor inertia")) for p in VOL0_CH02],
+    [(p, ("mass matrix", "measurement matrix", "Coriolis", "inertia tensor")) for p in VOL0_CH01]
+    + [(p, ("$F$", "volumetric flows", "Lyapunov", "rotor inertia")) for p in VOL0_CH02],
     ids=lambda v: v.name if isinstance(v, Path) else "",
 )
 def test_vol0_chapter_declares_local_overloads(path: Path, symbols: tuple[str, ...]) -> None:
