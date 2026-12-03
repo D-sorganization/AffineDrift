@@ -130,6 +130,8 @@ Forward dynamics models, hybrid transitions in tangent space, and zero-torque co
 [Open Notebook in Colab](https://colab.research.google.com/github/D-sorganization/AffineDrift/blob/f287ce6ab2cd26079bbace6b8f362a1f0a729acd/notebooks/geometry_of_motion/vol1_ch7_counterfactual_analysis.ipynb){.resource-link target="_blank"}
 [View Notebook on GitHub](https://github.com/D-sorganization/AffineDrift/blob/f287ce6ab2cd26079bbace6b8f362a1f0a729acd/notebooks/geometry_of_motion/vol1_ch7_counterfactual_analysis.ipynb){.resource-link}
 
+> **Erratum (Ch. 7 ZVCF v2 / ADR-0062):** The pinned reviewed `.tex` snapshot above (`fbee4da`) uses legacy v1 `ZVCF` (`zvcf/1`, read-only alias of `zvbl/1`, $a_{\mathrm{ZVBL}} = -M^{-1} g_q$). Canonical `zvcf/2` is the pointwise control component $a_{\mathrm{ZVCF}} = a(q,v,\tau) - a(q,v,0) = H B \tau = M^{-1} P_c B \tau$, satisfying $a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}} = a_{\mathrm{full}}$ and `zvcp/1 = zvbl/1 + zvcf/2`; see the live web chapter for the updated notation.
+
 ## Chapter 8: Applications: Biomechanics, Robotics, and Beyond {#book1-ch8}
 
 Practical implementation checklist, residual-aware feedback, and validation workflows across high-dimensional systems.

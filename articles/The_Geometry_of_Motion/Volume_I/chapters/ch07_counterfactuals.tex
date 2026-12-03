@@ -130,15 +130,20 @@ a_{\mathrm{damp}}=-M^{-1}d.
 \label{eq:ch7:drift-cor}
 Here ``grav'' means gravity alone only when $V$ contains only gravitational potential. This is an acceleration decomposition in declared coordinates, not a unique partition of energy transferred between bodies. Individual entries of $C$ are coordinate dependent, and $C$ itself need not be the unique matrix factor of its bias vector $Cv$.
 
-\subsection{What a Zero-Velocity Counterfactual Removes}
-\label{def:ch7:ZVCF}
-A pointwise zero-velocity counterfactual (ZVCF) replaces the velocity by zero at fixed configuration and specified internal states. In the simple model above, with $C(q,0)0=0$ and $d(q,0)=0$, the zero-input version is
+\subsection{Zero-Velocity Baseline, Control-Preserved Reset, and Canonical ZVCF}
+\label{def:ch7:ZVBL}
+At fixed configuration and specified internal states, three distinct pointwise quantities must be kept separate (ADR-0062). A \textbf{zero-velocity baseline} (\texttt{zvbl/1}; read-only legacy alias \texttt{zvcf/1}) replaces both velocity and declared control by zero. In the simple model above, with $C(q,0)0=0$ and $d(q,0)=0$,
 \begin{equation}
-a_{\mathrm{ZVBL}}(q)=a_0(q,0)=-M(q)^{-1}g_q(q).
-\label{eq:ch7:ZVCF}
+a_{\mathrm{ZVBL}}(q)=a(q,0,0)=a_0(q,0)=-M(q)^{-1}g_q(q).
+\label{eq:ch7:ZVBL}
 \end{equation}
 
-A control-preserved velocity reset instead gives $a(q,0,u)=a_0(q,0)+B_a(q,0)u$. Label which version is used. ``Zero velocity'' is not ``static equilibrium'': this acceleration can be nonzero.
+A \textbf{zero-velocity control-preserved} reset (\texttt{zvcp/1}) retains the declared input $u$ while setting velocity to zero, giving $a_{\mathrm{ZVCP}}(q,u)=a(q,0,u)=a_{\mathrm{ZVBL}}(q)+a_{\mathrm{ZVCF}}(q,u)$ (equal to $a_0(q,0)+B_a(q,0)u$ in the unconstrained model). Neither velocity reset is canonical \textbf{Zero-Velocity Counterfactual} (\texttt{zvcf/2}), which names the pointwise control acceleration
+\begin{equation}
+a_{\mathrm{ZVCF}}(q,v,u)=a(q,v,u)-a(q,v,0)=HBu=M^{-1}P_cBu,
+\label{eq:ch7:ZVCF}
+\end{equation}
+where $H=M^{-1}-M^{-1}J^TW^+JM^{-1}=M^{-1}P_c$ (reducing to $B_a u=M^{-1}Bu$ unconstrained), so that $a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}=a_{\mathrm{full}}$ with all autonomous and passive terms in ZTCF only. Label which quantity is used. ``Zero velocity'' is not ``static equilibrium'': $a_{\mathrm{ZVBL}}$ and $a_{\mathrm{ZVCP}}$ can be nonzero.
 
 In this natural mechanical model,
 \begin{equation}
@@ -162,7 +167,7 @@ B_a^c&=PM^{-1}B.
 
 These expressions follow by solving for $\lambda=-\Lambda\{b+AM^{-1}(Bu-h)\}$. A contact reaction therefore generally changes with $u$; freezing the actual reaction while deleting torque defines a different, usually inconsistent experiment.
 
-For a moving holonomic constraint $\varphi(q,t)=0$, admissible velocities satisfy $Av+\varphi_t=0$. Setting $v=0$ can violate this relation. Specify an admissible reset or limit the ZVCF to a formal off-manifold diagnostic. Unilateral contact additionally requires valid force signs and friction conditions; if a branch lifts off or slips, switch models and check the new mode. A fixed-base reduced model can have no explicit multipliers while still representing physical constraints. A golfer's ground and grip conditions cannot be inferred from the appearance of the reduced equations.
+For a moving holonomic constraint $\varphi(q,t)=0$, admissible velocities satisfy $Av+\varphi_t=0$. Setting $v=0$ can violate this relation. Specify an admissible reset or limit a zero-velocity reset (ZVBL or ZVCP) to a formal off-manifold diagnostic. Unilateral contact additionally requires valid force signs and friction conditions; if a branch lifts off or slips, switch models and check the new mode. A fixed-base reduced model can have no explicit multipliers while still representing physical constraints. A golfer's ground and grip conditions cannot be inferred from the appearance of the reduced equations.
 
 \section{Measuring Control Authority}
 \label{sec:ch7:authority}
@@ -542,7 +547,7 @@ Together these tools support a constructive account of skilled movement: establi
 \section{Exercises}
 \begin{enumerate}
 \item\label{ex:ch7:duffing} \textbf{A Nonlinear Oscillator and Its Branch.} For the nondimensional model $\ddot z+z^3=u$, start at $(z,\dot z)=(1,0)$. Integrate zero input and the feedback $u=-2z$. Plot positions, velocities and $E=\dot z^2/2+z^4/4$. Verify $\dot E=u\dot z$ and conservation of $E+z^2$ on the feedback branch. With declared capacity $|u|\leq3$, compute $\rho=|z|^3/3$ along each branch, separately from the realized-input ratio. Explain why a zero actual input makes the latter undefined or infinite without implying actuator failure.
-\item\label{ex:ch7:zvcf} \textbf{Velocity Resets and Constraints.} For Exercise 1 compute zero-input and control-preserved ZVCF accelerations at the initial state; compare them with the actual acceleration. There is no gravity in this nondimensional oscillator: identify the restoring term. Next impose the moving constraint $q-t=0$ on a unit mass. Show why setting its admissible velocity to zero violates the constraint, and explain what additional reset rule a physical counterfactual would require.
+\item\label{ex:ch7:zvcf} \textbf{Velocity Resets and Constraints.} For Exercise 1 compute the zero-velocity baseline ($a_{\mathrm{ZVBL}}$, \texttt{zvbl/1}), control-preserved velocity-reset ($a_{\mathrm{ZVCP}}$, \texttt{zvcp/1}), and canonical pointwise control ($a_{\mathrm{ZVCF}}$, \texttt{zvcf/2}) accelerations at the initial state; compare them with the actual acceleration. There is no gravity in this nondimensional oscillator: identify the restoring term. Next impose the moving constraint $q-t=0$ on a unit mass. Show why setting its admissible velocity to zero violates the constraint, and explain what additional reset rule a physical counterfactual would require.
 \item\label{ex:ch7:scaling} \textbf{Conditional Quadratic Scaling.} At fixed configuration, write the double-pendulum Coriolis acceleration for $v=sw$. State conditions on $q,w$ and actuator capacity under which $\rho_W/s^2$ has a positive finite limit. Give a direction or configuration where the quadratic coefficient vanishes. Compare with the constant-length single pendulum and explain the role of Cartesian radial acceleration.
 \item\label{ex:ch7:energy} \textbf{Work, Potential, and Dissipation.} For fixed ideal supports, derive $\Delta T=W_u-\Delta V-W_d$, where $W_u=\int u^TB^Tv\,dt$ and $W_d=\int\mathcal D\,dt$. Derive the actual-minus-ZTCF total-energy balance. Verify the two-link constant-torque identity numerically. Construct a nonzero control history with zero net work and explain why it need not leave the trajectory unchanged.
 \item\label{ex:ch7:identification} \textbf{Identifying an Input Channel.} Use the model $\ddot q=\theta_1\sin q+\theta_2\dot q+\theta_3u$. Generate noiseless and noisy data under two distinct input policies; examine the rank and singular values of the regressor. Fit parameters on one collection and test on the other. Construct a policy that makes a pair of columns dependent. Repeat with differentiated noisy positions and explain any bias or instability in the recovered parameters.
