@@ -224,7 +224,7 @@ def test_e2e_quarto_render_is_cached_and_skipped_only_on_exact_source_hash_match
     _, after_cache_id = content.split("id: quarto_cache\n", maxsplit=1)
     cache_step, render_step = after_cache_id.split("Build site for E2E", maxsplit=1)
 
-    assert "actions/cache@" in cache_step
+    assert "uses: actions/cache/restore@" in cache_step
     assert "key: ${{ steps.quarto_cache_key.outputs.key }}" in cache_step
     assert "restore-keys" not in cache_step
     assert "steps.quarto_cache.outputs.cache-hit != 'true'" in render_step
@@ -232,6 +232,102 @@ def test_e2e_quarto_render_is_cached_and_skipped_only_on_exact_source_hash_match
 
     # Deploy always does a clean full render; criterion 3 stays untouched.
     assert "actions/cache@" not in WORKFLOW_PATH.read_text(encoding="utf-8")
+
+
+CACHE_PIN = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+
+
+def _step_block(text: str, step_name: str) -> str:
+    """Return one workflow step's YAML block for a given ``- name:`` header."""
+    _, _, rest = text.partition(f"- name: {step_name}\n")
+    block, _, _ = rest.partition("\n      - ")
+    return block
+
+
+def test_e2e_quarto_cache_is_restored_and_saved_explicitly() -> None:
+    """#5342 follow-up: persist the render before Playwright/axe can lose it.
+
+    The combined actions/cache step only saves in its job-end post phase and
+    only when the whole job succeeded. The e2e lane spends ~20 more minutes in
+    Playwright and the axe sweep after the render under a 90-minute timeout, so
+    a failed or cancelled run discarded a completed render and a rerun of the
+    unchanged head re-paid it in full.
+    """
+    content = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    restore = _step_block(content, "Restore cached Quarto render")
+    assert f"uses: actions/cache/restore@{CACHE_PIN}" in restore
+    assert "restore-keys:" not in restore
+    assert "key: ${{ steps.quarto_cache_key.outputs.key }}" in restore
+    assert "_site" in restore
+    assert ".quarto" in restore
+
+    save = _step_block(content, "Save Quarto render cache")
+    assert f"uses: actions/cache/save@{CACHE_PIN}" in save
+    assert "key: ${{ steps.quarto_cache_key.outputs.key }}" in save
+    assert "_site" in save
+    assert ".quarto" in save
+    assert "steps.e2e_changes.outputs.run == 'true'" in save
+    assert "steps.quarto_cache.outputs.cache-hit != 'true'" in save
+
+    e2e_job = content.split("  e2e-tests:", maxsplit=1)[1]
+    assert (
+        e2e_job.index("run: quarto render --to html")
+        < e2e_job.index("- name: Save Quarto render cache")
+        < e2e_job.index("- name: Sync Frontend Assets")
+    ), "the cache must be saved at the point of production, before downstream steps can fail"
+
+
+def test_seed_workflow_saves_the_seeded_render_early() -> None:
+    """The seed job must persist its render before a late step can strand it."""
+    text = (ROOT_DIR / ".github" / "workflows" / "seed-quarto-e2e-cache.yml").read_text(
+        encoding="utf-8"
+    )
+    assert f"uses: actions/cache/restore@{CACHE_PIN}" in text
+    assert f"uses: actions/cache/save@{CACHE_PIN}" in text
+    assert text.index("run: quarto render --to html") < text.index(
+        "- name: Save seeded Quarto render cache"
+    )
+    # Its only consumer re-runs the sync step, so syncing in the seed job
+    # delayed the save without changing what was cached.
+    assert "Sync frontend assets after render" not in text
+
+
+def test_cross_browser_nightly_shares_the_canonical_quarto_cache_key() -> None:
+    """#5301/#4595: nightly must produce and consume the same key as the PR lane.
+
+    Its inlined ``git ls-files | sha256sum`` v2 hash excluded different paths
+    and hashed different bytes than scripts/quarto_cache_key.py's v3 key, so
+    the nightly never restored a seeded render despite claiming to.
+    """
+    text = (ROOT_DIR / ".github" / "workflows" / "cross-browser-nightly.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "python3 scripts/quarto_cache_key.py --repo-root ." in text
+    assert "uses: actions/cache/restore@" in text
+    assert "uses: actions/cache/save@" in text
+
+
+def test_no_workflow_recomputes_the_quarto_cache_key_inline() -> None:
+    """scripts/quarto_cache_key.py is the single source of truth for the key."""
+    for workflow in sorted((ROOT_DIR / ".github" / "workflows").glob("*.yml")):
+        assert "quarto-render-v" not in workflow.read_text(encoding="utf-8"), workflow
+
+
+def test_pr_axe_lane_retries_transient_subresource_drops() -> None:
+    """A dropped local-server connection is transient noise, not an 80-minute rerun.
+
+    Run 46688743757 lost the axe lane to net::ERR_CONNECTION_CLOSED on three
+    vendored MathJax woff requests after every one of the 1,216 cells scanned
+    clean. The #5544 bounded evidence reload only engages when
+    ``--document-retries`` is non-zero, and the axe step never passed it.
+    """
+    content = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    axe_step = _step_block(content, "Run axe-core on every route")
+
+    assert "--document-retries 2" in axe_step
+    assert "--document-retry-delay-ms 500" in axe_step
+    assert "--axe fail" in axe_step, "retry hardening must not soften the axe gate"
 
 
 @pytest.mark.integration

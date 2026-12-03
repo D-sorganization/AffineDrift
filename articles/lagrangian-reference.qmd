@@ -358,12 +358,23 @@ identify a biologically inactive golfer.
 ### Give the Zero-Velocity Baseline Its Correct Sign
 
 For the unconstrained smooth model, or after valid reduction to independent
-coordinates, the **zero-velocity baseline acceleration** (not abbreviated ZVCF;
-see [NOTATION.md](../NOTATION.md)) is
+coordinates, the **zero-velocity baseline acceleration** (`zvbl/1`, not
+abbreviated ZVCF; read-only legacy alias `zvcf/1`; see
+[NOTATION.md](../NOTATION.md)) is
 
 $$
 a_{\mathrm{ZVBL}}(z)=-M(z)^{-1}h(z,0),\qquad u=0.
 $$
+
+By contrast, the canonical **Zero-Velocity Counterfactual (`zvcf/2`)** is the
+control-only component
+$a_{\mathrm{ZVCF}}(z,u)=a(z,v,u)-a(z,v,0)=HBu=M^{-1}P_cBu$ (with
+$W=JM^{-1}J^\top$, $P_c=I-J^\top W^+JM^{-1}$, and
+$H=M^{-1}-M^{-1}J^\top W^+JM^{-1}=M^{-1}P_c$, reducing to $M^{-1}Bu$ when
+unconstrained), which excludes all autonomous and passive terms and satisfies
+$a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}=a_{\mathrm{full}}$ pointwise (and
+`zvcp/1` $=a(z,0,u)=a_{\mathrm{ZVBL}}+a_{\mathrm{ZVCF}}$ on the same
+constraint branch).
 
 If constraints remain explicit, solve their acceleration/reaction system at the
 reset state instead of using this unconstrained inverse.
@@ -372,9 +383,9 @@ retain configuration, non-velocity memory and frozen parameters. Check that the
 reset is admissible under the retained constraints. If it is not, do not report
 the resulting incompatible state as a physical release. In particular, when
 $\Phi_t\ne0$, setting all velocities to zero cannot satisfy $Jv=-\Phi_t$:
-that ZVCF reset is undefined within the retained constrained model. Freezing
-the boundary or resetting only relative velocities defines a different
-intervention that must be named and derived separately.
+that zero-velocity baseline reset is undefined within the retained constrained
+model. Freezing the boundary or resetting only relative velocities defines a
+different intervention that must be named and derived separately.
 
 Only under additional assumptions does $h(z,0)=\nabla_zV$. Quadratic velocity
 products and smooth viscous damping vanish at zero velocity, but retained
@@ -382,11 +393,11 @@ internal loads, friction laws or prescribed boundary effects need not reduce
 to that potential gradient. A friction law can be set-valued at rest.
 
 When reporting a generalized-force representation, its signed drift load is
-$-h(z,0)$. The formal holding load is $+h(z,0)$, and the ZVCF itself is an
-acceleration. In the coupled example, the signed drift load is $(-0.6,0.5)$ N m
-and acceleration is $(-17/36,31/36)$ rad/s². The holding load $(0.6,-0.5)$ N m
-cannot be supplied by the single first-coordinate actuator. A mathematical
-holding load is not automatically an executable control policy.
+$-h(z,0)$. The formal holding load is $+h(z,0)$, and the zero-velocity baseline
+itself is an acceleration. In the coupled example, the signed drift load is
+$(-0.6,0.5)$ N m and acceleration is $(-17/36,31/36)$ rad/s². The holding load
+$(0.6,-0.5)$ N m cannot be supplied by the single first-coordinate actuator. A
+mathematical holding load is not automatically an executable control policy.
 
 ## A Useful Golf Interpretation
 
