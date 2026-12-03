@@ -4,10 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from src.affine_control.population_generalization import evaluate_population_prediction
+from src.affine_control.population_generalization_evidence import (
+    CALIBRATION_SLOPE_MAX,
+    CALIBRATION_SLOPE_MIN,
+    CALIBRATION_SLOPE_TARGET,
+    MEAN_BIAS_CONFIDENCE_LEVEL,
+    MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE,
+)
 from src.affine_control.population_generalization_fixtures import (
     manufactured_observations,
     manufactured_split,
@@ -23,16 +31,25 @@ def build_payload() -> dict[str, Any]:
     report = evaluate_population_prediction(
         manufactured_observations(), manufactured_split(), minimum_subgroup_size=2
     )
+    ci = report.participant_mean_bias_ci
     return {
         "schema_version": "affinedrift.population-generalization-report/v1",
         "evidence_origin": "manufactured-synthetic",
         "split_id": manufactured_split().split_id,
         "locked_test_set": manufactured_split().locked_test_set,
         "mean_error": report.mean_error,
+        "equal_participant_mean_error": report.equal_participant_mean_error,
         "mean_absolute_error": report.mean_absolute_error,
-        "participant_weighted_interval": {
-            "lower": report.participant_weighted_interval.lower,
-            "upper": report.participant_weighted_interval.upper,
+        "observed_participant_mean_error_range": asdict(
+            report.observed_participant_mean_error_range
+        ),
+        "participant_mean_bias_ci": None if ci is None else asdict(ci),
+        "decision_rules": {
+            "calibration_slope_target": CALIBRATION_SLOPE_TARGET,
+            "calibration_slope_tolerance_max": CALIBRATION_SLOPE_MAX,
+            "calibration_slope_tolerance_min": CALIBRATION_SLOPE_MIN,
+            "mean_bias_confidence_level": MEAN_BIAS_CONFIDENCE_LEVEL,
+            "min_participant_clusters_for_mean_bias_ci": MIN_PARTICIPANT_CLUSTERS_FOR_INFERENCE,
         },
         "calibration": {
             "intercept": report.calibration.intercept,
@@ -61,7 +78,18 @@ def build_payload() -> dict[str, Any]:
 def render_markdown(payload: dict[str, Any]) -> str:
     """Render a concise human-readable projection from the JSON payload."""
     calibration = payload["calibration"]
-    interval = payload["participant_weighted_interval"]
+    obs_range = payload["observed_participant_mean_error_range"]
+    ci = payload["participant_mean_bias_ci"]
+    rules = payload["decision_rules"]
+    ci_pct = int(round(rules["mean_bias_confidence_level"] * 100))
+    ci_desc = (
+        f"unavailable (requires at least {rules['min_participant_clusters_for_mean_bias_ci']} "
+        "participant clusters)"
+        if ci is None
+        else f"{ci['lower']:.3f} to {ci['upper']:.3f} "
+        f"(n={ci['participant_count']}, df={ci['degrees_of_freedom']})"
+    )
+    ci_line = f"- Cluster-level {ci_pct}% mean-bias confidence interval: {ci_desc}"
     outcomes = payload["outcomes"]
     headers = ("Outcome", "Status", "Finding")
     widths = tuple(
@@ -76,10 +104,18 @@ def render_markdown(payload: dict[str, Any]) -> str:
         "",
         "## Locked Test Summary",
         "",
-        f"- Mean error: {payload['mean_error']:.3f} manufactured units",
+        f"- Row-weighted mean error: {payload['mean_error']:.3f} manufactured units",
+        f"- Equal-participant mean error: {payload['equal_participant_mean_error']:.3f} "
+        "manufactured units",
         f"- Mean absolute error: {payload['mean_absolute_error']:.3f} manufactured units",
-        f"- Participant-weighted interval: {interval['lower']:.3f} to {interval['upper']:.3f}",
-        f"- Calibration intercept/slope: {calibration['intercept']:.3f} / {calibration['slope']:.3f}",
+        f"- Observed participant mean-error range (descriptive only, not an uncertainty interval; "
+        f"n={obs_range['participant_count']} participants): "
+        f"{obs_range['lower']:.3f} to {obs_range['upper']:.3f}",
+        ci_line,
+        f"- Calibration intercept/slope: {calibration['intercept']:.3f} / "
+        f"{calibration['slope']:.3f} (declared slope tolerance band: "
+        f"{rules['calibration_slope_tolerance_min']:.1f} to "
+        f"{rules['calibration_slope_tolerance_max']:.1f})",
         f"- External validation: {payload['external_validation_status']}",
         f"- Authorizes population claim: {str(payload['authorizes_population_claim']).lower()}",
         "",

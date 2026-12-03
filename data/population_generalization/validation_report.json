@@ -4,21 +4,35 @@
     "intercept": 5.0,
     "slope": 0.5
   },
+  "decision_rules": {
+    "calibration_slope_target": 1.0,
+    "calibration_slope_tolerance_max": 1.2,
+    "calibration_slope_tolerance_min": 0.8,
+    "mean_bias_confidence_level": 0.95,
+    "min_participant_clusters_for_mean_bias_ci": 5
+  },
+  "equal_participant_mean_error": -2.5,
   "evidence_origin": "manufactured-synthetic",
   "external_validation_status": "unavailable",
   "locked_test_set": true,
   "mean_absolute_error": 2.5,
   "mean_error": -2.5,
+  "observed_participant_mean_error_range": {
+    "kind": "descriptive-observed-range",
+    "lower": -5.0,
+    "participant_count": 2,
+    "upper": 0.0
+  },
   "outcomes": [
     {
-      "finding": "Slope is below the declared target of one.",
+      "finding": "Calibration slope 0.500 (intercept 5.000) is below the declared [0.8, 1.2] tolerance around 1.0.",
       "outcome_id": "calibration-slope",
       "status": "negative"
     },
     {
-      "finding": "Participant-level interval includes zero.",
+      "finding": "Statistical mean-bias inference is unavailable with 2 participant clusters (minimum 5 required for a 95% cluster-level t-interval); descriptive equal-participant mean error is -2.500 (negative), row-weighted mean error is -2.500, and observed participant mean-error range is [-5.000, 0.000].",
       "outcome_id": "mean-bias",
-      "status": "null"
+      "status": "unavailable"
     },
     {
       "finding": "No measured external site exists.",
@@ -26,10 +40,7 @@
       "status": "unavailable"
     }
   ],
-  "participant_weighted_interval": {
-    "lower": -5.0,
-    "upper": 0.0
-  },
+  "participant_mean_bias_ci": null,
   "schema_version": "affinedrift.population-generalization-report/v1",
   "sensitivity_result": "Complete-case and missingness perturbations are template-only.",
   "split_id": "manufactured-population-split-v1",

@@ -104,13 +104,19 @@ def test_prediction_report_is_deterministic_hierarchical_and_keeps_adverse_resul
 
     assert first == second
     assert (
-        first.participant_weighted_interval.lower
-        <= first.mean_error
-        <= first.participant_weighted_interval.upper
+        first.observed_participant_mean_error_range.lower
+        <= first.equal_participant_mean_error
+        <= first.observed_participant_mean_error_range.upper
     )
+    assert first.observed_participant_mean_error_range.kind == "descriptive-observed-range"
+    assert first.participant_mean_bias_ci is None
     assert first.calibration.slope == pytest.approx(0.5)
     assert first.calibration.intercept == pytest.approx(5.0)
-    assert {row.status for row in first.outcomes} == {"negative", "null", "unavailable"}
+    assert {row.outcome_id: row.status for row in first.outcomes} == {
+        "calibration-slope": "negative",
+        "mean-bias": "unavailable",
+        "external-site": "unavailable",
+    }
     assert any(row.status == "unavailable" for row in first.subgroup_performance)
     assert first.external_validation_status == "unavailable"
     assert first.authorizes_population_claim is False
