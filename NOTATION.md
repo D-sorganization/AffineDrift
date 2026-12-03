@@ -723,10 +723,9 @@ For two translational coordinates with $M=\operatorname{diag}(2,4)$ kg
 and $J_c=[1,1]$, the constraint matrix is $K_c=0.75$ kg$^{-1}$ and
 $\Lambda_c=4/3$ kg. The reciprocal units distinguish the two operators.
 
-Chapter 3 Superposition writes $\Pi_M$ as $P$ in $P=I-M^{-1}J^T W^{-1}J$ with
-$W=JM^{-1}J^T$. Chapter 3b and induced-acceleration ledgers use $\mathcal{H}_M$,
-not $P$, for the map that premultiplies $Q_0$ or $B$. Using $P$ for both the
-projector and $\mathcal{H}_M$ is a notational collision.
+Volume I Chapters 3, 3b, 7 and 9 all use the symbols in this table. Chapter 3b
+and induced-acceleration ledgers use $\mathcal{H}_M$, not a projector symbol,
+for the map that premultiplies $Q_0$ or $B$.
 
 ### Contraction Metrics (Volume I Chapter 4)
 

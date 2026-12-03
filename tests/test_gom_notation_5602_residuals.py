@@ -21,6 +21,10 @@ def _paired(quarto_name: str, tex_rel: str) -> list[Path]:
 
 
 CH03 = _paired("ch03_superposition.qmd", "Volume_I/chapters/ch03_superposition.tex")
+CH03B = _paired(
+    "ch03b_induced_acceleration_biomechanics.qmd",
+    "Volume_I/chapters/ch03b_induced_acceleration_biomechanics.tex",
+)
 CH04 = _paired("ch04_contraction.qmd", "Volume_I/chapters/ch04_contraction.tex")
 CH05 = _paired("ch05_optimal_control.qmd", "Volume_I/chapters/ch05_optimal_control.tex")
 VOL0_CH01 = _paired("vol0_ch01_linear_algebra.qmd", "Volume_0/chapters/ch01_linear_algebra.tex")
@@ -48,11 +52,22 @@ def test_ch03_constraint_section_uses_canonical_symbols(path: Path) -> None:
         assert legacy not in section
 
 
-def test_ch03b_labels_kc_as_inverse_inertia() -> None:
-    text = _read(GOM / "quarto" / "ch03b_induced_acceleration_biomechanics.qmd")
+@pytest.mark.parametrize("path", CH03B, ids=lambda p: p.suffix)
+def test_ch03b_labels_kc_as_inverse_inertia(path: Path) -> None:
+    text = _read(path)
     assert "operational-space inertia $K_c" not in text
     assert r"constraint inverse inertia $K_c=J_cM^{-1}J_c^{\mathsf T}$" in text
     assert r"$\Lambda_c=K_c^{-1}$" in text
+
+
+@pytest.mark.parametrize("path", CH03B, ids=lambda p: p.suffix)
+def test_ch03b_constrained_ledger_uses_hm(path: Path) -> None:
+    text = _read(path)
+    assert r"\ddot q=\sum_k \mathcal{H}_M Q_k+a_c" in text
+    assert r"lower input block by $\mathcal{H}_M B$" in text
+    assert r"or $\mathcal{H}_M\Delta Q$ in the constrained case" in text
+    for legacy in (r"W&=AM^{-1}A^{\mathsf T}", "$PQ_0+a_c$", r"$P\Delta Q$", "JPQ_k"):
+        assert legacy not in text
 
 
 def test_notation_md_drops_retired_ch03_alias() -> None:
