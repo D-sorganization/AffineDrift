@@ -1,0 +1,137 @@
+"""Generated inventory of every NOTATION.md symbol-table row (#5596).
+
+``data/symbol_references.json`` is the curated hover registry (one marker table)
+and ``data/agent/symbol_registry.json`` holds hand-written reserved-glyph
+contracts. This inventory is the exhaustive layer beneath both: every row of
+every NOTATION.md table whose header has a ``Symbol`` or ``Canonical symbol``
+column, or starts with ``Notation``, with its section and remaining columns.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+NOTATION_PATH = ROOT / "NOTATION.md"
+INVENTORY_PATH = ROOT / "data" / "agent" / "notation_inventory.json"
+SCHEMA_ID = "affinedrift/notation-inventory/v1"
+_SYMBOL_COLUMNS = ("Symbol", "Canonical symbol")
+_FIRST_COLUMN_SYMBOL = "Notation"
+_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+_HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{#([^}\s]+)\})?\s*$")
+_BOLD_RE = re.compile(r"^\*\*(.+)\*\*$")
+_Heading = tuple[str, str | None]
+
+
+@dataclass(frozen=True)
+class InventoryEntry:
+    """One symbol-table row. ``anchor`` is the explicit ``{#id}`` or None."""
+
+    symbol: str
+    section: str
+    anchor: str | None
+    columns: dict[str, str]
+
+
+def _cells(line: str) -> list[str]:
+    """Split one Markdown table row into stripped cells, keeping escaped pipes."""
+    return [cell.strip() for cell in _CELL_SPLIT_RE.split(line.strip())[1:-1]]
+
+
+def _is_separator(line: str) -> bool:
+    return line.startswith("|") and set(line.strip()) <= set("|-: ")
+
+
+def _symbol_column(header: list[str]) -> str | None:
+    """Return the header naming the symbol column, or None for a non-symbol table."""
+    named = [name for name in header if name in _SYMBOL_COLUMNS]
+    if named:
+        return named[0]
+    return header[0] if header and header[0] == _FIRST_COLUMN_SYMBOL else None
+
+
+def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) -> InventoryEntry:
+    """Build one entry; the caller has checked the cell count."""
+    raw = cells[header.index(column)]
+    bold = _BOLD_RE.match(raw)
+    others = {name: cell for name, cell in zip(header, cells, strict=True) if name != column}
+    return InventoryEntry(bold.group(1) if bold else raw, heading[0], heading[1], others)
+
+
+def _table_rows(lines: list[str], start: int) -> int:
+    """Return the index just past the table whose header is at ``start``."""
+    end = start + 2
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    return end
+
+
+def _parse_table(lines: list[str], start: int, heading: _Heading) -> list[InventoryEntry]:
+    """Parse one table; raise ``ValueError`` naming the 1-based line on a bad row."""
+    header = _cells(lines[start])
+    column = _symbol_column(header)
+    entries: list[InventoryEntry] = []
+    for index in range(start + 2, _table_rows(lines, start)):
+        cells = _cells(lines[index])
+        if len(cells) != len(header):
+            raise ValueError(f"line {index + 1}: {len(cells)} cells, header has {len(header)}")
+        if column is None:
+            continue
+        if not cells[header.index(column)]:
+            raise ValueError(f"line {index + 1}: empty symbol cell")
+        entries.append(_entry(cells, header, column, heading))
+    return entries
+
+
+def parse_notation_inventory(text: str) -> tuple[InventoryEntry, ...]:
+    """Return every symbol-table row in document order.
+
+    Raises:
+        ValueError: a table row is ragged or has an empty symbol cell, or the
+            text has no symbol tables.
+    """
+    lines = text.splitlines()
+    heading: _Heading = ("", None)
+    entries: list[InventoryEntry] = []
+    index = 0
+    while index < len(lines):
+        match = _HEADING_RE.match(lines[index])
+        if match:
+            heading = (match.group(1), match.group(2))
+        if (
+            lines[index].startswith("|")
+            and index + 1 < len(lines)
+            and _is_separator(lines[index + 1])
+        ):
+            entries.extend(_parse_table(lines, index, heading))
+            index = _table_rows(lines, index)
+            continue
+        index += 1
+    if not entries:
+        raise ValueError("NOTATION.md has no symbol tables")
+    return tuple(entries)
+
+
+def _entry_json(entry: InventoryEntry) -> str:
+    payload = {
+        "symbol": entry.symbol,
+        "section": entry.section,
+        "anchor": entry.anchor,
+        "columns": entry.columns,
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def render_inventory(entries: tuple[InventoryEntry, ...]) -> str:
+    """Deterministic JSON text, one symbol per line, with a trailing newline."""
+    rows = ",\n".join(f"    {_entry_json(entry)}" for entry in entries)
+    head = json.dumps({"schema": SCHEMA_ID, "source": "NOTATION.md", "count": len(entries)})
+    return f'{head[:-1]},\n  "symbols": [\n{rows}\n  ]\n}}\n'
+
+
+def expected_inventory() -> str:
+    """Render the inventory from the committed NOTATION.md."""
+    return render_inventory(parse_notation_inventory(NOTATION_PATH.read_text(encoding="utf-8")))

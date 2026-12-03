@@ -13,6 +13,7 @@ import logging
 import sys
 from pathlib import Path
 
+from src.tools import notation_inventory
 from src.tools.agent_registries import (
     CONVENTIONS_PATH,
     PARAMETERS_PATH,
@@ -40,6 +41,16 @@ def _validate_symbol_registry() -> None:
     assert_matches_notation(registry, notation)
 
 
+def _validate_notation_inventory() -> None:
+    """Require the generated NOTATION.md inventory to be current (#5596)."""
+    path = notation_inventory.INVENTORY_PATH
+    current = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if current != notation_inventory.expected_inventory():
+        raise ValueError(
+            f"{path.name} is stale; run: python3 -m scripts.generate_notation_inventory"
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run schema and semantic validation; ``--check`` is the CI entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -57,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
             root=REPO_ROOT,
         )
         _validate_symbol_registry()
+        _validate_notation_inventory()
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         logger.error("%s", exc)
         return 1
