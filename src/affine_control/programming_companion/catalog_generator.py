@@ -6,10 +6,21 @@ single-H1 Quarto markdown pages adhering to DbC, LoD, and DRY design principles.
 
 from __future__ import annotations
 
+import html
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+_PROGRAM_ANCHOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _program_anchor(pid: object) -> str:
+    """Return a safe HTML span anchor for a valid program identifier, else empty string."""
+    if not isinstance(pid, str) or _PROGRAM_ANCHOR_RE.fullmatch(pid) is None:
+        return ""
+    return f'<span id="program-{html.escape(pid, quote=True)}"></span>'
 
 
 def _record_id(record: Mapping[str, Any]) -> str:
@@ -266,8 +277,9 @@ categories:
         <article class="resource-card">
           <h3><a href="provenance.html">Provenance and Digests</a></h3>
           <p class="resource-description">
-            Cryptographic SHA-256 signatures, generator metadata, and input file hashes for
-            uncompromising supply-chain auditability.
+            Cryptographic SHA-256 digests and recorded build-attestation provenance, generator
+            metadata, and input file hashes for supply-chain auditability (digests identify
+            content; build attestations authenticate the provider).
           </p>
           <a href="provenance.html" class="resource-link">Review Provenance →</a>
         </article>
@@ -370,8 +382,10 @@ integrator defaults, simulation backends, and cross-engine validation tolerances
             maturity = prog.get("maturity", "unspecified")
             # The manifest publishes no surface list; say so rather than guess.
             surfaces = ", ".join(prog.get("surfaces", [])) or "not published"
+            anchor = _program_anchor(pid)
             rows.append(
-                f"| `{pid}` | {title} | `{kind}` | `{engine}` | `{maturity}` | {surfaces} |"
+                f"| `{pid}` | {title} | `{kind}` | `{engine}`"
+                f" | `{maturity}`{anchor} | {surfaces} |"
             )
         prog_table = "\n".join(rows) if rows else "| None | - | - | - | - | - |"
         prog_count = len(self._programs)
