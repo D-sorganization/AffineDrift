@@ -46,9 +46,7 @@ def _validate_notation_inventory() -> None:
     path = notation_inventory.INVENTORY_PATH
     current = path.read_text(encoding="utf-8") if path.is_file() else ""
     if current != notation_inventory.expected_inventory():
-        raise ValueError(
-            f"{path.name} is stale; run: python3 -m scripts.generate_notation_inventory"
-        )
+        raise ValueError(f"{path.name} is stale; run: python3 -m src.tools.notation_inventory")
 
 
 def main(argv: list[str] | None = None) -> int:

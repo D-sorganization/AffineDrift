@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +24,7 @@ _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{#([^}\s]+)\})?\s*$")
 # Non-greedy so a cell such as ``**v** or **v̄**`` loses each pair of markers.
 _BOLD_SPAN_RE = re.compile(r"\*\*(.+?)\*\*")
+_DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
 _Heading = tuple[str, str | None]
 
 
@@ -51,9 +52,19 @@ def _cells(line: str) -> list[str]:
 
 
 def _is_separator(line: str) -> bool:
-    """Return True for a GFM delimiter row such as ``| --- | :-: |`` or ``--- | ---``."""
-    row = line.strip()
-    return "-" in row and _is_row(row) and set(row) <= set("|-: ")
+    """Return True for a line shaped like a GFM delimiter row (``| --- | :-: |``).
+
+    Only the first cell is inspected here; ``_check_delimiter`` validates the rest
+    so a malformed delimiter fails loudly instead of hiding the table.
+    """
+    return _is_row(line) and line.strip().lstrip("|").strip().startswith(("-", ":-"))
+
+
+def _check_delimiter(lines: list[str], start: int, header: list[str]) -> None:
+    """Raise ``ValueError`` unless the delimiter row fits the header at ``start``."""
+    cells = _cells(lines[start + 1])
+    if len(cells) != len(header) or not all(_DELIMITER_CELL_RE.match(cell) for cell in cells):
+        raise ValueError(f"line {start + 2}: delimiter row does not match the header")
 
 
 def _symbol_column(header: list[str]) -> str | None:
@@ -72,9 +83,13 @@ def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) 
 
 
 def _table_rows(lines: list[str], start: int) -> int:
-    """Return the index just past the table whose header is at ``start``."""
+    """Return the index just past the table whose header is at ``start``.
+
+    As in GFM, the table runs to the first blank line or heading, so a body line
+    without a pipe is a (ragged) row rather than a silent end of the table.
+    """
     end = start + 2
-    while end < len(lines) and _is_row(lines[end]):
+    while end < len(lines) and lines[end].strip() and not _HEADING_RE.match(lines[end]):
         end += 1
     return end
 
@@ -82,6 +97,7 @@ def _table_rows(lines: list[str], start: int) -> int:
 def _parse_table(lines: list[str], start: int, heading: _Heading) -> list[InventoryEntry]:
     """Parse one table; raise ``ValueError`` naming the 1-based line on a bad row."""
     header = _cells(lines[start])
+    _check_delimiter(lines, start, header)
     column = _symbol_column(header)
     entries: list[InventoryEntry] = []
     for index in range(start + 2, _table_rows(lines, start)):
@@ -121,20 +137,9 @@ def parse_notation_inventory(text: str) -> tuple[InventoryEntry, ...]:
     return tuple(entries)
 
 
-def _entry_json(entry: InventoryEntry) -> str:
-    """Serialize one entry as a single-line JSON object (keeps one symbol per line)."""
-    payload = {
-        "symbol": entry.symbol,
-        "section": entry.section,
-        "anchor": entry.anchor,
-        "columns": entry.columns,
-    }
-    return json.dumps(payload, ensure_ascii=False)
-
-
 def render_inventory(entries: tuple[InventoryEntry, ...]) -> str:
     """Deterministic JSON text, one symbol per line, with a trailing newline."""
-    rows = ",\n".join(f"    {_entry_json(entry)}" for entry in entries)
+    rows = ",\n".join(f"    {json.dumps(asdict(entry), ensure_ascii=False)}" for entry in entries)
     head = json.dumps({"schema": SCHEMA_ID, "source": "NOTATION.md", "count": len(entries)})
     return f'{head[:-1]},\n  "symbols": [\n{rows}\n  ]\n}}\n'
 
@@ -142,3 +147,7 @@ def render_inventory(entries: tuple[InventoryEntry, ...]) -> str:
 def expected_inventory() -> str:
     """Render the inventory from the committed NOTATION.md."""
     return render_inventory(parse_notation_inventory(NOTATION_PATH.read_text(encoding="utf-8")))
+
+
+if __name__ == "__main__":  # python3 -m src.tools.notation_inventory regenerates the file
+    INVENTORY_PATH.write_text(expected_inventory(), encoding="utf-8", newline="\n")
