@@ -29,14 +29,17 @@ $$\dot{x} = f(x) + G(x)u$$
 
 | Acronym | Expansion |
 | --- | --- |
-| **ZTCF** (family) | Zero-Torque Counterfactual — pointwise **drift** ($u=0$) |
-| **ZVCF** | Zero-Velocity Counterfactual — pointwise **control** ($M^{-1}\tau$) |
+| **ZTCF** (family) | Zero-Torque Counterfactual — pointwise **drift** (`ztcf/1`, $a(q,v,0)$) |
+| **ZVCF** | Zero-Velocity Counterfactual — pointwise **control** (`zvcf/2`, $H B \tau = M^{-1} P_c B \tau$; $M^{-1}\tau$ unconstrained) |
 | **DCR** | Drift-Control Ratio |
 | **DgCR** | Drag-Curve Ratio |
 
-At a fixed achieved state, $\ddot q=a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}$ with
-gravity counted once in drift. Integrated counterfactual trajectories do not
-generally add.
+At a fixed achieved state, $a_{\mathrm{full}} = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$
+with all autonomous drift sub-components (gravity, Coriolis/centrifugal,
+elastic recoil, damping, preload, Baumgarte, and constraint curvature) counted
+strictly in drift. The static baseline `zvbl/1` ($a(q,0,0)$; read-only legacy
+alias `zvcf/1`) is distinct from `zvcf/2`. Integrated counterfactual
+trajectories do not generally add.
 
 ## Core Physical Quantities
 
