@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -351,3 +353,243 @@ def test_successful_attestation_installs_a_verifiable_pin(
 @pytest.mark.unit
 def test_artifact_names_are_validated_before_any_download() -> None:
     assert cli.main(["--fetch", "upstreamdrift-companion-notasha"]) == 1
+
+
+def _install_verified_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """Install one attested pin into a temp store and return ``(store, receipt_path)``."""
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda *a, **_kw: subprocess.CompletedProcess(
+            args=list(a), returncode=0, stdout="", stderr=""
+        ),
+    )
+    assert cli.main(_source_install_argv(bundle, commit, store)) == 0
+    return store, store / cli.ACQUISITION_NAME
+
+
+@pytest.mark.unit
+def test_verify_rejects_spoofed_or_blank_verified_attestation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, receipt_path = _install_verified_store(tmp_path, monkeypatch)
+    base = json.loads(receipt_path.read_text(encoding="utf-8"))
+    for bad in (
+        "verified",
+        "verified_spoof",
+        "verified-false",
+        "verified:",
+        "verified:   ",
+        None,
+        123,
+    ):
+        receipt_path.write_text(json.dumps({**base, "attestation": bad}), encoding="utf-8")
+        with pytest.raises(AcquisitionError, match="attestation"):
+            cli.verify_durable_lock(store)
+    assert not cli._attestation_authorizes_install("verified:", explicit_skip=False)
+    assert not cli._attestation_authorizes_install("verified:   ", explicit_skip=False)
+    assert not cli._attestation_authorizes_install("verified_spoof", explicit_skip=False)
+    assert cli._attestation_authorizes_install("verified: ok", explicit_skip=False)
+    assert cli._attestation_authorizes_install("skipped", explicit_skip=True)
+
+
+@pytest.mark.unit
+def test_verify_rejects_receipt_unbound_to_active_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, receipt_path = _install_verified_store(tmp_path, monkeypatch)
+    base = json.loads(receipt_path.read_text(encoding="utf-8"))
+    mutations: list[dict[str, object]] = [
+        {"schema_version": "affinedrift/wrong/v0"},
+        {"provider": "not-a-dict"},
+        {"provider": {**base["provider"], "commit": "0" * 40}},
+        {"provider": {**base["provider"], "repository": "https://github.com/evil/repo"}},
+        {"artifact_name": "upstreamdrift-companion-" + "0" * 40},
+        {"bundle_files_sha256": []},
+        {"bundle_files_sha256": {**base["bundle_files_sha256"], POLICY.manifest_path: "0" * 64}},
+        {"bundle_files_sha256": {**base["bundle_files_sha256"], POLICY.schema_path: "0" * 64}},
+    ]
+    for patch in mutations:
+        receipt_path.write_text(json.dumps({**base, **patch}), encoding="utf-8")
+        with pytest.raises(AcquisitionError):
+            cli.verify_durable_lock(store)
+
+
+@pytest.mark.unit
+def test_verify_rejects_symlink_corrupt_non_object_and_duplicate_key_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, receipt_path = _install_verified_store(tmp_path, monkeypatch)
+    original_text = receipt_path.read_text(encoding="utf-8")
+    external = tmp_path / "external-receipt.json"
+    external.write_text(original_text, encoding="utf-8")
+    receipt_path.unlink()
+    receipt_path.symlink_to(external)
+    with pytest.raises(AcquisitionError):
+        cli.verify_durable_lock(store)
+    receipt_path.unlink()
+    dup = original_text.replace('"attestation":', '"attestation": "skipped",\n  "attestation":', 1)
+    receipt_path.write_text(dup, encoding="utf-8")
+    with pytest.raises(AcquisitionError, match="duplicate"):
+        cli.verify_durable_lock(store)
+    for bad_bytes in (b"{not-json", b"\xff\xfe", b"[]"):
+        receipt_path.write_bytes(bad_bytes)
+        with pytest.raises(AcquisitionError):
+            cli.verify_durable_lock(store)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "exc",
+    [PermissionError("denied"), subprocess.TimeoutExpired(cmd=["gh"], timeout=60)],
+)
+def test_verify_attestation_fails_closed_on_oserror_and_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exc: Exception
+) -> None:
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+    seen_timeouts: list[object] = []
+
+    def _raise_run(*_args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen_timeouts.append(kwargs.get("timeout"))
+        raise exc
+
+    monkeypatch.setattr(cli.subprocess, "run", _raise_run)
+    assert cli.verify_attestation(bundle, POLICY.manifest_path).startswith("unverified:")
+    assert seen_timeouts == [60]
+    assert cli.main(_source_install_argv(bundle, commit, store)) == 1
+    assert not _pin_files_exist(store)
+
+
+@pytest.mark.unit
+def test_install_attests_both_manifest_and_schema_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+    attested: list[str] = []
+    fail_schema = True
+
+    def _run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        attested.append(Path(cmd[3]).name)
+        rc = 1 if fail_schema and cmd[3].endswith(POLICY.schema_path) else 0
+        return subprocess.CompletedProcess(args=cmd, returncode=rc, stdout="", stderr="")
+
+    monkeypatch.setattr(cli.subprocess, "run", _run)
+    assert cli.main(_source_install_argv(bundle, commit, store)) == 1
+    assert not _pin_files_exist(store)
+    assert attested == [POLICY.manifest_path, POLICY.schema_path]
+    attested.clear()
+    fail_schema = False
+    assert cli.main(_source_install_argv(bundle, commit, store)) == 0
+    assert attested == [POLICY.manifest_path, POLICY.schema_path]
+    assert cli.main(["--verify", "--store", str(store)]) == 0
+
+
+@pytest.mark.unit
+def test_stage_rejects_symlink_and_missing_payload_with_acquisition_error(tmp_path: Path) -> None:
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+    manifest_file = bundle / POLICY.manifest_path
+    outside = tmp_path / "outside.json"
+    outside.write_bytes(manifest_file.read_bytes())
+    manifest_file.unlink()
+    manifest_file.symlink_to(outside)
+    with pytest.raises(AcquisitionError):
+        cli.stage_durable_bundle(bundle, tmp_path / "staged-sym")
+    assert cli.main(_source_install_argv(bundle, commit, store, "--skip-attestation")) == 1
+    manifest_file.unlink()
+    with pytest.raises(AcquisitionError):
+        cli.stage_durable_bundle(bundle, tmp_path / "staged-missing")
+    assert cli.main(_source_install_argv(bundle, commit, store, "--skip-attestation")) == 1
+
+
+def _mock_fetch_gh(monkeypatch: pytest.MonkeyPatch, zip_bytes: bytes) -> None:
+    listing = json.dumps({"artifacts": [{"id": 99, "expired": False, "workflow_run": {"id": 123}}]})
+
+    def _run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if str(cmd[2]).endswith("/zip"):
+            kwargs["stdout"].write(zip_bytes)  # type: ignore[union-attr]
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=listing, stderr="")
+
+    monkeypatch.setattr(cli.subprocess, "run", _run)
+
+
+@pytest.mark.unit
+def test_fetch_artifact_rejects_unsafe_zip_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    symlink_entry = zipfile.ZipInfo("link.json")
+    symlink_entry.external_attr = 0o120777 << 16
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    for idx, member in enumerate(
+        (r"sub\evil.json", "../escape.json", "/etc/passwd", symlink_entry)
+    ):
+        archive_path = tmp_path / f"bad-{idx}.zip"
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            archive.writestr(member, b"{}")
+        _mock_fetch_gh(monkeypatch, archive_path.read_bytes())
+        with pytest.raises(AcquisitionError):
+            cli.fetch_artifact("upstreamdrift-companion-" + "a" * 40, dest)
+        assert list(dest.iterdir()) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "failure_mode",
+    ["called_process", "timeout", "oserror", "bad_zip", "bad_json", "missing_key"],
+)
+def test_fetch_artifact_wraps_transport_and_parse_errors_as_acquisition_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_mode: str
+) -> None:
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    if failure_mode == "bad_zip":
+        _mock_fetch_gh(monkeypatch, b"not-a-zip")
+    else:
+        errors: dict[str, Exception] = {
+            "called_process": subprocess.CalledProcessError(1, ["gh"]),
+            "timeout": subprocess.TimeoutExpired(["gh"], 60),
+            "oserror": OSError("gh missing"),
+        }
+
+        def _failing_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            if failure_mode in errors:
+                raise errors[failure_mode]
+            out = "{bad" if failure_mode == "bad_json" else "{}"
+            return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=out, stderr="")
+
+        monkeypatch.setattr(cli.subprocess, "run", _failing_run)
+    with pytest.raises(AcquisitionError):
+        cli.fetch_artifact("upstreamdrift-companion-" + "a" * 40, dest)
+
+
+@pytest.mark.unit
+def test_install_computes_receipt_before_mutating_store_and_writes_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store-fail"
+
+    def _boom(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise AcquisitionError("receipt computation failed")
+
+    monkeypatch.setattr(cli, "acquisition_receipt", _boom)
+    assert cli.main(_source_install_argv(bundle, commit, store, "--skip-attestation")) == 1
+    assert not _pin_files_exist(store)
+    monkeypatch.undo()
+    ok_store = tmp_path / "store-ok"
+    replaced_targets: list[Path] = []
+    real_replace = os.replace
+
+    def _spy_replace(src: os.PathLike[str] | str, dst: os.PathLike[str] | str) -> None:
+        replaced_targets.append(Path(dst))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(cli.os, "replace", _spy_replace)
+    assert cli.main(_source_install_argv(bundle, commit, ok_store, "--skip-attestation")) == 0
+    assert (ok_store / cli.ACQUISITION_NAME) in replaced_targets
