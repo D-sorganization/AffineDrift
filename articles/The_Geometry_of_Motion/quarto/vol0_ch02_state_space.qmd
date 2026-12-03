@@ -14,6 +14,12 @@ A photograph of a golfer tells us where the visible segments are. It does not te
 
 This is a way to organize physics, not to leave physical space behind. Joint coordinates describe configuration; forward kinematics gives the clubhead pose; equations of motion describe how forces change the state; measurement equations describe what cameras or sensors reveal. These maps must agree. A useful swing model connects them before making claims about passive motion, control effort or impact accuracy.
 
+**Notation Note.** In this chapter $F$ names the point-mass force law in the first example and the full state
+vector field $\dot x=F(x,u,t)$ thereafter. $Q$ is the configuration manifold (written
+$\mathcal Q$ in Chapter 3), whereas subscripted $Q_{\rm in}$, $Q_{12}$ and $Q_o$ are
+volumetric flows in the tank example. $J$ is the task Jacobian $J(q)$ in the kinematics
+example and the rotor inertia in the motor example. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
+
 ## State, Input, and Output
 
 []{#constructing-a-state-vector}

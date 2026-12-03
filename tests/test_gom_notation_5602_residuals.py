@@ -94,8 +94,8 @@ def test_ch05_hamiltonian_distinct_from_control_hessian(path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("path", "symbols"),
-    [(p, ("$M$", "$C$", "$I$")) for p in VOL0_CH01]
-    + [(p, ("$F$", "$Q$", "$J$")) for p in VOL0_CH02],
+    [(p, ("mass matrix", "measurement matrix", "Coriolis")) for p in VOL0_CH01]
+    + [(p, ("$F$", "$Q$", "$J$", "rotor inertia")) for p in VOL0_CH02],
     ids=lambda v: v.name if isinstance(v, Path) else "",
 )
 def test_vol0_chapter_declares_local_overloads(path: Path, symbols: tuple[str, ...]) -> None:
