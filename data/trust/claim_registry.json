@@ -189,7 +189,7 @@
           "technical_anchor": "claim-ad-zvcf-001",
           "technical_claim": {
             "modal_strength": "bounded",
-            "text": "For declared constrained or unconstrained affine plants $M(q)a+C(q,v)v+g(q)+k(q)+D(q)v-p=B(q)\\tau+J(q)^{\\mathsf T}\\lambda$ with $J(q)a=-\\dot J v-\\beta(q,v)$, canonical ZVCF (`zvcf/2`) names the pointwise control acceleration $a_{\\mathrm{ZVCF}}=a(q,v,\\tau)-a(q,v,0)=H B\\tau=M^{-1} P_c B\\tau$ (reducing to $M(q)^{-1} B(q)\\tau$ when unconstrained), satisfying $a_{\\mathrm{ZTCF}}+a_{\\mathrm{ZVCF}}=a_{\\mathrm{full}}$ at a fixed state with all autonomous drift terms strictly in `ztcf/1`. The static baseline `zvbl/1` ($a(q,0,0)$; read-only legacy alias `zvcf/1`) and `zvcp/1` ($a(q,0,\\tau)=a_{\\mathrm{ZVBL}}+a_{\\mathrm{ZVCF}}$) are distinct diagnostics and must not be abbreviated as canonical ZVCF."
+            "text": "For declared constrained or unconstrained affine plants $M(q)a+C(q,v)v+g(q)+k(q)+D(q)v-p=B(q)\\tau+J(q)^{\\mathsf T}\\lambda$ with $J(q)a=-\\dot J v-\\beta(q,v)$, canonical ZVCF (`zvcf/2`) names the pointwise control acceleration $a_{\\mathrm{ZVCF}}=a(q,v,\\tau)-a(q,v,0)=H B\\tau=M^{-1} P_c B\\tau$ (reducing to $M(q)^{-1} B(q)\\tau$ when unconstrained), satisfying the pointwise split $a_{\\mathrm{ZTCF}}+a_{\\mathrm{ZVCF}}=a_{\\mathrm{full}}$ at a fixed state with all autonomous drift terms strictly in `ztcf/1`. The static baseline `zvbl/1` ($a(q,0,0)$; read-only legacy alias `zvcf/1`) and `zvcp/1` ($a(q,0,\\tau)=a_{\\mathrm{ZVBL}}+a_{\\mathrm{ZVCF}}$) are distinct diagnostics and must not be abbreviated as canonical ZVCF."
           },
           "title": "Pointwise ZVCF (`zvcf/2`) Names the Control Operand $H B\\tau$",
           "uncertainty": {
