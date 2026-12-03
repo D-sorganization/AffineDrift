@@ -42,6 +42,7 @@ def _cells(line: str) -> list[str]:
 
 
 def _is_separator(line: str) -> bool:
+    """Return True for a Markdown table's ``| --- | :-: |`` alignment row."""
     return line.startswith("|") and set(line.strip()) <= set("|-: ")
 
 
@@ -116,6 +117,7 @@ def parse_notation_inventory(text: str) -> tuple[InventoryEntry, ...]:
 
 
 def _entry_json(entry: InventoryEntry) -> str:
+    """Serialize one entry as a single-line JSON object (keeps one symbol per line)."""
     payload = {
         "symbol": entry.symbol,
         "section": entry.section,
