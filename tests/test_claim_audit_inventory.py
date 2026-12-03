@@ -475,6 +475,7 @@ def test_deferred_route_partition_is_exhaustive_and_exact() -> None:
             "/pages/upstreamdrift-headless-and-agents.html",
             "/articles/slack-management-linked-systems.html",
             "/articles/upstreamdrift-physics-models.html",
+            "/articles/firm-lead-wrist-preload.html",
         }
         and (
             record["route"] == "/"
@@ -611,6 +612,10 @@ def test_deferred_route_partition_is_exhaustive_and_exact() -> None:
     urdf_joint_map = _find_route(inventory, "/models/golf-urdf-joint-map.html")
     assert urdf_joint_map["status"] == "reviewed"
     assert urdf_joint_map["review"]["source_path"] == "models/golf-urdf-joint-map.qmd"
+    # Firm lead-wrist preload (#5134) is a draft, outside the original census.
+    preload = _find_route(inventory, "/articles/firm-lead-wrist-preload.html")
+    assert preload["status"] == "reviewed"
+    assert preload["review"]["source_path"] == "articles/firm-lead-wrist-preload.qmd"
     assert len(deferred) + len(reviewed_completed_batches) == sum(
         DEFERRED_AUDIT_SCOPE_COUNTS.values()
     )
