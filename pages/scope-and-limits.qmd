@@ -35,7 +35,7 @@ Where:
 
 ### What the Framework Establishes
 
-- **Mathematical Consistency**: Formulations are verified for dimensional consistency, declared-chart invariance conditions (raw acceleration blocks remain chart-dependent unless weighted or written covariantly), and numerical conservation principles.
+- **Mathematical Consistency**: Formulations are verified for dimensional consistency, declared-chart invariance conditions (transported mass-metric weighting preserves chart invariance for vectorial input-acceleration increments $B_a u$, whereas raw generalized drift acceleration remains chart-dependent under nonlinear configuration changes—mass-metric weighting alone does not make it invariant—unless written covariantly; see [Coordinate Changes and Reporting](../articles/drift-control-ratio.html#statement-and-recommendation)), and numerical conservation principles.
 - **Decomposition Transparency**: The split between passive mechanical drift and the declared control channel provides an accounting of what unforced dynamics produce versus what the declared applied input adds at a fixed state.
 - **Counterfactual Diagnostics**: The pointwise Zero-Torque Counterfactual (pointwise ZTCF, isolating drift) and Zero-Velocity Counterfactual (ZVCF, isolating control input) offer deterministic baselines against which to evaluate the instantaneous contribution of the declared applied control. Forward-integrated counterfactual trajectories do not generally sum due to nonlinear dynamics coupling.
 
