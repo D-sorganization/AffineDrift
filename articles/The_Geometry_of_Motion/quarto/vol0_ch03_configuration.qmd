@@ -52,18 +52,14 @@ Two welded floating bodies form one rigid assembly with six freedoms. A hinge be
 []{#thm-grubler_planar}
 
 Let $n$ count moving rigid links, excluding a fixed ground link. Let joint $i$ permit $d_i$ relative freedoms within a planar or spatial model. Under independent regular joint constraints, a planar count is
-[]{#eq-grubler}
-
 $$
 \mathrm{DOF}=3n-\sum_i c_i,\qquad c_i=3-d_i,
-$$
+$$ {#eq-grubler}
 or, for $j$ joints,
-[]{#eq-grubler_alt}
-
 $$
 \mathrm{DOF}=3n-3j+\sum_{i=1}^{j}d_i.
-$$
-Each moving planar body begins with two translations and one rotation. A revolute or prismatic joint removes two independent relative freedoms. Subtracting their independent constraints gives the formula. For spatial bodies, replace each $3$ by $6$:
+$$ {#eq-grubler-alt}
+Each moving planar body begins with two translations and one rotation. A revolute or prismatic joint removes two independent relative freedoms. Subtracting their independent constraints gives @eq-grubler. For spatial bodies, replace each $3$ in @eq-grubler by $6$:
 
 
 $$
@@ -101,11 +97,9 @@ Four-Bar Closure on One Regular Assembly Branch. Ground Contains Two Fixed Pivot
 []{#ex-ex_stewart}
 
 For an ideal six-leg UPS platform, each leg has a universal joint, a prismatic joint and a spherical joint, with $2+1+3$ freedoms. There are $N=14$ bodies including ground, $n=13$ moving bodies and $j=18$ joints. Thus the regular independent-constraint count is
-[]{#eq-stewart_dof}
-
 $$
 6(14-1-18)+6(2+1+3)=6.
-$$
+$$ {#eq-stewart-dof}
 This is a mobility count for the mechanism with variable leg lengths. Local control of all platform velocities also requires the actuator-length derivative to have rank six.
 
 If base anchors are $a_i$, platform-frame anchors are $b_i$, and the platform pose is $(p,R)$, the required lengths are directly
@@ -414,12 +408,10 @@ The magnitude $|\det J_p|=L_1L_2|\sin q_2|$ measures local area scaling for the 
 
 
 A smooth constant-rank distribution $\Delta$ assigns a smoothly varying $k$-dimensional subspace $\Delta(q)\subset T_q\mathcal Q$. It is integrable when it is tangent to a foliation by $k$-dimensional leaves. The regular Frobenius theorem states that this occurs exactly when the distribution is involutive:
-[]{#eq-frobenius_condition}
-
 $$
 X,Y\text{ smooth sections of }\Delta
  \quad\Longrightarrow\quad[X,Y]\text{ is a section of }\Delta.
-$$
+$$ {#eq-frobenius-condition}
 Use the convention $[X,Y]=DY\,X-DX\,Y$, equivalent to the commutator of derivations. The brackets can leave the original distribution when it is nonintegrable. They need not span the entire ambient tangent space.
 
 For example, on $\mathbb R^4$ with coordinates $(x,y,z,w)$, take
@@ -440,11 +432,9 @@ $$
 X_1=(\cos\theta,\sin\theta,0)^T,\qquad X_2=(0,0,1)^T.
 $$
 The no-lateral-slip restriction is
-[]{#eq-car_constraint_frobenius}
-
 $$
 -\sin\theta\,\dot x+\cos\theta\,\dot y=0,
-$$
+$$ {#eq-car-constraint-frobenius}
 so the allowed-velocity distribution has rank two in a three-dimensional configuration space. Its bracket is
 
 
