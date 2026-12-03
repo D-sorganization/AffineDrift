@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -268,6 +269,83 @@ def test_clean_checkout_verifies_committed_snapshot_without_actions_artifact() -
     assert receipt["durable_snapshot"] == f"data/companion/snapshots/{lock['snapshot']['id']}"
     attestation = str(receipt.get("attestation", ""))
     assert attestation.startswith("verified"), attestation
+
+
+def _source_install_argv(bundle: Path, commit: str, store: Path, *extra: str) -> list[str]:
+    """Build a local-source install command. Attestation is on unless ``extra`` skips it."""
+    return [
+        "--source",
+        str(bundle),
+        "--commit",
+        commit,
+        "--store",
+        str(store),
+        "--fetched-on",
+        "2026-09-03",
+        *extra,
+    ]
+
+
+def _pin_files_exist(store: Path) -> bool:
+    """Return whether install has written the active lock or the acquisition receipt."""
+    return (store / "active-lock.json").exists() or (store / cli.ACQUISITION_NAME).exists()
+
+
+@pytest.mark.unit
+def test_unavailable_verifier_does_not_skip_or_write_the_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A6.1: a missing ``gh`` must fail closed before any companion pin mutation."""
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+
+    def _missing_gh(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError("gh")
+
+    monkeypatch.setattr(cli.subprocess, "run", _missing_gh)
+    code = cli.main(_source_install_argv(bundle, commit, store))
+    assert code == 1
+    assert not _pin_files_exist(store)
+
+
+@pytest.mark.unit
+def test_explicit_attestation_skip_installs_without_calling_the_verifier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An explicit ``--skip-attestation`` is the only path that may omit verification."""
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+
+    def _verifier_must_not_run(
+        *_args: object, **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        raise AssertionError("verifier ran despite an explicit skip")
+
+    monkeypatch.setattr(cli.subprocess, "run", _verifier_must_not_run)
+    code = cli.main(_source_install_argv(bundle, commit, store, "--skip-attestation"))
+    assert code == 0
+    receipt = json.loads((store / cli.ACQUISITION_NAME).read_text(encoding="utf-8"))
+    assert receipt["attestation"] == "skipped"
+    assert cli.main(["--verify", "--store", str(store)]) == 1
+
+
+@pytest.mark.unit
+def test_successful_attestation_installs_a_verifiable_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A verified ``gh attestation`` outcome is the only default that may write the pin."""
+    bundle, commit = _write_bundle(tmp_path)
+    store = tmp_path / "store"
+
+    def _verified_gh(*args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args=list(args), returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cli.subprocess, "run", _verified_gh)
+    code = cli.main(_source_install_argv(bundle, commit, store))
+    assert code == 0
+    receipt = json.loads((store / cli.ACQUISITION_NAME).read_text(encoding="utf-8"))
+    assert str(receipt["attestation"]).startswith("verified:")
+    assert cli.main(["--verify", "--store", str(store)]) == 0
 
 
 @pytest.mark.unit
