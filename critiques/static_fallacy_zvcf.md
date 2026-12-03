@@ -45,8 +45,9 @@ The theory introduces the "Zero Velocity Counterfactual" (ZVCF) to isolate confi
 
 ## Framework Response & Resolution
 
-### 1. Concurrence on the Former "Static Gravity" Convention
-The critique correctly observed that isolating static gravity and configuration droop in a high-speed ballistic downswing isolates a term at the noise floor of the dynamics. That interpretation arose from a temporary nomenclature convention (introduced in AD Decision 4 / UD #11553) that labeled the zero-velocity, zero-torque slice as "ZVCF".
+### 1. Scope of the Former "Static Baseline" Convention (`zvbl/1` vs. `zvcf/2`)
+
+The critique targets a temporary nomenclature convention (introduced in AD Decision 4 / UD #11553) that labeled the zero-velocity, zero-torque slice as "ZVCF" rather than the canonical zero-velocity baseline (`zvbl/1` $= a(q, 0, 0)$). We retain the strict distinction between canonical control-only ZVCF (`zvcf/2`) and the static baseline (`zvbl/1`), but we do **not** concur with the blanket conclusion that static gravitational or configuration terms sit generically below dynamics noise. Comparing $1g$ vertical gravity against $>10g$ or $>100g$ radial centripetal acceleration mixes distinct directions and mechanical roles (for instance, in a massless-rod pendulum, tangential angular acceleration $-g\sin(\theta)/L$ can remain entirely gravitational regardless of how large radial acceleration $L\omega^2$ becomes). Assessing whether gravity or static bias is negligible for a given task requires comparing matched generalized or output components in shared units against a declared measurement or numerical uncertainty and noise budget.
 
 ### 2. Restoration of Canonical ZVCF (`zvcf/2` = Control Component)
 
