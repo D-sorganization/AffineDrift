@@ -54,7 +54,7 @@ def _leading_foreshortening_velocity_bias(
             modal_rate
             * (
                 -2 * GEOMETRIC_STIFFENING_RATIO * A * eta * theta_rate
-                - 2 * CROSS_MASS_ETA2 * eta * modal_rate
+                + 2 * CROSS_MASS_ETA2 * eta * modal_rate
             ),
             GEOMETRIC_STIFFENING_RATIO * A * eta * theta_rate**2
             + MODAL_MASS_ETA2 * eta * modal_rate**2,
@@ -64,7 +64,7 @@ def _leading_foreshortening_velocity_bias(
 
 def test_published_flex_pendulum_equation_includes_mass_derivative_velocity_terms() -> None:
     text = (ROOT / "articles" / "theory-part4.qmd").read_text(encoding="utf-8")
-    for snippet in ("-2\\beta_B\\eta\\dot\\eta^2", "\\beta_A\\eta\\dot\\eta^2", "velocity_bias"):
+    for snippet in ("+2\\beta_B\\eta\\dot\\eta^2", "\\beta_A\\eta\\dot\\eta^2", "velocity_bias"):
         assert snippet in text
 
 

@@ -57,8 +57,8 @@ Suppose we freeze the swing at an exact instant midway down—shaft roughly para
 1. **"What if the golfer switched off every modeled joint torque at this instant?"**
    Suppose every active muscle torque stopped pushing right now ($\tau = 0$). In a living human, passive tissue forces, ligaments, and resting joint stiffness remain, and the skeleton does not collapse—in coaching shorthand, **"the joints stay connected; we just stop pushing."** In our multi-body model, the club does not drop straight to the turf like a dropped stone. It already has whatever velocity the frozen state carries. That existing velocity whips the segments forward through centrifugal and Coriolis coupling in the equations, while gravity and passive tissue loads act on the current posture. In our framework, this zero-muscle-torque baseline is called the **pointwise Zero-Torque Counterfactual (ZTCF)**, or simply **drift**.
 
-2. **"What if the golfer pushed with their muscles, but had zero speed?"**
-   Suppose we freeze the golfer in this identical body position, zero out all velocity, switch off gravity, and apply only the muscular torques the golfer is exerting at this moment. The resulting acceleration is what the muscles alone produce through the body's inertia matrix ($M^{-1}\tau$). Note that this control acceleration acts through the posture the past created (the inertia matrix $M(q)$); only the active torque $\tau$ is new at this instant. In our framework, this active-torque baseline is called the **Zero-Velocity Counterfactual (ZVCF)**, or simply **control**.
+2. **"What if we isolated only the instantaneous push of the declared joint torques at this frozen posture?"**
+   Suppose we evaluate only the acceleration produced by the declared net joint torques $\tau$ acting through the current posture's inertia matrix ($M(q)^{-1}\tau$, or in constrained models the same-state difference $a(x, u) - a(x, 0) = H B \tau$), leaving velocity coupling, gravity, and any modeled elastic, damping, or preload loads in the autonomous baseline. Note that this control acceleration acts through the posture the past created (the inertia matrix $M(q)$); only the declared torque $\tau$ is new at this instant. In our framework, this control-only acceleration is called the **Zero-Velocity Counterfactual (ZVCF)** (`zvcf/2`), or simply **control**.
 
 At this frozen snapshot, nature gives us a remarkable mathematical fact: **drift plus control equals the exact total generalized acceleration** in the model **joint coordinates** (clubhead acceleration follows by forward kinematics).
 
@@ -85,37 +85,39 @@ Golfers and coaches already talk about this distinction, though they usually use
 - **Active motion:** what you muscle, steer, or pull with your hands and torso.
 - **Passive motion:** letting the club "fall from the top," or letting the wrists unhinge like the tip of a cracked whip.
 
-Notice how closely this coaching language mirrors the engineering terms:
+Coaching language offers two intuitive mnemonics for this model-level split between the **autonomous baseline (drift)** and the **declared net torque input (control)**:
 
-- **The Active/Passive Lens** asks: *Who or what is exerting the force?* Muscles are active; gravity, passive tissue elasticity, and momentum transfer between body segments are passive.
-- **The Time Lens (Past vs. Present)** asks: *When was the cause established?* The existing momentum was built up over earlier frames (the past); the muscle torque is being exerted right now (the present).
+- **The Active/Passive Mnemonic** asks, at the model-boundary level: *Which terms belong to the declared net joint-torque input versus the autonomous baseline?* In the equations of motion, declared net joint torques sit in the input channel, while gravity, modeled passive tissue elasticity, and momentum transfer between body segments sit in the autonomous baseline. This is a model-level accounting boundary, not a physiological separation of active versus passive muscle effort.
+- **The Time Lens (Past vs. Present Mnemonic)** asks, as a rough intuitive shorthand: *What is carried by the current kinematic state versus newly injected in the declared input channel?* Existing velocity and posture were accumulated over earlier frames (the "past" mnemonic), whereas the declared net joint torque $u$ (or $\tau$) enters at this instant (the "present" mnemonic).
 
-Both lenses look at the same physical swing, and they arrive at the identical mathematical division. But they disagree on a subtle, fascinating question: **Where does gravity belong in time?**
+Both mnemonics are intuitive framing for the same model-level partition—autonomous baseline versus declared net torque input—rather than a literal physiological split. Comparing them raises a subtle, clarifying question: **Where does gravity belong in time?**
 
 ## The Gravity Question: Where Does Gravity Belong? {#sec-gravity-question}
 
 Consider gravity's role in the downswing:
 
-In the **Active/Passive lens**, gravity is obvious. It is not a muscle force, so it is classified as *passive*. Furthermore, gravity acts *right now*—gravity exerts a downward force equal to the clubhead's weight ($m_{\text{head}} g$, with standard gravity written $g \approx 9.8\ \mathrm{m}/\mathrm{s}^2$) at this exact millisecond. It is not something the golfer did half a second ago.
+In the **Active/Passive mnemonic**, gravity is straightforward: it is an external load outside the declared torque input channel, so it sits in the autonomous baseline. Furthermore, gravity acts *right now*—gravity exerts a downward force equal to the clubhead's weight ($m_{\text{head}} g$, with standard gravity written $g \approx 9.8\ \mathrm{m}/\mathrm{s}^2$) at this exact millisecond. It is not something the golfer did half a second ago.
 
-In the **Time lens**, however, gravity sits inside *drift*—which we have labeled "the past." Why would an ever-present force of nature belong to the past?
+In the **Time mnemonic**, however, gravity sits inside *drift*—which our shorthand calls "the past." Why would an ever-present force of nature sit in the past-state pile?
 
 Here is the key insight: **gravity acts in the present, but its effect on your swing is dictated entirely by your posture—and your posture is a creation of the past.**
 
 Gravity only pulls straight down toward the center of the earth. But whether that downward pull speeds up your club, slows it down, twists the face open, or does nothing at all depends entirely on where your arms, wrists, and shaft are oriented in three-dimensional space. And that spatial orientation (your kinematic state) was manufactured by every movement you made from the takeaway to the transition.
 
-| Physical Mechanism | Active vs. Passive Lens | Time Lens (Past vs. Present) | Where It Sits in Mechanics |
+| Model Term | Model-Level Role (Autonomous vs. Input) | Time Mnemonic ("Past" vs. "Present") | Where It Sits in Mechanics |
 | :--- | :--- | :--- | :--- |
-| **Segment Momentum (Coriolis & Centrifugal)** | Passive (no muscle effort now) | Past (built by earlier acceleration) | Drift (ZTCF) |
-| **Gravity** | Passive (external force of nature) | Past-Determined State (posture set earlier) | Drift (ZTCF) |
-| **Passive Tissue Loads (Elasticity & Damping)** | Passive (tissue mechanics) | Past-Determined State (joint angles set earlier) | Drift (ZTCF) |
-| **Muscle Torques** | Active (joint motors firing now) | Present (action taken this instant) | Control (ZVCF) |
+| **Segment Momentum (Coriolis & Centrifugal)** | Autonomous velocity coupling (state-dependent; says nothing about concurrent co-contraction) | Past mnemonic (built by earlier acceleration) | Drift (ZTCF) |
+| **Gravity** | Autonomous external load (outside declared torque input) | Past-determined state mnemonic (posture set earlier) | Drift (ZTCF) |
+| **Modeled Tissue & Baseline Loads (Elasticity, Preload & Damping)** | Autonomous baseline mechanics (includes any sustained baseline stiffness placed in $h$) | Past-determined state mnemonic (configuration and rate set earlier) | Drift (ZTCF) |
+| **Declared Net Joint Torques ($u$ / $\tau$)** | Declared controllable net torque input | Present mnemonic (input applied at this instant through $M(q)^{-1}$) | Control (ZVCF) |
 
-: Table 1: Reconciling the two lenses. Gravity is an instantaneous physical force whose mechanical leverage on the swing is determined entirely by the posture created by past motion. {#tbl-two-lenses}
+: Table 1: Reconciling the two lenses as intuitive mnemonics for the model-level split between autonomous baseline (drift) and declared net torque input (control). Gravity is an instantaneous physical force whose mechanical leverage on the swing is determined by the posture created by past motion. {#tbl-two-lenses}
 
-This reconciliation reveals a deeper principle: **The state of your body right now is entirely a product of the past; the future is that past state plus the actions you take now.**
+**Co-contraction caveat (model split vs. muscle physiology):** Membership in drift does not mean "no muscle effort now," and zero declared net joint torque ($u = 0$) does not mean muscles are silent. Active antagonist co-contraction—two opposing muscles pulling simultaneously—can raise joint stiffness and internal tissue loads without changing the net joint torque $u$. If a model places baseline stiffness or sustained impedance in $h(q, \dot{q})$, ongoing muscular co-contraction sits inside drift even when $u = 0$. Conversely, the declared net torque input $u$ acts through the past-determined inertia matrix $M(q)$, so dependence on current state alone does not establish a physiological separation.
 
-Everything passive—both the whip-like momentum coupling between your torso and your arms, and the mechanical leverage gravity has on your club—is computed directly from your current state. The only genuinely new input entering the system at this millisecond is the active control torque $\tau$ from your muscles, which itself acts through the posture and inertia matrix $M(q)$ that the past created.
+As a mechanical modeling principle, **the instantaneous kinematic state is inherited from earlier motion, while the instantaneous acceleration adds the model's autonomous baseline to the declared control input.**
+
+Every term in the autonomous baseline—whip-like momentum coupling between torso and arms, the mechanical leverage of gravity, and any modeled passive elasticity, preload, or damping—is evaluated directly from the current state $(q, \dot{q})$. Within that model, the only term entering through the control channel at this millisecond is the declared net torque $\tau$, which itself acts through the posture and inertia matrix $M(q)$ inherited from earlier motion.
 
 ![Teaching-Model Club Tip Paths From `data/core_theory/ztcf_figure_run_v1.json`: Forward Divergence of Zero-Torque Branches, Not a Measured Swing](figures/core_theory/fig_ztcf_trajectory_divergence.svg){#fig-divergence fig-alt="Teaching-model club tip paths from data/core_theory/ztcf_figure_run_v1.json: constant-torque reference versus zero-torque branches. This is integrator output for that pin, not a measured swing and not an admitted UpstreamDrift two-handed export. Replace with a pinned UpstreamDrift simulation output and provenance record once an admitted two-handed export exists."}
 
@@ -128,15 +130,15 @@ The panel replays the three-link teaching-model integrator named in `data/core_t
 
 We can now state the canonical definitions established for the AffineDrift framework (per [`NOTATION.md`](../NOTATION.md)):
 
-- **ZTCF (pointwise Zero-Torque Counterfactual) = Drift:** The complete autonomous acceleration of the golfer-club model when declared muscle torques are set to zero **in the model**. This includes all velocity-dependent Coriolis and centrifugal coupling folded into $h$, gravity evaluated at the current posture, and any passive elasticity, damping, or shaft loads kept out of $\tau$.
-- **ZVCF (Zero-Velocity Counterfactual) = Control:** The acceleration produced purely by joint torques through the body's inertia matrix ($M^{-1}\tau$), with velocity and gravity switched off.
-- **ZTCF + ZVCF = Total Acceleration:** At any fixed state, the sum of drift and control equals the real, instantaneous acceleration for a given model. Gravity is counted exactly once, inside drift.
+- **ZTCF (`ztcf/1`, pointwise Zero-Torque Counterfactual) = Drift:** The complete autonomous acceleration $a(x, 0)$ of the golfer-club model when declared net joint torques are set to zero **in the model**. This includes all velocity-dependent Coriolis and centrifugal coupling folded into $h$, gravity evaluated at the current posture, and any modeled passive elasticity, preload, damping, or shaft loads kept out of $\tau$.
+- **ZVCF (`zvcf/2`, Zero-Velocity Counterfactual) = Control:** The canonical same-state control increment $a(x, u) - a(x, 0) = H B \tau$ (reducing to $M(q)^{-1}\tau$ when unconstrained with $B = I$), produced purely by the declared net joint torques acting through the current posture's inverse-inertia operator. Merely setting velocity to zero and switching off gravity in a forward-dynamics call does **not** isolate `zvcf/2` whenever elastic, preload, damping, or other autonomous bias loads remain in the model—all such loads remain in the autonomous baseline (drift) rather than the control channel.
+- **ZTCF + ZVCF = Total Acceleration:** At any fixed state, the sum of drift and control equals the real, instantaneous acceleration for a given model ($a(x, u) = a(x, 0) + [a(x, u) - a(x, 0)]$). Gravity and modeled elastic/preload loads are counted exactly once, inside drift.
 
-*(Terminology note: Early exploratory drafts in 2024 occasionally used ZVCF to mean a gravity-only slice. Under the canonical AffineDrift standards, ZVCF strictly denotes the control acceleration $M^{-1}\tau$.)*
+*(Terminology note: Early exploratory drafts in 2024 occasionally used ZVCF to mean a zero-velocity, zero-torque static baseline—now labeled `zvbl/1` $= a(q, 0, 0)$. Under the canonical AffineDrift standard, ZVCF (`zvcf/2`) strictly denotes the control increment $a(x, u) - a(x, 0) = H B \tau$, reducing to $M(q)^{-1}\tau$ when unconstrained.)*
 
-Both lenses carve the exact same line through the physics:
-- **ZTCF** captures all passive terms evaluated at the past-made state.
-- **ZVCF** captures all active terms added by current muscular effort.
+Both intuitive mnemonics point to the same **model-level** partition (subject to the co-contraction caveat above):
+- **ZTCF (`ztcf/1`)** captures the autonomous baseline terms evaluated at the current state $(q, \dot{q})$.
+- **ZVCF (`zvcf/2`)** captures the declared net joint-torque input increment $H B \tau$ ($M(q)^{-1}\tau$ unconstrained) applied at that instant.
 
 ## The Honest Caveats: Why Snapshots Break Over Time {#sec-caveats}
 
