@@ -58,6 +58,22 @@ def test_parse_collects_only_symbol_tables() -> None:
     assert entries[4].columns == {"Object": "Rotation", "Meaning": "Orientation"}
 
 
+def test_parse_strips_every_bold_span_in_the_symbol_cell() -> None:
+    text = (
+        "### S\n\n| Symbol | Quantity |\n| --- | --- |\n"
+        "| **v** or **v̄** | Velocity |\n| **A**\\_·j | Column |\n"
+    )
+    assert [entry.symbol for entry in parse_notation_inventory(text)] == [
+        "v or v̄",
+        "A\\_·j",
+    ]
+
+
+def test_committed_symbols_carry_no_bold_markers() -> None:
+    entries = parse_notation_inventory((ROOT / "NOTATION.md").read_text(encoding="utf-8"))
+    assert [entry.symbol for entry in entries if "**" in entry.symbol] == []
+
+
 @pytest.mark.parametrize(
     "row",
     ["| **v** | Velocity |", "|        | Velocity | m/s |"],

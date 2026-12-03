@@ -22,7 +22,8 @@ _SYMBOL_COLUMNS = ("Symbol", "Canonical symbol")
 _FIRST_COLUMN_SYMBOL = "Notation"
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{#([^}\s]+)\})?\s*$")
-_BOLD_RE = re.compile(r"^\*\*(.+)\*\*$")
+# Non-greedy so a cell such as ``**v** or **v̄**`` loses each pair of markers.
+_BOLD_SPAN_RE = re.compile(r"\*\*(.+?)\*\*")
 _Heading = tuple[str, str | None]
 
 
@@ -56,10 +57,9 @@ def _symbol_column(header: list[str]) -> str | None:
 
 def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) -> InventoryEntry:
     """Build one entry; the caller has checked the cell count."""
-    raw = cells[header.index(column)]
-    bold = _BOLD_RE.match(raw)
+    symbol = _BOLD_SPAN_RE.sub(r"\1", cells[header.index(column)])
     others = {name: cell for name, cell in zip(header, cells, strict=True) if name != column}
-    return InventoryEntry(bold.group(1) if bold else raw, heading[0], heading[1], others)
+    return InventoryEntry(symbol, heading[0], heading[1], others)
 
 
 def _table_rows(lines: list[str], start: int) -> int:
