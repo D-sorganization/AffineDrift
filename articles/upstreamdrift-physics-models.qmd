@@ -103,7 +103,7 @@ Turf-condition multipliers (dry 0.9 … frosted 1.4) live in SP `putting_dynamic
 Closed form at zero groove half-width (`stimpmeter.py`):
 
 $$
-v = \sqrt{\frac{2 g h}{1 + \frac{2}{5}(R/r_{\mathrm{eff}})^2}}}, \qquad
+v = \sqrt{\frac{2 g h}{1 + \frac{2}{5}(R/r_{\mathrm{eff}})^2}}, \qquad
 r_{\mathrm{eff}}=\sqrt{R^2-b^2}.
 $$
 
@@ -180,11 +180,13 @@ SP `physics/impact_model/` default `ImpactParameters`:
 | `clubhead_moi` | $4.5\times 10^{-4}$ kg·m² | $4\times 10^{-4}$ in site examples |
 | Rigid-body solve | scalar effective mass $1/(1/M + r^2/I)$; club $\boldsymbol\omega$ unchanged | full inertia-tensor impulse in site derivation |
 
-Gear-effect add-on (`impact_model/utils.py`, heuristic):
+Gear-effect add-on (`impact_model/utils.py`, heuristic, with offsets in $\mathrm{m}$ and $|{\mathbf v}|$ in $\mathrm{m\,s^{-1}}$, yielding $\omega_h,\omega_v$ in $\mathrm{rad\,s^{-1}}$):
 
 $$
-\omega_h = \mathrm{gear\_factor}\, h_{\mathrm{offset}}\, |{\mathbf v}|\, 350\ \mathrm{rad\,s^{-1}}, \quad
-\omega_v = \mathrm{gear\_factor}\, v_{\mathrm{offset}}\, |{\mathbf v}|\, 150\ \mathrm{rad\,s^{-1}},
+\omega_h = \mathrm{gear\_factor}\, h_{\mathrm{offset}}\, |{\mathbf v}|\, h_{\mathrm{scale}}, \quad
+\omega_v = \mathrm{gear\_factor}\, v_{\mathrm{offset}}\, |{\mathbf v}|\, v_{\mathrm{scale}}, \qquad
+h_{\mathrm{scale}} = 350\ \mathrm{rad\,m^{-2}}, \quad
+v_{\mathrm{scale}} = 150\ \mathrm{rad\,m^{-2}},
 $$
 
 default `gear_effect_factor = 0.5`. The site impact reference states that a fixed universal gear ratio is not justified without geometry and calibration.

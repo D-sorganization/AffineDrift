@@ -4,6 +4,12 @@ GitHub refuses a public repository's call to an internal repository's
 reusable workflow before any job is created, so such a workflow fails every
 run with 0 jobs. Conflict Disarm did exactly that; it now calls the public
 fleet-workflows provider instead (fleet-workflows#1).
+
+The PR Body Lint caller could not follow that route: the reusable body checks
+the validator out of the internal repository, so no public provider can serve
+it. It was deleted instead of re-pointed, and there is deliberately no
+exception here — an allowlisted pin is how a caller that fails 100% of runs
+without ever producing a job survived unnoticed.
 """
 
 from __future__ import annotations
@@ -19,10 +25,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 CONFLICT_DISARM = WORKFLOWS / "conflict-disarm.yml"
 INTERNAL_PREFIX = "D-sorganization/Repository_Management/.github/workflows/"
-# RM #2427: PR body lint; pinned SHA, no PR-head checkout in caller.
-ALLOWED_RM_REUSABLE_PR_BODY_LINT = (
-    f"{INTERNAL_PREFIX}reusable-pr-body-lint.yml@" "3b5e9f54febbd730bc2a650dc9193d26922ff49f"
-)
 FLEET_WORKFLOWS_CONFLICT_DISARM = (
     "D-sorganization/fleet-workflows/.github/workflows/reusable-conflict-disarm.yml"
 )
@@ -40,8 +42,6 @@ def _jobs(path: Path) -> dict[str, Any]:
 def test_no_job_calls_an_internal_reusable_workflow(path: Path) -> None:
     for name, job in _jobs(path).items():
         uses = str(job.get("uses", ""))
-        if uses.startswith(ALLOWED_RM_REUSABLE_PR_BODY_LINT):
-            continue
         assert not uses.startswith(INTERNAL_PREFIX), name
 
 

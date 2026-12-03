@@ -102,7 +102,7 @@ For golf, the meaningful reduction is tied to the task. A family of motions that
 Feedback uses information about a state or disturbance to change subsequent action. It need not be conscious, visual, or organized into a sequence of complete serial correction cycles. A continuous delayed loop can have many signals in transit simultaneously. Counting how often the movement duration can be divided by a latency is not a general measure of its control capacity.
 
 \begin{constraintbox}{Separate Delay, Activation and Remaining Time}{box:ch26_time_constraint}
-For a perturbation at $t_p$, let $L$ be the total delay before its corrective command reaches the actuator. Let $T$ be the impact time of the nominal example. Then $T-t_p-L$ is the time available for that command's mechanical effect, if positive. Muscle activation and force development can further attenuate the response during that interval.
+For a perturbation at $t_p$, let $d$ be the total delay before its corrective command reaches the actuator. Let $T$ be the impact time of the nominal example. Then $T-t_p-d$ is the time available for that command's mechanical effect, if positive. Muscle activation and force development can further attenuate the response during that interval.
 
 A first-order activation time constant is not a dead time. In $T_a\dot a+a=e$, a step in excitation starts changing activation immediately and reaches about 63.2\% of its eventual change after $T_a$. Measured latency to an EMG change, force change or detectable movement are different observables. Adding published values for all three may count the same physiological processes more than once.
 \end{constraintbox}
@@ -117,16 +117,16 @@ Primary experiments show why the distinction matters. Pruszynski and colleagues 
 Consider the change in a single rotational coordinate caused by a corrective torque command. The illustrative actuator and rotor satisfy
 \[
 I\delta\ddot\theta=\tau_m,\qquad
-T_a\dot\tau_m+\tau_m=U\,H(t-t_p-L),
+T_a\dot\tau_m+\tau_m=U\,H(t-t_p-d),
 \]
-where $H$ is the unit step, all perturbation states initially vanish, and the command remains on until $T$. This is a response calculation after a correction has been chosen; it is not a complete feedback policy. Set $h=\max(T-t_p-L,0)$. Integration gives
+where $H$ is the unit step, all perturbation states initially vanish, and the command remains on until $T$. This is a response calculation after a correction has been chosen; it is not a complete feedback policy. Set $h=\max(T-t_p-d,0)$. Integration gives
 \[
 \delta\theta(T)=\frac{U}{I}
 \left[\frac{h^2}{2}-T_a h+T_a^2(1-e^{-h/T_a})\right].
 \]
 The bracket has units of time squared. For $h\ll T_a$, expansion of the exponential gives $h^3/(6T_a)$ to leading order: activation filtering makes a very late angular correction smaller than the ideal instantaneous-torque result $Uh^2/(2I)$.
 
-Take $T=0.300$s, $L=0.060$s, $T_a=0.040$s, $I=0.050$kg\,m$^2$ and $U=0.50$N\,m. Perturbations at 40, 180, 220 and 260ms give available times of 200, 60, 20 and 0ms. Their final angular changes are approximately 0.135892, 0.006430, 0.000296 and 0rad, respectively. The first is 7.786 degrees; the third is only 0.01693 degrees. Those differences arise with the same actuator and command amplitude. They are not measured golf corrections.
+Take $T=0.300$s, $d=0.060$s, $T_a=0.040$s, $I=0.050$kg\,m$^2$ and $U=0.50$N\,m. Perturbations at 40, 180, 220 and 260ms give available times of 200, 60, 20 and 0ms. Their final angular changes are approximately 0.135892, 0.006430, 0.000296 and 0rad, respectively. The first is 7.786 degrees; the third is only 0.01693 degrees. Those differences arise with the same actuator and command amplitude. They are not measured golf corrections.
 
 \begin{figure}[htbp]
 \centering
@@ -144,7 +144,7 @@ This example explains the value of advance preparation without declaring all fee
 A forward model predicts a future state from a state estimate and a command. An estimator can propagate an old observation using intervening commands to improve feedback despite sensory delay. Prediction cannot reveal an unpredictable disturbance before information about it is available.
 \end{principle}
 
-For example, a model may propagate $\hat{\bm x}(t-L)$ through $\dot{\bm x}=F(\bm x,\bm u)$ using recorded commands to estimate $\hat{\bm x}(t)$. A discrepancy between predicted and observed signals can then update the estimate. Errors in initial state, activation, contact and the model accumulate during propagation. Replacing the unknown current state with a prediction is therefore useful only together with an account of prediction error.
+For example, a model may propagate $\hat{\bm x}(t-d)$ through $\dot{\bm x}=F(\bm x,\bm u)$ using recorded commands to estimate $\hat{\bm x}(t)$. A discrepancy between predicted and observed signals can then update the estimate. Errors in initial state, activation, contact and the model accumulate during propagation. Replacing the unknown current state with a prediction is therefore useful only together with an account of prediction error.
 
 Anticipatory activation changes the state before an expected event. It shifts work and information requirements earlier; it does not abolish neural conduction or muscle dynamics. A model of advance stabilization must say which muscles or actuators change, how that changes torque and impedance, and what the preparation costs. Neither address posture nor the duration of a pre-shot routine identifies those hidden quantities by itself.
 
@@ -287,10 +287,10 @@ A deterministic policy returns the same command for an identical represented inp
 
 Frequency comparisons need equal care. A neural firing rate, a sampled command update rate, a feedback bandwidth and a shaft natural frequency describe different processes. For the delay-plus-activation part of our illustrative controller,
 \[
-H(i\omega)=\frac{e^{-i\omega L}}{1+i\omega T_a},\qquad
-\arg H=-\omega L-\arctan(\omega T_a).
+H(i\omega)=\frac{e^{-i\omega d}}{1+i\omega T_a},\qquad
+\arg H=-\omega d-\arctan(\omega T_a).
 \]
-With $L=0.06$s and $T_a=0.04$s, the phase contributions sum to approximately $-35.7$, $-101.8$ and $-159.5$ degrees at 1, 3 and 5Hz. The mechanical plant, sensor processing and controller add their own dynamics. These numbers are not a stability certificate, but they show why comparing an alleged neural clock with a shaft mode does not determine correction capacity. Sampling faster cannot by itself remove propagation delay.
+With $d=0.06$s and $T_a=0.04$s, the phase contributions sum to approximately $-35.7$, $-101.8$ and $-159.5$ degrees at 1, 3 and 5Hz. The mechanical plant, sensor processing and controller add their own dynamics. These numbers are not a stability certificate, but they show why comparing an alleged neural clock with a shaft mode does not determine correction capacity. Sampling faster cannot by itself remove propagation delay.
 
 Power comparisons must use a common system boundary. An illustrative processor drawing 20W for 0.3s consumes 6J. A 0.2kg clubhead moving at 50m/s has 250J of translational kinetic energy. Neither calculation measures human brain power or whole-body metabolic expenditure, and the 6J cannot be substituted for the mechanical energy supplied to the club. A fair embodied comparison includes the actuator energy, preparation, losses, support equipment and any energy recovered, with training energy reported separately when relevant.
 
@@ -435,7 +435,7 @@ The purpose of understanding these connections is practical as well as scientifi
 
 For Exercise 1, the logarithms are 5070.58824 and 126.76471; the continuous schedule dimensions are 6000 and 150 before further constraints. Exercise 2 requires $0\leq\bm W\bm c\leq1$, plus any separately declared sign, rate or physiological bounds on $\bm c$; its example gives $\tau=0$ for every feasible coefficient.
 
-For Exercise 3, differentiate $x(T)=(c+u)(e^{aT}-1)/a$ with respect to $u$, taking the limit $T$ when $a=0$. In a multi-state swing, use the propagated input kernel, the output Jacobian, feasible controls, latency and any event-time correction. For Exercise 4, integrate $\tau_m=U(1-e^{-s/T_a})$ over the remaining interval twice. Zero response occurs when $t_p+L\geq T$ under the stated zero initial perturbation and causal command assumptions. It does not assert zero motion or zero pre-existing muscle force.
+For Exercise 3, differentiate $x(T)=(c+u)(e^{aT}-1)/a$ with respect to $u$, taking the limit $T$ when $a=0$. In a multi-state swing, use the propagated input kernel, the output Jacobian, feasible controls, latency and any event-time correction. For Exercise 4, integrate $\tau_m=U(1-e^{-s/T_a})$ over the remaining interval twice. Zero response occurs when $t_p+d\geq T$ under the stated zero initial perturbation and causal command assumptions. It does not assert zero motion or zero pre-existing muscle force.
 
 For Exercise 5, differentiate $Ke^2/2$ and retain $\dot K e^2/2$ and the reference-work term. The clamped stiffness change adds 0.1J. For Exercise 6, record both aiming behavior and the sensory transformation; include aftereffects and controlled loads rather than interpreting a single improved outcome. Exercises 7 and 8 require distinguishing a useful computational architecture from evidence for its neural implementation, and passing contact/actuator feasibility information back to the planner.
 

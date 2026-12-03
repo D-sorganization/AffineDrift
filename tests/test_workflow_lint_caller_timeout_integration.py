@@ -1,7 +1,7 @@
 """The workflow-file gate must not demand ``timeout-minutes`` from a reusable caller (#5853).
 
 GitHub allows only a fixed set of keywords on a job that calls a reusable workflow and
-``timeout-minutes`` is not one of them, so ``pr-body-lint.yml`` could never satisfy the
+``timeout-minutes`` is not one of them, so ``conflict-disarm.yml`` could never satisfy the
 gate: keeping the key fails every run with 0 jobs, dropping it fails the lint. The called
 workflow owns the timeout, so the gate has to recognise a caller-only workflow.
 """
@@ -38,7 +38,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lint:
-    uses: D-sorganization/Repository_Management/.github/workflows/reusable-thing.yml@3b5e9f54febbd730bc2a650dc9193d26922ff49f
+    uses: D-sorganization/fleet-workflows/.github/workflows/reusable-thing.yml@367b182c24ae3b01488fc1266130969e775023de
     with:
       pr_number: ${{ github.event.pull_request.number }}
 """
@@ -148,15 +148,6 @@ def _gate(tmp_path: Path, fixtures: dict[str, str]) -> tuple[int, str, str]:
 def test_caller_only_workflow_needs_no_timeout_minutes(tmp_path: Path) -> None:
     """The timeout lives in the called workflow, so the caller must not be asked for it."""
     code, out, _ = _gate(tmp_path, {"caller.yml": CALLER_ONLY})
-
-    assert code == 0, out
-    assert "missing timeout-minutes" not in out
-
-
-def test_real_pr_body_lint_caller_passes_the_gate(tmp_path: Path) -> None:
-    """#5853 end to end: the caller that started this now passes unchanged."""
-    source = (WORKFLOWS / "pr-body-lint.yml").read_text(encoding="utf-8")
-    code, out, _ = _gate(tmp_path, {"pr-body-lint.yml": source})
 
     assert code == 0, out
     assert "missing timeout-minutes" not in out

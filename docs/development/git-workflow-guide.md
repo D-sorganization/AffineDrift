@@ -284,6 +284,32 @@ For significant milestone tracking, update `CHANGELOG.md` with:
 - iLQR solver now returns convergence metadata
 ```
 
+## GitHub Actions Authoring
+
+Workflow YAML is code and is gated: `.github/workflows/lint-workflow-files.yml` requires
+every job to declare `timeout-minutes`, `concurrency`, and `cancel-in-progress`, and
+`scripts/check_local_only_workflows.py` (run by `.github/workflows/local-only-runner-guard.yml`)
+keeps jobs on the self-hosted fleet where that is cheaper — except that fork pull-request
+code must never run there, so fork jobs stay on hosted runners. Required checks must also
+trigger on `merge_group:` to report on the queue's merge commit.
+
+Before pushing a workflow change, validate the YAML and test each shell fragment in
+isolation:
+
+```bash
+python3 -c "import yaml; yaml.safe_load(open('.github/workflows/<file>.yml'))"
+actionlint .github/workflows/            # when available
+```
+
+Shell-hygiene pitfalls that have broken this repository's runs:
+
+- **Quote expansions.** `basename $TARGET` breaks on spaces; write `basename "$TARGET"`.
+- **`jq`'s null coalescing.** `jq 'first // "default"'` gets eaten by the shell; use
+  `jq 'first | if . == null then "default" else . end'`.
+- **Heredocs in YAML.** Use a literal block scalar (`run: |`) rather than assuming a
+  heredoc survives the step.
+- Never rename a job whose name is a required status-check context.
+
 ## References
 
 - `CONTRIBUTING.md` — full contribution guide with setup instructions

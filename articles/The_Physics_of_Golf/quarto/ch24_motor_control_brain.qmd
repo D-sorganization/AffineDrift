@@ -304,10 +304,10 @@ A learned action can be represented by a command sequence, a parameterized polic
 A simple temporal-difference learning model uses
 
 $$
-\delta_k=r_k+\gamma V(s_{k+1})-V(s_k),\qquad 0\leq\gamma<1.
+\delta_t=R_{t+1}+\gamma V(\chi_{t+1})-V(\chi_t),\qquad 0\leq\gamma\leq1.
 $$
 
-Here $r_k$ is reward, $V$ expected future return and $\delta_k$ the reward prediction error. These symbols are not joint angles, muscle energy or sensory discrepancies. Neural reward signals vary by population and task; this model is not a complete dopamine theory.
+Here $\chi_t$ is the model's informational state, $R_{t+1}$ the reward on the transition from $\chi_t$, $V$ expected future return and $\delta_t$ the reward prediction error. Writing $R_{t+1}$ rather than $r_t$ is a reward-index convention shared with Chapter 25; $\gamma=1$ requires a complete episode with terminal value zero, while $\gamma<1$ keeps an unending return finite. These symbols are not joint angles, muscle energy or sensory discrepancies. Neural reward signals vary by population and task; this model is not a complete dopamine theory.
 
 ::: {.callout-tip}
 ## Reward Does Not Identify the Effective Part of a Routine
@@ -316,7 +316,7 @@ Here $r_k$ is reward, $V$ expected future return and $\delta_k$ the reward predi
 
 A good shot can follow a poor routine by chance, and a good routine can precede an unlucky outcome. A predicted success need not produce a positive prediction error. Assigning learning to a particular waggle, alignment step or muscle command requires information about what caused the result. Delayed outcomes create a credit-assignment problem; a scalar reward alone does not label the responsible action.
 
-For a terminal outcome with $V(s_{k+1})=0$, expected value 0.8 and reward 1 give $\delta_k=0.2$. Expected value 0.2 with the same reward gives 0.8. The identical result can therefore give different updates in the model. This is not a direct prediction of dopamine firing in a golfer.
+For a terminal outcome with $V(\chi_{t+1})=0$, expected value 0.8 and reward 1 give $\delta_t=0.2$. Expected value 0.2 with the same reward gives 0.8. The identical result can therefore give different updates in the model. This is not a direct prediction of dopamine firing in a golfer.
 
 :::
 
@@ -372,15 +372,15 @@ The transition matrix $\Phi$ transports both initial errors and control effects 
 
 []{#ch24_flicker}
 
-In a manufactured incremental model, let $\dot a=(1-a)/\tau_a$ with $a(0)=0$ after a separately specified pure delay. If the remaining time is $h\geq0$, then
+In a manufactured incremental model, let $\dot a=(1-a)/T_a$ with $a(0)=0$ after a separately specified pure delay. If the remaining time is $h\geq0$, then
 
 $$
-a(h)=1-e^{-h/\tau_a},\qquad
+a(h)=1-e^{-h/T_a},\qquad
 I_a(h)=\int_0^h a(s)\,ds
-=h-\tau_a(1-e^{-h/\tau_a}).
+=h-T_a(1-e^{-h/T_a}).
 $$
 
-$I_a$ has units of time. Multiplication by a constant torque scale gives angular impulse, not directly club-speed change. With $\tau_a=50$ ms, remaining times of 10, 40 and 100 ms give normalized impulses of approximately 0.937, 12.466 and 56.767 ms. Instant actuation would give 10, 40 and 100 ms. Prior activation, state-dependent torque transmission or a different force law changes this comparison.
+$I_a$ has units of time. Multiplication by a constant torque scale gives angular impulse, not directly club-speed change. With $T_a=50$ ms, remaining times of 10, 40 and 100 ms give normalized impulses of approximately 0.937, 12.466 and 56.767 ms. Instant actuation would give 10, 40 and 100 ms. Prior activation, state-dependent torque transmission or a different force law changes this comparison.
 
 :::
 
@@ -470,7 +470,7 @@ For the normalized rectangular example above, compute the bounded input and resi
 **Worked answer.** Minimizing $1+(u-3)^2+u^2$ gives unconstrained $u=1.5$, or bounded $u=1$ with $|u|\leq1$. The desired-minus-achieved residual is $(0,1,2,-1)^T$. It exposes both the kinematic mismatch and conflicting acceleration requests. Over time, acceleration affects position; finite-time reachability must be analyzed through the dynamics, not from the zero position block alone.
 
 ### 3. Compare Delay With Activation
-A new response has a separately defined delay of 50 ms. Impact is 90 ms after the perturbation. In the chapter's zero-initial-state actuator with $\tau_a=50$ ms, what time remains, and what is its normalized impulse?
+A new response has a separately defined delay of 50 ms. Impact is 90 ms after the perturbation. In the chapter's zero-initial-state actuator with $T_a=50$ ms, what time remains, and what is its normalized impulse?
 
 **Worked answer.** The remaining time is 40 ms. The normalized impulse is $0.04-0.05(1-e^{-0.8})\simeq0.012466$ s. Multiplying by a constant 10 N m scale gives approximately 0.12466 N m s. Computing a club velocity additionally requires the mechanical response map. The example does not erase pre-existing activation or responses in other pathways.
 

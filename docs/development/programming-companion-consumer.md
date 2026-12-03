@@ -8,10 +8,14 @@ branch. UpstreamDrift remains the software-fact authority. AffineDrift stores
 only exact downloaded bytes, their strict provider schema, and a deterministic
 active lock.
 
-This foundation does **not** authorize a production catalog. No active lock or
-snapshot is checked into AffineDrift while UpstreamDrift issue #9174 and its
-publication children remain open. Manufactured fixtures prove consumer behavior;
-they are not provider evidence.
+The checked-in active pin is the committed snapshot under
+`data/companion/snapshots/`. Its lock URLs name that snapshot
+([ADR 0005](../adr/0005-durable-companion-lock-source.md)). They do not name a
+GitHub Actions artifact: UpstreamDrift retains those artifacts for 30 days, so
+an artifact URL is only an optional fetch transport.
+`python -m scripts.install_programming_companion --verify` recomputes the
+snapshot digests from the checkout and does not contact GitHub. Manufactured
+fixtures still prove consumer behavior; they are not the active pin.
 
 The pinned provider schema is
 `schemas/upstreamdrift-companion-v1.schema.json`. Its adjacent provenance record
