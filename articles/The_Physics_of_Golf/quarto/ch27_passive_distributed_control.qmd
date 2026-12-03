@@ -255,13 +255,13 @@ An instructed-delay human experiment reported goal-dependent changes in spindle 
 ## A Restoring Sign Does Not Guarantee Passivity
 
 []{#lab-spinal_controller}
-For an imposed sinusoidal perturbation $e=A\cos(\omega t)$ and a delayed feedback torque $\tau_r=-k_r e(t-\Delta)$, mean power delivered to the moving coordinate over a cycle is
+For an imposed sinusoidal perturbation $e=A\cos(\omega t)$ and a delayed feedback torque $\tau_r=-k_r e(t-d)$ with sensorimotor delay $d$, mean power delivered to the moving coordinate over a cycle is
 
 $$
-\overline P_r=\frac12 k_r A^2\omega\sin(\omega\Delta).
+\overline P_r=\frac12 k_r A^2\omega\sin(\omega d).
 $$
 
-It is positive when $0<\omega\Delta<\pi$. Immediate viscous damping instead gives $\overline P_D=-DA^2\omega^2/2$. The controller can supply energy because the delayed torque is out of phase with current displacement. This manufactured calculation neither estimates human reflex gains nor proves instability of a complete delayed system; it demonstrates why a restoring sign alone is insufficient.
+It is positive when $0<\omega d<\pi$. Immediate viscous damping instead gives $\overline P_D=-DA^2\omega^2/2$. The controller can supply energy because the delayed torque is out of phase with current displacement. This manufactured calculation neither estimates human reflex gains nor proves instability of a complete delayed system; it demonstrates why a restoring sign alone is insufficient.
 :::
 
 ## Coordination in the Coupled Chain {#self-organization-in-the-kinetic-chain}
@@ -346,12 +346,12 @@ $$
 Then
 
 $$
-I\ddot e+D\dot e+Ke=d,\qquad
+I\ddot e+D\dot e+Ke=w,\qquad
 V_e=\frac12I\dot e^2+\frac12Ke^2,\qquad
-\dot V_e=-D\dot e^2+d\dot e.
+\dot V_e=-D\dot e^2+w\dot e.
 $$
 
-For $d=0$ and positive constants, error converges. Actual motion still requires the feedforward power and any reference work. This certificate is for the specified plant/controller pair; extending it to a variable-inertia humanoid requires consistent compensation or a different proof. Time-varying $K$ adds $\dot K e^2/2$ to the error-storage derivative.
+Here $w$ is any unmodelled disturbance torque. For $w=0$ and positive constants, error converges. Actual motion still requires the feedforward power and any reference work. This certificate is for the specified plant/controller pair; extending it to a variable-inertia humanoid requires consistent compensation or a different proof. Time-varying $K$ adds $\dot K e^2/2$ to the error-storage derivative.
 
 With $I=1$ kg m$^2$ and $K=100$ N m/rad, the poles solve $Is^2+Ds+K=0$. At $D=5$ N m s/rad they are $-2.5\pm9.6825i$ s$^{-1}$; at $D=20$ the repeated pole is $-10$ s$^{-1}$; at $D=50$ they are approximately $-2.0871$ and $-47.9129$ s$^{-1}$. The middle case is critically damped, not a spiral. Excess damping produces a slower dominant decay. These values are manufactured examples, not wrist estimates.
 
