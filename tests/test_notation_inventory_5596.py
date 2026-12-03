@@ -87,6 +87,8 @@ def test_fenced_tables_and_headings_are_skipped(fence: str) -> None:
     fenced = f"{fence}markdown\n### Fake\n| Symbol | M |\n| --- | --- |\n| ex | doc |\n{fence}\n"
     text = SYMBOL_TABLE + f"| v | V |\n\n{fenced}| w | W |\n" + SYMBOL_TABLE + "| u | U |\n"
     assert [(entry.symbol, entry.section) for entry in parse(text)] == [("v", "S"), ("u", "S")]
+    inline_code = SYMBOL_TABLE + "| v | V |\n``` aa ```\n" + SYMBOL_TABLE + "| u | U |\n"
+    assert [entry.symbol for entry in parse(inline_code)] == ["v", "u"]  # not a GFM fence
 
 
 def test_inventory_covers_every_notation_section() -> None:

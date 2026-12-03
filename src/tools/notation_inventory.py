@@ -25,7 +25,8 @@ _BOLD_SPAN_RE = re.compile(r"\*\*(.+?)\*\*")
 _DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
 # GFM block starts that end a table: heading, blockquote, list item, code fence.
 _BLOCK_START_RE = re.compile(r"^\s{0,3}(#{1,6}(\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~)")
-_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
+# GFM: a backtick fence's info string may not contain backticks (``` a ``` is inline code).
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 _Heading = tuple[str, str | None]
 
 
@@ -76,10 +77,8 @@ def _check_delimiter(lines: list[str], start: int, header: list[str]) -> None:
 
 def _symbol_column(header: list[str]) -> str | None:
     """Return the header naming the symbol column, or None for a non-symbol table."""
-    named = [name for name in header if name in _SYMBOL_COLUMNS]
-    if named:
-        return named[0]
-    return header[0] if header and header[0] == _FIRST_COLUMN_SYMBOL else None
+    named = [name for name in header if name in _SYMBOL_COLUMNS] or header[:1]
+    return named[0] if named and named[0] in (*_SYMBOL_COLUMNS, _FIRST_COLUMN_SYMBOL) else None
 
 
 def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) -> InventoryEntry:
