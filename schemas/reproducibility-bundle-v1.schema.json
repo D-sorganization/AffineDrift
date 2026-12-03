@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Manifest for a self-contained reproducibility bundle: pinned source, environment pins, checksummed artifacts, and declared results bound to in-bundle evidence (#5916).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "bundle_id",
+    "protocol_id",
+    "source",
+    "environment_pins",
+    "artifacts",
+    "declared_results"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "affinedrift.reproducibility-bundle/v1"
+    },
+    "bundle_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "protocol_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "source": {
+      "type": "object",
+      "required": ["repository", "commit"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        }
+      }
+    },
+    "environment_pins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256", "byte_size", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/relativePath"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["data", "result", "figure", "code"]
+          }
+        }
+      }
+    },
+    "declared_results": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "absolute_tolerance",
+          "unit",
+          "evidence_path",
+          "evidence_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3
+          },
+          "value": {
+            "type": "number"
+          },
+          "absolute_tolerance": {
+            "type": "number",
+            "minimum": 0
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_path": {
+            "$ref": "#/$defs/relativePath"
+          },
+          "evidence_key": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*/?[.][.](/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+    }
+  }
+}

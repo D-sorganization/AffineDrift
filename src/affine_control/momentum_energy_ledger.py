@@ -1,9 +1,15 @@
-"""Planar one-segment momentum and energy ledger. y is up; gravity is downward."""
+"""Planar rigid-segment momentum and energy ledger, single segment and system.
+
+y is up; gravity is downward. A system ledger is the element-wise sum of its
+segment ledgers; angular_momentum_about_com is the sum of the spins about each
+segment's own centre of mass, while angular_momentum_about_origin carries the
+orbital parts.
+"""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 
 _STATE_FIELDS = (
     "mass",
@@ -164,3 +170,56 @@ def advance_constant_wrench(
     final = _carried_state(segment, motion)
     balance = _balance(segment, loads, weight, motion)
     return {"final_state": final, "balance": balance}
+
+
+def _entry_list(payload: object, name: str) -> Sequence[object]:
+    """Validate a non-empty list of records."""
+    if isinstance(payload, (str, bytes, bytearray)) or not isinstance(payload, Sequence):
+        raise ValueError(f"{name} must be a list")
+    if not payload:
+        raise ValueError(f"{name} must contain at least one entry")
+    return payload
+
+
+def _summed(records: Iterable[Mapping[str, float]]) -> dict[str, float]:
+    """Fold a non-empty series of same-shaped ledger records into one total.
+
+    The accumulation order is the iteration order, so the browser mirror
+    reproduces the same floats bit for bit.
+    """
+    iterator = iter(records)
+    total = dict(next(iterator))
+    for record in iterator:
+        for key, value in record.items():
+            total[key] += value
+    return total
+
+
+def system_ledger(segments: object, gravity: object) -> dict[str, float]:
+    """Total ledger of a system: the element-wise sum of its segment ledgers."""
+    weight = _gravity(gravity)
+    entries = _entry_list(segments, "segments")
+    return _summed(segment_ledger(segment, weight) for segment in entries)
+
+
+def advance_constant_wrenches(
+    segments: object, wrenches: object, gravity: object, duration: object
+) -> dict[str, object]:
+    """Advance each segment under its own constant wrench over the same interval.
+
+    Returns the per-segment final states and the system balance, the
+    element-wise sum of each segment's impulse and work.
+    """
+    entries = _entry_list(segments, "segments")
+    loads = _entry_list(wrenches, "wrenches")
+    if len(loads) != len(entries):
+        raise ValueError("wrenches must match segments")
+    weight = _gravity(gravity)
+    advanced = [
+        advance_constant_wrench(segment, wrench, weight, duration)
+        for segment, wrench in zip(entries, loads, strict=True)
+    ]
+    return {
+        "final_states": [item["final_state"] for item in advanced],
+        "balance": _summed(item["balance"] for item in advanced),
+    }

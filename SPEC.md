@@ -179,7 +179,7 @@ AffineDrift follows a test pyramid: fast unit tests, integration tests, property
 - [x] Website citations resolve against configured BibTeX files.
 - [x] Playwright smoke tests pass on desktop and mobile viewports.
 - [x] Programming companion consumer validates manifests and rejects conflicting/unverified packages.
-- [x] The active pin is the provider-published, attested `upstreamdrift-companion-<sha>` artifact (`data/companion/active-lock.json` + `acquisition.json`); `models/programming/*` regenerate from it, never from the fixture, while a pin exists.
+- [x] The active pin is the committed companion snapshot (`data/companion/active-lock.json` names `data/companion/snapshots/<id>/`, not an expiring GitHub Actions artifact; `acquisition.json` records that durable path). `python -m scripts.install_programming_companion --verify` checks the pin from a clean checkout. `models/programming/*` regenerate from that snapshot, never from the fixture, while a pin exists.
 - [x] Root hygiene allowlist passes with zero untracked or forbidden artifacts.
 
 ## 8. Quality Standards

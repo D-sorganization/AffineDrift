@@ -7,12 +7,19 @@ from pathlib import Path
 
 import pytest
 
-from shared_scripts.changes_fragment import FragmentError, collate, load_fragment
+from shared_scripts.changes_fragment import (
+    FragmentError,
+    apply_devlog_entry,
+    collate,
+    load_fragment,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.headless_safe]
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FRAGMENT_SOURCE = REPO_ROOT / "changes" / "5102-lock-prettier-drift-contracts-for-shot-p.md"
+MERGED_FRAGMENT_SOURCE = REPO_ROOT / "changes" / "5894-flexible-pendulum-inertia-units.md"
+EMPTY_LOG = "# Development Log\n\n## Active\n\n## Shipped\n"
 FRAGMENT_NAME = FRAGMENT_SOURCE.name
 DEVLOG_RELATIVE = Path("docs/development/DEVELOPMENT_LOG.md")
 COLLATION_DATE = date(2026, 10, 21)
@@ -137,3 +144,32 @@ def test_terminal_state_regression_keeps_all_collation_inputs_unchanged(
         )
 
     assert {path: path.read_bytes() for path in targets} == before
+
+
+def test_fragment_for_a_merged_pr_collates_into_shipped_not_active() -> None:
+    """A merged change must not be filed under Active with a pre-merge next step.
+
+    ``apply_devlog_entry`` creates a missing entry with ``fragment.dl_state or
+    "shipped"``, so a fragment left at ``in_review`` with a "do not arm this PR"
+    next step writes a shipped change into Active. Both review bots rejected that
+    output for DL-#5894 on the collation PR (#5914), and because the collator
+    rebuilds its branch from main on every run, the branch fix only holds while
+    that review stands. This pins the fragment on main instead.
+    """
+    fragment = load_fragment(MERGED_FRAGMENT_SOURCE)
+    assert fragment.dl_state == "shipped"
+    assert not fragment.next_step
+
+    text = apply_devlog_entry(
+        EMPTY_LOG,
+        fragment,
+        pr=5899,
+        today=date(2026, 11, 27),
+        sha=COLLATION_SHA,
+        source=f"changes/{MERGED_FRAGMENT_SOURCE.name}",
+    )
+    active, _, shipped = text.partition("## Shipped")
+    assert "DL-#5894" not in active
+    assert "DL-#5894" in shipped
+    assert "- **State:** shipped" in shipped
+    assert "- **Next step:** Shipped in PR #5899." in shipped

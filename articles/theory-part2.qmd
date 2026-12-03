@@ -19,7 +19,7 @@ summary-plain: "This article sets up two test baselines: zero torque and zero sp
 abstract: "This article develops the Zero Torque Counterfactual (ZTCF) family and Zero Velocity Counterfactual (ZVCF) as model-conditioned diagnostic tools. By evaluating instantaneous vector fields under zero torque (drift) versus control actuation (ZVCF), it attributes acceleration outcomes to drift versus control without biological overclaims."
 key-takeaways:
   - "The ZTCF family simulates system evolution when all actuator inputs are set to zero."
-  - "ZVCF isolates the control component ($M(q)^{-1}\\tau$) with velocity and gravity off, matching the control-affine input channel."
+  - "ZVCF (`zvcf/2`) isolates the control component ($H B\\tau = M(q)^{-1} P_c B\\tau$, reducing to $M(q)^{-1}\\tau$ when unconstrained with $B=I$), matching the control-affine input channel without passive or velocity terms."
   - "Counterfactual trajectories reveal control attribution while remaining bounded by model authority."
 caveats:
   evidence-level: "Theory (Mathematical Identity)"
@@ -60,7 +60,7 @@ categories:
 
 A swing carries the consequences of earlier action into its later motion. Joint torques change velocities, posture and shaft deformation; those state changes affect the forces and accelerations that follow. A large motion-dependent term near contact can therefore reflect earlier torque input. It does not establish that the golfer has stopped contributing.
 
-The **Zero Torque Counterfactual (ZTCF)** evaluates the autonomous drift ($\tau = 0$) in a specified model. The **Zero Velocity Counterfactual (ZVCF)** evaluates the control component ($M(q)^{-1}\tau$), isolating the instantaneous effect of actuator torque. At any fixed state $(q, \dot q)$, their sum equals total acceleration, but integrated trajectories do not add. Neither operation weighs the club as it feels to the golfer, identifies intention, or partitions clubhead speed into percentages supplied by “physics” and “the player.”
+The **Zero Torque Counterfactual (ZTCF, `ztcf/1`)** evaluates the autonomous drift $a(q, v, 0)$ ($\tau = 0$) in a specified model, retaining gravity, velocity coupling, elastic/shaft recoil, damping, preload, and constraint curvature/stabilization. The **Zero Velocity Counterfactual (ZVCF, `zvcf/2`)** evaluates the control component $a(q, v, \tau) - a(q, v, 0) = H B \tau = M^{-1} P_c B \tau$ (reducing to $M(q)^{-1}\tau$ when unconstrained with $B = I$), isolating the instantaneous effect of actuator torque. At any fixed state $(q, v)$, their sum equals total acceleration, but integrated trajectories do not add. Neither operation weighs the club as it feels to the golfer, identifies intention, or partitions clubhead speed into percentages supplied by “physics” and “the player.”
 
 These names are this site's diagnostic terminology. Their underlying force balance and differential equations are established mechanics; applying them to golf does not itself demonstrate novelty or empirical validity.
 
@@ -218,22 +218,22 @@ Declare an output tolerance, parameter/measurement uncertainty, integration erro
 
 ## Zero Velocity Counterfactual (ZVCF)
 
-At a specified configuration, the **Zero Velocity Counterfactual (ZVCF)** isolates the control component (torques on, velocity and gravity off, matching the original MATLAB `SCRIPT_ZVCF_GENERATOR.m`):
+For a constrained or unconstrained plant $M(q)a + C(q,v)v + g(q) + k(q) + D(q)v - p = B(q)\tau + J(q)^\mathsf{T}\lambda$ with $J(q)a = -\dot J v - \beta(q,v)$, define $W = J M^{-1} J^\mathsf{T}$, $P_c = I - J^\mathsf{T} W^+ J M^{-1}$, and $H = M^{-1} - M^{-1} J^\mathsf{T} W^+ J M^{-1} = M^{-1} P_c$ (reducing to $H = M^{-1}$ when unconstrained). At a specified configuration and active constraint set, the canonical **Zero Velocity Counterfactual (ZVCF, `zvcf/2`)** isolates the control component:
 
-$$a_{\mathrm{ZVCF}}(q, \tau) = M(q)^{-1}\tau.$$
+$$a_{\mathrm{ZVCF}}(q, \tau) = a(q, v, \tau) - a(q, v, 0) = H B \tau = M^{-1} P_c B \tau.$$
 
-Evaluating with velocity and gravity turned off separates the instantaneous effect of applied joint torques from autonomous drift ($a_{\mathrm{ZTCF}}$). At any fixed state $(q, \dot q)$, the instantaneous acceleration decomposition
+Setting velocity and gravity to zero alone does not isolate control when elastic/shaft recoil $k(q)$, viscous damping $D v$, preload $p$, Baumgarte stabilization $\beta(q, v)$, or constraint curvature $\dot J v$ are present—the zero-velocity, no-gravity run in the original MATLAB `SCRIPT_ZVCF_GENERATOR.m` recovers $M(q)^{-1}\tau$ only for an unconstrained rigid model with $B = I$ and no elastic or preload loads. All autonomous and passive terms belong strictly to drift ($a_{\mathrm{ZTCF}}$, `ztcf/1`), and none belong to ZVCF (`zvcf/2`). At any fixed state $(q, v)$, the instantaneous acceleration decomposition
 
-$$a(q, \dot q, \tau) = a_{\mathrm{ZTCF}}(q, \dot q) + a_{\mathrm{ZVCF}}(q, \tau)$$
+$$a(q, v, \tau) = a_{\mathrm{ZTCF}}(q, v) + a_{\mathrm{ZVCF}}(q, \tau)$$
 
-is exact, with gravity and velocity effects accounted for once in drift.
+is exact, with every autonomous and passive term accounted for once in drift.
 
 ::: {.callout-note}
 ## Exactness, Trajectory Non-Additivity, and IAA Mapping
-1. **Pointwise Exactness**: The acceleration split $a = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$ is an exact linear identity at any instantaneous state $(q, \dot q)$ because inverse inertia linearly distributes generalized forces: $M(q)^{-1}(\tau_{\mathrm{drift}} + \tau) = M(q)^{-1}\tau_{\mathrm{drift}} + M(q)^{-1}\tau$.
+1. **Pointwise Exactness**: The acceleration split $a = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$ is an exact linear identity at any instantaneous state $(q, v)$ because the constrained inverse-inertia operator $H = M^{-1} P_c$ (reducing to $M(q)^{-1}$ when unconstrained) linearly distributes generalized forces: $H(f_0 + B\tau) = H f_0 + H B\tau$.
 2. **Trajectories Do Not Add**: Forward-integrated counterfactual trajectories do **not** generally sum: $x(t) \neq x_{\mathrm{ZTCF}}(t) + x_{\mathrm{ZVCF}}(t)$. Because nonlinear dynamics couple position, velocity, and torque over time ($\dot x = f(x) + G(x)u$), counterfactual states diverge onto distinct trajectories where Coriolis, centrifugal, and gravitational forces are evaluated at different configurations.
-3. **Induced Acceleration Analysis (IAA)**: In first-order state-space form $\dot x = f(x) + G(x)u$, $a_{\mathrm{ZTCF}}$ maps to the drift vector field $f(x)$ while $a_{\mathrm{ZVCF}}$ maps to the control vector field $G(x)u$. In biomechanical Induced Acceleration Analysis, this corresponds to partitioning total instantaneous acceleration into autonomous contributions (inertial velocity coupling and gravity) and actuator-induced accelerations without double-counting static biases.
-4. **Historical Naming Note**: Earlier AffineDrift revisions (notably Decision 4 / UD #11553) and some literature used the label "ZVCF" for the static gravity-and-configuration-only slice ($u=0, \dot q=0$). Under the restored canonical convention, ZVCF designates the control component ($M(q)^{-1}\tau$), while the gravity-only evaluation is termed the static or zero-velocity zero-torque acceleration.
+3. **Induced Acceleration Analysis (IAA)**: In first-order state-space form $\dot x = f(x) + G(x)u$, $a_{\mathrm{ZTCF}}$ maps to the drift vector field $f(x)$ while $a_{\mathrm{ZVCF}}$ maps to the control vector field $G(x)u$. In biomechanical Induced Acceleration Analysis, this corresponds to partitioning total instantaneous acceleration into autonomous contributions (inertial velocity coupling, gravity, passive elastic/damping/preload loads, and constraint curvature/stabilization) and actuator-induced accelerations without double-counting static biases.
+4. **Versioned Identifiers and Historical Naming Note**: Persisted and published counterfactual arrays carry explicit versioned IDs: `ztcf/1` $= a(q, v, 0)$ (autonomous drift), `zvcf/2` $= a(q, v, \tau) - a(q, v, 0) = H B \tau = M^{-1} P_c B \tau$ (canonical ZVCF), `zvbl/1` $= a(q, 0, 0)$ (zero-velocity static baseline), `zvcp/1` $= a(q, 0, \tau) = a_{\mathrm{ZVBL}} + a_{\mathrm{ZVCF}}$, and `zvcf/1` as a read-only legacy alias of `zvbl/1` (never written by new code). Earlier AffineDrift revisions (notably Decision 4 / UD #11553) and some literature used the label "ZVCF" for the static gravity-and-configuration-only slice ($u=0, \dot q=0$); under the canonical `zvcf/2` convention, that static evaluation is `zvbl/1` (or the gravity-only static acceleration when elastic, preload, and constraint terms are absent).
 :::
 
 ## Evidence Needed for a Golf Interpretation

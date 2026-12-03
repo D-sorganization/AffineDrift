@@ -48,21 +48,25 @@ The theory introduces the "Zero Velocity Counterfactual" (ZVCF) to isolate confi
 ### 1. Concurrence on the Former "Static Gravity" Convention
 The critique correctly observed that isolating static gravity and configuration droop in a high-speed ballistic downswing isolates a term at the noise floor of the dynamics. That interpretation arose from a temporary nomenclature convention (introduced in AD Decision 4 / UD #11553) that labeled the zero-velocity, zero-torque slice as "ZVCF".
 
-### 2. Restoration of Canonical ZVCF (ZVCF = Control Component)
-Per governing decision (Dieter, 2026-11-03 7:16 PM PST), AffineDrift restores the original canonical definition established in MATLAB `SCRIPT_ZVCF_GENERATOR.m`:
-- **ZVCF is the active control acceleration**:
-  $$a_{\mathrm{ZVCF}} = M(q)^{-1}\tau$$
-  with active muscular torques $\tau$ on, but velocity and gravity off ($\dot{q} = 0, g = 0$). This directly corresponds to the control vector field $G(x)u$ in the control-affine formulation $\dot{x} = f(x) + G(x)u$ and maps to biomechanical Induced Acceleration Analysis (IAA).
-- **ZTCF is autonomous drift**:
-  $$a_{\mathrm{ZTCF}} = M(q)^{-1}\left(-C(q,\dot{q})\dot{q} - g(q) - \tau_{\mathrm{passive}}\right)$$
-  with zero active torque ($\tau = 0$), gathering all autonomous terms (velocity-dependent Coriolis/centrifugal acceleration, passive elastic forces, and gravity) into a single drift acceleration. Gravity is accounted for once, exclusively within drift.
+### 2. Restoration of Canonical ZVCF (`zvcf/2` = Control Component)
 
-Under this canonical definition, ZVCF is not a static droop or gravity slice. It is the direct instantaneous acceleration contribution of muscular torque. In the late downswing, $a_{\mathrm{ZVCF}}$ is not negligible; it represents the golfer's active rotational and uncocking intervention.
+Per governing decision (Dieter, 2026-11-03 7:16 PM PST) and ADR-0062, AffineDrift restores and generalizes the canonical control-only definition (`zvcf/2`) to constrained multibody systems with $W = J M^{-1} J^\mathsf{T}$, $P_c = I - J^\mathsf{T} W^+ J M^{-1}$, and $H = M^{-1} - M^{-1} J^\mathsf{T} W^+ J M^{-1} = M^{-1} P_c$ ($H = M^{-1}$ when unconstrained):
+
+- **ZVCF (`zvcf/2`) is the active control acceleration**:
+  $$a_{\mathrm{ZVCF}} = a(q, v, \tau) - a(q, v, 0) = H B \tau = M^{-1} P_c B \tau$$
+  (reducing to $M(q)^{-1}\tau$ when unconstrained with $B = I$, which matches MATLAB `SCRIPT_ZVCF_GENERATOR.m` on a rigid unconstrained plant). It isolates only the active input channel $G(x)u$ in $\dot{x} = f(x) + G(x)u$ and maps to biomechanical Induced Acceleration Analysis (IAA), excluding all autonomous and passive terms (velocity coupling, gravity, elastic/shaft recoil $k(q)$, damping $D v$, preload $p$, Baumgarte stabilization $\beta$, and constraint curvature $\dot J v$).
+- **ZTCF (`ztcf/1`) is autonomous drift**:
+  $$a_{\mathrm{ZTCF}} = a(q, v, 0) = H f_0(q, v) - M^{-1} J^\mathsf{T} W^+ (\dot J v + \beta), \qquad f_0(q, v) = -C v - g - k(q) - D v + p$$
+  with zero active torque ($\tau = 0$), gathering every autonomous and passive term into a single drift acceleration so nothing is counted twice.
+- **Static baseline (`zvbl/1`) and legacy alias (`zvcf/1`)**: The former zero-velocity, zero-torque slice is `zvbl/1` $= a(q, 0, 0)$ (with `zvcf/1` retained solely as a read-only legacy alias of `zvbl/1`, and `zvcp/1` $= a(q, 0, \tau) = a_{\mathrm{ZVBL}} + a_{\mathrm{ZVCF}}$).
+
+Under this canonical definition, ZVCF (`zvcf/2`) is not a static droop or gravity slice. It is the direct instantaneous acceleration contribution of muscular torque. In the late downswing, $a_{\mathrm{ZVCF}}$ is not negligible; it represents the golfer's active rotational and uncocking intervention.
 
 ### 3. Instantaneous Exactness vs. Trajectory Non-Additivity
-- **Pointwise Exactness**: At any instantaneous state $(q, \dot{q})$, the linear decomposition:
+
+- **Pointwise Exactness**: At any instantaneous state $(q, v)$, the linear decomposition:
   $$a = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$$
-  is algebraically exact due to the linearity of the inverse inertia matrix $M(q)^{-1}$.
+  is algebraically exact due to the linearity of the constrained inverse-inertia operator $H = M^{-1} P_c$ (reducing to $M(q)^{-1}$ when unconstrained).
 - **Trajectory Non-Additivity**: Forward-integrated counterfactual trajectories do **not** sum:
   $$x(t) \neq x_{\mathrm{ZTCF}}(t) + x_{\mathrm{ZVCF}}(t)$$
   Nonlinear dynamic coupling prevents counterfactual paths from superimposing over time. The framework explicitly restricts additivity to the pointwise acceleration tangent space.
