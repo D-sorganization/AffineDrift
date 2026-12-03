@@ -23,8 +23,10 @@ _HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{#([^}\s]+)\})?\s*$")
 # Non-greedy so a cell such as ``**v** or **v̄**`` loses each pair of markers.
 _BOLD_SPAN_RE = re.compile(r"\*\*(.+?)\*\*")
 _DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
-# GFM block starts that end a table: heading, blockquote, list item, code fence.
-_BLOCK_START_RE = re.compile(r"^\s{0,3}(#{1,6}(\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~)")
+# GFM block starts that end a table: heading, quote, list, fence, HTML, thematic break.
+_BLOCK_START_RE = re.compile(
+    r"^ {0,3}(?:#{1,6}(?:\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~|<[!/?A-Za-z]|([-*_])(?:\s*\1){2,}\s*$)"
+)
 # GFM: a backtick fence's info string may not contain backticks (``` a ``` is inline code).
 _FENCE_RE = re.compile(r"^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 _Heading = tuple[str, str | None]

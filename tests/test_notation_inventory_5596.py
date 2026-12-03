@@ -60,22 +60,17 @@ def test_parse_collects_only_symbol_tables() -> None:
         ("### S\n\n| Symbol | Meaning |\n| x-- | --- |\n", 4),
         ("### S\n\nSymbol | Meaning\nx-- | ---\n", 4),
     ],
-    ids=[
-        "ragged",
-        "empty-symbol",
-        "truncated-no-pipe",
-        "delimiter-count",
-        "delimiter-cell",
-        "delimiter-first-cell",
-        "delimiter-pipe-less",
-    ],
+    ids="ragged empty-symbol no-pipe delimiter-count delimiter-cell first-cell pipe-less".split(),
 )
 def test_parse_rejects_malformed_tables(text: str, line: int) -> None:
     with pytest.raises(ValueError, match=f"line {line}"):
         parse(text)
 
 
-@pytest.mark.parametrize("block", ["### T", "> note | x", "- item | x", "1. item | x", "```"])
+BLOCKS = "### T;> q | x;- i | x;1. i | x;```;***;___;<!-- x | y -->;</div>".split(";")
+
+
+@pytest.mark.parametrize("block", BLOCKS)
 def test_table_ends_at_another_block_and_needs_a_symbol_table(block: str) -> None:
     assert [entry.symbol for entry in parse(SYMBOL_TABLE + f"| v | V |\n{block}\n")] == ["v"]
     with pytest.raises(ValueError, match="no symbol tables"):
