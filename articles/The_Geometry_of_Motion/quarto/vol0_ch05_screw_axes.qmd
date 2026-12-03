@@ -142,12 +142,7 @@ Let $T(t)$ give the moving body's pose in a fixed laboratory frame. Differentiat
 $$
 \widehat V_s=\dot T T^{-1},\qquad \widehat V_b=T^{-1}\dot T,
  \qquad \widehat V=\begin{bmatrix}[\omega]_\times&v\\0&0\end{bmatrix}.
-$$
-
-[]{#eq-se3_matrix}
-
-
-[]{#eq-twist_def}
+$$ {#eq-twist-def}
 
 The subscripts denote spatial and body representations of the same body motion relative to the laboratory. With $T=(R,p)$, direct multiplication gives
 $$
@@ -167,11 +162,9 @@ $$
 h=\frac{\omega\cdot v}{\|\omega\|^2},\qquad
  q=\frac{\omega\times v}{\|\omega\|^2},\qquad
  V=S\dot\theta,\quad S=\begin{bmatrix}s\\q\times s+hs\end{bmatrix}.
-$$
+$$ {#eq-screw-coordinates}
 
-[]{#eq-screw_coordinates}
-
-The vector identity $\omega\times(\omega\times v)=\omega(\omega\cdot v)-\|\omega\|^2v$ verifies the formula. Every point on this instantaneous axis has velocity $h\omega$; off-axis points have an additional rotational contribution. Thus pitch uses the axial projection of velocity, not $\|v\|/\|\omega\|$ and not clubhead speed divided by angular speed. With an independently chosen oriented joint axis, $\dot\theta$ may instead be signed.
+The vector identity $\omega\times(\omega\times v)=\omega(\omega\cdot v)-\|\omega\|^2v$ verifies @eq-screw-coordinates. Every point on this instantaneous axis has velocity $h\omega$; off-axis points have an additional rotational contribution. Thus pitch uses the axial projection of velocity, not $\|v\|/\|\omega\|$ and not clubhead speed divided by angular speed. With an independently chosen oriented joint axis, $\dot\theta$ may instead be signed.
 
 The phrase "unit screw" here means $\|s\|=1$ in the angular block for a rotational joint. It does not mean $\|S\|=1$ under an arbitrary mixed-unit six-dimensional norm. For pure translation, $\omega=0$ and $v\ne0$, one can use $S=(0,s)$ with $\|s\|=1$ and a translational joint coordinate in metres. The zero twist does not determine an instantaneous axis.
 
@@ -222,11 +215,9 @@ The angular-first adjoint is therefore
 $$
 V_A=X V_B,\qquad X=\operatorname{Ad}_{T_{AB}}
  =\begin{bmatrix}R&0\\{}[p]_\times R&R\end{bmatrix}.
-$$
+$$ {#eq-adjoint}
 
-[]{#eq-adjoint}
-
-Equivalently, $\widehat V_A=T_{AB}\widehat V_BT_{AB}^{-1}$. To check the sign of the offset term, evaluate $u_A(Rr_B+p)$: the $p\times R\omega_B$ term cancels the $R\omega_B\times p$ from point evaluation, leaving $Ru_B(r_B)$. Also $\operatorname{Ad}_{T_1T_2}=\operatorname{Ad}_{T_1}\operatorname{Ad}_{T_2}$ by matrix conjugation. For the moving body's pose, $V_s=\operatorname{Ad}_T V_b$ follows from the two derivative definitions above.
+Equivalently, $\widehat V_A=T_{AB}\widehat V_BT_{AB}^{-1}$. To check the sign of the offset term, evaluate $u_A(Rr_B+p)$: the $p\times R\omega_B$ term cancels the $R\omega_B\times p$ from point evaluation, leaving $Ru_B(r_B)$. Also $\operatorname{Ad}_{T_1T_2}=\operatorname{Ad}_{T_1}\operatorname{Ad}_{T_2}$ by matrix conjugation. For the moving body's pose, $V_s=\operatorname{Ad}_T V_b$ follows from the two derivative definitions in @eq-twist-def.
 
 Re-expression must be distinguished from changing the physical observer. If A and B themselves move relative to each other, differentiating point coordinates gives extra frame-motion terms:
 $$
@@ -251,9 +242,7 @@ A collection of forces $f_i$ applied at positions $r_i$ and free couples $c_i$, 
 $$
 F=\begin{bmatrix}n\\f\end{bmatrix},\qquad
  f=\sum_i f_i,\quad n=\sum_i(r_i\times f_i+c_i).
-$$
-
-[]{#eq-wrench_def}
+$$ {#eq-wrench-def}
 
 A couple has a moment independent of the chosen origin; the moment of a nonzero resultant force generally changes with origin. Wrenches form the dual space $\mathfrak{se}(3)^*$ under the power pairing. A list of six components is not a reason to identify a wrench with a twist in $\mathfrak{se}(3)$. The distinction fixes the correct transformation law.
 
@@ -315,17 +304,13 @@ The cross-product identity verifies this decomposition. On that line the remaini
 Here is a constructive proof. A proper rotation with $R\ne I$ has an invariant unit direction $s$ and rotates its perpendicular plane by a nonzero angle modulo $2\pi$. Resolve the displacement and define its pitch as
 $$
 d=s^Tp,\qquad p_\perp=p-ds,\qquad h=d/\theta.
-$$
-
-[]{#eq-chasles_pitch}
+$$ {#eq-chasles-pitch}
 
 Because $s^T(I-R)=0$, any solution of $p=(I-R)q+ds$ must have this axial displacement. Restricted to $s^\perp$, the map $I-R$ is invertible. Choose $q\perp s$ and solve
 $$
 (I-R)q=p_\perp,\qquad
  q=\frac12p_\perp+\frac12\cot(\theta/2)\,s\times p_\perp.
-$$
-
-[]{#eq-chasles_axis_point}
+$$ {#eq-chasles-axis-point}
 
 To verify the inverse, put $Jx=s\times x$ on the perpendicular plane, where $J^2=-I$. Rodrigues' formula there is $R=\cos\theta I+\sin\theta J$. Multiplying $[(1-\cos\theta)I-\sin\theta J]$ by $\tfrac12[I+\cot(\theta/2)J]$ gives $I$. This proves the displayed expression, including its cross-product sign. There is no additional cross product outside the restricted inverse.
 
@@ -349,15 +334,7 @@ For loads acting on one rigid body, substitute the velocity field into the sum o
 $$
 P=\sum_i\{f_i\cdot[v+\omega\times r_i]+c_i\cdot\omega\}
  =f\cdot v+n\cdot\omega=F^TV.
-$$
-
-[]{#eq-power}
-
-
-[]{#eq-wrench_twist_power}
-
-
-[]{#eq-wrench_twist_pairing}
+$$ {#eq-wrench-twist-power}
 
 The scalar triple-product identity converts $f_i\cdot(\omega\times r_i)$ into $(r_i\times f_i)\cdot\omega$. This derivation explains why force and moment must share a reference convention with the twist. Evaluating the linear part at the center of mass while leaving the moment about the grip would omit or double-count a term.
 
