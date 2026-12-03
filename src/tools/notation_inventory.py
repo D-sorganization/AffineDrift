@@ -25,6 +25,8 @@ _HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{#([^}\s]+)\})?\s*$")
 # Non-greedy so a cell such as ``**v** or **v̄**`` loses each pair of markers.
 _BOLD_SPAN_RE = re.compile(r"\*\*(.+?)\*\*")
 _DELIMITER_CELL_RE = re.compile(r"^:?-+:?$")
+# GFM block starts that end a table: heading, blockquote, list item, code fence.
+_BLOCK_START_RE = re.compile(r"^\s{0,3}(#{1,6}(\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~)")
 _Heading = tuple[str, str | None]
 
 
@@ -54,10 +56,10 @@ def _cells(line: str) -> list[str]:
 def _is_separator(line: str) -> bool:
     """Return True for a line shaped like a GFM delimiter row (``| --- | :-: |``).
 
-    Only the first cell is inspected here; ``_check_delimiter`` validates the rest
-    so a malformed delimiter fails loudly instead of hiding the table.
+    Any one delimiter-shaped cell qualifies; ``_check_delimiter`` then validates
+    every cell, so a malformed delimiter fails loudly instead of hiding the table.
     """
-    return _is_row(line) and line.strip().lstrip("|").strip().startswith(("-", ":-"))
+    return _is_row(line) and any(_DELIMITER_CELL_RE.match(cell) for cell in _cells(line))
 
 
 def _check_delimiter(lines: list[str], start: int, header: list[str]) -> None:
@@ -85,11 +87,11 @@ def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) 
 def _table_rows(lines: list[str], start: int) -> int:
     """Return the index just past the table whose header is at ``start``.
 
-    As in GFM, the table runs to the first blank line or heading, so a body line
-    without a pipe is a (ragged) row rather than a silent end of the table.
+    As in GFM, the table runs to the first blank line or other block start, so a
+    body line without a pipe is a (ragged) row rather than a silent end of the table.
     """
     end = start + 2
-    while end < len(lines) and lines[end].strip() and not _HEADING_RE.match(lines[end]):
+    while end < len(lines) and lines[end].strip() and not _BLOCK_START_RE.match(lines[end]):
         end += 1
     return end
 
