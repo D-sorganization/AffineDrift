@@ -214,6 +214,7 @@ def test_invalid_reference_metadata_fails_the_render(metadata: str, message: str
         ("pages/notation.qmd", "TechArticle"),
         ("pages/upstreamdrift-engine-protocol.qmd", "TechArticle"),
         ("pages/parameters.qmd", "TechArticle"),
+        ("models/golf-model-maps.qmd", "TechArticle"),
         ("pages/glossary.qmd", "DefinedTermSet"),
     ],
 )
@@ -236,3 +237,20 @@ def test_parameters_reference_cites_its_machine_readable_source() -> None:
     assert blob + "data/canonical_parameters.json" in citations
     assert blob + "scripts/check_parameters.py" in citations
     assert all(url.startswith("https://") for url in citations)
+
+
+def test_golf_model_maps_cite_machine_readable_maps_and_the_pinned_provider() -> None:
+    """#5596 criterion 3: the model maps link the generated map data and the pinned UD tree."""
+    text = (ROOT / "models/golf-model-maps.qmd").read_text(encoding="utf-8")
+    _, frontmatter, body = text.split("---", 2)
+    citations = yaml.safe_load(frontmatter)["schema-citations"]
+    blob = "https://github.com/D-sorganization/AffineDrift/blob/main/"
+    for path in (
+        "data/upstreamdrift_golf_models/manifest.json",
+        "data/upstreamdrift_golf_models/generated/mujoco_maps.json",
+        "scripts/generate_golf_model_maps.py",
+    ):
+        assert blob + path in citations
+    provider = [url for url in citations if "/UpstreamDrift/tree/" in url]
+    assert len(provider) == 1, "cite exactly one pinned UpstreamDrift tree"
+    assert provider[0] in body, "the cited provider pin must match the pin stated on the page"
