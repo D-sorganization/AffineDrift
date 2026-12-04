@@ -260,10 +260,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** d-sorggeneralagent
 - **Issue:** #5932
 - **Branch:** docs/ad-dec8-owner-decision-sheet
-- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936
 - **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
 - **Started:** 2026-12-04
-- **Last verified:** 2026-12-04 (`804f7a80`; collated from changes/5932-evaluate-population-generalization-outco.md)
+- **Last verified:** 2026-12-04 (`0d7f2bb4`; collated from changes/5932-keep-the-actuation-map-in-the-unconstrai.md)
 - **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
 - **Next step:** Independent exact-head review. Leave auto-merge unarmed.
 
@@ -494,10 +494,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5602
 - **Branch:** cursor/gom-notation-harmonise-dd74
-- **PR:** #5681, #5764, #5873, #5903
+- **PR:** #5681, #5764, #5873, #5903, #5941
 - **Paths:** see #5681
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`b30e4368`; collated from changes/5602-volume2-bias-h.md)
+- **Last verified:** 2026-12-04 (`308c446c`; collated from changes/5602-gom-constraint-symbols.md)
 - **Summary:** Harmonise Geometry of Motion notation with NOTATION.md: constrained symbols, transverse coordinates, chapter notation notes.
 - **Next step:** Merge after CI green; ch03b operational-inertia prose uses K_c.
 
@@ -533,10 +533,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5596
 - **Branch:** cursor/agent-readiness-5596-3da0
-- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944
+- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944, #5956
 - **Paths:** see #5662
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`bd165e1b`; collated from changes/5596-generate-data-agent-notation-inventory-j.md)
+- **Last verified:** 2026-12-04 (`7800cd07`; collated from changes/5596-export-techarticle-json-ld-on-the-golf-m.md)
 - **Summary:** Add llms.txt agent entry point, extend symbol registry v2 from NOTATION.md, and CI freshness gates.
 - **Next step:** Merge after CI green.
 
@@ -1970,10 +1970,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5597
 - **Branch:** merged via #5680
-- **PR:** #5680, #5765, #5846, #5874, #5902, #5943
+- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955
 - **Paths:** see #5680
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`ee676ba2`; collated from changes/5597-pog-motor-symbols.md)
+- **Last verified:** 2026-12-04 (`c6cd2a09`; collated from changes/5597-physics-of-golf-ch-30-30b-constraint-jac.md)
 - **Summary:** Harmonise PoG ch08/ch10/ch25 notation with NOTATION.md; extend notation gate
 - **Next step:** Shipped in PR #5680.
 
