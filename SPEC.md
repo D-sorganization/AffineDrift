@@ -232,6 +232,8 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-04 | #5950 | Evaluate population generalization outcomes dynamically and label participant range descriptively (EVID-01, EVID-02) |
+| 2026-12-04 | #5562 | Lie-group SO(3) trivialisations, chart checks, and part-1 prose. |
 | 2026-12-04 | #5935 | Correct the flexible-pendulum cross inertia so it follows the placement derivative. |
 | 2026-12-04 | #5946 | Reconcile and deadline-order Dec 8 owner decision sheet with Dec 10 companion bundle |
 | 2026-12-04 | #5948 | Harden companion installer and verifier fail-closed checks (A6.1) |

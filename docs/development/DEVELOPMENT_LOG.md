@@ -241,16 +241,29 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5186 · Lie-Group SO(3) Trivialisations, Chart Checks, and Part-1 Prose.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5186
+- **Branch:** cursor/5186-lie-so3-tangent-3977
+- **PR:** #5562
+- **Paths:** see #5562
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`3b64b444`; collated from changes/5186-lie-group-so-3-trivialisations-chart-che.md)
+- **Summary:** Lie-group SO(3) trivialisations, chart checks, and part-1 prose.
+- **Next step:** Publication gate review; merge after panel sign-off.
+
 ### DL-#5932 · Dec 8 Owner Decision Sheet
 
 - **State:** in_review
 - **Owner:** d-sorggeneralagent
 - **Issue:** #5932
 - **Branch:** docs/ad-dec8-owner-decision-sheet
-- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950
 - **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
 - **Started:** 2026-12-04
-- **Last verified:** 2026-12-04 (`b78012fa`; collated from changes/5932-th01-cross-inertia.md)
+- **Last verified:** 2026-12-04 (`804f7a80`; collated from changes/5932-evaluate-population-generalization-outco.md)
 - **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
 - **Next step:** Independent exact-head review. Leave auto-merge unarmed.
 
