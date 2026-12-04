@@ -533,10 +533,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5596
 - **Branch:** cursor/agent-readiness-5596-3da0
-- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944
+- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944, #5956
 - **Paths:** see #5662
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`bd165e1b`; collated from changes/5596-generate-data-agent-notation-inventory-j.md)
+- **Last verified:** 2026-12-04 (`7800cd07`; collated from changes/5596-export-techarticle-json-ld-on-the-golf-m.md)
 - **Summary:** Add llms.txt agent entry point, extend symbol registry v2 from NOTATION.md, and CI freshness gates.
 - **Next step:** Merge after CI green.
 
@@ -1970,10 +1970,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5597
 - **Branch:** merged via #5680
-- **PR:** #5680, #5765, #5846, #5874, #5902, #5943
+- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955
 - **Paths:** see #5680
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`ee676ba2`; collated from changes/5597-pog-motor-symbols.md)
+- **Last verified:** 2026-12-04 (`c6cd2a09`; collated from changes/5597-physics-of-golf-ch-30-30b-constraint-jac.md)
 - **Summary:** Harmonise PoG ch08/ch10/ch25 notation with NOTATION.md; extend notation gate
 - **Next step:** Shipped in PR #5680.
 
