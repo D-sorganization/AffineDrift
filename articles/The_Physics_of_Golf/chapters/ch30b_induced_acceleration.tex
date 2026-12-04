@@ -46,49 +46,49 @@ Net joint moments inferred from inverse dynamics are not individual muscle force
 The choice of boundary matters equally. A grip wrench is external to a club-only model and internal to a combined golfer--club model. Counting it as both a specified load and a separately solved internal reaction duplicates the same interaction. The reader must be able to trace every force to one place in the accounting.
 
 \subsection{Constraints Add a Baseline}
-Suppose a smooth, fixed contact mode imposes independent acceleration constraints \(A\ddot q=b\). For a stationary holonomic constraint \(\phi(q)=0\), \(A=\partial\phi/\partial q\) and \(b=-\dot A v\). The state must already satisfy the position and velocity constraints. With the reaction convention \(A^{\mathsf T}\lambda\), solve
+Suppose a smooth, fixed contact mode imposes independent acceleration constraints \(J_c\ddot q=b\). For a stationary holonomic constraint \(\phi(q)=0\), \(J_c=\partial\phi/\partial q\) and \(b=-\dot J_c v\). The state must already satisfy the position and velocity constraints. With the reaction convention \(J_c^{\mathsf T}\lambda\), solve
 \[
  \begin{aligned}
- M\ddot q&=Q+A^{\mathsf T}\lambda,\\
- A\ddot q&=b.
+ M\ddot q&=Q+J_c^{\mathsf T}\lambda,\\
+ J_c\ddot q&=b.
  \end{aligned}
 \]
-Substitution yields the Schur complement \(W=AM^{-1}A^{\mathsf T}\) and
+Substitution yields the Schur complement \(K_c=J_cM^{-1}J_c^{\mathsf T}\) and
 \[
  \begin{aligned}
- \lambda&=W^{-1}(b-AM^{-1}Q),\\
- P&=M^{-1}-M^{-1}A^{\mathsf T}W^{-1}AM^{-1},\\
- a_c&=M^{-1}A^{\mathsf T}W^{-1}b,\\
- \ddot q&=PQ+a_c.
+ \lambda&=K_c^{-1}(b-J_cM^{-1}Q),\\
+ \mathcal H_M&=M^{-1}-M^{-1}J_c^{\mathsf T}K_c^{-1}J_cM^{-1},\\
+ a_c&=M^{-1}J_c^{\mathsf T}K_c^{-1}b,\\
+ \ddot q&=\mathcal H_MQ+a_c.
  \end{aligned}
 \]
-These formulas assume positive-definite \(M\) and full row rank of \(A\). Redundant constraints require a consistent rank treatment, not an unexplained inverse of a singular matrix. Quaternion coordinates also require their proper velocity map; the simplifying convention \(v=\dot q\) is not universal.
+These formulas assume positive-definite \(M\) and full row rank of \(J_c\). Redundant constraints require a consistent rank treatment, not an unexplained inverse of a singular matrix. Quaternion coordinates also require their proper velocity map; the simplifying convention \(v=\dot q\) is not universal.
 
-The force-to-acceleration map is \textbf{affine}, because \(a_c\) need not vanish. The correct partition is \(\ddot q=\sum_k PQ_k+a_c\): count the baseline once. Each source increment satisfies \(A(PQ_k)=0\), whereas \(Aa_c=b\). Solving a full constrained problem for every isolated force and summing those solutions would count the curvature baseline repeatedly. Although \(P\) is symmetric positive semidefinite, it is not generally an idempotent Euclidean projection; it has inverse-inertia units.
+The force-to-acceleration map is \textbf{affine}, because \(a_c\) need not vanish. The correct partition is \(\ddot q=\sum_k \mathcal H_MQ_k+a_c\): count the baseline once. Each source increment satisfies \(J_c(\mathcal H_MQ_k)=0\), whereas \(J_ca_c=b\). Solving a full constrained problem for every isolated force and summing those solutions would count the curvature baseline repeatedly. Although \(\mathcal H_M\) is symmetric positive semidefinite, it is not generally an idempotent Euclidean projection; it has inverse-inertia units.
 
-For example, a 2 kg particle at \(q=(1,0)\) m on a fixed 1 m circular guide has velocity \(v=(0,3)\) m/s. Taking \(A=(1,0)\), the acceleration constraint is \(\ddot q_x=-9\) m/s\(^2\). The solution is
+For example, a 2 kg particle at \(q=(1,0)\) m on a fixed 1 m circular guide has velocity \(v=(0,3)\) m/s. Taking \(J_c=(1,0)\), the acceleration constraint is \(\ddot q_x=-9\) m/s\(^2\). The solution is
 \[
  \ddot q=(-9,F_y/2)^{\mathsf T},\qquad \lambda=-18-F_x.
 \]
 The radial acceleration is present even with zero applied force, while changing \(F_x\) changes the reaction. This is a bilateral guide example. A unilateral contact must also pass its reaction-sign and friction-capacity conditions. If the required contact cannot persist, the active mode must change and this frozen operator no longer describes the realizable response.
 
 \subsection{From Joint Acceleration to Clubhead Acceleration}
-Let \(p(q)\) be a point expressed in a fixed inertial frame and \(J=\partial p/\partial q\). Then
+Let \(p(q)\) be a point expressed in a fixed inertial frame and \(J_p=\partial p/\partial q\). Then
 \[
- \ddot p=J\ddot q+\dot Jv
-         =\sum_k JPQ_k+Ja_c+\dot Jv.
+ \ddot p=J_p\ddot q+\dot J_pv
+         =\sum_k J_p\mathcal H_MQ_k+J_pa_c+\dot J_pv.
 \]
 The last term is the kinematic curvature of the output map. Joint angular acceleration can be zero while a rotating clubhead has substantial centripetal acceleration. Thus a joint-coordinate ledger cannot simply be renamed a clubhead-acceleration ledger.
 
-For two force choices at the \emph{same} state and mode, the baseline cancels: \(\Delta\ddot p=JP\Delta Q\). This is often the clearest sensitivity to report. Use a feasible reference load when zero force would violate the contact conditions. For clubhead speed, project the total acceleration along its velocity: \(\dot s=\hat v_p^{\mathsf T}\ddot p\) when \(s=\|\dot p\|>0\). A large acceleration normal to motion bends the path without increasing speed at that instant. At zero speed this unit-tangent formula is undefined.
+For two force choices at the \emph{same} state and mode, the baseline cancels: \(\Delta\ddot p=J_p\mathcal H_M\Delta Q\). This is often the clearest sensitivity to report. Use a feasible reference load when zero force would violate the contact conditions. For clubhead speed, project the total acceleration along its velocity: \(\dot s=\hat v_p^{\mathsf T}\ddot p\) when \(s=\|\dot p\|>0\). A large acceleration normal to motion bends the path without increasing speed at that instant. At zero speed this unit-tangent formula is undefined.
 
 \subsection{Connection to the Control-Affine Framework}
 \label{sec:iaa_affine_connection}
 When \(Q=Q_0(q,v)+B(q)u\), the local constrained equations give
 \[
  \frac{d}{dt}\begin{bmatrix}q\\v\end{bmatrix}
- =\underbrace{\begin{bmatrix}v\\PQ_0+a_c\end{bmatrix}}_{f(x)}
- +\underbrace{\begin{bmatrix}0\\PB\end{bmatrix}}_{G(x)}u.
+ =\underbrace{\begin{bmatrix}v\\\mathcal H_MQ_0+a_c\end{bmatrix}}_{f(x)}
+ +\underbrace{\begin{bmatrix}0\\\mathcal H_MB\end{bmatrix}}_{G(x)}u.
 \]
 IAA and affine control share this frozen-state input map when they describe the same plant and input. The drift includes the kinematic block \(v\), all retained autonomous forces and the constraint baseline. It is not just a velocity-dependent torque. Passive tissue forces and muscle activation or tendon states can enlarge the autonomous system. A generalized-moment input is not interchangeable with neural excitation; whether the enlarged plant is affine in that excitation must be derived from its actuator equations.
 
@@ -104,7 +104,7 @@ Write \(H=M^{-1}\) in the unconstrained case. For a two-coordinate torque increm
  =\begin{bmatrix}H_{11}\delta\tau_1\\H_{21}\delta\tau_1\end{bmatrix}.
  \label{eq:iaa_coupling}
 \end{equation}
-Off-diagonal entries allow remote acceleration. They are often nonzero, but physical connection does not guarantee a nonzero response at every coordinate in every posture. The analogous constrained map is \(P\), and the physical point response uses \(JP\).
+Off-diagonal entries allow remote acceleration. They are often nonzero, but physical connection does not guarantee a nonzero response at every coordinate in every posture. The analogous constrained map is \(\mathcal H_M\), and the physical point response uses \(J_p\mathcal H_M\).
 
 Consider two uniform planar rods, each of length 1 m and mass 1 kg, pinned at the proximal end. Their center-of-mass inertias are \(1/12\) kg m\(^2\). Let \(q_1\) measure the first rod from vertically downward, and \(q_2\) the second rod relative to the first. The mass matrix, in kg m\(^2\), is
 \[
@@ -233,7 +233,7 @@ Use closure as a necessary implementation check: the sum must match a separate c
 \label{sec:superposition_limits}
 Three distinct results should remain distinguishable. An \emph{instantaneous decomposition} explains one calculated acceleration under a stated partition. A \emph{local sensitivity} reports the change in an output for a small feasible input change at that state. A \emph{trajectory intervention} predicts a changed motion after integrating a specified counterfactual. The first does not supply the third; the second remains local to its contact mode.
 
-There is also a distinction between acceleration authority and energetic cost. Two postures can have different \(JPB\) maps for the same generalized input while requiring different muscle forces, activation, stability margins and contact reactions. A favorable gain alone therefore does not prove reduced human effort, safety or superior technique. Those are additional outputs with additional evidence requirements.
+There is also a distinction between acceleration authority and energetic cost. Two postures can have different \(J_p\mathcal H_MB\) maps for the same generalized input while requiring different muscle forces, activation, stability margins and contact reactions. A favorable gain alone therefore does not prove reduced human effort, safety or superior technique. Those are additional outputs with additional evidence requirements.
 
 \section{Summary}
 \label{sec:iaa_summary}
