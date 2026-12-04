@@ -1,6 +1,6 @@
 {
   "schema_version": "affinedrift.evidence-presentation/v1",
-  "generated_on": "2026-12-03",
+  "generated_on": "2026-12-04",
   "entities": [
     {
       "accessible_label": "Evidence state for DCR Is Not a Reachability Certificate: Mathematical Identity (Adjudicated). Tier: mathematical_identity.",
@@ -549,13 +549,13 @@
       "source_url": "/data/trust/claim_registry.json#ad-ztcf-001"
     },
     {
-      "accessible_label": "Evidence state for Pointwise ZVCF Names the Control Operand $M^{-1}\\tau$ at Zero Velocity: Qualified Simulation (Not Reviewed). Tier: qualified_simulation.",
+      "accessible_label": "Evidence state for Pointwise ZVCF (`zvcf/2`) Names the Control Operand $H B\\tau$: Qualified Simulation (Not Reviewed). Tier: qualified_simulation.",
       "authority_boundary": "Presentation cannot promote a claim or infer human, coaching, clinical, equipment, design, causal, or population authority.",
       "does_not_establish": [
         "Does not establish universal human execution invariance",
         "Does not establish clinical, coaching, or equipment design prescription",
-        "Falsified if: A declared achieved state at which the documented ZVCF control operand $M^{-1}\\tau$ disagrees with the plant affine map at $\\dot q=0$ under the stated conventions.",
-        "Falsified if: Site prose or generated trust panels describe ZVCF as a zero-input configuration bias or as a static holding torque rather than the control operand."
+        "Falsified if: A declared achieved state on a fixed constraint branch at which $H B\\tau$ disagrees with $a(q,v,\\tau)-a(q,v,0)$ or breaks $a_{\\mathrm{ZTCF}}+a_{\\mathrm{ZVCF}}=a_{\\mathrm{full}}$.",
+        "Falsified if: Site prose or generated trust panels describe ZVCF as a zero-input configuration bias (`zvbl/1`) or as a static holding torque rather than the `zvcf/2` control operand."
       ],
       "entity_id": "ad-zvcf-001",
       "establishes": [
@@ -564,16 +564,16 @@
       "evidence_origin": "computational",
       "kind": "claim",
       "limitations": [
-        "ZVCF is a pointwise diagnostic at a fixed achieved state; forward-integrated ZTCF and ZVCF trajectories do not generally sum.",
-        "Gravity exclusion from the control operand is a protocol convention; the drift operand still carries the full bias load $h(q,\\dot q,z;p)$.",
-        "Reaction-level ground models may define a distinct zero-velocity reaction evaluation that must not be abbreviated as the site-wide ZVCF control operand."
+        "ZVCF (`zvcf/2`) is a pointwise diagnostic at a fixed achieved state; forward-integrated ZTCF and ZVCF trajectories do not generally sum.",
+        "Zeroing velocity and gravity alone does not isolate `zvcf/2` when elastic recoil $k(q)$, preload $p$, or active constraints are present (TH-04); all autonomous drift terms belong strictly to `ztcf/1`.",
+        "Reaction-level ground models or static baselines (`zvbl/1`, legacy `zvcf/1`) are distinct diagnostics that must not be abbreviated as canonical `zvcf/2`."
       ],
       "next_gate": "Re-run notation guard tests and regenerate trust panels after any edit to NOTATION.md ZVCF wording or claim ad-zvcf-001.",
       "source_revision": "524c28926f364631ed06b15be9c6fdf440acce64",
       "state_badge_class": "badge-qualified-simulation",
       "state_label": "Qualified Simulation (Not Reviewed)",
       "tier": "qualified_simulation",
-      "title": "Pointwise ZVCF Names the Control Operand $M^{-1}\\tau$ at Zero Velocity",
+      "title": "Pointwise ZVCF (`zvcf/2`) Names the Control Operand $H B\\tau$",
       "source_url": "/data/trust/claim_registry.json#ad-zvcf-001"
     },
     {
