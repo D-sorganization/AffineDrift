@@ -494,10 +494,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5602
 - **Branch:** cursor/gom-notation-harmonise-dd74
-- **PR:** #5681, #5764, #5873, #5903
+- **PR:** #5681, #5764, #5873, #5903, #5941
 - **Paths:** see #5681
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`b30e4368`; collated from changes/5602-volume2-bias-h.md)
+- **Last verified:** 2026-12-04 (`308c446c`; collated from changes/5602-gom-constraint-symbols.md)
 - **Summary:** Harmonise Geometry of Motion notation with NOTATION.md: constrained symbols, transverse coordinates, chapter notation notes.
 - **Next step:** Merge after CI green; ch03b operational-inertia prose uses K_c.
 
