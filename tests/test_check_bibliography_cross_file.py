@@ -11,11 +11,18 @@ from pathlib import Path
 from typing import Any
 
 from scripts.check_bibliography_cross_file import (
+    BASELINE_CASE_COLLISIONS,
+    BIBS,
     STANDALONE_LINKED,
+    bib_files_in_repo,
     braced_field,
+    case_collision_groups,
+    divergent_case_collisions,
     duplicate_dois,
     entries,
+    main,
     signature,
+    within_file_duplicates,
 )
 
 
@@ -199,3 +206,111 @@ class TestDuplicateDois:
         repo = Path(__file__).resolve().parent.parent
         for rel in STANDALONE_LINKED:
             assert (repo / rel).is_file(), rel
+
+
+class TestWithinFileDuplicates:
+    """A key defined twice in one file resolves to whichever entry parses last.
+
+    ``entries()`` returns a dict, so the collision is invisible to every
+    field-level comparison -- the file itself reports one key while carrying
+    two entries, which may describe different works.
+    """
+
+    def test_finds_a_repeated_key(self, tmp_path: Path) -> None:
+        path = tmp_path / "refs.bib"
+        path.write_text(
+            "@article{k,\n  title = {First},\n  year = {2001}\n}\n\n"
+            "@book{k,\n  title = {Second},\n  year = {2002}\n}\n",
+            encoding="utf-8",
+        )
+        assert within_file_duplicates(path) == {"k": 2}
+
+    def test_unique_keys_are_not_reported(self, tmp_path: Path) -> None:
+        path = tmp_path / "refs.bib"
+        path.write_text(
+            "@article{alpha,\n  title = {First},\n  year = {2001}\n}\n\n"
+            "@book{beta,\n  title = {Second},\n  year = {2002}\n}\n",
+            encoding="utf-8",
+        )
+        assert within_file_duplicates(path) == {}
+
+    def test_no_repo_bib_defines_a_key_twice(self) -> None:
+        """Verified clean on 2026-12-04 (Expert Panel th_df9cc38016f4); keep it so."""
+        offenders = {
+            path.relative_to(Path(__file__).resolve().parent.parent).as_posix()
+            for path in bib_files_in_repo()
+            if within_file_duplicates(path)
+        }
+        assert not offenders, f"within-file duplicate keys: {sorted(offenders)}"
+
+
+class TestCaseInsensitiveCollisions:
+    """Pandoc resolves citation keys case-insensitively, so @Foo2000 and
+    @foo2000 in files loaded together are the *same* key at render time and
+    resolve to whichever file the load order puts first. The exact-spelling
+    comparison above cannot see the pair, so this check groups by casefolded
+    key and reports groups whose members disagree about the work.
+    """
+
+    def test_divergent_spellings_form_a_collision_group(self, tmp_path: Path) -> None:
+        first = tmp_path / "a.bib"
+        second = tmp_path / "b.bib"
+        first.write_text(
+            "@article{Foo2000,\n  title = {Alpha Paper},\n  year = {2000}\n}\n",
+            encoding="utf-8",
+        )
+        second.write_text(
+            "@article{foo2000,\n  title = {Beta Paper},\n  year = {2000}\n}\n",
+            encoding="utf-8",
+        )
+        groups = case_collision_groups([first, second])
+        assert list(groups) == ["foo2000"]
+        assert divergent_case_collisions(groups, baseline=frozenset()) == groups
+
+    def test_matching_spellings_are_a_group_but_not_divergent(self, tmp_path: Path) -> None:
+        first = tmp_path / "a.bib"
+        second = tmp_path / "b.bib"
+        first.write_text(
+            "@article{Foo2000,\n  title = {Alpha Paper},\n  year = {2000}\n}\n",
+            encoding="utf-8",
+        )
+        second.write_text(
+            "@article{foo2000,\n  title = {alpha\n           paper},\n  year = {2000}\n}\n",
+            encoding="utf-8",
+        )
+        groups = case_collision_groups([first, second])
+        assert list(groups) == ["foo2000"]
+        assert divergent_case_collisions(groups, baseline=frozenset()) == {}
+
+    def test_single_spelling_is_not_a_group(self, tmp_path: Path) -> None:
+        first = tmp_path / "a.bib"
+        first.write_text(
+            "@article{Foo2000,\n  title = {Alpha Paper},\n  year = {2000}\n}\n",
+            encoding="utf-8",
+        )
+        assert case_collision_groups([first]) == {}
+
+    def test_baseline_freezes_the_divergences_without_hiding_them(self) -> None:
+        """The frozen baseline must equal the repo's real divergences, group for group.
+
+        An honest freeze: a new divergent collision fails, and quietly removing
+        or rewording a baselined entry fails too, because the inventory here is
+        the current truth (Expert Panel th_df9cc38016f4, 2026-12-04). Resolving
+        each baselined group needs a human call on which work each citing page
+        meant -- out of scope for mechanical hygiene -- so the baseline is only
+        ever allowed to shrink deliberately.
+        """
+        groups = case_collision_groups([path for path in BIBS if path.is_file()])
+        observed = {
+            frozenset({key for _, key, _ in members})
+            for members in divergent_case_collisions(groups, baseline=frozenset()).values()
+        }
+        assert observed == set(BASELINE_CASE_COLLISIONS)
+
+    def test_repo_has_no_divergent_collision_outside_the_baseline(self) -> None:
+        groups = case_collision_groups([path for path in BIBS if path.is_file()])
+        assert divergent_case_collisions(groups) == {}
+
+    def test_main_passes_on_the_current_repo(self) -> None:
+        """The CI gate runs main(); the added checks must keep it green today."""
+        assert main() == 0

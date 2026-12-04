@@ -56,6 +56,15 @@ and is what ``check_bibliography_metadata.py`` is for. This is the offline half
 -- it only asks whether the files agree with each other, which is fast enough to
 gate every push.
 
+Two blind spots in that offline half were found auditing citation-key hygiene
+(Expert Panel thread th_df9cc38016f4, 2026-12-04); both hid behind exact
+spelling. A key defined twice *inside one file* never reached any comparison,
+because ``entries`` folds the file to a dict keeping the last copy. And
+``Zajac1989``/``zajac1989`` in files loaded together are *one* key to pandoc,
+which folds case when resolving citations -- four such pairs turn out to
+describe genuinely different papers, each a silent first-load-wins misprint
+waiting for the bibliography order to change (see ``BASELINE_CASE_COLLISIONS``).
+
 Comparison is on title and year, normalised to lowercase alphanumerics, so line
 wrapping and punctuation do not matter. ``golf_physics.bib`` wraps titles across
 three lines where ``geometry_of_motion.bib`` keeps them on one; an earlier
@@ -63,15 +72,18 @@ version of this comparison reported 16 false differences for exactly that
 reason, and every one dissolved once fields were read by brace matching rather
 than by a single-line regex.
 
-Exits 0 when every shared key agrees and no non-exempt DOI is duplicated, 1
-otherwise.
+Exits 0 when every shared key agrees, no non-exempt DOI is duplicated, no file
+defines a key twice and no divergent case-collision sits outside the frozen
+baseline; 1 otherwise.
 """
 
 from __future__ import annotations
 
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -109,6 +121,31 @@ def label(path: Path) -> str:
     return path.relative_to(REPO).as_posix()
 
 
+# Divergent case-colliding key groups inventoried across BIBS on 2026-12-04 by
+# the ad-bib-qwen lane (Expert Panel thread th_df9cc38016f4). Four of the six
+# pair genuinely different works under one casefolded key: Zajac1989 ("Muscle
+# and tendon..." vs "Determining muscle's force..."), Sprigings2000 (shaft
+# flexibility vs wrist torque), Tinmark2010 (a review vs the kinematic-sequence
+# paper) and Miura2001 (two parametric-acceleration papers). Cochran1968 is one
+# book recorded with and without its reprint subtitle and LynchParkWrenches is
+# one chapter whose copies disagree only on whether the year field is filled.
+# Renaming a spelling means deciding which work each citing page meant, and
+# several copies sit in locked publication sources -- a human call, not a
+# mechanical one. This baseline freezes today's truth so the gate can run now;
+# it may only shrink deliberately, never gain an entry to silence a new hit.
+BASELINE_CASE_COLLISIONS: frozenset[frozenset[str]] = frozenset(
+    {
+        frozenset({"Cochran1968", "cochran1968"}),
+        frozenset({"LynchParkWrenches", "lynchParkWrenches"}),
+        frozenset({"Miura2001", "miura2001"}),
+        frozenset({"Sprigings2000", "sprigings2000"}),
+        frozenset({"Tinmark2010", "tinmark2010"}),
+        frozenset({"Zajac1989", "zajac1989"}),
+    }
+)
+
+CaseMember = tuple[Path, str, dict[str, str]]
+
 ENTRY = re.compile(r"^\s*@(\w+)\s*\{\s*([^,\s]+)\s*,", re.M)
 
 
@@ -136,20 +173,54 @@ def braced_field(body: str, name: str) -> str:
     return re.sub(r"\s+", " ", body[match.end() : index - 1]).strip()
 
 
-def entries(path: Path) -> dict[str, dict[str, str]]:
-    """Return ``{key: {'title': ..., 'year': ..., 'doi': ...}}`` for one .bib file."""
+def parse_entries(path: Path) -> list[tuple[str, dict[str, str]]]:
+    """Return ``(key, fields)`` for every entry in file order, duplicates kept.
+
+    The list view exists because ``entries`` folds a repeated key to its last
+    copy; the duplicate has to be seen before the fold, not after.
+    """
     text = path.read_text(encoding="utf-8", errors="replace")
-    found: dict[str, dict[str, str]] = {}
     matches = list(ENTRY.finditer(text))
+    parsed: list[tuple[str, dict[str, str]]] = []
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
         body = text[match.start() : end]
-        found[match.group(2)] = {
-            "title": braced_field(body, "title"),
-            "year": braced_field(body, "year"),
-            "doi": braced_field(body, "doi").strip().lower().rstrip("."),
-        }
-    return found
+        parsed.append(
+            (
+                match.group(2),
+                {
+                    "title": braced_field(body, "title"),
+                    "year": braced_field(body, "year"),
+                    "doi": braced_field(body, "doi").strip().lower().rstrip("."),
+                },
+            )
+        )
+    return parsed
+
+
+def entries(path: Path) -> dict[str, dict[str, str]]:
+    """Return ``{key: {'title': ..., 'year': ..., 'doi': ...}}`` for one .bib file."""
+    return dict(parse_entries(path))
+
+
+def within_file_duplicates(path: Path) -> dict[str, int]:
+    """Keys defined more than once inside one file, mapped to their count."""
+    counts = Counter(key for key, _ in parse_entries(path))
+    return {key: count for key, count in counts.items() if count > 1}
+
+
+def bib_files_in_repo() -> list[Path]:
+    """Every ``.bib`` in the checkout, hidden directories excluded.
+
+    Wider than BIBS on purpose: a file that is not loaded today can be wired
+    into a page tomorrow, and a key defined twice breaks whichever build claims
+    it.
+    """
+    return sorted(
+        path
+        for path in REPO.rglob("*.bib")
+        if not any(part.startswith(".") for part in path.relative_to(REPO).parts)
+    )
 
 
 def signature(fields: dict[str, str]) -> str:
@@ -179,7 +250,120 @@ def duplicate_dois(
     return violations
 
 
-def main() -> int:
+def case_collision_groups(paths: Iterable[Path]) -> dict[str, list[CaseMember]]:
+    """Entries whose keys differ only by case, grouped under the casefolded key.
+
+    Pandoc resolves citation keys case-insensitively, so ``@Foo2000`` in one
+    loaded file and ``@foo2000`` in another are *one* key at render time,
+    decided by load order -- the exact failure this module exists to catch,
+    invisible to a comparison on the literal spelling.
+    """
+    groups: dict[str, list[CaseMember]] = defaultdict(list)
+    for path in paths:
+        if not path.is_file():
+            continue
+        for key, fields in parse_entries(path):
+            groups[key.lower()].append((path, key, fields))
+    return {
+        folded: members
+        for folded, members in groups.items()
+        if len({key for _, key, _ in members}) > 1
+    }
+
+
+def divergent_case_collisions(
+    groups: Mapping[str, list[CaseMember]],
+    *,
+    baseline: frozenset[frozenset[str]] = BASELINE_CASE_COLLISIONS,
+) -> dict[str, list[CaseMember]]:
+    """Collision groups whose members disagree about the work, minus the baseline."""
+    return {
+        folded: members
+        for folded, members in groups.items()
+        if len({signature(fields) for _, _, fields in members}) > 1
+        and frozenset({key for _, key, _ in members}) not in baseline
+    }
+
+
+def report_disagreements(disagreeing: Mapping[str, list[tuple[str, dict[str, str]]]]) -> None:
+    """Print keys that mean different papers in different files."""
+    print("\nA key below resolves to whichever file the render lists first:")
+    for key, defs in sorted(disagreeing.items()):
+        print(f"\n  @{key}")
+        for name, fields in defs:
+            title = fields.get("title") or "<no title>"
+            print(f"      [{name}] {fields.get('year', '????')}  {title[:72]}")
+    print(
+        "\nReconcile the entries so every file describes the same work, or give the "
+        "different works different keys. Do not simply copy one over the other: two of "
+        "the four historical cases were multi-part series flattened into one entry."
+    )
+
+
+def report_duplicate_dois(dup_dois: Mapping[str, list[tuple[str, str, dict[str, str]]]]) -> None:
+    """Print DOIs carried by more than one key."""
+    print("\nA DOI below is carried by more than one key -- the same paper is a")
+    print("literal duplicate bibliography entry, not just a citeproc resolution hazard:")
+    for doi, defs in sorted(dup_dois.items()):
+        print(f"\n  {doi}")
+        for name, key, fields in defs:
+            title = fields.get("title") or "<no title>"
+            print(f"      [{name}] @{key}  {title[:72]}")
+    print(
+        "\nConsolidate to one entry under whichever key the site already cites most, "
+        "merge in any field the losing entries carry that the survivor lacks, and "
+        "rewrite the losing keys' citations to the survivor."
+    )
+
+
+def report_within_file_duplicates(dup_keys: Mapping[str, Mapping[str, int]]) -> None:
+    """Print keys defined twice inside one file."""
+    print("\nA key below is defined twice inside one file; entries() keeps the last copy:")
+    for name, keys in sorted(dup_keys.items()):
+        for key, count in sorted(keys.items()):
+            print(f"  [{name}] @{key} x{count}")
+    print(
+        "\nDelete the redundant copy, or give the two works different keys. "
+        "Spellings that differ only by case do not count as different."
+    )
+
+
+def report_case_collisions(collisions: Mapping[str, list[CaseMember]]) -> None:
+    """Print casefolded keys that resolve to different works across files."""
+    print("\nA casefolded key below resolves to different works across the loaded files:")
+    for folded, members in sorted(collisions.items()):
+        print(f"\n  @{folded} (any casing)")
+        for path, key, fields in members:
+            title = fields.get("title") or "<no title>"
+            print(f"      [{label(path)}] @{key}  {fields.get('year', '????')}  {title[:72]}")
+    print(
+        "\nReconcile like any shared key, or rename one spelling and rewrite its "
+        "citations -- deciding which work each citing page meant needs a human. "
+        "BASELINE_CASE_COLLISIONS may shrink when a group is fixed; a new group "
+        "may not be added to it to silence this failure."
+    )
+
+
+@dataclass(frozen=True)
+class Findings:
+    """Outcome of one full pass over the bibliography set."""
+
+    present: int
+    total_keys: int
+    shared: dict[str, list[tuple[str, dict[str, str]]]]
+    disagreeing: dict[str, list[tuple[str, dict[str, str]]]]
+    dup_dois: dict[str, list[tuple[str, str, dict[str, str]]]]
+    dup_keys: dict[str, dict[str, int]]
+    case_new: dict[str, list[CaseMember]]
+
+    @property
+    def clean(self) -> bool:
+        """True when no check reports a violation."""
+        return not (self.disagreeing or self.dup_dois or self.dup_keys or self.case_new)
+
+
+def collect_findings() -> Findings:
+    """Run every check and return the grouped results."""
     owners: dict[str, list[tuple[str, dict[str, str]]]] = defaultdict(list)
     doi_owners: dict[str, list[tuple[str, str, dict[str, str]]]] = defaultdict(list)
     present = 0
@@ -194,44 +378,50 @@ def main() -> int:
 
     shared = {k: v for k, v in owners.items() if len(v) > 1}
     disagreeing = {k: v for k, v in shared.items() if len({signature(f) for _n, f in v}) > 1}
-    dup_dois = duplicate_dois(doi_owners)
+    dup_keys = {
+        label(path): found
+        for path in bib_files_in_repo()
+        if (found := within_file_duplicates(path))
+    }
+    return Findings(
+        present=present,
+        total_keys=len(owners),
+        shared=shared,
+        disagreeing=disagreeing,
+        dup_dois=duplicate_dois(doi_owners),
+        dup_keys=dup_keys,
+        case_new=divergent_case_collisions(case_collision_groups(BIBS)),
+    )
 
-    print(f"{present} bibliograph{'y' if present == 1 else 'ies'}, {len(owners)} distinct keys")
-    print(f"  defined in more than one file: {len(shared)}")
-    print(f"  disagreeing about the work:    {len(disagreeing)}")
-    print(f"  duplicate DOIs under different keys: {len(dup_dois)}")
 
-    if not disagreeing and not dup_dois:
-        print("\nEvery shared key means the same paper, and no DOI is duplicated.")
+def main() -> int:
+    findings = collect_findings()
+
+    print(
+        f"{findings.present} bibliograph{'y' if findings.present == 1 else 'ies'}, "
+        f"{findings.total_keys} distinct keys"
+    )
+    print(f"  defined in more than one file: {len(findings.shared)}")
+    print(f"  disagreeing about the work:    {len(findings.disagreeing)}")
+    print(f"  duplicate DOIs under different keys: {len(findings.dup_dois)}")
+    print(f"  keys defined twice in one file: {sum(len(v) for v in findings.dup_keys.values())}")
+    print(f"  divergent case-collisions outside the baseline: {len(findings.case_new)}")
+
+    if findings.clean:
+        print(
+            "\nEvery shared key means the same paper, no DOI is duplicated, "
+            "no file defines a key twice, and no new case-collision diverges."
+        )
         return 0
 
-    if disagreeing:
-        print("\nA key below resolves to whichever file the render lists first:")
-        for key, defs in sorted(disagreeing.items()):
-            print(f"\n  @{key}")
-            for name, fields in defs:
-                title = fields.get("title") or "<no title>"
-                print(f"      [{name}] {fields.get('year', '????')}  {title[:72]}")
-        print(
-            "\nReconcile the entries so every file describes the same work, or give the "
-            "different works different keys. Do not simply copy one over the other: two of "
-            "the four historical cases were multi-part series flattened into one entry."
-        )
-
-    if dup_dois:
-        print("\nA DOI below is carried by more than one key -- the same paper is a")
-        print("literal duplicate bibliography entry, not just a citeproc resolution hazard:")
-        for doi, defs in sorted(dup_dois.items()):
-            print(f"\n  {doi}")
-            for name, key, fields in defs:
-                title = fields.get("title") or "<no title>"
-                print(f"      [{name}] @{key}  {title[:72]}")
-        print(
-            "\nConsolidate to one entry under whichever key the site already cites most, "
-            "merge in any field the losing entries carry that the survivor lacks, and "
-            "rewrite the losing keys' citations to the survivor."
-        )
-
+    if findings.disagreeing:
+        report_disagreements(findings.disagreeing)
+    if findings.dup_dois:
+        report_duplicate_dois(findings.dup_dois)
+    if findings.dup_keys:
+        report_within_file_duplicates(findings.dup_keys)
+    if findings.case_new:
+        report_case_collisions(findings.case_new)
     return 1
 
 
