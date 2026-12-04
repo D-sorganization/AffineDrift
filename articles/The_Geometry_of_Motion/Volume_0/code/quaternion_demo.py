@@ -84,7 +84,7 @@ def from_axis_angle(axis: Array, angle: float) -> Array:
 
 
 def to_matrix(q: Array) -> Array:
-    """Rotation matrix of a unit quaternion, equation (eq:quat_to_matrix)."""
+    """Rotation matrix of a unit quaternion, display eq-quat-to-matrix."""
     w, x, y, z = normalize(q)
     return np.array(
         [
