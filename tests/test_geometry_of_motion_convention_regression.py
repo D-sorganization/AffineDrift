@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_aba_fixed_base_gravity_contract import assert_fixed_base_gravity_contract
+
 pytestmark = pytest.mark.content_lint
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -67,11 +69,5 @@ def test_ch07_parent_array_matches_the_described_branch_in_both_editions() -> No
 
 
 def test_ch10_featherstone_gravity_bookkeeping_is_internally_consistent() -> None:
-    """Fixed-base fictitious a_0 must not be double-counted in physical recovery."""
-    text = CH10_ABA.read_text(encoding="utf-8")
-    assert r"a_0=\mathbf{g}" in text
-    assert r"a_0^{\mathrm{phys}}=0" in text
-    assert "do not add $\\mathbf{g}$ again when interpreting base motion" in text
-    assert r"a_0^{\mathrm{phys}}=a_0+\mathbf{g}" in text
-    assert "that prescription is not passed through this recovery formula" in text
-    assert r"a_0^{\mathrm{phys}}=a_0+(0,-g)" not in text
+    """Fixed-root a_0 opposes physical gravity and shares the physical recovery."""
+    assert_fixed_base_gravity_contract(CH10_ABA.read_text(encoding="utf-8"))
