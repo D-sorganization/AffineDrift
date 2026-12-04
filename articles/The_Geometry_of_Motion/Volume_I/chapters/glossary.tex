@@ -85,10 +85,24 @@ The dual force representation consisting of a moment about a declared reference 
 \item[Zero-Torque Counterfactual (ZTCF) Family]
 Model interventions setting the declared applied generalized-control channel to zero while preserving the declared effective plant. Pointwise samples, stitched traces, forward trajectories, and branched trajectories answer different questions. A stitched pointwise acceleration trace is not automatically a feasible unforced trajectory.
 
-\item[Zero-Velocity Counterfactual (ZVCF)]
-The instantaneous acceleration after the declared velocity and control intervention:
+\item[Zero-Velocity Baseline (ZVBL)]
+The zero-input, zero-velocity baseline acceleration (\texttt{zvbl/1}; read-only legacy alias \texttt{zvcf/1}):
 \begin{equation*}
-a_{\mathrm{ZVBL}}(q,z)=-M(q)^{-1}h(q,0,z_0;p) \text{ (zero-velocity baseline; not site ZVCF)}.
+a_{\mathrm{ZVBL}}(q,z)=a(q,0,0)=-M(q)^{-1}h(q,0,z_0;p).
 \end{equation*}
-Specify the auxiliary-state reset $z_0$, retained loads, parameters, and contact mode. This separates the retained configuration-dependent loads under that intervention; it is not necessarily gravity alone, and it is not a forward simulation of a stationary body.
+Specify the auxiliary-state reset $z_0$, retained loads, parameters, and contact mode. This isolates configuration-dependent bias loads under that intervention; it is not necessarily gravity alone, not a forward simulation of a stationary body, and not canonical ZVCF.
+
+\item[Zero-Velocity Control-Preserved (ZVCP)]
+The control-preserved velocity-reset acceleration (\texttt{zvcp/1}):
+\begin{equation*}
+a_{\mathrm{ZVCP}}(q,z,u)=a(q,0,u)=a_{\mathrm{ZVBL}}(q,z)+a_{\mathrm{ZVCF}}(q,z,u).
+\end{equation*}
+Retains the declared control input $u$ while resetting velocity to zero at fixed configuration and auxiliary state $z_0$.
+
+\item[Zero-Velocity Counterfactual (ZVCF)]
+The canonical pointwise control acceleration (\texttt{zvcf/2}):
+\begin{equation*}
+a_{\mathrm{ZVCF}}(q,v,u)=a(q,v,u)-a(q,v,0)=HBu=M^{-1}P_cBu,
+\end{equation*}
+where $H=M^{-1}-M^{-1}J^TW^+JM^{-1}=M^{-1}P_c$ (reducing to $M^{-1}Bu$ unconstrained). It satisfies the exact additive partition $a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}=a_{\mathrm{full}}$, with all autonomous and passive terms (gravity, Coriolis/centrifugal, damping, and constraint curvature) assigned to ZTCF only.
 \end{description}

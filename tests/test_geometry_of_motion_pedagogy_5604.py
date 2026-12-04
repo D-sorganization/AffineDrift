@@ -155,9 +155,71 @@ def test_5604_positive_metric_certificate_is_present_in_both_book_formats() -> N
     assert r"\ref{sec:ch4-pullback-certificate}" in manuscript
 
 
+QUATERNION_DEMO = REPO_ROOT / "articles/The_Geometry_of_Motion/Volume_0/code/quaternion_demo.py"
+NUMBERED_MATRIX_DISPLAY = "eq-quat-to-matrix"
+
+
 def test_5604_vol0_ch04_embedded_quaternion_demo_matches_source_file() -> None:
     """The listing typeset in the chapter must be byte-identical to the tested file."""
-    demo = REPO_ROOT / "articles/The_Geometry_of_Motion/Volume_0/code/quaternion_demo.py"
+    if not QUATERNION_DEMO.is_file():
+        raise AssertionError(f"quaternion demo missing: {QUATERNION_DEMO}")
     match = re.search(r"```python\n(\"\"\"Quaternion operations.*?)\n```", _read(VOL0_CH04), re.S)
     assert match, "quaternion demo listing missing from vol0 ch04"
-    assert match.group(1) + "\n" == demo.read_bytes().decode("utf-8")
+    assert match.group(1) + "\n" == QUATERNION_DEMO.read_bytes().decode("utf-8")
+
+
+def test_5604_vol0_ch04_demo_cites_numbered_matrix_display() -> None:
+    """The demo names the numbered matrix display, not the old unnumbered token."""
+    if not QUATERNION_DEMO.is_file():
+        raise AssertionError(f"quaternion demo missing: {QUATERNION_DEMO}")
+    demo = QUATERNION_DEMO.read_text(encoding="utf-8")
+    if "eq:quat_to_matrix" in demo:
+        raise AssertionError("demo still cites the unnumbered token eq:quat_to_matrix")
+    if NUMBERED_MATRIX_DISPLAY not in demo:
+        raise AssertionError(f"demo must cite {NUMBERED_MATRIX_DISPLAY}")
+    if f"$$ {{#{NUMBERED_MATRIX_DISPLAY}}}" not in _read(VOL0_CH04):
+        raise AssertionError("chapter 4 does not number the quaternion matrix display")
+
+
+FULLY_LABELLED_VOL0_CHAPTERS = (
+    "vol0_ch03_configuration.qmd",
+    "vol0_ch04_rotations_se3.qmd",
+    "vol0_ch05_screw_axes.qmd",
+    "vol0_ch06_exponential_coordinates.qmd",
+)
+PROSE_EQ_REF = re.compile(r"@(eq-[A-Za-z0-9_:-]*[A-Za-z0-9])")
+
+
+@pytest.mark.parametrize("name", FULLY_LABELLED_VOL0_CHAPTERS)
+def test_5604_vol0_chapter_has_no_unnumbered_equation_spans(name: str) -> None:
+    """Every equation anchor is a numbered Quarto label, not a bare HTML span (gom-a F7)."""
+    text = _read(GOM_QUARTO / name)
+    spans = EMPTY_SPAN_EQ.findall(text)
+    assert not spans, f"{name} still has unnumbered equation spans: {spans}"
+    labels = QUARTO_EQ_LABEL.findall(text)
+    assert labels, f"{name} has no numbered equation labels"
+    assert all("_" not in label for label in labels), f"{name} labels must use hyphens"
+
+
+@pytest.mark.parametrize("name", FULLY_LABELLED_VOL0_CHAPTERS)
+def test_5604_vol0_chapter_prose_cites_its_own_numbered_equations(name: str) -> None:
+    """Prose must cite equations by resolvable reference, and every reference must resolve."""
+    text = _read(GOM_QUARTO / name)
+    labels = set(QUARTO_EQ_LABEL.findall(text))
+    refs = set(PROSE_EQ_REF.findall(text))
+    assert refs, f"{name} never cites a numbered equation with @eq-"
+    unresolved = refs - labels
+    assert not unresolved, f"{name} cites equations it does not define: {unresolved}"
+
+
+def test_5604_vol0_numbered_equation_labels_are_unique_across_volume() -> None:
+    """Quarto book cross-references require each eq- id to be unique across chapters."""
+    seen: dict[str, str] = {}
+    duplicates = []
+    for path in sorted(GOM_QUARTO.glob("vol0_ch*.qmd")):
+        text = _read(path)
+        for label in QUARTO_EQ_LABEL.findall(text) + EMPTY_SPAN_EQ.findall(text):
+            if label in seen and seen[label] != path.name:
+                duplicates.append((label, seen[label], path.name))
+            seen.setdefault(label, path.name)
+    assert not duplicates, f"duplicate equation ids across Volume 0: {duplicates}"

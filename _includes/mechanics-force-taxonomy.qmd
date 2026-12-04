@@ -1,21 +1,26 @@
-For $M\dot v+h=\bar B u$, the following quantities have distinct meanings.
-Evaluate every row at the same declared state and in the same coordinates.
+For $M(q)a + C(q,v)v + g(q) + k(q) + D(q)v - p = B(q)\tau + J(q)^{\mathsf T}\lambda$
+with $J(q)a = -\dot J v - \beta(q,v)$ and constrained acceleration operator
+$H = M^{-1} P_c = M^{-1} - M^{-1} J^{\mathsf T} W^+ J M^{-1}$
+($H = M^{-1}$ when unconstrained), the following quantities have distinct
+meanings. Evaluate every row at the same declared state and in the same
+coordinates.
 
 | Quantity | Definition | Interpretation |
 |---|---|---|
-| Applied Generalized Load | $\tau_{\mathrm{ID}}=M\dot v+h$ | Net input required by the declared inverse-dynamics model |
-| Resultant Generalized Load | $\tau_{\text{total}}=M\dot v$ | Right-hand side of the acceleration balance |
-| Pointwise Drift (ZTCF) | $\tau_{\mathrm{ZTCF}}=-h(z,v)$ | Autonomous load with declared control zero; includes gravity once |
-| Pointwise Control (ZVCF) | $\tau_{\mathrm{ZVCF}}=\bar B u$ | Declared control under the ZVCF evaluation protocol |
-| Zero-Velocity Baseline | $-h(z,0)$ | Configuration-dependent bias at zero velocity; not ZVCF control |
-| Velocity-Dependent Drift | $-[h(z,v)-h(z,0)]$ | Difference under that reset, including retained damping |
-| Declared Input Contribution | $\tau_{\text{input}}=\bar B u$ | Same control channel as ZVCF; not muscle-force allocation |
+| Applied Generalized Load | $\tau_{\mathrm{ID}} = B(q)\tau$ | Net actuator input required by the declared inverse-dynamics model |
+| Resultant Generalized Load | $\tau_{\text{total}} = M a - J^{\mathsf T}\lambda$ | Net right-hand side balancing autonomous and actuator loads |
+| Pointwise Drift (ZTCF, `ztcf/1`) | $a_{\mathrm{ZTCF}} = H f_0(q,v) - M^{-1} J^{\mathsf T} W^+(\dot J v + \beta)$ | Autonomous acceleration at $\tau=0$; carries gravity, Coriolis, $k(q)$, $D v$, $p$, $\beta$, and $\dot J v$ once |
+| Pointwise Control (ZVCF, `zvcf/2`) | $a_{\mathrm{ZVCF}} = H B \tau = M^{-1} P_c B \tau$ | Canonical control acceleration ($a(q,v,\tau)-a(q,v,0)$); reduces to $M^{-1} B \tau$ unconstrained |
+| Zero-Velocity Baseline (`zvbl/1`) | $a(q,0,0) = H f_0(q,0) - M^{-1} J^{\mathsf T} W^+\beta(q,0)$ | Static configuration bias at zero velocity (legacy alias `zvcf/1`); not `zvcf/2` control |
+| Control-Preserved (`zvcp/1`) | $a(q,0,\tau) = a_{\mathrm{ZVBL}} + a_{\mathrm{ZVCF}}$ | Static baseline plus canonical ZVCF control on the same constraint branch |
+| Declared Input Contribution | $\tau_{\text{input}} = B(q)\tau$ | Force-space actuator channel mapped by $H$; not muscle-force allocation |
 
 : Generalized-Load Bookkeeping {#tbl-taxonomy}
 
-At a fixed achieved state, $\tau_{\text{total}}=\tau_{\mathrm{ZTCF}}+\tau_{\mathrm{ZVCF}}$
-because $M\dot v=-h+\bar B u$ is affine in the declared control. Do not add
-integrated counterfactual trajectories as though they superposed. In redundant
+At a fixed achieved state, $a_{\mathrm{full}} = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$
+holds to machine precision with zero double-counting (nothing is counted twice)
+because the constrained dynamics are affine in $\tau$. Do not add integrated
+counterfactual trajectories as though they superposed. In redundant
 coordinates, constraint forces require their own balance; uniqueness of net
 reduced torque does not establish unique actuator, muscle, or bilateral
 hand-force allocation [@lynch2017modern].

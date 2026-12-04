@@ -112,20 +112,19 @@ Numerical checks should include forward/inverse closure, constraint residuals, p
 \section{The Zero-Velocity Counterfactual}
 \label{sec:zvcf}
 
-The \textbf{instantaneous Zero-Velocity Counterfactual (ZVCF)} names the \textbf{control operand} at a frozen state: joint velocities are set to zero for evaluation, the declared applied generalized torque $\tau$ stays on the right-hand side, and gravity is omitted from the ZVCF operand so it is counted once in drift (align with \texttt{NOTATION.md}). For the unconstrained convention $M\dot v+h=Bu$ with $u=\tau$, holding $z,t,p$ fixed gives
+The \textbf{instantaneous Zero-Velocity Counterfactual (ZVCF)} (\texttt{zvcf/2}) names the constrained \textbf{control operand} (same-state control increment) at a frozen state $(q,v)$:
 \begin{equation}
-a_{\mathrm{ZVCF}}(q,z,p;\tau)=M(q)^{-1}B(q)\tau
-\quad\text{with}\quad \dot q=0.
+a_{\mathrm{ZVCF}}(q,v,\tau)=a(q,v,\tau)-a(q,v,0)=H(q)B(q)\tau=M(q)^{-1}P_c(q)B(q)\tau,
 \label{eq:zvcf_eom}
 \end{equation}
-When $B=I$, this is $a_{\mathrm{ZVCF}}=M^{-1}\tau$.
+where for a bilateral constraint Jacobian $J(q)$ with Delassus compliance $W=JM^{-1}J^T$, the constraint projector is $P_c=I-J^TW^+JM^{-1}$ and the constrained inverse inertia is $H=M^{-1}-M^{-1}J^TW^+JM^{-1}=M^{-1}P_c$ ($H=M^{-1}$ when unconstrained). All autonomous and passive terms---gravity, Coriolis/centrifugal forces, elastic/shaft recoil $k(q)$, damping $Dv$, preload $p$, Baumgarte stabilization $\beta$, and constraint curvature $\dot J v$---belong strictly to ZTCF (\texttt{ztcf/1}, $a(q,v,0)$) and are excluded from the ZVCF operand so nothing is double-counted (align with \texttt{NOTATION.md}). For the unconstrained convention $M\dot v+h=Bu$ with $u=\tau$, holding $z,t,p$ fixed gives the unconstrained reduction $a_{\mathrm{ZVCF}}(q,z,p;\tau)=M(q)^{-1}B(q)\tau$ (and $a_{\mathrm{ZVCF}}=M^{-1}\tau$ when $B=I$).
 
-Separately, the \textbf{static zero-velocity bias acceleration}
+Separately, the \textbf{static zero-velocity bias acceleration} (\textbf{ZVBL}, \texttt{zvbl/1}, $a(q,0,0)$; read-only legacy alias \texttt{zvcf/1})
 \begin{equation}
 a_{\mathrm{zv,bias}}(q,z,t)=-M(q)^{-1}h(q,0,z,t)
 \label{eq:zv-bias}
 \end{equation}
-isolates configuration- and internal-state-dependent bias at $\dot q=0$. Do not abbreviate this diagnostic as ZVCF. If flexible or actuator velocities are stored in $z$, say whether they are also reset. Setting rigid joint velocity to zero does not silently reset all internal motion. In a rigid model with gravity as the only retained load at $\dot q=0$, $a_{\mathrm{zv,bias}}$ is $-M^{-1}h_g$. Elastic strain, prescribed loads and internal-state forces can survive zero joint velocity, so $a_{\mathrm{zv,bias}}$ is not generally gravity-only.
+isolates configuration- and internal-state-dependent bias at $\dot q=0$, while the \textbf{zero-velocity control-preserved evaluation} (\textbf{ZVCP}, \texttt{zvcp/1}) is $a(q,0,\tau)=\mathrm{ZVBL}+\mathrm{ZVCF}$. Do not abbreviate either velocity-reset diagnostic as ZVCF. If flexible or actuator velocities are stored in $z$, say whether they are also reset. Setting rigid joint velocity to zero does not silently reset all internal motion. In a rigid model with gravity as the only retained load at $\dot q=0$, $a_{\mathrm{zv,bias}}$ is $-M^{-1}h_g$. Elastic strain, prescribed loads and internal-state forces can survive zero joint velocity, so $a_{\mathrm{zv,bias}}$ is not generally gravity-only.
 
 The drift block $a_0=-M^{-1}h(q,v,z,t)$ from \eqref{eq:ztcf_acceleration} splits into that static slice plus whatever velocity-dependent effects remain:
 \begin{equation}
@@ -134,7 +133,7 @@ a_0(q,v,z,t)=a_{\mathrm{zv,bias}}(q,z,t)+a_{\mathrm{velocity}}(q,v,z,t)
 \end{equation}
 defines $a_{\mathrm{velocity}}$ by subtraction under identical remaining declarations. It includes all effects that change when $\dot q$ moves away from zero, not just a selected Coriolis term. For constrained models, recompute the constraint acceleration baseline consistently, and first check that the reset is feasible. A prescribed coordinate $q=t$ requires $\dot q=1$; resetting it to zero violates the velocity constraint. A contact law can also change mode at zero velocity.
 
-The ZVCF operand \eqref{eq:zvcf_eom} is distinct from both input removal and the static bias \eqref{eq:zv-bias}: it retains $\tau$ under the stated evaluation protocol. Integrating after a velocity reset would define a separate initial-state intervention. Holding velocity zero for an interval would require a constraint or controller, not free evolution from the instantaneous sample.
+The canonical ZVCF operand \eqref{eq:zvcf_eom} (\texttt{zvcf/2}) is distinct from input removal (\texttt{ztcf/1}), the static zero-velocity baseline \eqref{eq:zv-bias} (\texttt{zvbl/1}, legacy \texttt{zvcf/1}), and the velocity-reset control-preserved evaluation (\texttt{zvcp/1}): it isolates the constrained control increment $HB\tau$ at the achieved state. Integrating after a velocity reset would define a separate initial-state intervention. Holding velocity zero for an interval would require a constraint or controller, not free evolution from the instantaneous sample.
 
 \section{Two Uniform Rods: A Mechanics Check}
 \label{sec:double_pendulum_ztcf}
@@ -278,7 +277,7 @@ Zero generalized torque can coexist with substantial antagonistic muscle forces.
 \section{Summary and Preview}
 \label{sec:ztcf_summary}
 
-The central chain of reasoning is: define the input and full state; derive the retained dynamics; distinguish a pointwise evaluation from an integrated intervention; project into a named physical output; then test numerical and model uncertainty. The same mass matrix couples torque and acceleration, while state evolution couples present input removal to future drift. ZVCF evaluates the \textbf{control operand} under a velocity reset, and DCR adds a magnitude comparison. None of these steps by itself identifies biological effort or finite-horizon control authority.
+The central chain of reasoning is: define the input and full state; derive the retained dynamics; distinguish a pointwise evaluation from an integrated intervention; project into a named physical output; then test numerical and model uncertainty. The same mass matrix couples torque and acceleration, while state evolution couples present input removal to future drift. Canonical ZVCF (\texttt{zvcf/2}) evaluates the constrained \textbf{control operand} $HB\tau=a(q,v,\tau)-a(q,v,0)$ (distinct from the velocity-reset diagnostics \texttt{zvbl/1} and \texttt{zvcp/1}), and DCR adds a magnitude comparison. None of these steps by itself identifies biological effort or finite-horizon control authority.
 
 The next chapter studies constraint forces. Those forces are essential to a feasible counterfactual whenever supports and contacts matter, even when all declared applied torques are zero.
 

@@ -77,6 +77,25 @@ def test_notation_quick_reference_card_labels_zvcf_control() -> None:
     assert "control" in text.lower()
 
 
+def test_quick_reference_unconstrained_zvcf_keeps_actuation_map() -> None:
+    """Unconstrained zvcf/2 is M^{-1} B tau, not M^{-1} tau, unless B = I.
+
+    Scalar counterexample: M = 2, B = 3, tau = 4 gives acceleration 6.
+    M^{-1} tau would give 2 and is dimensionally wrong for a rectangular B.
+    """
+    row = next(
+        line
+        for line in QUICK_REF.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| **ZVCF**")
+    )
+    assert r"$M^{-1} B \tau$" in row
+    assert r"when $B=I$" in row
+    mass = 2.0
+    actuation = 3.0
+    torque = 4.0
+    assert mass**-1 * actuation * torque == 6.0
+
+
 def test_terminology_gate_passes_on_repo() -> None:
     result = subprocess.run(
         [
