@@ -1,13 +1,23 @@
 # AffineDrift Dec 8 Owner Decision Sheet
 
-**Status.** Ready for Dieter. Deadline 8 December 2026.
+**Status.** Ready for Dieter. Deadline 8 December 2026 (Dec 10 companion bundle ruled by Dec 8).
 **Authority.** Owner Decision 4A on [Repository_Management#3150](https://github.com/D-sorganization/Repository_Management/issues/3150), tracked by [AffineDrift#5932](https://github.com/D-sorganization/AffineDrift/issues/5932).
-**Inventory.** The 37 `NEEDS_OWNER_DECISION` issues in the 1 December 2026 Codex audit of AffineDrift, pinned to `main` `b3ad040b2ea33a24fbacdfc61e732b86eb77a6b6`.
+**Inventory.** The 37 `NEEDS_OWNER_DECISION` issues in the 1 December 2026 Codex audit of AffineDrift, pinned to `main` `b3ad040b2ea33a24fbacdfc61e732b86eb77a6b6` (status updated on `main` after `#5933` `3200932e`, `#5937` `2ae37914`, and `#5939` `a8909311` merged; `#5936` and `#5938` remain in review for ZVCF v2 Phase P3).
 **Source.** `codex-issue-audit-20261201/affinedrift.json`.
 
 This sheet recommends one option for each issue. It closes nothing. A different ruling belongs on that issue alone. There is no bulk disposition.
 
-[AffineDrift#5933](https://github.com/D-sorganization/AffineDrift/pull/5933) carries the verifier-skip A6.1 fix and a checkbox worksheet at `docs/development/dec-8-owner-decision-sheet.md`. This file is the recommendation sheet. The two files cover the same 37 issues and neither one closes them.
+[AffineDrift#5933](https://github.com/D-sorganization/AffineDrift/pull/5933) (`3200932e`, merged on `main`) landed the primary verifier-skip A6.1 fix and the sibling checkbox worksheet at [dec-8-owner-decision-sheet.md](dec-8-owner-decision-sheet.md). This file is the companion recommendation sheet. Both sheets cover the exact same 37 issues plus the Dec 10 companion bundle item, and neither one closes them.
+
+## Deadline Order (Decision 4A)
+
+Use the checkbox worksheet in [dec-8-owner-decision-sheet.md](dec-8-owner-decision-sheet.md) to record final rulings in deadline order:
+
+| Deadline Tier | Target Date | Scope | Count |
+| --- | --- | --- | --- |
+| Tier 1 — Active Wave B, Publication, Security, and Content | Due Dec 8 | ZTCF/ZVCF & CF/CP (`#5122`, `#5915`, `#5917`), DNS (`#5203`), rendering (`#5248`, `#5253`), article sign-offs (`#5134`, `#5135`, `#5393`, `#5408`, `#5416`), Alpha War (`#5206`, `#5365`–`#5463`), platform/governance (`#5550`, `#5565`, `#5606`, `#5632`, `#5923`) | 32 issues |
+| Tier 2 — Programming-Companion Bundle Release | Due Dec 10 (ruled by Dec 8) | `UpstreamDrift` artifact `13791484652` expiry (`2026-12-10T18:48:42Z`) and `draft` release gate (outside the 37 issues) | 1 release item |
+| Tier 3 — Deferred Expansions and Long-Term Holds | Reaffirm or promote by Dec 8 | Humanoid & blocked Tangent-Space/Baseball expansions (`#5172`, `#5186`, `#5187`, `#5201`) and Ask an Expert help desk (`#5204`) | 5 issues |
 
 ## TH-04 Elasticity
 
@@ -23,13 +33,15 @@ with \(H=M^{-1}P_c B\). Setting velocity to zero and gravity off, while leaving 
 
 **Recommended.** Keep shaft recoil \(kq\) and preload inside the autonomous acceleration. New ZVCF exports use the difference above, or \(H\tau\) directly. A simulator switch of \(v=0\) and gravity off is an acceptable implementation only when those loads are absent from the plant.
 
-This recommendation closes none of the 37 issues. [#5122](https://github.com/D-sorganization/AffineDrift/issues/5122) still needs the recorded-swing contract below. `docs/development/terminology-decision-record.md` Decision 4 still describes ZVCF as the zero-velocity, zero-control drift. Aligning `NOTATION.md` and the articles is the ZVCF v2 Phase P3 work on #5932.
+This recommendation closes none of the 37 issues. [#5122](https://github.com/D-sorganization/AffineDrift/issues/5122) still needs the recorded-swing contract below. For ZVCF v2 Phase P3 under `#5932`, `#5937` (`2ae37914`) and `#5939` (`a8909311`) have merged on `main`, while `#5936` and `#5938` remain in review.
 
 [#5463](https://github.com/D-sorganization/AffineDrift/issues/5463) is the same physical split inside the Alpha War draft: assumed shaft-rebound loads stay apart from matched-rollout outputs.
 
 ## Outside These 37 Issues
 
-The Dec 10 programming-companion bundle stays gated on verifier-skip A6.1. That gate is the code change on #5933. This sheet does not approve the release.
+The Dec 10 programming-companion bundle tracks `UpstreamDrift` Actions artifact `13791484652` for commit `d56e3709e65a01f70dbd1a8db86856a160a8559d`, which expires `2026-12-10T18:48:42Z` per [`docs/adr/0005-durable-companion-lock-source.md`](../adr/0005-durable-companion-lock-source.md). Two prerequisites are already on `main`: PR `#5930` (`b3ad040b`) committed the durable offline snapshot, and PR `#5933` (`3200932e`) merged the primary A6.1 verifier-skip fix. However, `data/companion/active-lock.json` remains `publication_state: "draft"` pending 5 open provider blockers tracked on `models/programming/freshness.qmd` (13 of 17 engine capabilities unqualified; 16 of 20 documentation records not current; 71 visible programs without a governed documentation record; known gaps under `#8853`; screenshot inventory slice `#9191`).
+
+**Recommended.** Keep `publication_state: "draft"` and defer public release past Dec 10 until the 5 open provider blockers on `models/programming/freshness.qmd` clear. Offline verification remains intact past `2026-12-10T18:48:42Z` via the `#5930` committed snapshot. Record the binding ruling in Tier 2 of [dec-8-owner-decision-sheet.md](dec-8-owner-decision-sheet.md).
 
 ## ZTCF and ZVCF Contracts
 

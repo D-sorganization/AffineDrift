@@ -399,8 +399,20 @@ $$
 
 with $R = (-\mathrm{actuator\_moment})\,\Phi$ and $\Phi$ the rate map from
 [`mapping.py`](https://github.com/D-sorganization/UpstreamDrift/tree/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/myofullbody).
-Reserve actuators cover every spec coordinate; their RMS measures what muscles
-cannot reproduce.
+Reserve actuators (in the same generalized-force/torque units as $\tau$, with
+default penalty weight `reserve_weight = 100`) cover every spec coordinate;
+their RMS measures
+the residual reserve effort at the chosen finite-weight penalized tradeoff
+optimum, not proof of muscle infeasibility. Because any finite weight $w > 0$
+trades squared activation against squared reserve, the optimum can carry
+nonzero reserve even when a zero-reserve muscle solution is feasible (for
+example, in a single-muscle unit-gain coordinate with $\tau = 0.5$ and
+$0 \le a \le 1$, the unconstrained optimum $a^\star = w\tau/(1+w)$,
+$r^\star = \tau/(1+w) > 0$ is strictly nonzero despite $a = 0.5, r = 0$ being
+feasible). Proving whether muscles cannot reproduce $\tau$ under the declared
+strengths, moment arms, and kinematics requires a separate bounded feasibility
+check or lexicographic optimization that minimizes reserve norm before
+activation effort.
 
 ## Related Articles {#related-articles}
 

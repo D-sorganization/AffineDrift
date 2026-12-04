@@ -23,7 +23,7 @@ COEFFICIENT_TOLERANCE = 1e-9
 AXIAL_DISPLACEMENT = r"u_{\mathrm{ax}}(s)"
 AXIAL_POTENTIAL_ORDER = r"$O(\eta^2)$ axial gravity correction"
 LINEAR_AXIAL_ORDER = r"$O(\eta)$ axial gravity correction"
-CROSS_MASS_UNIT = r"0.397\ \mathrm{kg/m}"
+CROSS_MASS_UNIT = r"0.132\ \mathrm{kg/m}"
 MODAL_MASS_UNIT = r"0.317\ \mathrm{kg/m^2}"
 OBSOLETE_CROSS_MASS_UNIT = r"0.397\ \mathrm{kg\,m}"
 
@@ -54,7 +54,7 @@ def _quadrature_coefficients(model: _QuadratureModel) -> tuple[float, float]:
     at_rest = model.mass_from_quadrature(0.0, 0.0, nodes, weights)
     deflected = model.mass_from_quadrature(SAMPLE_DEFLECTION_M, 0.0, nodes, weights)
     deflection_sq = SAMPLE_DEFLECTION_M**2
-    cross = (float(at_rest[0, 1]) - float(deflected[0, 1])) / deflection_sq
+    cross = (float(deflected[0, 1]) - float(at_rest[0, 1])) / deflection_sq
     modal = (float(deflected[1, 1]) - float(at_rest[1, 1])) / deflection_sq
     return cross, modal
 
