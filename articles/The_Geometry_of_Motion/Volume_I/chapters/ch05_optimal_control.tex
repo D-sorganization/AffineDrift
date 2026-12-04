@@ -16,6 +16,14 @@ and cost, whether an algorithm finds a stationary solution, and whether the
 resulting feedback stabilizes the physical system. An answer to one does not
 automatically answer the others.
 
+\noindent\textbf{Notation Note.} Inside this chapter, $N$ is the horizon length, whereas the cross-weight $N_k$ couples
+state and input in the stage cost. $Q_k$ is the state weight, whereas $Q_x$, $Q_u$,
+$Q_{uu}$ and $Q_{ux}$ are derivatives of the local action-value function. The
+subscript $k$ is the stage index, whereas the feedforward $k_k$ is the DDP open-loop
+correction. The Hamiltonian is $\mathcal H$; $H_k$ is the control Hessian in the Riccati
+recursion. Gains in this chapter absorb the minus sign ($A_{\mathrm{cl}}=A+BK$), whereas
+Chapter~6 writes $u=-Kx$. See the Notation reference for the volume-wide registry.
+
 \section{Bellman and Pontryagin: Two Views of the Same Objective}
 
 For a fixed initial state, consider
@@ -43,14 +51,14 @@ For Pontryagin's conditions, choose the Lagrangian sign convention
 \{\ell_k(x_k,u_k)+\lambda_{k+1}^{T}[f_k(x_k,u_k)-x_{k+1}]\}.
 \label{eq:ch5:lagrangian}
 \end{equation}
-With $H_k=\ell_k+\lambda_{k+1}^{T}f_k$, stationarity gives
+With the Hamiltonian $\mathcal H_k=\ell_k+\lambda_{k+1}^{T}f_k$, stationarity gives
 \begin{align}
 0&=\ell_{k,u}+f_{k,u}^{T}\lambda_{k+1},\label{eq:ch5:kkt-u}\\
 \lambda_k&=\ell_{k,x}+f_{k,x}^{T}\lambda_{k+1},\quad
 \lambda_N=\ell_{N,x}.\label{eq:ch5:costate-update}
 \end{align}
-In continuous time, the normal minimization convention $H=L+\lambda^Tf$
-uses $\dot x=H_\lambda$, $\dot\lambda=-H_x$, and a control minimizing $H$.
+In continuous time, the normal minimization convention $\mathcal H=L+\lambda^Tf$
+uses $\dot x=\mathcal H_\lambda$, $\dot\lambda=-\mathcal H_x$, and a control minimizing $\mathcal H$.
 The alternative maximum convention changes the sign of the running-cost term.
 The name ``maximum principle'' does not justify mixing conventions. For
 general discrete nonlinear dynamics the displayed stationarity conditions are
