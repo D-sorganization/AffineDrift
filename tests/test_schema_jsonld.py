@@ -213,6 +213,7 @@ def test_invalid_reference_metadata_fails_the_render(metadata: str, message: str
     [
         ("pages/notation.qmd", "TechArticle"),
         ("pages/upstreamdrift-engine-protocol.qmd", "TechArticle"),
+        ("pages/parameters.qmd", "TechArticle"),
         ("pages/glossary.qmd", "DefinedTermSet"),
     ],
 )
@@ -225,3 +226,13 @@ def test_canonical_reference_pages_enable_structured_metadata(
     assert metadata["schema-url"] == "https://affinedrift.com/" + source.replace(".qmd", ".html")
     if schema_type == "TechArticle":
         assert metadata["schema-citations"]
+
+
+def test_parameters_reference_cites_its_machine_readable_source() -> None:
+    """#5596 criterion 3: the parameter table links its data source and its checker."""
+    text = (ROOT / "pages/parameters.qmd").read_text(encoding="utf-8")
+    citations = yaml.safe_load(text.split("---", 2)[1])["schema-citations"]
+    blob = "https://github.com/D-sorganization/AffineDrift/blob/main/"
+    assert blob + "data/canonical_parameters.json" in citations
+    assert blob + "scripts/check_parameters.py" in citations
+    assert all(url.startswith("https://") for url in citations)
