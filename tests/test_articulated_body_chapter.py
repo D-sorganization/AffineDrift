@@ -164,6 +164,20 @@ def test_one_link_exact_gravity_and_applied_torque(
     assert_allclose(dynamics.forward_dynamics(tree, loads).joint_acceleration, [expected])
 
 
+def test_horizontal_link_falls_and_needs_a_positive_holding_torque(
+    dynamics: ModuleType, chains: ModuleType
+) -> None:
+    """Zero torque on a horizontal link accelerates it downward, not upward."""
+    angle = np.zeros(1)
+    tree = chains.cylinder_chain(LENGTHS[:1], MASSES[:1], angle, RADIUS)
+    loads = dynamics.DynamicsLoads(np.zeros(1), np.zeros(1))
+    expected = -MASSES[0] * GRAVITY_M_S2 * LENGTHS[0] / 2 / _mass(angle)[0, 0]
+    acceleration = dynamics.forward_dynamics(tree, loads).joint_acceleration
+    assert acceleration[0] < 0
+    assert_allclose(acceleration, [expected])
+    assert dynamics.inverse_dynamics(tree, loads, np.zeros(1))[0] > 0
+
+
 @pytest.mark.parametrize("bad", [[0, 0], [0, np.nan, 0]])
 def test_invalid_loads_are_rejected(
     dynamics: ModuleType, chains: ModuleType, bad: list[float]
