@@ -241,6 +241,71 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5186 · Lie-Group SO(3) Trivialisations, Chart Checks, and Part-1 Prose.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5186
+- **Branch:** cursor/5186-lie-so3-tangent-3977
+- **PR:** #5562
+- **Paths:** see #5562
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`3b64b444`; collated from changes/5186-lie-group-so-3-trivialisations-chart-che.md)
+- **Summary:** Lie-group SO(3) trivialisations, chart checks, and part-1 prose.
+- **Next step:** Publication gate review; merge after panel sign-off.
+
+### DL-#5932 · Dec 8 Owner Decision Sheet
+
+- **State:** in_review
+- **Owner:** d-sorggeneralagent
+- **Issue:** #5932
+- **Branch:** docs/ad-dec8-owner-decision-sheet
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950
+- **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`804f7a80`; collated from changes/5932-evaluate-population-generalization-outco.md)
+- **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
+- **Next step:** Independent exact-head review. Leave auto-merge unarmed.
+
+### DL-#5295 · Remove Dead Pr-Body-Lint Reusable Caller From Public AffineDrift
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5295
+- **Branch:** qwen/rm-pr-body-lint-fix
+- **PR:** #5926
+- **Paths:** .github/workflows/pr-body-lint.yml,docs/audits/workflow-hardening-5249.md,tests/test_pr_body_lint_workflow.py,tests/test_no_internal_reusable_workflows.py,tests/test_workflow_lint_caller_timeout_integration.py
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`75c3be7e`; collated from changes/5295-rm-pr-body-lint-dead-caller.md)
+- **Summary:** Remove Dead Pr-Body-Lint Reusable Caller From Public AffineDrift
+- **Next step:** Independent review by another provider, then arm via scripts/automerge_guard.py
+
+### DL-#4530 · Draft Pending Article on Cross-Engine and Model-to-Human Parity Beyond Kinematics (#4530).
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #4530
+- **Branch:** cursor/same-motion-different-muscles-4b1a
+- **PR:** #5197
+- **Paths:** see #5197
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`ab7a8a60`; collated from changes/4530-draft-same-motion-different-muscles.md)
+- **Summary:** Draft pending article on cross-engine and model-to-human parity beyond kinematics (#4530).
+- **Next step:** Publication gate: Karl, Feynman, panel, Fleet-Critic, Dieter.
+
+### DL-#4021 · Add the Biological Credit-Assignment Swing-Retraining Article and Repair Its Bibliography, Captions, and Citations.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #4021
+- **Branch:** qwen/ad-nn-brain-article
+- **PR:** #5920
+- **Paths:** see #5920
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`4db0268c`; collated from changes/4021-biological-credit-assignment-article.md)
+- **Summary:** Add the biological credit-assignment swing-retraining article and repair its bibliography, captions, and citations.
+- **Next step:** Independent exact-head review of the new head. Leave auto-merge unarmed.
+
 ### DL-#5895 · Escape Tau and Label the Worked Example
 
 - **State:** in_review
@@ -260,12 +325,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5886
 - **Branch:** cursor/momentum-energy-ledger-parity-159d
-- **PR:** #5901
+- **PR:** #5901, #5929
 - **Paths:** see #5901
 - **Started:** 2026-11-26
-- **Last verified:** 2026-11-26 (`f25ac9db`; collated from changes/5886-momentum-energy-ledger-parity.md)
+- **Last verified:** 2026-12-04 (`7131fd90`; collated from changes/5886-ledger-system-parity.md)
 - **Summary:** Pin planar momentum-energy ledger parity to one analytic fixture
-- **Next step:** Follow-up slices: multi-segment balance, carpets, and the explorer page.
+- **Next step:** independent exact-head review then merge queue
 
 ### DL-#5122 · Two-Handed Null-Space Slice for the Flagship Article
 
@@ -273,10 +338,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** cursor
 - **Issue:** #5122
 - **Branch:** cursor/dual-register-swing-slice-35c1
-- **PR:** #5891
+- **PR:** #5891, #5912
 - **Paths:** `articles/affine-nature-golf-swing.qmd`
 - **Started:** 2026-11-26
-- **Last verified:** 2026-11-26 (`e9f4f1a8`; collated from changes/5122-dual-register-two-handed-slice.md)
+- **Last verified:** 2026-12-04 (`83e6192b`; collated from changes/5122-wp-1-of-5911-zvcf-strictly-control-only.md)
 - **Summary:** State the two-handed null-space account in layman and scientist registers, with figures pending verified exports.
 - **Next step:** Slice 2 replaces the schematic placeholders with verified two-handed exports and replay badges.
 
@@ -429,10 +494,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5602
 - **Branch:** cursor/gom-notation-harmonise-dd74
-- **PR:** #5681, #5764, #5873
+- **PR:** #5681, #5764, #5873, #5903
 - **Paths:** see #5681
 - **Started:** 2026-11-14
-- **Last verified:** 2026-11-23 (`98bbbc60`; collated from changes/5602-spatial-vol2-control-affine-notation.md)
+- **Last verified:** 2026-12-04 (`b30e4368`; collated from changes/5602-volume2-bias-h.md)
 - **Summary:** Harmonise Geometry of Motion notation with NOTATION.md: constrained symbols, transverse coordinates, chapter notation notes.
 - **Next step:** Merge after CI green; ch03b operational-inertia prose uses K_c.
 
@@ -468,10 +533,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5596
 - **Branch:** cursor/agent-readiness-5596-3da0
-- **PR:** #5662, #5726, #5755, #5786, #5843, #5900
+- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944
 - **Paths:** see #5662
 - **Started:** 2026-11-14
-- **Last verified:** 2026-11-26 (`cf7be8b5`; collated from changes/5596-add-a-reserved-notation-symbol-registry.md)
+- **Last verified:** 2026-12-04 (`bd165e1b`; collated from changes/5596-generate-data-agent-notation-inventory-j.md)
 - **Summary:** Add llms.txt agent entry point, extend symbol registry v2 from NOTATION.md, and CI freshness gates.
 - **Next step:** Merge after CI green.
 
@@ -611,10 +676,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5621
 - **Branch:** cursor/golf-model-maps-5621-d77a
-- **PR:** #5659, #5698, #5689, #5759
+- **PR:** #5659, #5698, #5689, #5759, #5881
 - **Paths:** see #5659
 - **Started:** 2026-11-13
-- **Last verified:** 2026-11-26 (`26800130`; collated from changes/5621-lead-trail-sign.md)
+- **Last verified:** 2026-12-04 (`9b4862a4`; collated from changes/5621-on-disk-urdf-joint-map.md)
 - **Summary:** MuJoCo golf model-map reference with vendored MJCF snapshots and generator (slice 1).
 - **Next step:** Review PR #5759 and verify CI; operator handles arming.
 
@@ -767,10 +832,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5604
 - **Branch:** cursor/gom-pedagogy-5604-bdf7
-- **PR:** #5676, #5754, #5790, #5872
+- **PR:** #5676, #5754, #5790, #5872, #5940, #5952
 - **Paths:** see #5676
 - **Started:** 2026-11-13
-- **Last verified:** 2026-11-23 (`6ab85392`; collated from changes/5604-gom-volume-i-xrefs-vol0-ch04-labels.md)
+- **Last verified:** 2026-12-04 (`40b8f28c`; collated from changes/5604-vol0-ch04-equation-labels.md)
 - **Summary:** Geometry of Motion pedagogy: prerequisites map, cross-refs, KKT display, contraction pedagogy, Vol 0 numbering pilot
 - **Next step:** Continue vol0 ch03–ch06 label migration, contraction Θ/F subsection, ch01 prerequisite pass
 
@@ -793,10 +858,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5601
 - **Branch:** cursor/ud-implementation-links-5601-402a
-- **PR:** #5672, #5734, #5752, #5880, #5869
+- **PR:** #5672, #5734, #5752, #5880, #5869, #5951, #5942
 - **Paths:** see #5672
 - **Started:** 2026-11-13
-- **Last verified:** 2026-11-23 (`69213dfe`; collated from changes/5601-upstream-article-link-pins.md)
+- **Last verified:** 2026-12-04 (`b2e0db69`; collated from changes/5601-notation-zvcf-pin.md)
 - **Summary:** Pinned UpstreamDrift implementation bridge includes for GOM vol0 and PoG algorithm chapters; added ledger and CI gate.
 - **Next step:** Merge after CI; follow-up slices for remaining book/article bridges
 
@@ -858,12 +923,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5590
 - **Branch:** cursor/core-theory-figures-5590-f840
-- **PR:** #5666, #5687, #5770, #5892
+- **PR:** #5666, #5687, #5770, #5892, #5887
 - **Paths:** see #5666
 - **Started:** 2026-11-13
-- **Last verified:** 2026-11-26 (`bb228e84`; collated from changes/5590-reaudit-figure-provenance.md)
+- **Last verified:** 2026-12-04 (`dcf3592f`; collated from changes/5590-close-out-5590-model-ladder-f15-caption.md)
 - **Summary:** Replace hand-drawn core-theory ZTCF and superposition figures with pinned model simulations.
-- **Next step:** Replace the teaching-model panels when an admitted UpstreamDrift two-handed export exists.
+- **Next step:** Merge after quality-gate green; close #5590.
 
 ### DL-#5589 · DgCR Restitution (Not Aerodynamic); COR Passive-Impact Qualifier
 
@@ -1444,6 +1509,58 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Shipped (Last 90 Days)
 
+### DL-#5916 · CF/CP WP-5: Reproducibility Bundle Schema (Schemas/Reproducibility-Bundle-V1.Schema.Json) and Standalone Offline Verifier (Scripts/verify_reproducibility_bundle.py) With Fail-Closed Integrity, Completeness, and Declared-Result Evidence Checks
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #5916
+- **Branch:** merged via #5921
+- **PR:** #5921
+- **Paths:** see #5921
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`85039fa1`; collated from changes/5916-cf-cp-wp-5-reproducibility-bundle-schema.md)
+- **Summary:** CF/CP WP-5: reproducibility bundle schema (schemas/reproducibility-bundle-v1.schema.json) and standalone offline verifier (scripts/verify_reproducibility_bundle.py) with fail-closed integrity, completeness, and declared-result evidence checks
+- **Next step:** Shipped in PR #5921.
+
+### DL-#5909 · Add the Seat and the Pedals Layman Article (WP-1 Prose, Citations, Trust Boundary)
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #5909
+- **Branch:** merged via #5910
+- **PR:** #5910
+- **Paths:** see #5910
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`dcbb3b57`; collated from changes/5909-add-the-seat-and-the-pedals-layman-artic.md)
+- **Summary:** Add The Seat and the Pedals layman article (WP-1 prose, citations, trust boundary)
+- **Next step:** Shipped in PR #5910.
+
+### DL-#3125 · AGENTS.md Thinned to a Pack-Linked Entry Point
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #3125
+- **Branch:** merged via #5925
+- **PR:** #5925, #5928
+- **Paths:** see #5925
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`46795bee`; collated from changes/3125-strip-agents-md-budget-gate.md)
+- **Summary:** trim AGENTS.md to a 4k-token entry point with a mandatory local pre-push gate and drift tests (Repository_Management#3125)
+- **Next step:** Shipped in PR #5925.
+
+### DL-#5894 · Correct Flexible-Pendulum Inertia Units and Axial Symbol
+
+- **State:** shipped
+- **Owner:** d-sorggeneralagent[bot]
+- **Issue:** #5894
+- **Branch:** cursor/theory-part4-inertia-units-e2a1
+- **PR:** #5899
+- **Paths:** articles/theory-part4.qmd, src/tools/modal_pendulum_foreshortening.py, tests/test_modal_pendulum_inertia_units.py
+- **Started:** 2026-11-27
+- **Last verified:** 2026-11-27 (`49232e57`; collated from changes/5894-flexible-pendulum-inertia-units.md)
+- **Summary:** Correct flexible-pendulum inertia units to kg/m and kg/m^2, the O(eta^2) axial potential, and the u_ax symbol.
+- **Next step:** Shipped in PR #5899.
+
 ### DL-#5853 · Let the Workflow-File Gate Accept Reusable-Workflow Callers, Which GitHub Forbids From Setting Timeout-Minutes, and Drop the Invalid Key From the PR Body Lint Caller (#5853).
 
 - **State:** shipped
@@ -1853,10 +1970,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5597
 - **Branch:** merged via #5680
-- **PR:** #5680, #5765, #5846, #5874, #5902
+- **PR:** #5680, #5765, #5846, #5874, #5902, #5943
 - **Paths:** see #5680
 - **Started:** 2026-11-14
-- **Last verified:** 2026-11-26 (`3325aaa1`; collated from changes/5597-ch23-mass-metric-projector.md)
+- **Last verified:** 2026-12-04 (`ee676ba2`; collated from changes/5597-pog-motor-symbols.md)
 - **Summary:** Harmonise PoG ch08/ch10/ch25 notation with NOTATION.md; extend notation gate
 - **Next step:** Shipped in PR #5680.
 
@@ -2321,10 +2438,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5342
 - **Branch:** brick/ci-toolchain/5342-quarto-cache-seed
-- **PR:** #5382
+- **PR:** #5382, #5927
 - **Paths:** see #5382
 - **Started:** 2026-11-03
-- **Last verified:** 2026-11-03 (`2b53616a`; collated from changes/5342-seed-quarto-e2e-render-cache-on-main.md)
+- **Last verified:** 2026-12-04 (`9babcffb`; collated from changes/5342-fix-the-quarto-e2e-render-cache-so-uncha.md)
 - **Summary:** Seed the exact-key Quarto E2E render cache on main push so PRs and merge groups can restore it (WEB-13.1 #4595)
 - **Next step:** Shipped in PR #5382.
 
@@ -2760,10 +2877,10 @@ Older entries live in `DEVELOPMENT_LOG_ARCHIVE_<year>.md`.
 - **Owner:** codex (planning migration)
 - **Issue:** #4253
 - **Branch:** `docs/deferred-validation-planning`
-- **PR:** #4423, #5761
+- **PR:** #4423, #5761, #5919
 - **Paths:** `docs/development/planning/`, `README.md`
 - **Started:** 2026-09-22
-- **Last verified:** 2026-11-16 (`c4ea2993`; collated from changes/4253-steward-status-2026-11-16.md)
+- **Last verified:** 2026-12-04 (`b908b606`; collated from changes/4253-steward-status-2026-11-29.md)
 - **Summary:** Separates unavailable empirical/perceptual obligations from active qualified theory synthesis. Existing source issues and scientific acceptance criteria are preserved.
 - **Next step:** None. PR #4423 merged 2026-09-22; planning docs deployed. Epic #4253 remains open as a deferred impact research item.
 
