@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-04 | #5961 | Extend the bibliography cross-file gate to catch within-file duplicate keys and divergent case-folded key collisions, with the six verified existing collisions frozen as a shrink-only baseline. |
 | 2026-12-04 | #5941 | Geometry of Motion Ch. 3/3b use canonical constrained-dynamics symbols (J_c, gamma, K_c, Pi_M) on web and print; Ch. 5 separates the Hamiltonian from the control Hessian; Volume 0 Ch. 1-2 and Volume I Ch. 5 declare local symbol overloads. |
 | 2026-12-04 | #5936 | Align NOTATION.md, mechanics includes, quick reference, and terminology record to canonical zvcf/2 (ADR-0062); Keep the actuation map in the unconstrained zvcf/2 quick reference |
 | 2026-12-04 | #5955 | Physics of Golf Ch. 30/30b: constraint Jacobian J_c, constraint inverse inertia K_c, constrained acceleration operator \mathcal H_M and output Jacobian J_p per NOTATION.md (pog-d F2) |
