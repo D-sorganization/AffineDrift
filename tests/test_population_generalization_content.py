@@ -50,10 +50,13 @@ def test_report_generation_is_current_and_non_authorizing() -> None:
     assert report["evidence_origin"] == "manufactured-synthetic"
     assert report["authorizes_population_claim"] is False
     assert report["external_validation_status"] == "unavailable"
-    assert {row["status"] for row in report["outcomes"]} == {
-        "negative",
-        "null",
-        "unavailable",
+    assert "participant_weighted_interval" not in report
+    assert report["observed_participant_mean_error_range"]["kind"] == "descriptive-observed-range"
+    assert report["participant_mean_bias_ci"] is None
+    assert {row["outcome_id"]: row["status"] for row in report["outcomes"]} == {
+        "calibration-slope": "negative",
+        "mean-bias": "unavailable",
+        "external-site": "unavailable",
     }
     assert "DO NOT use as population authority" in markdown
 
