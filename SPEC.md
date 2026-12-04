@@ -232,6 +232,8 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-04 | #5955 | Physics of Golf Ch. 30/30b: constraint Jacobian J_c, constraint inverse inertia K_c, constrained acceleration operator \mathcal H_M and output Jacobian J_p per NOTATION.md (pog-d F2) |
+| 2026-12-04 | #5956 | Export TechArticle JSON-LD on the Golf Model Maps reference page, citing its manifest, generated map data, generator and pinned UpstreamDrift tree |
 | 2026-12-04 | #5950 | Evaluate population generalization outcomes dynamically and label participant range descriptively (EVID-01, EVID-02) |
 | 2026-12-04 | #5562 | Lie-group SO(3) trivialisations, chart checks, and part-1 prose. |
 | 2026-12-04 | #5935 | Correct the flexible-pendulum cross inertia so it follows the placement derivative. |
