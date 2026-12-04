@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5923 · Correct the Roberts 2001 Bibliography Note so It Records the Perception Comparison.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5923
+- **Branch:** grok/w3-ad5923-roberts-note
+- **PR:** #5964
+- **Paths:** see #5964
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`d01e99aa`; collated from changes/5923-roberts-2001-note.md)
+- **Summary:** Correct the Roberts 2001 bibliography note so it records the perception comparison.
+- **Next step:** Merge this note fix and leave the unpublished Golfing Machine review draft untouched.
+
 ### DL-#5186 · Lie-Group SO(3) Trivialisations, Chart Checks, and Part-1 Prose.
 
 - **State:** in_review
