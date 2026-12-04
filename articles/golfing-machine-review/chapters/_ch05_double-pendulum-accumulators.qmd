@@ -1,0 +1,209 @@
+## The Double Pendulum, Power Accumulators and the Lever Assemblies {#sec-ch05}
+
+::: {.callout-note}
+## Key Takeaways
+- Kelley's Power Package, the arms and the club, is the same system scientists model as a double pendulum. His accumulators correspond to real joint angles whose timing matters.
+- Holding an angle stores no energy. The energy that reaches the club is the arm's kinetic energy, passed on through the wrist as the arm slows: the arm loses more than half its energy in the last 80 ms while the club's rises to 82 percent of the total.
+- Holding the wrist angle past the natural release gains at most about 2.5 percent of clubhead speed, and only with the hands well ahead at impact.
+- The model's conclusions survive ten one-at-a-time parameter changes. Clubhead speed is most sensitive to the driving torque, roughly as its 0.6 power, which is why effort, properly timed, does matter.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley calls the arms and club the *Power Package*, and four of its joint actions its *Power Accumulators*. Three are angles that are bent and then straightened: the right elbow, the wristcock and the angle of the left arm to the shoulders. The fourth is a rotation of the left hand that is meant to stay in line with the left arm and is "released" by rolling through impact. He says power is accumulated, stored and then released.
+
+Scientists model the same parts as a *double pendulum*: hang one stick from a hinge, hang a second from its end, and push the top one round. The lower stick lags at first, then whips through and overtakes the upper one, not because anyone flicks it but because the two sticks pull on each other at the joint. The club does the same at the wrists.
+
+We built such a model with realistic sizes and followed the energy. It does flow from the arms into the club late in the downswing. But energy is not stored in a held angle the way it is in a stretched spring, and holding the wrist angle past its natural release gains at most about 2.5 percent of clubhead speed.
+:::
+
+### What the Book Claims {#sec-ch05-claims}
+
+Chapter 6 of TGM defines the Power Package as the arms and the club, including four Power Accumulators, four Pressure Points, their loading and clubhead lag, with a five-step sequence: accumulation, loading, storage, delivery and release [@tgmKelley1982, sec. 6‑0, p. 63 of our copy]. The package is said to be basically a triangle, which places it under what Kelley calls the Law of the Triangle. Its sides are the straight left arm, the shoulder line and the right-shoulder-to-hands line, bent right arm or not, and the only way to alter its shape is to lengthen or shorten that third side [@tgmKelley1982, sec. 6‑A‑1, p. 63 of our copy]. The four accumulators are defined in 6-B-1 to 6-B-4: the bent right arm, the wristcock, the angle between the clubshaft and the left forearm, and the angle between the left arm and the shoulders, each with variations for maximum power, zero accumulation and maximum trigger delay [@tgmKelley1982, sec. 6‑B, pp. 66-74 of our copy; sec. 6‑B‑3‑0, p. 70 of our copy]. Accumulator 3 is the odd one out: Kelley says it should never be out of line, that it seeks to keep the shaft in radial alignment with the left arm, and that its release is the roll of the hands from turned to vertical [@tgmKelley1982, sec. 6‑B‑3‑0, p. 70 of our copy]. The Flying Wedges section requires that the left arm, the shaft and the back of the left hand stay on the plane of the left wristcock motion, and that the right forearm and shaft stay on the plane in which the right wrist bends, perpendicular to the first, throughout the motion apart from sections 1 and 3 of chapter 8; ideally the left wrist is always flat and the right wrist always level [@tgmKelley1982, sec. 6‑B‑3‑0‑1, p. 71 of our copy]. In 6-C-0 a lagging component is said to place a drag on its predecessor in proportion to how fast the leading component is accelerating [@tgmKelley1982, sec. 6‑C‑0, p. 75 of our copy]. And in 2-M-3 Kelley warns that effort is not power: you cannot push anything faster than you can move, so clubhead acceleration must be an overtaking process [@tgmKelley1982, sec. 2‑M‑3, p. 37 of our copy].
+
+Ledger entries: C06-01, C06-02, C06-03, C06-04, C06-05 and C02-26. (C02-27, the claim that the hands are clamps, is judged in @sec-ch06 alongside the wrist-torque evidence.)
+
+### The Model {#sec-ch05-model}
+
+All the simulations in chapters 4 to 7 use one model, implemented in the review's source code and checked by automated tests. We state it fully here so that every number in those chapters can be reproduced.
+
+**Structure.** A planar double pendulum, @eq-ch02-dp, in the lineage of Williams, Jorgensen, Pickering and Vickers, and Sprigings and colleagues [@tgmWilliams1967; @tgmJorgensen1970; @tgmPickering1999; @tgmSprigingsMackenzie2002]. An arm segment pivots at a hub, the centre between the shoulders; a club segment pivots at the wrist. Angles are measured from the downward vertical within the swing plane. Gravity is resolved into the plane, which is inclined at 60 degrees to the horizontal, so its in-plane component is $g\cos 30^\circ \approx 8.50$ m/s². A prescribed hub acceleration enters exactly like an additional uniform gravity field, $\mathbf{g}_\text{eff} = \mathbf{g} - \ddot{\mathbf{h}}$, which is how the inward-pull experiment of @sec-ch04 is run.
+
+**Drive.** A shoulder torque that starts at 170 N·m and falls linearly to zero at 0.30 s. A decaying torque is a modelling assumption; it represents the fact that the body's ability to accelerate the arms declines as they speed up, in place of the muscle force-velocity models used by Sprigings and colleagues [@tgmSprigingsNeal2000; @tgmSprigingsMackenzie2002].
+
+**Wrist.** The wrist angle is held at its initial value by whatever wrist torque is needed until that torque would have to change sign; the wrist is then free. This instant is the natural release studied by Pickering and Vickers [@tgmPickering1999]. Passive stops at 115 degrees of cock and 60 degrees past straight, each a stiff spring of 300 N·m per radian, represent the wrist's range of motion. Optional applied wrist torques are added in @sec-ch06.
+
+**Impact.** Taken as the instant the shaft passes vertical within the plane.
+
+| Quantity | Value | Basis |
+|---|---|---|
+| Arm length; mass; centre of mass from hub | 0.62 m; 5.0 kg; 0.31 m | Assumption, same order as published two-segment models |
+| Arm moment of inertia about its centre of mass | 0.30 kg·m² | Assumption (includes shoulder girdle) |
+| Club length; head mass; shaft mass | 1.12 m; 0.200 kg; 0.110 kg | Assumption, driver-like |
+| Club mass; centre of mass from wrist; inertia about centre of mass | 0.31 kg; 0.88 m; 0.043 kg·m² | Computed from the line above |
+| Plane inclination; in-plane gravity | 60°; 8.50 m/s² | Assumption |
+| Initial arm angle; initial wrist cock | 150° from downward vertical; 90° | Assumption |
+| Shoulder torque | 170 N·m falling linearly to 0 at 0.30 s | Assumption |
+| Wrist stops | 115° and −60°, 300 N·m/rad | Assumption |
+
+: Parameters of the Planar Double-Pendulum Model {#tbl-ch05-params}
+
+With these values the model's downswing takes 0.25 s, the wrist releases naturally at 0.107 s, the arm is 16 degrees past vertical at impact (the hands slightly ahead of the clubhead), and the clubhead reaches 44.5 m/s, close to the 44 m/s of the simulated swings of Sprigings and Neal and of Sprigings and Mackenzie [@tgmSprigingsNeal2000; @tgmSprigingsMackenzie2002]. The parameters were tuned only to produce a plausible downswing duration and impact position; none was fitted to any result reported in this review.
+
+**Checks.** The automated tests confirm that, with no drive and no gravity, total energy is conserved; that the work done by the shoulder and wrist torques equals the change in mechanical energy to within 0.2 percent; and that a uniform hub acceleration is equivalent to the matching change in gravity, as the equivalence principle requires.
+
+**Sensitivity.** Every qualitative result we report survives changing one parameter at a time: arm mass by ±20 percent, club length by ±10 percent, shoulder torque by ±20 percent, initial wrist cock to 75 or 105 degrees, or removing gravity. Across those nine changes and the baseline, ten cases in all, the clubhead speed ranges from 38.6 to 49.9 m/s, natural release occurs between 0.098 and 0.119 s, the club's angular speed at impact is 2.5 to 3.6 times the arm's, the club holds 77 to 87 percent of the system's kinetic energy at impact, and the shaft tension at impact is 48 to 56 times the largest cross-shaft force in the final 30 ms.
+
+@fig-ch05-sensitivity shows the same nine changes as a tornado chart. Two patterns stand out. First, the driving torque dominates clubhead speed: changing it by 20 percent either way moves the speed by about 12 percent. A worked estimate gives the sensitivity as an exponent. If $v \propto \tau^{k}$, then
+
+$$
+k = \frac{\ln(49.86/38.57)}{\ln(1.2/0.8)} = \frac{0.257}{0.405} \approx 0.63 .
+$$
+
+The arm's mass acts the other way, with an exponent of about $\ln(46.41/42.59)/\ln(1.2/0.8) \approx 0.21$ in reverse: a lighter arm is easier to accelerate. Second, the natural release time moves by no more than 12 ms in any case. In the six changes that alter how hard the arm is driven or how easily it accelerates (torque, arm mass and initial wrist cock), release moves in the opposite direction to speed: a faster swing releases earlier. That pattern is what the double pendulum predicts, because the interaction terms that release the wrist grow with the arm's angular speed [@tgmJorgensen1970; @tgmPickering1999]. Changing the club's length moves speed and release time in the same direction, and removing gravity changes release time by only 1 ms.
+
+![Sensitivity of Clubhead Speed and Natural Release to One-at-a-Time Parameter Changes](figures/ch05-sensitivity.png){#fig-ch05-sensitivity fig-alt="Two tornado charts sharing nine rows: arm mass minus and plus 20 percent, club length minus and plus 10 percent, shoulder torque minus and plus 20 percent, initial wrist cock 75 and 105 degrees, and no gravity. Left: change in impact speed from a baseline of 44.5 metres per second. Shoulder torque changes give the largest bars, about minus 6 and plus 5.4. Arm mass and wrist cock give about plus or minus 2, club length under 1, and no gravity about minus 3.5. Right: change in natural release time from a baseline of 107 milliseconds, all within about plus or minus 12 milliseconds; for torque, arm mass and wrist cock the signs are opposite to the speed changes, while for club length they match."}
+
+<!-- Figure generated by src/tools/tgm_review/ch05_accumulators.py::plot_sensitivity from sensitivity(); all ranges are assumptions. -->
+
+<!-- Model: src/tools/tgm_review/dp_model.py (DPParams, simulate). Sensitivity table: ch05_accumulators.py::sensitivity(). Tests: tests/test_ch00_dp_model.py, tests/test_ch05_sensitivity.py. -->
+
+### The Mechanics, Stated Properly {#sec-ch05-mechanics}
+
+Write the shoulder torque $\tau_s$ and the wrist torque $\tau_w$ (positive in the release direction). The equations of motion, @eq-ch02-dp, couple the two segments through the off-diagonal term of the mass matrix and through the velocity-product terms. For the club they read
+
+$$
+M_{21}(\theta_1-\theta_2)\,\ddot\theta_1 + M_{22}\,\ddot\theta_2
+- m_c L_1 c\,\sin(\theta_1-\theta_2)\,\dot\theta_1^2 + g_2(\theta_2) = \tau_w ,
+$$ {#eq-ch05-club}
+
+with $M_{21} = m_c L_1 c\cos(\theta_1-\theta_2)$ and $M_{22} = I_G + m_c c^2$, where $m_c$, $c$ and $I_G$ are the club's mass, the distance from wrist to its centre of mass and its moment of inertia about that centre [@tgmTaylor2005]. Even with $\tau_w = 0$, the club is driven by two terms: one proportional to the arm's angular acceleration $\ddot\theta_1$ and one proportional to the square of the arm's angular velocity $\dot\theta_1^2$. Early in the downswing the first term dominates and, because the arm is accelerating, it pushes the club backward relative to the arm, increasing the lag. Later, as the arm's angular velocity grows and its acceleration falls, the second term dominates and swings the club forward. Natural release is the moment the balance tips. This is the analysis that Jorgensen gave in 1970 [@tgmJorgensen1970] and that Putnam generalised to throwing and kicking [@tgmPutnam1993].
+
+### Evidence {#sec-ch05-evidence}
+
+#### Energy Flows From Arm to Club
+
+@fig-ch05-energy-flow follows the energy through the baseline downswing. The shoulder torque does about 250 J of work and gravity adds about 30 J. The arm's kinetic energy rises to a peak of 112 J at 167 ms and then falls to 49 J at impact, while the club's kinetic energy rises to 231 J. At impact the club holds 82 percent of the system's kinetic energy. The arm's angular speed peaks and then drops, from about 16.9 to 11.2 rad/s (@sec-ch06), while the club's continues to rise. Energy that the shoulders put into the arm is passed on to the club through the force at the wrist. This is the proximal-to-distal sequence seen in measured golf swings, in which the peak angular speeds of pelvis, thorax, arms and club occur in order and each is larger than the last, as Cheetham and colleagues reported in a conference paper [@tgmCheetham2008]; Tinmark and colleagues found the same order from pelvis to upper torso to hands in elite golfers [@tgmTinmark2010]; and it is the transfer mechanism identified in the energy analyses of Nesbit and Serrano and of Sprigings and Mackenzie [@tgmNesbitSerrano2005; @tgmSprigingsMackenzie2002].
+
+![Energy Flows From Arm to Club Before Impact](figures/ch05-energy-flow.png){#fig-ch05-energy-flow fig-alt="Line chart of energy in joules against time in milliseconds over the 250 millisecond downswing. Cumulative shoulder work rises to about 250 joules. Arm kinetic energy rises to a peak of about 112 joules near 167 milliseconds and then falls to about 49 joules at impact. Club kinetic energy rises slowly at first and then steeply after release, reaching about 231 joules at impact. A dotted line marks natural release at 107 milliseconds."}
+
+<!-- Figure generated by src/tools/tgm_review/ch05_accumulators.py::plot_energy_flow; numbers from energy_flow_summary(). -->
+
+#### Holding the Angle Longer: A Small Gain at a Large Price
+
+The question every reader of TGM wants answered is whether holding the wrist angle longer (more lag, a later release) produces more clubhead speed. We ran the delayed-release experiment of Pickering and Vickers and of Sprigings and Mackenzie in our model, holding the wrist angle with the necessary wrist torque until a chosen time and then freeing it. @fig-ch05-release-sweep shows the result for release times from the natural instant (107 ms) to 120 ms later.
+
+![Clubhead Speed and Impact Geometry Versus Delayed Wrist Release](figures/ch05-release-sweep.png){#fig-ch05-release-sweep fig-alt="Two panels. Left: clubhead speed at impact against wrist release time from 107 to 227 milliseconds. Speed starts at 44.5 metres per second at natural release, rises gently to a maximum of about 45.6 at about 167 milliseconds, then falls steeply to about 41.5 at 227 milliseconds. Right: angle of the arm past vertical at impact for the same release times, rising from 16 degrees at natural release to about 33 degrees at the speed maximum and 70 degrees at the latest release."}
+
+<!-- Figure generated by src/tools/tgm_review/ch05_accumulators.py::plot_release_sweep (release_sweep, release_sweep_geometry). -->
+
+Delaying the release raises clubhead speed a little, to a maximum of 45.6 m/s (2.5 percent above natural release) for a release 60 ms late. Holding longer than that loses speed quickly, falling below the natural-release value for releases more than about 90 to 100 ms late. The gain comes with a cost the speed curve does not show: the later the release, the further the hands are ahead at impact. At the speed maximum the arm is 33 degrees past vertical at impact instead of 16, which in a real swing would mean a shaft leaning sharply toward the target and a much reduced effective loft. Pickering and Vickers also found that delaying the release increases clubhead velocity in a double pendulum, while a natural release minimised the energy the golfer had to supply [@tgmPickering1999]. Sprigings and Mackenzie, with muscle-like torque generators, found a small advantage for a delayed release (44.7 versus 44.0 m/s), much smaller than earlier simulations had suggested, and only when an active wrist torque followed the delayed release; without it, impact speed fell to 38.9 m/s [@tgmSprigingsMackenzie2002].
+
+There is a second, subtler result. If the wrist is left free from the very start of the downswing, the arm's early acceleration drives the club further back relative to the arm (the lag increases passively, against the wrist stop), and the club then releases later and faster: 49.6 m/s in our model, with the wrist reaching 131 degrees of cock, past the stop at 115 degrees because the stop is a compliant spring. This suggests that the amount of lag can be increased without holding the angle, by letting the arm's acceleration create it. The result depends directly on our assumed stop angle and stiffness, so it should be read as a qualitative pointer rather than a number. It is consistent with the regression finding of Chu and colleagues that a delayed release of the arms and wrists is among the variables associated with ball velocity in 308 golfers [@tgmChu2010], where delayed release is an observed feature of faster swings, not necessarily a product of deliberate holding.
+
+### Assessment {#sec-ch05-assessment}
+
+#### The Power Package and the Five Steps: C06-01
+
+Kelley's Power Package is the arms and the club, which is exactly the arm-plus-club system of the double pendulum. His accumulators are joint angles, which in mechanics are degrees of freedom, each driven by a muscle torque and each coupled to the others. That mapping is sound, and Kelley deserves credit for seeing the swing as a chain of angles to be timed rather than a set of muscles to be strengthened.
+
+The five-step sequence is more problematic. Accumulation (setting the angles in the backswing) and release (their unwinding through impact) correspond to real phases. Loading and delivery correspond, loosely, to the transfer of energy shown in @fig-ch05-energy-flow. Storage is where the vocabulary misleads. Energy can be stored in a body in two forms: as kinetic energy of moving parts, or as potential energy in something elastic (a stretched tendon or a bent shaft) or raised against gravity. A joint angle held fixed stores neither. The energy that later appears in the club is the kinetic energy of the moving arm, passed on through the wrist force as the arm slows. A reader who thinks of the wrist cock as a spring being wound will look for a store of energy that is not there, except to the modest extent that muscles and tendons stretched at the end of the backswing return elastic energy, which TGM does not distinguish.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-01)
+The Power Package matches the arm-plus-club system of the double pendulum, and the accumulators map onto real joint degrees of freedom whose timing matters. Kelley does say that releasing an accumulator releases its stored potential [@tgmKelley1982, sec. 6‑B‑0, p. 66 of our copy], and his glossary calls loaded accumulators potential energy [@tgmKelley1982, Glossary, p. 236 of our copy]. That idea is not correct: holding an angle stores no energy; the energy reaching the club is the kinetic energy of the arm, passed on through the wrist force as the arm slows [@tgmNesbitSerrano2005; @tgmSprigingsMackenzie2002].
+:::
+
+#### What a Kelley Defender Would Say (C06-01)
+
+*Defence.* Storage is a coaching word. Kelley meant that the golfer keeps the angles set until the right moment, so that the power they represent is not wasted early. Nobody reading TGM thinks the wrist is literally a spring.
+
+*Rebuttal.* The model shows what keeping an angle does and does not do. Holding the wrist angle past the natural release changes where the arm's energy goes and when, and it can add a little speed (@fig-ch05-release-sweep). It does not keep energy in reserve, because none is there to keep: while the angle is held, the energy is in the moving arm and club, not in the angle. The distinction matters because the storage picture predicts that a longer hold always helps. The model predicts a small optimum and then a steep loss: at the latest release tested the speed is 3 m/s below the natural-release value. A reader guided by the storage picture would hold too long.
+
+#### The Law of the Triangle: C06-02
+
+There is no law of the triangle in mechanics, but there is a theorem in geometry that does the work Kelley wants: a triangle is fixed in shape by the lengths of its three sides. If the left arm is straight and the line between the shoulders is of fixed length, then the triangle can change shape only if the distance from the right shoulder to the hands changes, which is what Kelley says. On that reading the statement is true, and in rigid-body terms it describes a closed kinematic chain with one variable link.
+
+Two qualifications apply. First, the shoulder line is not of fixed length: the shoulder blades slide on the ribcage, so the distance between the shoulder joints changes as the arms move. Second, the triangle's rigidity says nothing about how it moves or what drives it. As a geometric description it is correct but carries no mechanical content beyond the observation that the arms and shoulders form a closed loop. We revise the provisional Unfalsifiable to Partly supported, since the geometric content can be checked and holds under its stated assumption.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-02)
+Read as the geometric theorem that three side lengths fix a triangle's shape, the claim is correct under its assumption of a straight left arm and a fixed shoulder line. It is not a law of mechanics, the shoulder line is not truly fixed, and the statement says nothing about forces or motion.
+:::
+
+#### The Four Accumulators and Their Variations: C06-03
+
+The four accumulators map onto real degrees of freedom: elbow flexion and extension of the trail arm (accumulator 1); radial and ulnar deviation of the wrists, the cock (2); the combined flexion, extension and forearm rotation that set the angle of the lead hand to the shaft (3); and the angle of the lead arm to the trunk at the shoulder (4). Only two of these appear in a planar double pendulum: the shoulder angle and the wrist cock. The others require three-dimensional models such as Nesbit's full-body model, which found the wrists important both for generating clubhead speed and for orienting the face [@tgmNesbit2005Kinetic], or the three-dimensional forward-dynamics model of MacKenzie and Sprigings [@tgmMacKenzie2009Model].
+
+The variations Kelley lists, for maximum power, zero accumulation and maximum trigger delay, are claims about outcomes, and only the second is easy to test. Our release sweep tests one version of maximum trigger delay for accumulator 2 and finds a small speed gain bought with an impractical impact geometry. Kelley anticipated the trade-off. He says that trigger delay changes little geometrically but magnifies the physics [@tgmKelley1982, sec. 7‑18, p. 107 of our copy], and that maximum trigger delay noticeably restricts maximum hand speed [@tgmKelley1982, sec. 7‑20, p. 109 of our copy]. He also says that two accumulators suffice for a very satisfactory game, and that using all four adds problems [@tgmKelley1982, sec. 10‑4‑B, p. 148 of our copy], a coaching claim that a training study could test but that, as far as we know, none has. Claims about which accumulator combination produces maximum power would need a model with all four degrees of freedom and muscle-like actuators; Kelley provides no criterion that would let anyone compute the answer, which is why the verdict stays at Partly supported.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-03)
+The accumulators correspond to real degrees of freedom of the arms and wrists, and three-dimensional models confirm that the wrists matter for speed and face orientation [@tgmNesbit2005Kinetic]. Kelley's claims about which variations give maximum power are not derived from any calculation and have not been tested as stated; the one we could test (delaying the wrist release) gives at most a small gain at the cost of impact geometry.
+:::
+
+#### The Flying Wedges: C06-04
+
+Stated operationally, the Flying Wedges section asks that the shaft remain in the plane defined by the lead forearm and the back of the lead hand (so that the lead wrist moves only by cocking and uncocking, not by flexing or extending), and that the trail forearm and shaft keep a fixed bend angle, throughout the downswing. That operational version is precise and could be tested with motion capture of the wrist and club. TGM offers no measurements, and as written the section reads as a prescription defining the correct structure rather than as a claim about what skilled golfers do. Practitioner critics have argued that skilled players do not keep this geometry through impact [@tgmManzellaMistakesThread], but that is opinion, not data. In the transcribed audio commentary Kelley is reported as saying that the Flying Wedges were in the book from the first edition but that their importance had not been recognised even by the fifth [@tgmEvansPrivatePosts2005, p. 15], and the term survives in later instruction [@tgmBennettPlummer2009, p. 62]. Neither adds a measurement. The verdict remains Unfalsifiable as stated; the operational restatement above turns it into a testable kinematic hypothesis, and @sec-ch09-flat examines the related flat-left-wrist evidence.
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable as Stated (C06-04)
+The Flying Wedges are presented as a mandatory structure rather than a claim about measured swings. Restated as a requirement that the shaft stay in the plane of the lead forearm and hand, and that the trail wrist bend stay fixed, it becomes testable with standard motion capture; that test has not been reported.
+:::
+
+#### Drag Proportional to the Leader's Acceleration: C06-05
+
+Kelley's claim in 6-C-0 is partly right. By @eq-ch04-grip, the force the club exerts back on the hands is $-\mathbf{F} = -m_c(\mathbf{a}_w + \mathbf{a}_\text{rel} - \mathbf{g})$, where $\mathbf{a}_w$ is the acceleration of the wrist (the leading component) and $\mathbf{a}_\text{rel}$ is the acceleration of the club's centre of mass relative to the wrist, made up of a tangential part ($c\,\ddot\theta_2$) and a centripetal part ($c\,\dot\theta_2^2$). The first term is, as Kelley says, proportional to the leading component's acceleration. But the second term is not, and it dominates late in the downswing. In our model the term proportional to the wrist's acceleration accounts on average for about 41 percent of the drag before release; at impact the term from the club's own rotation accounts for 92 percent of it, almost all centripetal. A drag proportional only to the leader's acceleration would vanish when the hands stop accelerating; the real drag on the hands is largest at impact, when the hands are decelerating.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-05)
+Part of the lagging club's pull on the hands is proportional to the hands' acceleration, as TGM says. But the larger part late in the downswing comes from the club's own rotation, mainly its centripetal acceleration, which depends on the square of its angular speed. In our model that part makes up 92 percent of the drag at impact.
+:::
+
+<!-- Numbers from src/tools/tgm_review/ch05_accumulators.py::drag_decomposition(). -->
+
+#### The Release Order of the Accumulators: C06-10
+
+In 6-M-1 Kelley says that the downstroke sequence is dictated essentially by centrifugal force; that a lagging component stops accelerating when it comes into line with its predecessor; that the accumulators release in the order 4, 1, 2, 3 (the left arm from the shoulders, then the right elbow, then the wristcock, then the roll), with overlap allowed but no accumulator ever preceding another; that more overlap gives more thrust and less overlap more velocity; and that the accumulators should not come fully into line until well after impact [@tgmKelley1982, sec. 6‑M‑1, p. 87 of our copy].
+
+The order itself is proximal to distal: shoulder, elbow, wrist, then forearm rotation. That is the ordering found in striking and throwing generally [@tgmPutnam1993] and in the full-body golf model of Nesbit and Serrano, in which energy passes outward from the trunk through the arms to the club [@tgmNesbitSerrano2005]. The claim that the wrist is not fully released until after impact also matches our model, in which the wrist is still cocked by 16 degrees at impact and straightens about 12 ms later (@sec-ch06). What does not survive is the cause. The sequence is driven by motion-dependent interaction forces between segments and by joint torques, as @sec-ch04 explains, not by centrifugal force, which in an inertial description does no work. The overlap rule, more thrust or more velocity, defines neither quantity and has not been tested.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-10)
+Kelley's release order is proximal to distal and agrees with the measured and simulated sequence [@tgmPutnam1993; @tgmNesbitSerrano2005]; his claim that the club is not fully in line until after impact matches our model. Attributing the sequence to centrifugal force misnames its cause, and the overlap rule is untested.
+:::
+
+#### Effort Is Not Power; Acceleration Must Overtake: C02-26
+
+The steelman of 2-M-3 is strong. A golfer cannot make the clubhead go faster by trying harder to push it with the hands, because the hands themselves move at most at the speed the body can move them; the clubhead reaches speeds several times that of the hands by overtaking them. In our model the clubhead moves at 44.5 m/s at impact while the wrist moves at about 7 m/s; the club's angular speed is three times the arm's. That is the double pendulum's speed amplification, and Kelley's word overtaking describes it well. The modern literature agrees that speed is built by sequencing rather than by the effort of any single segment [@tgmPutnam1993; @tgmTinmark2010].
+
+What the claim leaves unstated is the mechanism, and the mechanism matters for instruction. Overtaking is caused by the interaction forces between segments (@eq-ch05-club) and, near impact, by the work the hands do against the shaft tension (@sec-ch04, @sec-ch07). It is not that the clubhead coasts past the hands; it is pulled past them. And effort is not irrelevant: Lampsa's optimal-control study and later simulation work show that the size and timing of the joint torques determine the result [@tgmLampsa1975; @tgmSprigingsMackenzie2002], and in our sensitivity analysis a 20 percent change in shoulder torque changes clubhead speed by 12 to 13 percent.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-26)
+The clubhead does overtake the hands through the double pendulum's interaction effects: measured hand speed peaks about halfway through the downswing while the clubhead keeps accelerating [@tgmPenner2003], and effort alone cannot substitute for sequencing [@tgmPutnam1993; @tgmTinmark2010]. But overtaking has a specific mechanism (interaction forces and the hands' work against shaft tension), and effort, properly timed, does matter: clubhead speed scales strongly with the driving torque.
+:::
+
+#### What a Kelley Defender Would Say (C02-26)
+
+*Defence.* Kelley's warning that effort is not power was aimed at golfers who try to swing harder and get slower. The model's finding that torque matters does not contradict him, because he was talking about effort at the wrong time.
+
+*Rebuttal.* We agree with that reading, which is why the verdict is Partly supported. The sensitivity analysis sharpens it. Speed rises roughly as the 0.63 power of the driving torque, so a 20 percent increase in properly timed torque gives about 12 percent more speed. Effort applied at the wrong place or time, such as an early wrist torque in the release direction, makes the wrist release early (@sec-ch06). The useful message is therefore not that effort is not power, but that power is effort delivered through the right joint at the right time [@tgmPutnam1993; @tgmTinmark2010].
+
+### Steelman: The Machine Kelley Built {#sec-ch05-steelman}
+
+Taken as a whole, chapter 6 of TGM is Kelley's most impressive piece of mechanical intuition. Without equations he identified the arm-and-club system as the engine of clubhead speed, recognised that it works by the timed unwinding of angles, saw that the club overtakes the hands, and named the drag that the lagging club exerts. Every one of those ideas has a precise counterpart in the double-pendulum models of his contemporaries and successors. Where he went wrong was in the language of storage and loading, which suggests springs where there are none, and in the claims about maximum power, which go beyond anything the model, or his text, can support.
+
+### What This Shows and What It Does Not {#sec-ch05-caveats}
+
+- **Shows:** that in a planar double pendulum with stated parameters, energy flows from arm to club late in the downswing, with the arm's kinetic energy falling by more than half while the club's rises to 82 percent of the total; that delaying wrist release beyond the natural instant gains at most about 2.5 percent in clubhead speed and only with a markedly hands-ahead impact geometry, consistent in direction with Pickering and Vickers and with Sprigings and Mackenzie [@tgmPickering1999; @tgmSprigingsMackenzie2002]; that a joint angle stores no energy; and that the drag on the hands is dominated near impact by the club's centripetal acceleration rather than the hands' acceleration.
+- **Does not show:** the behaviour of three-dimensional swings, the role of the trunk and legs, or the effect of muscle force-velocity limits, which our decaying torque only approximates. The size of the delayed-release gain and of the free-wrist result depend on our parameters, especially the wrist stop; the directions of the effects are what we claim.
+- **Assumptions:** every parameter in @tbl-ch05-params is a modelling assumption, chosen to be of the same order as published two-segment models and not fitted to any reported result.
+
+### Further Reading {#sec-ch05-further}
+
+- Jorgensen [@tgmJorgensen1970]: the classic analysis of the golf swing as a forced double pendulum.
+- Pickering and Vickers [@tgmPickering1999]: when the wrist releases naturally, and what changes it.
+- Sprigings and Mackenzie [@tgmSprigingsMackenzie2002]: where the energy in the club comes from, with muscle models.
+- Nesbit and Serrano [@tgmNesbitSerrano2005]: work and power in a full-body model of real golfers.

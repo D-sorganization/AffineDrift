@@ -1,0 +1,269 @@
+## Clubhead Lag, Pressure Points and the Secret of Golf {#sec-ch06}
+
+::: {.callout-note}
+## Key Takeaways
+- Lag pressure is real: before natural release the hands must push the club forward. In our model the torque starts at about 44 N·m and falls to zero at 107 ms; that peak is specific to the model's sudden start, and it falls to about 35 N·m if the shoulder torque builds up over 50 ms.
+- With a flat left wrist, the club does not turn at the same rate as the arm. At impact it turns about three times as fast, and the ratio stays between 2.5 and 3.6 in every sensitivity case.
+- Holding the lag 110 ms past natural release costs speed in all ten sensitivity cases. A 10 N·m push from the wrists after release adds speed in all ten.
+- Lag is a result of good sequencing, not a secret that can be added by force. Holding the angle is a necessary job of the hands: no downswing in our model reaches impact without a wrist couple. A push after release is not necessary but adds speed, which is why Kelley's "hands are clamps" is only partly supported.
+- Kelley's "no release point" belongs to lag pressure, not to the wrist angle. Its stated consequence, a shaft still bent in the lag direction at impact, is contradicted by measured shaft bending, and his claim that the clubhead stops gaining speed once the release begins is contradicted by every speed trace. His timing criterion, maximum thrust just before full extension, fares better than an earlier draft allowed.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Lag is the word golfers use for the club trailing behind the hands on the way down, with the wrists still cocked. Kelley called clubhead lag the Secret of Golf. He also said that the golfer should feel lag as a pressure from the shaft against a particular spot on the right hand, the first joint of the forefinger where it touches the shaft, and that this pressure tells the golfer how hard and in which direction the club is being driven.
+
+Physics and measurement support part of this. Good golfers do tend to keep their wrists cocked later than poor ones, and the club does lag behind the hands before whipping past them. Early in the downswing the hands really do have to push forward on the shaft to keep it from falling further behind, and that push is the pressure Kelley described. But lag is a result of good sequencing, not a secret ingredient that can be added by force. Holding it too long costs speed. And several things Kelley said about it are mistaken. The biggest is his claim that, with a flat left wrist, the club turns at the same rate as the arms. Another is his claim that the clubhead does not pick up speed once the release begins: in our model it gains more than half its final speed after the release starts. In fact, at impact the club is turning about three times as fast as the arm in our model, and it is well ahead of the arm in measured swings. That is the whole point of the wrist hinge.
+
+He also said the hands are only clamps and that the one essential job of the wrists is holding on. That is half right. Holding on is essential: when we take every wrist couple away, no downswing in our model reaches the ball without the wrist being forced past its natural limit. But simulation studies find that a well-timed push from the wrists after release, though not needed, adds clubhead speed, and Kelley's own advice to push against the lag pressure point describes exactly such a push.
+:::
+
+### What the Book Claims {#sec-ch06-claims}
+
+Kelley calls clubhead lag the Secret of Golf and describes it as simple yet elusive, indispensable, without substitute and always present [@tgmKelley1982, sec. 6‑C‑2‑0, p. 78 of our copy]. Lag is sensed at one or more pressure points, by default pressure point 3, at the first joint of the right index finger where it touches the shaft [@tgmKelley1982, sec. 6‑C‑1, p. 77 of our copy], and its pressure has a normal level with plus and minus variations in five-yard steps of distance [@tgmKelley1982, sec. 6‑C‑2‑0, p. 78 of our copy]. In 2-M-2 the lag pressure point is described as the power regulator, metering power by sensing clubhead acceleration rate and direction [@tgmKelley1982, sec. 2‑M‑2, p. 36 of our copy]. In 2-F, club rotation must be around the sweet spot and clubhead feel is lag pressure, a golfing imperative [@tgmKelley1982, sec. 2‑F, p. 26 of our copy]. In 6-F, timing means bringing impact about at the moment of the clubhead's maximum force, and maximum force is delivered by maximum thrust, muscular or centrifugal, near but before full extension. The same section says that acceleration ceases when the speed produced equals that of the thrust, and that the clubhead is not picking up speed during the release interval, whether Hitting or Swinging [@tgmKelley1982, secs. 6‑F‑0 and 6‑F‑1, p. 84 of our copy]. In 6-C-2-A Kelley says that lag pressure is always both aiming and thrust: passive lag pressure is primarily aiming the pressure point, active lag pressure primarily thrusting it. If the pressure that first flexed the shaft is maintained, it will maintain the flex. Once the right elbow is free to straighten the accumulators are released, yet even then clubhead lag is maintained: it has, in his words, "NO Release Point" [@tgmKelley1982, sec. 6‑C‑2‑A, p. 79 of our copy]. The pairing of passive pressure with Swinging and active pressure with Hitting comes from chapter 7 [@tgmKelley1982, sec. 7‑1, p. 91 of our copy; sec. 7‑2, p. 92 of our copy].
+
+On the relation between club and arm, 2-G says that because of the flat left wrist the club must always turn at the same RPM as the arms, reproducing the hinging of the selected lag-loading procedure regardless of how fast the clubhead is extending [@tgmKelley1982, sec. 2‑G, p. 27 of our copy]. Kelley's glossary defines rhythm in the same terms, as keeping both lever assemblies at one basic RPM for the whole stroke [@tgmKelley1982, Glossary, p. 237 of our copy], and 7-18 illustrates it with an "Endless Belt": hands and clubhead turn at the same RPM, and a smaller pulley, the hands raised, gives a faster clubhead [@tgmKelley1982, sec. 7‑18, p. 107 of our copy]. In 2-P Kelley states that the flat left wrist makes the clubhead's true angular speed the same as the hands', that its surface speed therefore increases geometrically as its radius grows, and that for maximum power impact has to come before full extension [@tgmKelley1982, sec. 2‑P, p. 41 of our copy]. In 2-M-3 he describes the hands as clamps and says that cocking the wrist is not really something the wrist muscles do, so all the wrists must contribute muscularly is a firm hold [@tgmKelley1982, sec. 2‑M‑3, p. 37 of our copy].
+
+Ledger entries: C06-06, C06-07, C06-08, C06-09, CG-05, C02-25, C02-16, C02-17, C02-30 and C02-27.
+
+### The Mechanics, Stated Properly {#sec-ch06-mechanics}
+
+#### What Lag Pressure Is
+
+Before release, the wrist angle is held fixed. The torque the hands must apply to the club to hold it, from @eq-ch05-club with $\ddot\theta_2 = \ddot\theta_1$ and $\dot\theta_2 = \dot\theta_1$, is
+
+$$
+\tau_\text{hold} = (M_{21} + M_{22})\,\ddot\theta_1 - m_c L_1 c\,\sin(\theta_1-\theta_2)\,\dot\theta_1^2 + g_2(\theta_2) .
+$$ {#eq-ch06-hold}
+
+Early in the downswing the arm's angular acceleration is large and its angular velocity small, so the first term dominates and the hands must push the club forward to stop it falling further behind. In our baseline model that holding torque starts at about 44 N·m and falls steadily as the velocity term grows. When it reaches zero, at 107 ms, the club no longer needs to be held: this is natural release [@tgmJorgensen1970; @tgmPickering1999]. A torque between the hands and the shaft is exerted as a pair of opposing forces at different points on the grip, one of which, for a right-handed golfer pushing the club forward, is the pressure of the right forefinger against the shaft. That is a physical reading of Kelley's lag pressure: the pressure point force by which the hands supply $\tau_\text{hold}$, or, after release, any further torque they choose to apply.
+
+#### A Worked Example: The Holding Torque at the Top
+
+It is worth evaluating @eq-ch06-hold by hand once, because the numbers show what the hands are doing. The model's club has mass $m_c = 0.31$ kg, centre of mass $c = 0.882$ m from the wrist and moment of inertia $I_G = 0.0434$ kg·m² about that centre (@tbl-ch05-params). At the top the wrist is cocked at 90 degrees, so $\cos(\theta_1-\theta_2) = 0$ and the coupling entry $M_{21} = m_c L_1 c \cos(\theta_1-\theta_2)$ vanishes. The remaining inertia is
+
+$$
+M_{22} = I_G + m_c c^2 = 0.0434 + 0.31 \times 0.882^2 = 0.285 \text{ kg·m}^2 .
+$$
+
+The model's arm starts with an angular acceleration of 148 rad/s² and zero angular velocity. Step by step:
+
+1. Inertial term: $0.285 \times 148 = 42.2$ N·m. The hands must accelerate the club's rotation along with the arm's.
+2. Velocity term: zero, because $\dot\theta_1 = 0$ at the top.
+3. Gravity term: $m_c c\, g_\text{plane} \sin\theta_2$ with $g_\text{plane} = 9.81 \cos 30^\circ$, which gives 2.0 N·m with the club pointing back and about 30 degrees above horizontal in the inclined plane.
+4. Total: 44.2 N·m, matching the model's integrated value.
+
+At 50 ms the arm has gathered speed. The inertial term is still 35.9 N·m, but the velocity term now subtracts 7.9 N·m, and the total is 29.8 N·m. By 100 ms the velocity term subtracts 27.2 N·m against an inertial 30.3 N·m, leaving 4.0 N·m. Seven milliseconds later the two cancel and the hold is no longer needed. This is the mechanism of natural release that Jorgensen identified [@tgmJorgensen1970] and Pickering and Vickers analysed [@tgmPickering1999]. The centripetal effect of the arm's growing angular velocity, which acts on the club's mass offset from the wrist, gradually takes over the job of keeping the club turning, until the hands' push is redundant. In Kelley's vocabulary, the pressure at the pressure point fades to zero on its own. No muscular command is needed for it to fade.
+
+For scale, if the opposing contact forces of the two hands act about 0.1 m apart along the grip (an assumed lever arm), 44 N·m corresponds to forces of roughly 440 N. That is a large, easily felt load, so Kelley was right that golfers can feel lag pressure.
+
+The size and timing of that peak are properties of our model, not measurements. The model's shoulder torque switches on at full strength at the top, so the arm's angular acceleration, and with it the inertial term, is largest at the first instant. If instead the shoulder torque builds up linearly over 50 ms, an assumption of ours, the peak holding torque falls to 35 N·m, occurs at 50 ms rather than at the top, and natural release moves from 107 to 135 ms (`ch06_lag.holding_torque_peak`). Measured swings give a check on the size. Nesbit drove a full-body model with the measured swings of 85 amateur golfers of various abilities and computed the torque the hands apply to the club in the swing plane. Its maximum between the top and impact averaged 30.9 N·m (standard deviation 9.2 N·m, range 22 to 40 N·m), the maxima occurred well before impact, and the torque came close to zero near impact, averaging about 4 N·m at impact [@tgmNesbit2005Kinetic]. Our 35 to 44 N·m is at the upper end of that range, and in Nesbit's golfers the torque built up during the downswing rather than peaking at the very top. So the qualitative result, a substantial holding load early that has nearly vanished by impact, agrees with measurement, but the figure of 44 N·m and its timing at the top are properties of our model, not of golfers.
+
+#### Angular Speeds of Arm and Club
+
+The club's angular velocity is the arm's plus the rate of change of the wrist angle,
+
+$$
+\dot\theta_2 = \dot\theta_1 + \dot\beta, \qquad \beta = \theta_2 - \theta_1 ,
+$$ {#eq-ch06-omega}
+
+so the club turns at the same rate as the arm only while the wrist angle $\beta$ is constant. Once the wrist uncocks, $\dot\beta$ has the same sign as the downswing rotation and the club turns faster than the arm. The flat left wrist constrains flexion and extension of the lead wrist; it places no constraint on $\beta$, which in a planar model represents radial and ulnar deviation, the cocking motion.
+
+#### A Worked Example: What Same RPM Would Mean
+
+The same-RPM claim can be tested with numbers from @eq-ch06-omega. At impact our model's arm turns at 11.2 rad/s and the club at 33.7 rad/s. With the arm and club nearly in line, the clubhead's speed is close to
+
+$$
+v_\text{head} \approx L_1 \dot\theta_1 + L_2 \dot\theta_2 = 0.62 \times 11.2 + 1.12 \times 33.7 = 6.9 + 37.7 = 44.7 \text{ m/s},
+$$
+
+within half a percent of the exact 44.5 m/s (the small difference is the remaining 16 degree wrist angle). If the club turned at the arm's rate, the whole 1.74 m lever would turn at 11.2 rad/s and the head would move at $1.74 \times 11.2 = 19.6$ m/s, less than half the model value and well below the driver clubhead speeds of skilled golfers [@tgmPenner2003]. A golfer whose club really kept pace with the left arm would be swinging a one-piece lever, like a pendulum with locked wrists. The two-lever analyses of Williams [@tgmWilliams1967] and of Cochran and Stobbs [@tgmCochran1968], published in the decade before TGM, rest on exactly this difference: the second lever, turning faster than the first, is what multiplies the clubhead's speed.
+
+### Evidence {#sec-ch06-evidence}
+
+#### The Club Overtakes the Arm
+
+@fig-ch06-angular-speeds shows the angular speeds of arm and club through the baseline downswing. Until release at 107 ms they are equal, because the angle is held. After release the club accelerates sharply while the arm, having peaked at about 16.9 rad/s, slows to 11.2 rad/s. At impact the club turns at 33.7 rad/s, three times the arm's rate. Across our sensitivity cases the ratio at impact ranges from 2.5 to 3.6 (@sec-ch05-model). The same pattern, peak angular speeds increasing from proximal to distal segments with the club's the largest, is measured in skilled golfers [@tgmCheetham2008]; Tinmark and colleagues, who tracked the pelvis, upper torso and hands but not the club, found the same order out to the hands [@tgmTinmark2010].
+
+![Arm and Club Angular Speeds: The Club Overtakes the Arm](figures/ch06-angular-speeds.png){#fig-ch06-angular-speeds fig-alt="Line chart of angular speed in radians per second against time over the 250 millisecond downswing. Arm and club curves coincide until the marked natural release at about 107 milliseconds. After release the arm curve peaks near 17 and declines to about 11 at impact, while the club curve rises steeply to about 34 at impact."}
+
+<!-- Figure generated by src/tools/tgm_review/ch06_lag.py::plot_angular_speeds; ratio from angular_speed_ratio(). -->
+
+#### Holding Lag Too Long Costs Speed
+
+@sec-ch05 showed that delaying the release by up to about 60 ms gains a little speed at the price of a strongly hands-ahead impact. Holding much longer loses speed: holding the angle 110 ms beyond the natural instant reduces impact speed from 44.5 to 42.9 m/s in our model, and later holds lose more. Sprigings and Mackenzie found the same shape of result with muscle-like actuators: a delayed release gave only a small advantage, and only when followed by active wrist torque; without that torque, impact speed fell from 44.0 to 38.9 m/s [@tgmSprigingsMackenzie2002].
+
+@fig-ch06-cock-angle shows how the three cases differ. With natural release the wrist angle stays at 90 degrees until 107 ms, then falls to 16 degrees at impact. When the angle is held 110 ms longer, the wrist does not start to uncock until 218 ms. It is still cocked at 64 degrees when the clubhead reaches the ball, 268 ms after the start, and the clubhead is slower throughout the late downswing. With a 10 N·m post-release push the angle closes faster, reaching 3 degrees at impact, and the clubhead is faster all the way to the ball. In every case clubhead speed is still rising at impact, so the timing of impact relative to release matters, a point @sec-ch08 takes up for attack angle.
+
+![Wrist Angle and Clubhead Speed for Three Release Strategies](figures/ch06-cock-angle.png){#fig-ch06-cock-angle fig-alt="Two line charts against time over about 270 milliseconds. Left: wrist cock angle in degrees. Natural release holds 90 degrees until about 107 milliseconds then falls to about 16 at impact; the held-lag case stays at 90 until about 218 milliseconds and ends near 64; the 10 newton metre hit falls fastest, to about 3. Right: clubhead speed. The hit case ends highest at about 45.7 metres per second, natural release at about 44.5, and the held case lags behind after about 110 milliseconds, ending at about 42.9."}
+
+<!-- Figure generated by src/tools/tgm_review/ch06_lag.py::plot_cock_angle; cases from cock_histories(). -->
+
+#### Wrist Torque After Release Adds Speed
+
+@fig-ch06-wrist-torque applies a constant wrist torque after natural release, from −10 N·m (resisting release) to +20 N·m (assisting it). Zero torque, the hands as pure clamps, gives 44.5 m/s. A torque of +10 N·m raises impact speed to 45.7 m/s and +20 N·m to 47.0 m/s, a gain of almost 6 percent; resisting the release lowers the speed. Sprigings and Neal, with a torso-arm-club model whose torque generators obeyed muscle activation and force-velocity properties, found that an optimally timed wrist torque late in the downswing increased clubhead speed by about 9 percent, with the best onset when the arm was about 30 degrees below horizontal [@tgmSprigingsNeal2000]. Nesbit's full-body analysis of 85 golfers likewise highlighted the importance of the wrists in generating clubhead speed [@tgmNesbit2005Kinetic].
+
+![Clubhead Speed Versus Post-Release Wrist Torque](figures/ch06-wrist-torque.png){#fig-ch06-wrist-torque fig-alt="Line chart of clubhead speed at impact against a constant wrist torque applied after release, from minus 10 to plus 20 newton metres. Speed rises steadily from about 43.4 metres per second at minus 10 to about 47.0 at plus 20. A dotted vertical line at zero torque is labelled hands as pure clamps, at about 44.5 metres per second."}
+
+<!-- Figure generated by src/tools/tgm_review/ch06_lag.py::plot_wrist_torque; levels are assumptions spanning the range in Sprigings and Neal (2000). -->
+
+#### Lag and Ball Speed in Golfers
+
+Two empirical studies bear on lag directly. In 308 golfers, Chu and colleagues found that a delayed release of the arms and wrists was among the variables significantly related to ball velocity, alongside the X-factor, trunk tilt and weight shift; their regression models explained 44 to 74 percent of the variance [@tgmChu2010]. Cheetham and colleagues compared kinematic sequence parameters between amateur and professional golfers [@tgmCheetham2008]. These are associations: they show that faster swingers tend to release later, not that holding the angle longer would make a given golfer faster. The simulations above suggest why: a late release is the natural outcome of a strong proximal drive and good sequencing, and forcing it gives little.
+
+#### How Robust Are These Results?
+
+A model with assumed parameters can produce a verdict as an artefact of those assumptions. @tbl-ch06-robust reruns the three mechanical results behind this chapter's verdicts for the baseline and each of the nine one-at-a-time changes of the sensitivity analysis in @sec-ch05-model (ten cases), changing arm mass, club length, shoulder torque, initial wrist cock and gravity one at a time.
+
+| Case | Club/arm angular speed at impact | Speed lost by holding 110 ms (m/s) | Speed gained from 10 N·m (m/s) |
+|---|---|---|---|
+| Baseline | 3.00 | 1.59 | 1.19 |
+| Arm mass −20% | 3.21 | 1.31 | 0.86 |
+| Arm mass +20% | 2.86 | 1.73 | 1.50 |
+| Club length −10% | 2.88 | 1.31 | 1.09 |
+| Club length +10% | 3.14 | 1.72 | 1.25 |
+| Shoulder torque −20% | 3.29 | 0.69 | 1.61 |
+| Shoulder torque +20% | 2.83 | 3.19 | 0.92 |
+| Initial wrist cock 75° | 2.47 | 2.03 | 1.24 |
+| Initial wrist cock 105° | 3.64 | 1.90 | 1.19 |
+| No gravity | 2.94 | 0.14 | 1.26 |
+
+: The chapter 6 results under one-at-a-time parameter changes. Generated by `ch06_lag.verdict_sensitivity()`. {#tbl-ch06-robust}
+
+The direction of every result holds in every case. The club never turns at less than 2.47 times the arm's rate, so the same-RPM verdict does not depend on our parameters. A positive wrist torque after release always adds speed, by 0.9 to 1.6 m/s for 10 N·m, so the verdict against the clamps claim is robust too. The penalty for holding the angle is always positive, but its size is not robust. It ranges from 0.14 m/s with gravity removed to 3.19 m/s with a stronger shoulder torque. Part of the penalty in the baseline therefore comes from the extra time the held swing spends against gravity's component in the inclined plane. We rely only on the sign of this result and treat its magnitude as model-dependent. This matches the more detailed muscle-model results of Sprigings and Mackenzie, in which a delayed release helped only when it was followed by active wrist torque [@tgmSprigingsMackenzie2002].
+
+#### A Note on History
+
+Natural release was not unknown when TGM appeared. Jorgensen's 1970 paper in the *American Journal of Physics* analysed the two-lever swing and showed that the wrist uncocks without wrist torque once the arm has enough angular speed [@tgmJorgensen1970], and Williams had analysed the same model three years earlier [@tgmWilliams1967]. We found no reference to this literature in our copy of TGM, which cites no scientific sources [@tgmKelley1982]. His lag pressure and the physicists' holding torque are the same quantity seen from the hands and from the equations, arrived at independently. The difference is that the equations also say when the pressure ends and what the club's angular speed must then be, and those predictions contradict 2-P.
+
+### Assessment {#sec-ch06-assessment}
+
+#### Lag as the Secret of Golf: C06-06
+
+There is a defensible core. A substantial wrist angle maintained into the downswing, and released late as the outcome of good sequencing, is associated with higher ball speed in large samples [@tgmChu2010], and in a double pendulum the speed of the club depends on it (our free-wrist result in @sec-ch05 suggests more lag, created passively, means more speed). Kelley was right that lag matters.
+
+What the evidence does not support is lag as a secret in the sense of a separately controllable cause. Holding the angle beyond the natural release gains at most a few percent in simulation and only with an impractical impact position; holding it longer loses speed [@tgmPickering1999; @tgmSprigingsMackenzie2002]. Lag is better understood as a symptom of a well-sequenced swing than as a thing to be manufactured.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-06)
+Late release is associated with ball speed in large samples [@tgmChu2010] and is central to double-pendulum mechanics, so lag is important. But it is an outcome of sequencing rather than a separately controllable secret: forcibly extending it gains little in simulation and soon costs speed [@tgmSprigingsMackenzie2002].
+:::
+
+#### What a Kelley Defender Would Say (C06-06)
+
+*Defence.* Kelley never told golfers to hold lag by force. TGM describes lag as sustained by a steady thrust of the whole power package [@tgmKelley1982, sec. 6‑C‑2‑A, p. 79 of our copy], and the accumulators as released in a set order [@tgmKelley1982, sec. 6‑M‑1, p. 87 of our copy]. Calling it the Secret of Golf is a claim about priority in teaching, not a claim that more lag always means more speed.
+
+*Rebuttal.* We accept the first point in part, and it is why the verdict is Partly supported rather than Contradicted. TGM does not tell the golfer to clamp the wrist angle. But it does urge the golfer to "SUSTAIN THE LAG" [@tgmKelley1982, sec. 3‑F‑7‑B, p. 52 of our copy] and says that nothing should alter the lag loading even momentarily [@tgmKelley1982, sec. 6‑C‑2‑E, p. 80 of our copy], so lag is presented as something the golfer actively preserves, not only as a by-product. The second point concedes the substance. If lag is the outcome of a well-sequenced drive, then the drive is what should be taught and lag is a symptom by which to check it. A symptom can be a useful coaching cue, and the association with ball speed in 308 golfers supports its use as one [@tgmChu2010]. But TGM describes lag as without substitute and as the thing being sought. Without a test that could show lag to be unnecessary, that description adds a slogan rather than a prediction, which is the criterion of @sec-ch02.
+
+#### Lag Pressure, Its Feel and Its Regulation: C06-07, C02-25 and C02-16
+
+Kelley's lag pressure has a clean physical counterpart. Before release, the hands must apply the holding torque of @eq-ch06-hold, and a forward push of the right forefinger on the shaft is part of how a torque is applied through a two-handed grip. That pressure is real, and it can be measured with instrumented grips or strain-gauged shafts, which already show how shaft loading changes through the downswing [@tgmBetzler2012; @tgmMacKenzieBoucher2016]. Kelley also says lag pressure can be thrust actively after release, which chapter 7 of TGM assigns to Hitting. That corresponds to a positive post-release wrist torque, which our model and Sprigings and Neal find adds speed (@fig-ch06-wrist-torque). This is a genuine and unexpected point in Kelley's favour.
+
+The "no release point" claim needs care, because an earlier draft of this chapter misread it. Kelley does not say that some patterns have no release of the wrist angle; he says the accumulators are released, and that what has no release point is clubhead lag, the pressure itself, in every stroke [@tgmKelley1982, sec. 6‑C‑2‑A, p. 79 of our copy]. Our earlier rebuttal, that the wrist angle must uncock so a release always occurs, answered a claim he did not make. The claim he did make is testable, because he ties it to the shaft: maintaining the pressure that first flexed the shaft will maintain the flex, with a constant rate of acceleration. If lag pressure were maintained to impact, the shaft would still be bent in the lag direction at impact, with the head trailing the shaft's line.
+
+Measurement and simulation say otherwise. In every measured driver swing the shaft is bent forward, with the head leading, and toe-down at impact; MacKenzie and Sprigings's three-dimensional simulations attribute the forward and toe-down bend at impact to the pull along the shaft and to the shaft's recoil from the lag bend it carried earlier in the downswing [@tgmMacKenzie2009Deflection]. Milne and Davis reached the same conclusion from measured bending moments: the shaft bends forward over the last 40 ms or so before impact [@tgmPenner2003]. Our own model makes the same point at the wrist: the holding torque falls to zero at natural release, 143 ms before impact, and after that the hands can keep a forward torque on the shaft only by actively pushing it. The lag-direction flex that Kelley says is maintained is gone before the ball is struck. A pressure at the right forefinger may still be felt, and a golfer can apply an active torque, but the measurable consequence Kelley names does not occur.
+
+Two further parts of the claims cannot be tested as stated. First, the claim in 2-M-2 that lag pressure is the power regulator, metering power by sensing acceleration: lag pressure is a force the hands exert, not a sensor of acceleration, though the hands can of course feel it. Whether golfers use it to regulate effort is a question about perception and control that TGM states without any test. Second, the 2-F statement that the club must rotate around the sweet spot. Read literally, as a statement about the club's swinging motion, it fails: a body's motion can be described about any point, and the club, driven at the grip, does not swing about the sweet spot. Instructors often read it instead as face roll, the club's turning about its long axis, with the head's centre of mass, which lies close behind the sweet spot, as the reference. That reading has a mechanical basis. In a typical driver the head's centre of mass sits a few centimetres behind the shaft's axis, and near impact the centrifugal load on it, roughly 150 times the head's weight, puts a large torque on the end of the shaft; Milne and Davis showed that this torque bends the shaft forward over the last 40 ms or so, and their measured bending moments agreed with the simulation [@tgmPenner2003]. So the offset between the sweet spot and the shaft genuinely shapes how the club is loaded and turns near impact. What TGM does not do is say how that turning should be controlled or how a golfer would know it was right. The real content of 2-F, that the golfer feels the shaft's load, is consistent with measured shaft bending [@tgmMacKenzie2009Deflection; @tgmBetzler2012].
+
+::: {.callout-important}
+## Verdict: Contradicted (C06-07)
+Lag pressure corresponds to a real, measurable force at the grip (the holding torque before release and any active torque after it), and active post-release torque does add speed. But Kelley's claim that lag has no release point, with the pressure maintaining the shaft's flex to impact, is contradicted: in measured and simulated driver swings the shaft has recoiled from its lag bend and leads the hands at impact [@tgmMacKenzie2009Deflection; @tgmPenner2003]. An earlier draft graded this claim Unfalsifiable after misreading "no release point" as a claim about the wrist angle; on Kelley's actual wording it is testable, and it fails.
+:::
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable as Stated (C02-25)
+That lag pressure is the power regulator, metering power by sensing acceleration, is a claim about perception and control. Lag pressure is a force the hands exert, not a sensor of acceleration, and TGM states no test of how golfers would use it to regulate effort.
+:::
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-16)
+Clubhead feel corresponds to real, measurable shaft loading [@tgmMacKenzie2009Deflection; @tgmBetzler2012]. Read literally, the requirement that the club rotate around the sweet spot is wrong about how the club swings. Read as face roll, it points at a real effect, the large torque that the head's offset centre of mass puts on the shaft near impact [@tgmPenner2003], but TGM gives no way to test it.
+:::
+
+#### Right Timing Gives Maximum Force: C06-08
+
+Timing matters, and optimal-control and simulation studies confirm it: Lampsa computed optimal joint-torque histories for a two-segment swing [@tgmLampsa1975], and Sprigings and Neal found that maximum clubhead speed required torque generators to start in proximal-to-distal order, with the best onset of wrist torque at a specific arm angle [@tgmSprigingsNeal2000].
+
+An earlier draft said that 6-F offers no criterion for the right timing. That was wrong, and the correction helps Kelley. 6-F-1 does give one: maximum force comes from maximum thrust near, but before, full extension, and good timing makes impact coincide with that moment [@tgmKelley1982, secs. 6‑F‑0 and 6‑F‑1, p. 84 of our copy]. Our model agrees with the location. The pull along the shaft grows through the downswing and is largest at impact, 334 N (@sec-ch04), and impact comes about a degree before the arm and club reach full extension (@sec-ch06-same-rpm below). Two parts of the statement do not survive. The thrust is partly attributed to centrifugal force, which does no work (@sec-ch04); and the quantity that matters for the ball is the clubhead's speed, which depends on the work done on the club over the whole downswing, not on the force at one instant.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C06-08)
+Kelley's criterion, maximum thrust near but before full extension with impact timed to coincide with it, matches where the shaft force peaks in our model, and simulation confirms that the timing of joint torques sets clubhead speed [@tgmLampsa1975; @tgmSprigingsNeal2000]. The statement still credits centrifugal force with thrust, and it frames timing in terms of force rather than the work that produces speed.
+:::
+
+#### The Clubhead Does Not Pick Up Speed During Release: C06-09
+
+6-F-0 makes a definite kinematic prediction: the clubhead is not picking up speed during the release interval, in Hitting or in Swinging; with the rope-handle technique the overtaking rate is a very even speed up to impact, and with the axe-handle technique it tends to fall off [@tgmKelley1982, sec. 6‑F‑0, p. 84 of our copy]. 6-F-1 adds that acceleration ceases when the speed produced equals that of the thrust.
+
+The prediction fails on both readings. If "speed" means the clubhead's speed, our model's clubhead is moving at 17.2 m/s at natural release and 44.5 m/s at impact, so it gains 61 percent of its impact speed during the release interval; measured kinematic sequences show the club's angular speed still rising until just before impact [@tgmCheetham2008], and in the work-and-power analysis of Nesbit and Serrano the work done on the club goes on accumulating into the last part of the downswing, with the power delivered to the club peaking shortly before impact [@tgmNesbitSerrano2005]. If "speed" means the overtaking rate, the rate at which the club gains on the arm, it is not even either: in our model the club's angular velocity relative to the arm rises from zero at release to about 22 rad/s at impact. The rule that acceleration stops when the speed equals the thrust compares a force with a speed (@sec-ch03-vocabulary).
+
+The transcribed audio commentary (@sec-ch01-sources) shows that Kelley taught these claims in even plainer form, and we cite it only to show that the printed sentences were not slips. He is reported as saying that clubhead speed is constant through release for a swinger and falling for a hitter, that speed cannot be changed during release [@tgmEvansPrivatePosts2005, p. 13], and that through impact the clubhead and hands move at the same rate, so the clubhead cannot overtake them during contact [@tgmEvansPrivatePosts2005, p. 3]; elsewhere he says the whole lever assembly should arrive at impact at the same RPM [@tgmEvansPrivatePosts2005, p. 13]. Each is answered by the same evidence: the clubhead gains most of its speed after release, and the club overtakes the arm (@sec-ch06-evidence). These remarks strengthen nothing and change no verdict; they confirm the reading of C06-09, C02-17 and C02-27 that we test. Kelley's 1983 *Golf Magazine* analysis applies the same package to Bobby Clampett, crediting a long-delayed release of the wrist cock with his clubhead speed [@tgmKelley1983Clampett]. The modern evidence agrees that late release can add speed, but only up to a point, past which holding the angle longer costs speed (@sec-ch06-evidence).
+
+::: {.callout-important}
+## Verdict: Contradicted (C06-09)
+The clubhead gains most of its speed after the release begins: from 17.2 to 44.5 m/s in our model, with the club's angular speed rising until just before impact in measured swings and work still being done on the club late in the downswing [@tgmCheetham2008; @tgmNesbitSerrano2005]. The overtaking rate is not constant either.
+:::
+
+#### Wristcock Raises Speed but Not RPM? CG-05
+
+Kelley's glossary says that wristcock shortens and then lengthens the primary lever, which reduces the clubhead's angular inertia, and that it raises clubhead speed in miles per hour but not in RPM [@tgmKelley1982, Glossary, p. 237 of our copy]. The first half is sound. A cocked club has a smaller moment of inertia about the shoulder, so the same shoulder torque turns the arm and club faster, and lengthening the radius at release raises the clubhead's linear speed for a given angular speed. The second half is not. Uncocking turns the club faster than the arm: in our model the club's angular velocity relative to the arm rises from zero at release to about 22 rad/s at impact, and at impact the club turns about three times as fast as the arm. Simulation gives the same ordering [@tgmSprigingsMackenzie2002], and so does measurement: in Cheetham and colleagues' professionals the club's peak rotational speed was a little over twice the arm's peak, and in their example swing the club was still speeding up at impact while the arm had already slowed [@tgmCheetham2008, Table 1 and Fig. 1]. The wristcock is the source of that extra RPM, so it raises speed in both senses. The claim is a version of the same-RPM rule, C02-17 (@sec-ch06-same-rpm).
+
+::: {.callout-important}
+## Verdict: Contradicted (CG-05)
+A cocked wrist does lower the moment of inertia the shoulders must turn, which is a real benefit. But uncocking raises the club's angular speed well above the arm's, about threefold at impact [@tgmCheetham2008; @tgmSprigingsMackenzie2002], so wristcock adds RPM as well as miles per hour.
+:::
+
+#### The Club Turns at the Same RPM as the Arm: C02-17 and C02-30 {#sec-ch06-same-rpm}
+
+2-P makes the claim in its plainest form: the clubhead's true angular speed is identical to that of the hands because of the flat left wrist. That is false. By @eq-ch06-omega, which is the rule for adding angular velocities in a plane [@tgmTaylor2005], the club turns at the arm's rate only while the wrist angle is constant, and the flat left wrist does not hold the cocking angle constant. In our model the club turns three times as fast as the arm at impact (@fig-ch06-angular-speeds), within a range of 2.5 to 3.6 across all sensitivity cases, and measured kinematic sequences show the club's peak angular speed well above the arm's [@tgmCheetham2008]. The rest of 2-P follows from the false premise. Speed on a circle is angular speed times radius, $v = \omega r$, so with equal angular speeds the surface speed would grow in proportion to the radius. If "geometrically" means faster than in proportion, the claim is wrong; if it means only that the geometry fixes the speed, it is true but adds nothing to $v = \omega r$. And the instruction to strike before full extension for maximum power is not supported as a speed rule: in our model clubhead speed peaks within about a degree of full extension, 12 ms after impact, and is 0.8 percent lower at impact. There may be good reasons to strike before full extension with irons (@sec-ch08), but maximum clubhead speed is not one of them. Kelley's own reason is slightly different: 2-P says that striking the ball at full extension makes a "soft" impact, and that the pattern decides when full extension comes [@tgmKelley1982, sec. 2‑P, p. 41 of our copy]. "Soft" is not defined, and in the collision of @sec-ch10 the ball's speed depends on the head's speed and effective mass at contact, not on whether the arm and club have just reached alignment.
+
+2-G uses similar words in a discussion of hand roll and hinge action. An earlier draft graded it Partly supported on a charitable reading: that with the lead wrist neither flexing nor extending, the clubface rotates about the shaft axis with the lead forearm, so face roll and forearm roll keep pace. Reading the page again does not support that charity. 2-G says the club turns at the same RPM as the arms, not the left forearm, and that it does so regardless of how fast the clubhead is extending [@tgmKelley1982, sec. 2‑G, p. 27 of our copy]; the qualifier separates the rate of turning from the extension, which is the orbital claim of 2-P. Kelley makes the same claim twice more: his glossary defines rhythm as keeping both lever assemblies at one basic RPM for the whole stroke [@tgmKelley1982, Glossary, p. 237 of our copy], and his Endless Belt analogy has the hands and clubhead turning at the same RPM, with a smaller pulley giving a faster clubhead [@tgmKelley1982, sec. 7‑18, p. 107 of our copy]. A belt drive does keep two pulleys in a fixed speed ratio; but in a swing the ratio of the club's angular speed to the arm's is not fixed, it rises from 1 at release to about 3 at impact (@fig-ch06-angular-speeds). The kernel of the roll reading, that face roll is carried by the arms and torso, is judged separately under C02-18 in @sec-ch09-roll. We therefore grade both C02-17 and C02-30 Contradicted.
+
+::: {.callout-important}
+## Verdict: Contradicted (C02-30)
+The club does not turn at the same angular speed as the hands: once the wrist uncocks, the club's angular speed is the arm's plus the uncocking rate [@tgmTaylor2005], and at impact it is about three times the arm's in our model, while measured sequences show the club's peak angular speed well above the arm's [@tgmCheetham2008]. Surface speed scales in proportion to radius, and in our model the clubhead's speed peaks at full extension, not before it.
+:::
+
+::: {.callout-important}
+## Verdict: Contradicted (C02-17)
+2-G, the glossary's definition of rhythm and the Endless Belt of 7-18 all say that the club turns at the same RPM as the arms. It does not: the club's angular speed is the arm's plus the uncocking rate, and at impact it is about three times the arm's in our model and well above it in measured swings [@tgmCheetham2008]. An earlier draft graded this claim Partly supported on a roll reading that Kelley's wording does not bear.
+:::
+
+#### What a Kelley Defender Would Say (C02-30)
+
+*Defence.* Kelley's same RPM refers to the club and left arm as one unit at the moment that matters. At impact a flat-left-wrist golfer has the left arm and shaft nearly in line, so for that instant they form a single lever and turn together.
+
+*Rebuttal.* Being in line is a statement about angles; turning together is a statement about rates, and @eq-ch06-omega separates the two. At impact the arm and club are within 16 degrees of alignment in our model, yet the club's angular velocity is three times the arm's because the wrist angle is still closing quickly. Alignment at one instant says nothing about the rate at that instant, just as a car passing a lamppost is not stationary. The defence would need $\dot\beta = 0$ at impact. That happens only if the wrist angle stops changing, which would mean the club had stopped gaining on the arm and the clubhead had stopped accelerating relative to the hands. Measured kinematic sequences show the club's angular speed peaking after the arm's, late in the downswing [@tgmCheetham2008].
+
+#### The Hands Are Clamps: C02-27
+
+Kelley's 2-M-3 says that the hands are adjustable clamps, that cocking the wrist is not really something the wrist muscles do, and that the wrists' one essential muscular job is to hold on. Two parts of this are right. First, the natural release of @sec-ch05 happens with zero wrist torque, so the uncocking motion does not need to be driven by the wrist muscles. Second, before release the hands apply a substantial holding torque (up to about 44 N·m in our model), but while the wrist angle is held that torque does no net work at the wrist joint. The joint's power is the torque times the rate at which the wrist angle changes, $\tau\dot\beta$, and $\dot\beta = 0$ while the angle is held. The couple delivers power $\tau\omega_c$ to the club and takes the same power from the arm, so it routes energy from arm to club rather than adding any. In this sense holding the angle is exactly what a clamp does. Sprigings and Mackenzie's simulation found the same thing: the main source of power delivered to the club was the passive joint force at the wrist [@tgmSprigingsMackenzie2002]. Whether the holding couple is also *necessary*, as "essential" implies, is a separate question, and we tested it with a zero-couple counterfactual (`ch06_lag.zero_couple_counterfactual`). We freed the wrist at the top, applied no wrist torque at any time, and searched 48 downswings: four starting wrist angles from 60 to 105 degrees, shoulder-torque peaks from half to twice the baseline, and ramp times from 0.15 to 0.6 s. Thirty-six of them reach impact, and every one does so only by driving the wrist into its passive end stop. In the baseline case the club falls back to a cock of 131 degrees, 16 degrees past the 115-degree limit we assume, and the stop has to push with up to 85 N·m, a couple supplied by tissue rather than muscle. None reaches impact with no couple at all. In this model, then, something must hold the angle early in the downswing, and if it is not the hands it is the joint's end range. The holding job is necessary, as Kelley said. The claim's overstatement lies after release, where the wrist angle is changing and a wrist torque does do work. A positive post-release wrist torque adds clubhead speed in our model (almost 6 percent for 20 N·m) and in Sprigings and Neal's simulation (about 9 percent) [@tgmSprigingsNeal2000]. In Sprigings and Mackenzie's muscle-driven model the delayed release paid off only if the wrist torque generator was switched on after release and kept on until impact, and that generator's peak power, about 600 W, was second only to the shoulder's [@tgmSprigingsMackenzie2002]. Nesbit's full-body analysis also identifies the wrists as important for clubhead speed [@tgmNesbit2005Kinetic]. The claim is also inconsistent with TGM's own advice. Thrusting against the lag pressure point, as hitters are told to do, is a wrist torque; if the wrists only held on, there would be nothing to thrust with.
+
+::: {.callout-important}
+## Verdict: Partly Supported (C02-27)
+The mechanism in 2-M-3 is partly right. The uncocking can occur without wrist torque; holding the angle before release, though it takes a large torque, does no net work at the wrist, so it is indeed only holding on; and holding is necessary, since no downswing in our zero-couple search reaches impact without a wrist couple. The claim overstates after release, where a wrist torque is not necessary but does help. There an active wrist torque does positive work and increases clubhead speed in simulation, and in a muscle-driven model the wrist torque generator was the second largest source of muscle power [@tgmSprigingsNeal2000; @tgmSprigingsMackenzie2002]. Full-body analysis also identifies the wrists as important for clubhead speed [@tgmNesbit2005Kinetic]. TGM's own instruction to thrust against the lag pressure point describes such a torque. An earlier draft graded this claim Contradicted; the review panel ruled that the mechanism is partly supported and that necessity should be tested by a zero-couple counterfactual, which we have done.
+:::
+
+#### What a Kelley Defender Would Say (C02-27)
+
+*Defence.* Holding the angle is exactly what clamps do. The 44 N·m before release is holding on, and Kelley says holding on is the wrists' essential contribution. Any thrust after release comes from the right arm through the hands, not from the wrists.
+
+*Rebuttal.* The first part is right, and the verdict concedes it. While the angle is held, the 44 N·m couple does work on the club (14.5 J in a pure swing, @sec-ch07) but takes the same work from the arm, so the wrist joint's net power, $\tau\dot\beta$, is zero. That is holding on in the strict mechanical sense, and the energy comes from the arm, as Sprigings and Mackenzie's power analysis also shows [@tgmSprigingsMackenzie2002]. The holding torque is why the verdict is Partly supported rather than Contradicted. What keeps it from Supported is what happens after release, where $\dot\beta$ is large and a wrist torque does net positive work [@tgmSprigingsNeal2000; @tgmSprigingsMackenzie2002]. The second part of the defence relocates that post-release torque without removing it. Whatever muscles produce it, a couple between hands and shaft is a torque about the wrist, and it is the torque that changes the club's rotation, as @eq-ch05-club states. Where the muscles that produce it are located is a separate question, taken up in @sec-ch07 with the warning that muscle-level attribution needs more than kinematics [@tgmCrowninshield1981].
+
+### Steelman: A Secret Hiding in Plain Sight {#sec-ch06-steelman}
+
+Kelley's emphasis on lag and lag pressure looks better after this analysis than its vocabulary suggests. He described a real force, the push of the hands on the shaft needed to hold the angle, that disappears at natural release. He described an active version, thrusting against that pressure point after release, that corresponds to the positive wrist torque that simulations find beneficial. And he identified lag as the feature that distinguishes good swings, which large samples confirm as an association. And 6-F gave a usable timing criterion, impact just before full extension, which our model's force history matches. His errors were in mechanics he did not need: the same-RPM claim, the notion that the wrists contribute only holding (half right), the claims that lag pressure survives to impact and that the clubhead stops gaining speed during release, and the idea that lag is a separately controllable secret.
+
+### What This Shows and What It Does Not {#sec-ch06-caveats}
+
+- **Shows:** that lag pressure has a precise physical meaning as the holding torque before natural release (up to about 44 N·m in our model, or 35 N·m if the shoulder torque builds up over 50 ms) and any active torque after it; that the club's angular speed at impact is about three times the arm's in a double pendulum, contradicting the same-RPM claim of 2-P; that holding the angle before release does no net work at the wrist, because the joint's power $\tau\dot\beta$ is zero while the angle is held; that a positive post-release wrist torque increases clubhead speed, in our model and in Sprigings and Neal [@tgmSprigingsNeal2000]; and that holding the angle much beyond natural release loses speed.
+- **Does not show:** how real golfers perceive grip pressure or whether they use it to regulate effort; that would need grip-force sensors and perception experiments, not a mechanical model. Nor does it show the best wrist-torque strategy for a golfer, since our constant post-release torques are a crude parametrisation.
+- **Assumptions:** wrist torque levels are assumptions spanning the range explored by Sprigings and Neal; all other parameters are in @tbl-ch05-params.
+
+### Further Reading {#sec-ch06-further}
+
+- Jorgensen [@tgmJorgensen1970; @tgmJorgensen1999]: the two-lever model, natural release and the role of the wrist hinge, written for physicists but readable with this chapter's equations.
+- Pickering and Vickers [@tgmPickering1999]: the delayed-release question treated directly in a double-pendulum model.
+- Sprigings and Neal [@tgmSprigingsNeal2000] and Sprigings and Mackenzie [@tgmSprigingsMackenzie2002]: what active wrist torque and delayed release do when the torque generators behave like muscles.
+- Cheetham and colleagues [@tgmCheetham2008]: measured kinematic sequences of pelvis, thorax, arm and club in amateurs and professionals (conference proceedings), the empirical check on the same-RPM claim. Tinmark and colleagues [@tgmTinmark2010] add a peer-reviewed sequence for pelvis, upper torso and hands in elite golfers.

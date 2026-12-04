@@ -1,0 +1,194 @@
+## Twenty-Four Components, the Catalog and Stroke Patterns: Combinatorics of a Taxonomy {#sec-ch14}
+::: {.callout-tip appearance="simple"}
+## Key Takeaways
+- TGM's 24 components have 144 variations in Kelley's own tables, and they multiply out to about $4.47 \times 10^{17}$ possible stroke patterns. The catalogue is a coordinate system for describing swings, not a list of swings anyone could try.
+- "Exactly twenty-four components" is a choice of how finely to divide the stroke (C07-01), and the "X" designation for anything unlisted makes the catalogue complete by construction (C10-02). Both are unfalsifiable as stated.
+- Kelley's incompatibility claims are asserted without analysis or data (C12-01, unfalsifiable as stated), but the mechanical ones could be tested with models.
+- The idea behind the catalogue, that many different body motions can produce the same sound impact, is right. Modern motor control calls it redundancy, and it is the strongest link between TGM and current science.
+- A catalogue too big to try is not too big to test: a screening experiment with a few dozen to a few hundred swings could estimate the effect of each component.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+The heart of *The Golfing Machine* is a catalogue. Kelley says that every golf stroke is made of twenty-four components, such as the grip, the plane angle, the hip turn and the release, and that each component can be done in a small number of ways, which he lists. A golfer's swing, or "stroke pattern", is one choice from each list. Any swing that works can be described this way, and any swing that cannot be described this way goes in a box marked "X".
+
+This chapter takes the catalogue seriously as a scientific object. First, how big is it? Multiplying the options together gives about 450 million million million possible patterns, far more than anyone could try. Second, is it complete? The "X" box means no swing can ever fall outside it, which makes the claim of completeness impossible to test. Third, does the number twenty-four mean anything? It is a choice of how finely to divide the swing, like deciding how many chapters a book should have.
+
+The more interesting idea is one Kelley half-saw: the body has many more ways of moving than the club needs. There are endless combinations of joint movements that deliver the clubhead to the ball in exactly the same way. Modern motor-control science treats this redundancy as a central fact about skilled movement, and it explains why great golfers can swing so differently. Kelley's catalogue is a hand-drawn map of part of that space.
+:::
+
+### What the Book Claims {#sec-ch14-claims}
+
+- **Twenty-four components (chapter 7).** Kelley counts twenty-four actions in the stroke that can each be performed in more than one way, which gives twenty-four stroke components, each with a group of variations. Every stroke has all twenty-four basics; strokes differ in their variations [@tgmKelley1982, sec. 7‑0, p. 90 of our copy]. Ledger entry: C07-01.
+- **The catalog (chapters 10 and 11).** Chapter 10 lists the variations of each component, and chapter 11 summarises them [@tgmKelley1982, ch. 10 and sec. 11‑0, pp. 132-218 of our copy]. Kelley does not say the lists are exhaustive. He presents the listed variations as possible and, except where noted, geometrically sound, while warning that some are for highly skilled players only, and that the system provides for unorthodox procedures without advocating them; a procedure that is not listed is designated "X", as in the section on triggers [@tgmKelley1982, sec. 10‑0, p. 132 of our copy; sec. 10‑20‑0, p. 196 of our copy]. In the stroke-pattern forms, "Modified" with the designation "X" marks an aberration from the accepted listings [@tgmKelley1982, sec. 12‑4, p. 224 of our copy]. Ledger entry: C10-02.
+- **Stroke patterns (chapter 12) and incompatibility (chapter 13).** A golfer assembles a stroke pattern from compatible variations. Every combination is correct in itself, but variations are not all interchangeable: some may be limited to particular applications [@tgmKelley1982, sec. 7‑4, p. 94 of our copy], some combinations are awkward, and some are "mechanical improprieties". Kelley gives examples, such as a straight-line delivery path being impossible with a shiftless hip turn [@tgmKelley1982, chs. 12-13, pp. 219-229 of our copy]. Ledger entry: C12-01.
+
+### Counting the Catalog {#sec-ch14-count}
+
+To see what the catalogue implies, we took Kelley's own count of the variations of each component from the summary tables of chapter 11, checked page by page against the photographs of our copy [@tgmKelley1982, ch. 11, pp. 210-218 of our copy]. The "X" designation is not counted. The counts run from 3 to 15, and they sum to 144, the total Kelley prints at the head of the chapter [@tgmKelley1982, sec. 11‑0, p. 209 of our copy].
+
+Some counts are exact and instructive. Kelley's pressure-point combinations and his "barrel" combinations of power accumulators are both every non-empty subset of four items:
+
+$$
+\sum_{j=1}^{4} \binom{4}{j} = 4 + 6 + 4 + 1 = 15 ,
+$$ {#eq-ch14-subsets}
+
+which is the fifteen entries in each of those lists [@tgmKelley1982, sec. 11‑0, Tables 4 and 11, pp. 211 and 214 of our copy; sec. 10‑4, pp. 147-148 of our copy; sec. 10‑11‑0‑5, p. 170 of our copy]. In chapter 7 Kelley describes the pressure points in the same way [@tgmKelley1982, sec. 7‑11, p. 101 of our copy]. Here Kelley's catalogue is systematic: it enumerates combinations rather than listing what he happened to observe.
+
+If every variation of every component could be combined with every other, the number of stroke patterns would be the product of the counts,
+
+$$
+N = \prod_{i=1}^{24} n_i ,
+$$ {#eq-ch14-product}
+
+which for Kelley's counts is exactly 446,512,500,000,000,000, about $4.47 \times 10^{17}$ (@fig-ch14-catalog). Kelley's chapter 13 removes some combinations as incompatible, so the true number of admissible patterns is smaller, but chapter 13 lists only a handful of exclusions, so it cannot be smaller by many orders of magnitude. For comparison, a golfer who tried one pattern every second for a lifetime of eighty years would test about $2.5 \times 10^9$. A practitioner summary of TGM gives the same total [@tgmSwingEngineerBook]. @sec-ch02 shows, with an idealised count, that a catalogue this large is too big to try but not too big to test by screening experiments that estimate the effect of each component separately.
+
+![Variations per Component and the Size of the Pattern Space](figures/ch14-catalog.png){#fig-ch14-catalog fig-alt="Two panels. Left: horizontal bars for the 24 components in TGM order, showing the number of variations Kelley lists for each in his chapter 11 tables. Most components have 3 to 8 variations; strokes basic has 10, and strokes types and pressure point combinations have 15 each; the total is 144. Right: the base-ten logarithm of the cumulative number of possible patterns as components are added in order, rising roughly steadily to about 17.6, that is about 4.47 times ten to the seventeenth."}
+
+<!-- Figure generated by src/tools/tgm_review/ch14_catalog.py::plot_catalog; counts are Kelley's own, from the chapter 11 tables (pp. 210-218 of our copy), checked against the page photographs. -->
+
+The size matters for two reasons. First, it shows that the catalogue is not a list of swings but a coordinate system for describing them, in which almost all points will never be visited. Second, it means that claims about which patterns are best, or which combinations are incompatible, cannot be settled by trying them; they need a model or a principle.
+
+#### Worked Example: Testing a Catalogue Too Big to Try {#sec-ch14-screening}
+
+A catalogue of $4.47 \times 10^{17}$ patterns cannot be explored by trying patterns, but the effects of its components can be estimated by a designed experiment. Suppose, for the sake of the calculation, that each of the 24 components is reduced to two contrasting levels, for example two plane angles or two hinge actions, and that we want to know how much each one changes an outcome such as clubhead speed or start-line error. A two-level screening design of the kind described by Box, Hunter and Hunter can estimate all 24 main effects from a few dozen swings, because each swing contributes to the estimate of every effect at once [@tgmBox2005]. @sec-ch02-architecture makes the same point with three levels per component (at least 49 runs, 81 for a practical orthogonal design); the two-level screen here is the cheapest version, and the points below add the replication that noise demands.
+
+1. **Minimum size.** Estimating 24 main effects and an overall mean needs at least 25 runs. Standard screening designs for two-level factors come in multiples of four, so the smallest suitable design has 28 runs.
+2. **Precision.** In a balanced two-level design with $N$ runs and run-to-run standard deviation $\sigma$, each main effect is estimated with standard error $2\sigma/\sqrt{N}$ [@tgmBox2005]. With $N = 28$ that is $0.38\sigma$.
+3. **Sample size for a given effect.** To detect an effect of half a standard deviation at about two standard errors, we need $2 \times 2\sigma/\sqrt{N} \le 0.5\sigma$, so $N \ge 64$ swings. To detect a quarter of a standard deviation, $N \ge 256$.
+
+A few hundred swings by one golfer, or a few dozen by each of several golfers, is an ordinary laboratory study. The design assumes that interactions between components are small, which Kelley's own incompatibility claims deny for some pairs; those pairs would need a follow-up design. And it assumes that a golfer can execute each level on demand, which is a real practical difficulty. But the arithmetic shows that the size of the catalogue is not, in itself, a reason the catalogue cannot be tested. @sec-ch02 makes the same point with an idealised count.
+
+### Twenty-Four Components: C07-01 {#sec-ch14-c0701}
+
+**Steelman.** Kelley's claim is that the stroke has twenty-four "areas of action", each of which can be done in more than one way. The strongest reading is methodological: twenty-four is the number of independent choices Kelley found it useful to separate, and his lists are a checklist that makes sure a teacher has considered each. Many of his components do correspond to recognisable degrees of freedom: grip, plane angle, hinge action (face rotation), the wrist conditions, hip and shoulder turn, the timing of release.
+
+**Test.** As a claim about the stroke, "exactly twenty-four" cannot be tested. The number depends on how finely one chooses to divide. Several components could be merged (the four Power Package components, assembly, loading, delivery path and release, describe one continuous motion together with the trigger, component 20), and others could be split (knee action is really two knees, and foot action two feet). A different author with the same knowledge could produce eighteen or forty components, and neither choice would be wrong. Kelley's components are also not independent in the sense that matters for mechanics: the grip and the wrist conditions jointly set the face, and the hip action and the pivot jointly set the hub.
+
+There is also a mismatch between Kelley's components and the variables that modern biomechanics finds important. Coaches and biomechanists asked which parameters matter most emphasise speed, sequencing and timing variables as well as positions [@tgmSmith2012; @tgmSmith2015], while Kelley's components are almost all positions and alignments. That is not an error in TGM, but it means the catalogue says little about the quantities that separate skilled from unskilled swings in measured data (@sec-ch12-pivot).
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable (C07-01)
+"Exactly twenty-four" is a choice of how finely to partition the stroke, not a claim that observation could refute. Many components correspond to real degrees of freedom, which makes the list useful as a checklist, but the count itself has no mechanical meaning.
+:::
+
+### Is the Catalog Complete? C10-02 {#sec-ch14-c1002}
+
+**Steelman.** Kelley does not claim to have listed every possible procedure. Chapter 10 presents its variations as possible and geometrically acceptable unless noted, and provides for unorthodox procedures without advocating them (10-0); anything not listed is designated "X". Read that way, the catalogue is a framework that can grow, and the "X" box is an honest admission that the list is incomplete. An earlier draft of this chapter said that Kelley claimed exhaustiveness. He does not, and the claim we test is weaker than the one we first stated.
+
+**Test.** The "X" designation still has a cost. In the stroke-pattern forms, an "X" marks an aberration from the accepted listings (12-4), so a sound stroke that does not match a listed variation is classed as a deviation from the system rather than as evidence that the system is incomplete. No stroke can therefore count against the listings, and their adequacy as a description of sound strokes holds by construction. The only way to make it testable would be to fix the catalogue, define each variation operationally, and then count how many real swings, measured with motion capture, fall outside it. If almost none do, the catalogue would be shown to be nearly complete in a meaningful sense. We found no such study, and TGM's variations are not defined in a way that would allow one without further work.
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable (C10-02)
+Kelley does not claim the lists are exhaustive, but the "X" designation classes any unlisted procedure as an aberration from the accepted listings, so no stroke can count against them. A testable version would need operational definitions of each variation and a sample of measured swings.
+:::
+
+### Redundancy: What Kelley Half-Saw {#sec-ch14-redundancy}
+
+The most important fact behind Kelley's catalogue is one he does not state explicitly: the body has far more ways of moving than the club needs. The clubhead's state at impact can be described by a few numbers: its velocity (three components), the face's orientation (three angles) and the impact point on the face (two coordinates). The body that delivers it has dozens of joint rotations. Whenever a body has more degrees of freedom than a task requires, many different joint motions achieve the same task outcome. In robotics and motor control this is called redundancy, and it is now central to how scientists think about skilled movement [@tgmTodorovJordan2002].
+
+The simplest case shows the idea. Take a planar chain of three links: a link from the trunk's axis to the lead shoulder (0.20 m, an assumption), the lead arm (0.62 m) and the club (1.12 m), the last two from the shared model of @sec-ch05. In a posture near impact, the clubhead's velocity in the plane is
+
+$$
+\mathbf{v}_{\text{head}} = \mathbf{J}(\mathbf{q})\,\dot{\mathbf{q}}, \qquad
+\mathbf{J} = \begin{bmatrix} \ell_1\cos q_1 & \ell_2\cos q_2 & \ell_3\cos q_3 \\ \ell_1\sin q_1 & \ell_2\sin q_2 & \ell_3\sin q_3 \end{bmatrix},
+$$ {#eq-ch14-jacobian}
+
+where $q_i$ are the links' absolute angles and $\ell_i$ their lengths. With three joint rates and two velocity components, $\mathbf{J}$ has a one-dimensional null space: there is a whole line of joint-rate combinations, $\dot{\mathbf{q}} = \dot{\mathbf{q}}_0 + s\,\mathbf{n}$ with $\mathbf{J}\mathbf{n} = 0$, that give the same clubhead velocity. @fig-ch14-redundancy shows it for a clubhead speed of 44.5 m/s. Moving along the family, the trunk link turns from about 4 to 20 rad/s, the arm from about 3 to 13 rad/s and the club from about 38 down to 29 rad/s, and the clubhead's velocity does not change at all.
+
+![Many Joint Patterns, One Clubhead Velocity](figures/ch14-redundancy.png){#fig-ch14-redundancy fig-alt="Line chart of three link angular rates against position along a one-parameter family of joint motions. As the parameter goes from minus 8 to plus 8, the trunk-to-shoulder link's rate rises from about 4 to 20 radians per second, the lead arm's rises from about 3 to 13, and the club's falls from about 38 to 29. Every combination on the chart gives the same clubhead velocity of 44.5 metres per second."}
+
+<!-- Figure generated by src/tools/tgm_review/ch14_catalog.py::plot_redundancy; three-link planar chain, posture (20, -10, 0) deg from vertical; 0.20 m trunk link assumed. -->
+
+**Worked check by hand.** In the impact posture the Jacobian of @eq-ch14-jacobian is, to three decimals,
+
+$$
+\mathbf{J} = \begin{bmatrix} 0.188 & 0.611 & 1.120 \\ 0.068 & -0.108 & 0 \end{bmatrix} \text{ m}.
+$$ {#eq-ch14-jnum}
+
+At the centre of the family the link rates are 12.25, 7.78 and 33.43 rad/s. The clubhead's speed along the target line is $0.188 \times 12.25 + 0.611 \times 7.78 + 1.120 \times 33.43 = 2.30 + 4.75 + 37.44 = 44.50$ m/s, and its vertical speed is $0.068 \times 12.25 - 0.108 \times 7.78 = 0.83 - 0.84 \approx 0$. The null direction is $\mathbf{n} = (-0.774, -0.492, 0.398)$: turning the trunk link and the arm faster while turning the club slower, in that proportion, leaves both rows unchanged. At this centre the club's own rotation supplies 84 percent of the clubhead's speed and the trunk link only 5 percent, consistent with the small direct contribution of the hub found in @sec-ch12-pivot-worked. Along the family the split changes, from 2 percent for the trunk link at one end to 9 percent at the other, while the clubhead's velocity stays fixed.
+
+The worked example makes the abstract point concrete. Two golfers with quite different body rotation speeds can deliver identical clubhead velocities, which is exactly Kelley's observation that sound strokes come in many patterns. It also shows the limit of the catalogue. Each point on the line is a different "pattern", yet nothing about the ball distinguishes them; what would distinguish them is cost (how much effort each requires), robustness (how much a small timing error affects the head) and how each choice constrains the rest of the swing. Those are the questions modern motor control asks, and the catalogue does not.
+
+#### Variability Where It Does Not Matter {#sec-ch14-ucm}
+
+Redundancy also gives a precise, testable version of Kelley's intuition that a golfer may vary some things freely and must hold others. The uncontrolled-manifold method splits swing-to-swing variability in joint motions into two parts: the part that lies in the redundant directions, which leaves the task variable unchanged, and the part that changes it [@tgmScholzSchoner1999]. If the first part is much larger than the second, the nervous system is evidently controlling the task variable and leaving the redundant directions free. In the three-link example, a golfer whose swings scattered along the line of @fig-ch14-redundancy, but not across it, would be controlling clubhead velocity and not the individual joint rates.
+
+This turns a question TGM cannot answer, which components matter, into one that data can. Components whose variation lies mostly in the uncontrolled directions are free choices for that golfer; components whose variation changes the clubhead's state at impact are not. Kelley's "essentials" are, on this reading, a claim that the hub, the lead wrist and the rhythm lie in the second group. That is testable, and @sec-ch16-agenda lists it.
+
+A real golfer has far more than one redundant direction. The same idea applies to forces: when both hands hold the club, they can push against each other without changing the club's motion. Choi and Park measured exactly this kind of internal "counterforce" between the hands of professional golfers and noted that measuring such internal forces is what would identify the redundant joint kinetics [@tgmChoiPark2020Grip].
+
+Redundancy changes how variation should be read. Optimal feedback control predicts that a skilled performer lets variability accumulate in the redundant directions, those that do not affect the task, and corrects it only in the directions that do [@tgmTodorovJordan2002]. Golf research on movement variability takes a similar view: variability is not simply noise to be eliminated, and some of it is functional [@tgmGlazier2011]. The evidence does not all point one way. Bradshaw and colleagues compared the swing-to-swing variability of ten high- and ten low-handicap golfers with a 5-iron and concluded that low variability in key positions, such as the top of the backswing, favoured skilled performance [@tgmBradshaw2009]. That finding supports Kelley's emphasis on repeatable positions, and it is a reminder that "functional variability" applies to some variables, not all.
+
+Kelley's catalogue can be read as a coarse map of the redundant space: a list of different joint-level ways of producing a sound impact. That reading is generous to Kelley, and it is where his work comes closest to modern motor control. But it also shows the catalogue's limitation. The catalogue lists positions; redundancy is about families of motions, and the important question, which directions of variation matter for the ball, is not one the catalogue can answer.
+
+### Patterns and Incompatible Components: C12-01 {#sec-ch14-c1201}
+
+**Steelman.** Kelley claims that assembling a stroke pattern from compatible components gives instant simplification, and that some components cannot be combined. The phrase "instant simplification" comes from chapter 3, not chapter 12 [@tgmKelley1982, sec. 3‑F‑3, p. 49 of our copy], and chapter 12 is more cautious than it: variations should come in singly, since hurrying them destabilises the pattern, and what is promised is continual improvement rather than instant perfection [@tgmKelley1982, ch. 12, pp. 219-228 of our copy]. Chapter 12 also gives concrete starting points: a hitting pattern with drive loading and a swinging pattern with drag loading, and a short course built from seven components (2, 3, 6, 10, 11, 18 and 19) [@tgmKelley1982, secs. 12‑0 to 12‑2, pp. 220-222 of our copy]. Those defaults are specific enough to be the two arms of a screening study (@sec-ch14-screening). We noted one possible inconsistency: the swinging pattern pairs snap loading with Release B, whose name differs between its chapter 12 entry and its row in the chapter 11 release table (p. 218). Kelley's examples of incompatibility in chapter 13 are concrete [@tgmKelley1982, ch. 13, p. 229 of our copy]. Some incompatibilities are close to definitions: a zero hip action is the only hip action that goes with a zero pivot. Others are mechanical claims, such as that a straight-line delivery path is impossible with a shiftless hip turn. Claims of that second kind are exactly what a redundancy analysis could test: two components are incompatible if no motion of the remaining degrees of freedom can satisfy both together while still delivering the club correctly.
+
+**Test.** TGM offers no such analysis and no data. Each incompatibility is asserted, and chapter 13 also allows personal preference to make a component "incompatible with everything for that player", which turns compatibility into a matter of taste. Whether choosing a pattern from a catalogue simplifies learning is a further claim, about coaching, that could be compared in a training study against other methods. We found none.
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable (C12-01)
+Some of Kelley's incompatibilities are definitional, and the rest are asserted without analysis or data. The mechanical ones could be tested with a multi-segment model or measured swings, and the claim that patterns simplify learning could be tested in a training study, but as stated the claim cannot be checked.
+:::
+
+### What a Kelley Defender Would Say {#sec-ch14-defender}
+
+*"Calling the catalogue unfalsifiable misunderstands it. A catalogue is a tool for describing swings, like a dictionary; nobody asks whether a dictionary is falsifiable."* We agree with the analogy, and it is why the verdict is not a criticism of the catalogue's usefulness. A dictionary is judged by whether its definitions are clear and whether it covers the words people use. The catalogue can be judged the same way: are its variations defined clearly enough for two teachers to classify the same swing identically, and what share of real swings can it classify without "X"? Those are empirical questions, and the catalogue has never been put to them. The verdict records that TGM's own claim, that the catalogue is complete for mechanically sound strokes, is made true by the "X" box rather than shown by evidence.
+
+*"Twenty-four is not arbitrary. Kelley spent decades finding the actions that can be done in more than one way."* The time spent is not in doubt; @sec-ch01 documents it. But the number of independent ways a swing can differ depends on how finely one looks, as the merges and splits in @sec-ch14-c0701 show. A three-dimensional forward-dynamics model of golfer and club already needs many more coordinates than the two-segment pendulum [@tgmMacKenzie2009Model], a full-body motion-capture model more still, and a coarse phase-and-sequence description only a handful. Twenty-four sits in the middle of that range. It is a reasonable number for teaching, chosen by a teacher for teaching, and nothing in mechanics singles it out; another careful observer could defend twenty or thirty with equal right.
+
+
+*"The incompatibilities come from Kelley's experience with hundreds of golfers. Experience is evidence."* Experience is evidence of a kind, and a skilled teacher's judgement that two components fight each other deserves to be taken as a hypothesis. But the experience is not reported: TGM gives no cases, no counts and no description of what was tried. A claim backed by unreported experience cannot be checked, which is all the verdict says.
+
+### Sensitivity of the Verdicts {#sec-ch14-sensitivity}
+
+- **The count.** The counts are Kelley's own and are exact. Even if they were counted differently, for example by expanding sub-variations, and came out half or double in every component, the pattern count would change by a factor of $2^{24} \approx 1.7 \times 10^7$, about seven orders of magnitude, and the conclusion, that the catalogue cannot be explored by trial, would hold at either extreme. The verdicts do not depend on the count at all.
+- **C07-01.** The verdict would change only if "twenty-four" were shown to correspond to something measurable, for example the number of independent dimensions needed to describe swing-to-swing differences in a large sample of measured swings. Such an analysis is possible, and its answer would depend on the measurement and the threshold chosen, which is why we expect it to support "some number", not "twenty-four".
+- **C10-02.** The verdict would rise to Partly supported if a fixed version of the catalogue, without "X", were shown to classify nearly all of a sample of measured swings with good agreement between raters.
+- **C12-01.** The verdict would rise to Partly supported, or fall to Contradicted, for each incompatibility tested with a model or with golfers. A single tested incompatibility would make the entry partly testable; we found none.
+
+### How the Catalogue Could Be Tested {#sec-ch14-testing}
+
+The three verdicts in this chapter point to one study. Fix a version of the catalogue, write an operational definition for each variation that a motion-capture or inertial-sensor recording can check, and apply it to a sample of measured swings from golfers of a range of skill.
+
+1. **Reliability.** Have two or more trained raters, or an algorithm and a rater, classify the same swings, and measure their agreement. Variations that raters cannot agree on are not defined well enough to use.
+2. **Coverage.** Count the share of swings, component by component, that fit a listed variation. High coverage would support the catalogue's claim to completeness in a meaningful sense, with "X" reserved for genuine exceptions.
+3. **Relevance.** Relate the variations to outcomes such as clubhead speed, strike location and start-line error, using a screening design (@sec-ch14-screening) or regression on observational data.
+4. **Compatibility.** For each pair Kelley calls incompatible, check whether it ever occurs in the sample and, if it does, whether its outcomes are worse.
+
+A study of this kind would turn the catalogue from an unfalsifiable taxonomy into a tested one, which is what a classification system in any science must eventually become. It would also be, as far as we know, the first empirical test of TGM's central organising idea.
+
+### What Survives for Coaching {#sec-ch14-survives}
+
+- **A checklist.** The twenty-four components are a thorough checklist of choices a teacher may want to consider, and several are systematic enumerations (@eq-ch14-subsets).
+- **Many ways to swing.** Kelley's insistence that sound strokes come in many patterns anticipates the modern view that redundancy allows many solutions to the same task.
+- **A vocabulary.** The catalogue gives teachers names for differences between swings, which is useful whether or not the list is complete.
+
+What does not survive is the claim that the catalogue is a complete or uniquely correct description of the stroke, or that its count of twenty-four reflects anything about mechanics.
+
+### What This Shows and What It Does Not {#sec-ch14-caveats}
+
+::: {.callout-note}
+## What This Shows
+- The catalogue spans about $4.47 \times 10^{17}$ combinations, so it functions as a coordinate system, not a list of swings.
+- With an "X" designation for anything unlisted, the adequacy of the listings cannot be tested.
+- Even a three-link planar chain has a one-parameter family of joint motions with the same clubhead velocity; a golfer has many more.
+:::
+
+::: {.callout-note}
+## What This Does Not Show
+- The counts of variations are Kelley's own; counting sub-variations differently would change the total, but not the conclusion that the catalogue is too large to try.
+- The redundancy example is planar and kinematic; it does not say which joint patterns are easier, safer or more consistent.
+- We have not tested any of Kelley's specific incompatibility claims.
+:::
+
+### Further Reading {#sec-ch14-reading}
+
+- **Box, Hunter and Hunter (2005)** [@tgmBox2005]: the standard text on designed experiments, including the screening designs that make a large catalogue testable.
+- **Todorov and Jordan (2002)** [@tgmTodorovJordan2002]: optimal feedback control, and why a skilled performer leaves redundant directions uncorrected.
+- **Scholz and Schöner (1999)** [@tgmScholzSchoner1999]: the uncontrolled-manifold method for separating variability that matters from variability that does not.
+- **Glazier (2011)** [@tgmGlazier2011] and **Bradshaw et al. (2009)** [@tgmBradshaw2009]: two views of movement variability in the golf swing.
+- **Smith et al. (2012, 2015)** [@tgmSmith2012; @tgmSmith2015]: what coaches consider the key technical parameters, compared with the biomechanics literature.

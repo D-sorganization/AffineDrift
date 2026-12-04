@@ -1,0 +1,192 @@
+---
+title: "The Golfing Machine Under Test"
+subtitle: "A Plain-Language Guide and an Adversarial Scientific Review of Homer Kelley's Theory of the Golf Stroke"
+description: "A chapter-by-chapter guide to The Golfing Machine that tests each claim against modern mechanics, launch-monitor physics and motor-learning research."
+author: "Dieter Olson"
+date: "Date unverified"
+date-source: "unverified"
+date-modified: "2026-11-30"
+last-reviewed: "2026-11-30"
+canonical: "/articles/golfing-machine-review/index.html"
+draft: true
+draft-mode: unlinked
+status: "experimental"
+audience-level: "advanced"
+evidence-rung: "qualified-simulation"
+summary-plain: "Homer Kelley's The Golfing Machine describes the golf swing as a machine that obeys laws. We explain its main ideas in plain language, then test them against physics and measured swings. Its geometry and its picture of the arms and club as linked levers hold up well. Many of its claims about forces, energy and impact do not."
+abstract: |
+  The Golfing Machine (TGM), first published by Homer Kelley in 1969, presents
+  the golf stroke as an engineering system built on one principle, three
+  imperatives, three essentials and twenty-four components with variations.
+  It is among the most influential and most disputed instruction books in
+  golf. This review explains each of its central concepts for a general
+  reader and then tests them as scientific claims. We extract sixty-five claims
+  into a ledger tied to Kelley's section numbers, state the strongest
+  defensible reading of each, and test it against Newtonian mechanics, impact
+  and ball-flight physics, published biomechanics and motor-learning research,
+  and reproducible rigid-body models whose parameters and code are stated in
+  full. Each claim receives one of five verdicts: supported, partly supported,
+  misapplied physics, contradicted or unfalsifiable. In this draft the tally
+  is 4 supported, 29 partly supported, 10 misapplied physics, 12 contradicted and 10 unfalsifiable. Kelley's kinematic vocabulary, his inclined-plane
+  geometry and his picture of the arms and club as a linked lever system
+  survive largely intact and anticipate the double-pendulum models of his
+  scientific contemporaries. His treatment of centrifugal force as a source
+  of thrust, his account of clubhead lag and same-rate rotation, his claim
+  that the reaction at impact can be overpowered and his arithmetic of
+  clubhead deceleration conflict with conservation laws or with measurement.
+  Much of his catalogue of variations forbids no possible observation and so
+  cannot be supported by evidence, although we show it could be screened
+  experimentally. We close with a restatement of the defensible core in
+  standard mechanics and a list of measurements that would settle the
+  remaining questions.
+key-takeaways:
+  - "TGM states Newton's laws correctly, and its geometry of the swing plane and its picture of the arms and club as a hinged lever system are sound."
+  - "Centrifugal force cannot supply thrust in a description from the ground; the real pull of the hands grows about four- to six-fold from release to impact and does work only because the hands move."
+  - "The club turns 2.5 to 3.6 times as fast as the lead arm at impact in every model case we ran, which contradicts TGM's same-rate claim."
+  - "Nothing the golfer does during the half-millisecond of contact can change the ball's speed through a real shaft; the ball's speed is set by the club's state going in."
+  - "Many of TGM's variations forbid no observation; a screening experiment of under a hundred runs could test them."
+caveats:
+  evidence-level: "Published biomechanics, impact and aerodynamics literature plus reproducible rigid-body models; no new human measurements"
+  establishes:
+    - "Which of TGM's central claims agree with Newtonian mechanics, impact physics and published swing measurements, read in their strongest form."
+    - "Where TGM's terms map onto standard mechanical quantities, and where they merge distinct quantities."
+    - "Reproducible model results, with stated parameters and sensitivity ranges, for each quantitative verdict."
+  does-not-establish:
+    - "Whether TGM-based instruction helps or harms real golfers; that needs coaching trials."
+    - "Exact values of grip forces, wrist torques or energy shares in individual golfers; our models are planar and their parameters are assumptions."
+    - "Kelley's intentions where his wording admits more than one reading; each reading is tested separately."
+  open-critiques:
+    - "The reviewed copy is the 1982 sixth edition, identified from its copyright leaf in a partial scan of the same printing; page numbers may differ in other printings, and the seventh edition has not been compared."
+    - "About a quarter of the cited page numbers were inferred from the section sequence because the folio was hidden in the photograph; the method is in Appendix D."
+  next-gate: "Publication gate: Karl, Feynman, four-seat panel, Fleet-Critic, Dieter, before the draft flag is removed."
+changes:
+  - date: "2026-11-30"
+    description: "First full pending draft: sixteen chapters, four appendices and a sixty-claim ledger."
+  - date: "2026-11-30"
+    description: "Page-by-page verification pass: every citation now gives a printed page of the reviewed copy; misreadings corrected; ledger grows to sixty-five claims and verdicts re-adjudicated."
+bibliography:
+  - references.bib
+csl: ../../references/chicago-author-date.csl
+link-citations: true
+number-sections: true
+toc: true
+toc-depth: 3
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+categories:
+  - critique
+  - impact-ball-flight
+  - motor-control
+---
+
+::: {.callout-important}
+## Status: Pending Draft Under Review
+
+This book-length review is an unpublished first draft prepared for the AffineDrift publication gate (Karl $\to$ Feynman $\to$ panel $\to$ Fleet-Critic $\to$ Dieter). It is marked `draft: true` so it does not appear in site listings or search, and its pull request carries the `do-not-merge` label. Its figures come from reproducible models whose code and parameters are stated in @sec-appC; no new human golfer measurements are reported here. Every page reference has been checked against the reviewed copy, the 1982 sixth edition (@sec-appD-copy); the items still open before publication are listed in @sec-appD-todo.
+:::
+
+## Preface {#sec-preface .unnumbered}
+
+Homer Kelley spent nearly three decades turning the golf swing into a system. The result, *The Golfing Machine*, first appeared in 1969 and went through six editions in his lifetime and a seventh after his death [@tgmKelley1969; @tgmKelley2006; @tgmGummer2009]. It is unlike any other golf book. It has no chapter on putting tips or course strategy. Instead it offers numbered sections, defined terms, laws, a catalogue of twenty-four components and their variations, and a claim that the stroke can be understood, taught and repaired the way an engineer understands a machine. Generations of teachers have built their methods on it, and its vocabulary (lag, the flat left wrist, the plane line, hitting and swinging) has spread far beyond its readers.
+
+A book that claims the authority of physics invites testing by physics. That is what this review does. Since Kelley wrote, the golf swing has become one of the most measured movements in sport. High-speed cameras, launch monitors, force plates, instrumented shafts and motion capture now record what the club, the ball and the body actually do, and a large peer-reviewed literature models the swing with the same Newtonian mechanics Kelley invoked. We can therefore ask of each of his claims a plain question: does it agree with the laws he cited and with what is measured?
+
+We set out to be adversarial but fair. Adversarial, because a book that will be read as an authority deserves the same scrutiny as any scientific claim, and because its defenders and critics alike deserve to know which parts stand on evidence. Fair, because Kelley was a self-taught engineer working without the instruments and literature now available, and because a loosely worded sentence in a teaching book is not the same as a physics error. Every claim is therefore tested first in its strongest defensible form, and every major verdict is followed by the best case a Kelley defender could make and our reply. Where Kelley saw something real, we say so plainly, and there is a good deal of that.
+
+The review has sixteen chapters. Chapters 1 and 2 cover Kelley's life and the book's method. Chapters 3 to 8 test the mechanics at its core: Newton's laws, centrifugal force, the lever system, lag, hitting and swinging, and the inclined plane. Chapters 9 to 15 cover the wrists, impact, ball flight, the body, rhythm, the component catalogue and the psychology of instruction. @sec-ch16 gives the overall verdict and restates what survives in standard mechanics. Four appendices supply a glossary concordance, the full claims ledger, the models and their code, and an account of the edition and our methods.
+
+## How to Read This Book {#sec-how-to-read .unnumbered}
+
+### Two Layers {#sec-how-to-read-layers .unnumbered}
+
+The book is written for two kinds of reader at once. Every concept opens with a shaded box headed **In Layman's Terms**, which explains the idea and our conclusion without equations. A reader who wants only the plain story can read those boxes, the verdict boxes and the Key Takeaways at the top of each chapter, and skip the rest.
+
+The rest is the rigorous layer. Each concept follows the same order: what the book claims, with Kelley's section number; the mechanics stated properly, with equations, units and stated assumptions; the evidence, from the published literature and from our own models; an adversarial assessment that begins with the strongest reading of Kelley's claim; a verdict; and a note of what the analysis shows and does not show. Worked examples carry the arithmetic step by step so that any number can be checked by hand, and sensitivity sections show how far each verdict depends on the model's assumptions.
+
+### The Verdict Scale {#sec-how-to-read-verdicts .unnumbered}
+
+Each claim in the ledger receives one of five verdicts, defined fully in @sec-ch02-verdicts and marked by the colour of its box.
+
+| Verdict | Box | Meaning |
+|---|---|---|
+| Supported | Green tip | The strongest reading agrees with established mechanics and with measured evidence. |
+| Partly supported | Amber warning | A defensible core survives, but some part of the claim (its scope, mechanism or numbers) does not. |
+| Misapplied physics | Red important | A real physical concept used in a way the concept does not allow. |
+| Contradicted | Red important | The claim, in any reasonable reading, conflicts with conservation laws, Newton's laws or good measurements. |
+| Unfalsifiable | Orange caution | As stated, no observation could show the claim false. Not thereby false, but not supported by evidence either. |
+
+: The Five Verdicts Used Throughout the Review {#tbl-how-to-read-verdicts}
+
+A verdict applies to a claim, not to Kelley or to his book as a whole. A claim that fails only on its literal wording while its charitable reading survives is scored Partly supported, not Contradicted. Loose terminology alone (for example, calling a felt pull centrifugal force) is not scored as an error unless it changes a prediction.
+
+### Citations, Numbers and Figures {#sec-how-to-read-citations .unnumbered}
+
+Citations follow the Chicago author-date style. References to *The Golfing Machine* give Kelley's own section number first, then the printed page of the copy we worked from, for example [@tgmKelley1982, sec. 2‑E, p. 25 of our copy]. Our copy is the 1982 sixth edition (@sec-appD-copy). Section numbers are the same in every edition; page numbers may differ in other printings (@sec-appD-cite).
+
+Every number in the text is either cited, labelled as an assumption, or reproducible from the review's code. Every model figure is generated by code that is listed, with its parameters and tests, in @sec-appC. No figure shows invented data. Claim identifiers such as C02-24 refer to rows of the claims ledger in @sec-appB.
+
+## Copyright and Fair Use {#sec-copyright .unnumbered}
+
+*The Golfing Machine* is a copyrighted work, and its text and illustrations belong to their rights holders. This review is an independent work of criticism, commentary and scholarship. It is not endorsed by, or affiliated with, the author's estate or the book's publisher.
+
+To respect the original, we paraphrase Kelley's statements in our own words and quote him only in short phrases of a few words, each with its section and page reference (@sec-appD-quotes). We reproduce none of his diagrams; every figure in this review is drawn from our own models or data. Readers who want Kelley's full argument, in his own words and with his illustrations, should read the book itself. Our use of the source is limited to what criticism and scholarly review require, which is the purpose that fair-use and fair-dealing provisions are meant to protect. This note describes our practice and is not legal advice.
+
+The text of this review is released under the AffineDrift content licence (CC BY 4.0). That licence covers our own words, figures and code only, not the quoted phrases or the ideas of the works we review.
+
+{{< include chapters/_ch01_kelley-history.qmd >}}
+
+{{< include chapters/_ch02_method-epistemology.qmd >}}
+
+{{< include chapters/_ch03_newton-laws.qmd >}}
+
+{{< include chapters/_ch04_centrifugal-force.qmd >}}
+
+{{< include chapters/_ch05_double-pendulum-accumulators.qmd >}}
+
+{{< include chapters/_ch06_clubhead-lag.qmd >}}
+
+{{< include chapters/_ch07_hitting-vs-swinging.qmd >}}
+
+{{< include chapters/_ch08_inclined-plane.qmd >}}
+
+{{< include chapters/_ch09a_flat-left-wrist.qmd >}}
+
+{{< include chapters/_ch09b_hinging-impact.qmd >}}
+
+{{< include chapters/_ch10a_impact-model.qmd >}}
+
+{{< include chapters/_ch10b_leakage-deceleration.qmd >}}
+
+{{< include chapters/_ch11a_ball-flight.qmd >}}
+
+{{< include chapters/_ch11b_dplane-low-point.qmd >}}
+
+{{< include chapters/_ch12a_head-hub.qmd >}}
+
+{{< include chapters/_ch12b_pivot-zones.qmd >}}
+
+{{< include chapters/_ch13_rhythm-timing.qmd >}}
+
+{{< include chapters/_ch14_components-catalog.qmd >}}
+
+{{< include chapters/_ch15_computer-feel.qmd >}}
+
+{{< include chapters/_ch16_verdict.qmd >}}
+
+{{< include chapters/_appA_glossary.qmd >}}
+
+{{< include chapters/_appB_claims-ledger.qmd >}}
+
+{{< include chapters/_appB2_row-map.qmd >}}
+
+{{< include chapters/_appC_models.qmd >}}
+
+{{< include chapters/_appD_editions-method.qmd >}}
+
+## References {.unnumbered}
+
+::: {#refs}
+:::

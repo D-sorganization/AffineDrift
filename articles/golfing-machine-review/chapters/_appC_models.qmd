@@ -1,0 +1,124 @@
+## Models and Reproducibility {#sec-appC}
+
+Every figure in this review comes from code, either from a physical model with stated parameters or from published numbers redrawn with a citation. No figure shows invented data. This appendix lists the models, their equations and parameters, where each parameter comes from, the code that produces each figure, and the tests that check the code. The aim is that a reader with Python can regenerate every figure and check every number in the text.
+
+### How to Reproduce the Figures {#sec-appC-howto}
+
+The code lives in `manuscript/src/tools/tgm_review/`, one module per chapter, with shared models in `dp_model.py`, `dp_dynamics.py` and `dp_post.py`. Two scripts regenerate everything:
+
+```bash
+python -m src.tools.tgm_review.figures_a   # figures for chapters 1-8
+python -m src.tools.tgm_review.figures_b   # figures for chapters 9-16
+python -m pytest -q tests/                 # all model tests
+```
+
+The figures for chapter 16 and the table in @sec-appB are read from the claims ledger, `CLAIMS.csv`, each time they are built, so they always match the ledger's current state.
+
+The code follows four house rules. Every public function checks its inputs with a stated precondition and raises an error if an input is out of range, so a model cannot silently run outside the conditions it was built for. No function takes more than four parameters; groups of inputs travel together in frozen (unchangeable) data classes such as `ImpactConfig` and `ClubDelivery`. No function is longer than 50 lines. The code is formatted with Black and checked with Ruff at a line length of 100.
+
+### The Shared Double-Pendulum Swing Model {#sec-appC-dp}
+
+@sec-ch04 to @sec-ch09, @sec-ch12 and @sec-ch13 use one planar two-segment model of the downswing: an arm rotating about a hub, and a club hinged to the arm at the wrist, @eq-ch02-dp. The model follows the line of Williams, Cochran and Stobbs, and Jorgensen [@tgmWilliams1967; @tgmCochran1968; @tgmJorgensen1970; @tgmJorgensen1999], with the refinements of Pickering and Vickers and of Sprigings and Mackenzie [@tgmPickering1999; @tgmSprigingsMackenzie2002]. A hub that moves is handled exactly by adding its acceleration to gravity in the equations of motion (`dp_dynamics.py`). A run is requested as `simulate(params, shoulder_torque, Controls(...))`, where the frozen `Controls` class holds the wrist torque, release time, hub acceleration and stopping rule.
+
+
+| Parameter | Value | Source or status |
+|---|---|---|
+| Arm length | 0.62 m | Assumption of the same order as @tgmJorgensen1999 |
+| Arm mass; centre of mass; inertia about centre of mass | 5.0 kg; 0.31 m; 0.30 kg·m² | Assumption |
+| Club length | 1.12 m | Typical driver; assumption |
+| Head mass; shaft mass; shaft centre of mass | 0.200 kg; 0.110 kg; 0.45 m | Typical driver; assumption |
+| Gravity in the swing plane | 9.81 cos 30° m/s² | Plane inclined 60° to the ground |
+| Arm start angle; initial wrist cock | 150°; 90° | Top-of-swing posture; assumption |
+| Shoulder torque | 170 N·m peak, 0.30 s ramp | Assumption giving realistic head speed |
+| Wrist joint stops | +115°, −60°; 300 N·m/rad | Passive limits; assumption |
+
+: Parameters of the Shared Swing Model {#tbl-appC-dp}
+
+With these values the baseline downswing takes about 0.25 s and delivers the head at 44.5 m/s (about 100 mph), a typical club golfer's driver speed. Results from this model are qualitative: they show how the quantities relate, not what any particular golfer does. The parameter studies in @sec-ch05 test how sensitive the main conclusions are to these assumptions.
+
+### Impact Models (Chapters 3, 9, 10) {#sec-appC-impact}
+
+**Rigid collinear impact.** Momentum conservation and the coefficient of restitution give the ball speed $v_b = (1+e)MV/(M+m)$ and the head's speed after impact, @eq-ch10-collinear [@tgmTaylor2005; @tgmPenner2003].
+
+**Spring-damper contact.** @eq-ch10-kv integrates a Kelvin-Voigt contact (a linear spring and damper in parallel) whose constants are chosen so that contact lasts 0.45 ms and the speed ratio equals $e$. Hunt and Crossley showed that this simple contact model gives a force that jumps at first touch and pulls at the end [@tgmHuntCrossley1975]; @sec-ch10-model shows that the results we draw from it, ball speed and the size of a possible push from the shaft, are insensitive to that.
+
+**Rolling-exit oblique impact.** @eq-ch10-oblique treats a lofted face. The ball is assumed to leave the face rolling without sliding, which is the standard approximation for golf impacts [@tgmCross2014Impact; @tgmCrossDewhurst2018; @tgmPenner2003]. The ball's moment of inertia is $0.4\,mr^2$, as for a uniform sphere, an assumption.
+
+**Shaft during contact.** @eq-ch10-flexural gives the length of shaft a bending wave reaches during contact, and @eq-ch10-tension the stiffening from tension.
+
+| Parameter | Value | Source or status |
+|---|---|---|
+| Ball mass; diameter | 45.9 g; 42.67 mm | Rules limits: at most 1.62 oz, at least 1.68 in [@tgmUSGAHistory] |
+| Head mass | 0.200 kg | Typical modern driver; assumption |
+| Head speed | 44.5 m/s | Shared swing model |
+| Coefficient of restitution | 0.80 | Penner's 0.78 at 45 m/s [@tgmPenner2003]; the driver rule is a timing limit, 239 µs plus 18 µs, matching about 0.83 [@tgmUSGAHistory] |
+| Contact time | 0.40 to 0.50 ms (0.45 central) | @tgmPenner2003 (Ujihashi, as reviewed) |
+| Shaft tip bending stiffness | 2 to 8 N·m² | Assumed range |
+| Shaft mass per length | 0.06 kg/m | Assumption |
+| Shaft tension near impact | 150 to 400 N | @sec-ch04, shared model |
+
+: Parameters of the Impact Models {#tbl-appC-impact}
+
+### Ball-Flight Model (Chapter 11) {#sec-appC-flight}
+
+@eq-ch11-flight integrates the ball's motion under gravity, drag and Magnus lift in three dimensions. The coefficients follow the form of Smits and Smith [@tgmSmitsSmith1994Aero], as reported by Mehta and Pallis [@tgmMehtaPallis2001]: lift $C_L = 0.54\,S^{0.4}$ and drag $C_D = 0.24 + 0.18\,S + 0.06\sin[\pi(Re - 9\times10^4)/(2\times10^5)]$, with spin factor $S = r\omega/V$ and Reynolds number $Re$ held within $7\times10^4$ to $2.1\times10^5$, @eq-ch11-coeffs. The fit was stated for $0.08 < S < 0.2$; outside that range the model extrapolates. Spin decays at 4 percent per second, the rate used by Lyu and colleagues [@tgmLyu2018StillAir]. Air density is 1.204 kg/m³ and kinematic viscosity $1.5\times10^{-5}$ m²/s (sea level, 20 °C). Launch conditions come from the oblique impact model through the three-dimensional launch relation @eq-ch11-launch3d; its horizontal and vertical face weights are compared in @sec-ch11 with the measurements of Wood and colleagues [@tgmWood2018FacePath].
+
+This is a simple model. It is adequate for comparing shots, as we use it, but it does not reproduce any particular ball's measured coefficients, and it extrapolates poorly below about 2,500 rpm of backspin (the bottom of the fit's spin-factor range at drive speed), where measured lift can fall faster or even reverse [@tgmLyu2018StillAir; @tgmLyu2020ReverseMagnus].
+
+### Body, Timing and Catalogue Models (Chapters 12–14) {#sec-appC-body}
+
+**Hub movement.** @eq-ch12-hub moves the hub of the shared model along a smooth ramp that ends at impact, and records where the club bottoms out. The plane is inclined at 60°; the window for the low point is within 0.5 m of the ball and 0.3 m of the ground.
+
+**Tempo scaling.** @eq-ch13-similarity scales the shoulder torque by a factor $k$ and time by $1/\sqrt{k}$. Without gravity the scaled swings are exact copies at a different speed; with gravity they are not, which is how we separate rhythm that the mechanics produces from rhythm that the golfer controls.
+
+**Catalogue and redundancy.** @eq-ch14-product multiplies Kelley's own counts of variations per component, from the summary tables of TGM chapter 11; @eq-ch14-subsets counts combinations of pressure points and accumulators. @eq-ch14-jacobian maps the joint rates of a three-link chain (a 0.20 m trunk-to-shoulder link, which is an assumption, and the arm and club of the shared model) to clubhead velocity, and its null space gives the family of joint rates with the same clubhead velocity.
+
+### Redrawn Published Data (Chapters 10, 11, 15) {#sec-appC-redrawn}
+
+Three figures overlay or redraw published numbers rather than model output: the Wood et al. launch and face-weight means in @fig-ch10-launch-ratio and @fig-ch11-face-weight, from their table of means for players [@tgmWood2018FacePath], and the meta-analytic effect sizes in @fig-ch15-focus-forest, from Chua and colleagues and from McKay and colleagues [@tgmChua2021Focus; @tgmMcKay2024]. Where those sources were available to us only as abstracts, @sec-appD says so.
+
+### Figures, Code and Tests for Chapters 9–16 {#sec-appC-figures}
+
+| Figure | Function (module) | Test file |
+|---|---|---|
+| @fig-ch09-contact-rotation | `plot_contact_rotation` (`ch09_wrist`) | `test_ch09_wrist.py` |
+| @fig-ch09-wrist-decomposition | `plot_wrist_decomposition` (`ch09_wrist`) | `test_ch09_wrist.py` |
+| @fig-ch10-impact-trace | `plot_impact_trace` (`ch10_impact`) | `test_ch10_impact.py` |
+| @fig-ch10-shaft-bound | `plot_shaft_bound` (`ch10_impact`) | `test_ch10_impact.py` |
+| @fig-ch10-energy-partition | `plot_energy_partition` (`ch10_impact`) | `test_ch10_impact.py` |
+| @fig-ch10-launch-ratio | `plot_launch_ratio` (`ch10_impact`) | `test_ch10_impact.py` |
+| @fig-ch11-spin-trajectories | `plot_spin_trajectories` (`ch11_flight`) | `test_ch11_flight.py` |
+| @fig-ch11-face-path | `plot_face_path` (`ch11_flight`) | `test_ch11_flight.py` |
+| @fig-ch11-face-weight | `plot_face_weight` (`ch11_flight`) | `test_ch11_flight.py` |
+| @fig-ch11-attack-carry | `plot_attack_carry` (`ch11_flight`) | `test_ch11_flight.py` |
+| @fig-ch12-hub-paths | `plot_hub_paths` (`ch12_body`) | `test_ch12_body.py` |
+| @fig-ch12-hub-sensitivity | `plot_hub_sensitivity` (`ch12_body`) | `test_ch12_body.py` |
+| @fig-ch13-tempo-scaling | `plot_tempo_scaling` (`ch13_timing`) | `test_ch13_timing.py` |
+| @fig-ch13-timing-window | `plot_timing_window` (`ch13_timing`) | `test_ch13_timing.py` |
+| @fig-ch14-catalog | `plot_catalog` (`ch14_catalog`) | `test_ch14_catalog.py` |
+| @fig-ch14-redundancy | `plot_redundancy` (`ch14_catalog`) | `test_ch14_catalog.py` |
+| @fig-ch15-focus-forest | `plot_focus_forest` (`ch15_focus`) | `test_ch15_focus.py` |
+| @fig-ch16-verdicts-domain | `plot_heatmap` (`ch16_verdicts`) | `test_ch16_verdicts.py` |
+| @fig-ch16-verdicts-chapter | `plot_heatmap` (`ch16_verdicts`) | `test_ch16_verdicts.py` |
+
+: Figures for Chapters 9 to 16 and the Code That Makes Them {#tbl-appC-figures}
+
+The figures for chapters 1 to 8 are listed in the same way in `figures_a.py` and tested in `test_ch00_dp_model.py` to `test_ch08_plane.py` and `test_ch1b_new_figures.py`.
+
+### What the Tests Check {#sec-appC-tests}
+
+The model tests were written before the code they test and failed before it existed; the tests of input checks were added with the checks. They check physics, not only that the code runs. Examples:
+
+- the rigid impact conserves momentum and gives the stated restitution, and the head slows down;
+- the spring-damper contact reproduces the rigid-impact ball speed to within 2 percent and lasts the stated contact time;
+- a push of 500 N on the head during contact changes ball speed by less than 2 percent;
+- lift is zero without spin and grows with spin; a ball with no spin flies a smooth, short path rather than an erratic one, and topspin shortens it further;
+- the face's share of the start line lies in the published range and falls as loft rises;
+- moving the hub forward moves the low point forward and steepens the attack, and dropping the hub lowers the strike by the same distance;
+- without gravity, scaling tempo leaves relative timing unchanged to within 1 percent;
+- the redundancy family gives exactly the same clubhead velocity for every member;
+- every evidence key in the ledger is defined in a bibliography file, and every ledger row appears once in Appendix B;
+- the effect-size conversions of @sec-ch15-worked reproduce a probability of superiority of 57 percent for  = 0.26$ and a published mean of 0.74 for a null effect filtered on significance with 20 per group;
+- every public function rejects out-of-range input.
+
+**Test receipt.** On 30 November 2026 at 01:02 PST the full suite, 112 tests across 20 files, passed in 71 s (Python 3.13.5, NumPy 2.5.5, SciPy 1.18.1, Matplotlib 3.11.2). Black 26.10.1 and Ruff 0.17.6 reported no issues in the chapter 9 to 16 modules and tests.

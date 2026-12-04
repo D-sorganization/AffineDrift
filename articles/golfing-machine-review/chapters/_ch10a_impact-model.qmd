@@ -1,0 +1,101 @@
+## Impact: The Line of Compression, "Compression Leakage" and Clubhead Deceleration {#sec-ch10}
+::: {.callout-tip appearance="simple"}
+## Key Takeaways
+- Impact lasts less than half a millisecond, as Kelley himself said. During it, the clubhead behaves as a free body: the shaft and the golfer cannot act on it in time.
+- Kelley's Line of Compression, the direction of the impact force relative to the ball's centrelines, is a sound definition (CG-02, Supported), and off-centre forces do make spin (C02-05, Supported).
+- His "70 percent" is a correctly used coefficient of restitution (though his glossary misdefines the term), and his first worked example conserves momentum; his second does not. The head's slowing is the momentum given to the ball, not something the golfer can resist (C02-14, Misapplied physics).
+- Shaft tension does stiffen the shaft, as Kelley says, but the shaft can deliver less than half a percent of the contact force during impact (C02-15, Misapplied physics).
+- "Compression leakage" is better understood as the partition of the head's energy among ball speed, spin, the head's remaining motion and losses (C02-09, Misapplied physics).
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Everything a golfer does before impact exists to deliver the clubhead to the ball in a particular state: how fast it is moving, in which direction, where on the face the ball will meet it, and which way the face is pointing. Impact itself is over in less than half a thousandth of a second. In that time the ball is squashed against the face, pushed to more than 60 metres per second and sent off spinning. The force between them peaks at around ten thousand newtons, the weight of a small car.
+
+Kelley understood that impact is the moment that matters. He invented a vocabulary for it: the Line of Compression, the direction in which the club squashes the ball; and Compression Leakage, which is what happens when the strike is less than perfect. He also argued that a golfer should resist the club's slowing down as it hits the ball.
+
+This chapter shows that much of Kelley's description of impact can be translated into standard physics, and that what he calls leakage is real once you translate it: an off-centre or glancing blow does send less of the club's energy into the ball's flight. But two of his central ideas fail. First, nothing the golfer does during impact can make any difference, because the shaft cannot pass a meaningful force to the head in time. The clubhead behaves as if it had been let go. Second, the club is bound to slow down when it hits the ball. That is momentum conservation, not a fault. The ball's speed is decided by the club's speed going in, the masses, and how bouncy the ball and face are.
+:::
+
+### What the Book Claims {#sec-ch10-claims}
+
+Kelley's account of impact occupies most of 2-A to 2-E of TGM, with a definition in the glossary.
+
+- **Resilience and spin (2-A).** The ball is not truly compressed: rubber cannot be compressed, so it flows sideways and acts like a solid along the line of the force. The rebound flow carries enough momentum to overshoot the ball's normal shape, and the "kick" this gives is an important factor in the ball's response. Roll of the ball up an inclined face does not account for all of its spin; whenever the compressing force misses the ball's centre, spin results [@tgmKelley1982, sec. 2‑A, p. 13 of our copy]. Ledger entries: C02-04, C02-05.
+- **One point, one line (2-C-0).** For control, the face must compress the ball through one point along one straight line, and the original contact points of face and ball must stay together through the whole impact interval. The ball leaves with a force proportional to the compression produced. Any imprecision lets compression "leak", and lost compression cannot be recovered. Kelley's main defences are the Flat Left Wrist, Hinge Action and a downstroke that moves in all three dimensions [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. Ledger entries: C02-08, C02-09, C02-10.
+- **Deceleration (2-E).** The ball acquires about 70 percent of the head's approach speed but all of the separation speed, so zero deceleration through impact would give maximum ball speed. Centrifugal pull and the prestress of acceleration stiffen the shaft so that it resists deceleration [@tgmKelley1982, sec. 2‑E, p. 25 of our copy]. Ledger entries: C02-14, C02-15.
+- **Square at separation (1-L).** The face has to be square to the flight line only at separation [@tgmKelley1982, sec. 1‑L, p. 11 of our copy]. Ledger entry: C01-10.
+- **Line of Compression (glossary).** The direction of the impact force relative to the ball's various centrelines, used to determine how the ball behaves; Kelley's illustration is a baseball pierced by a bullet, the line running through the middle of the zone that the displaced material flows away from [@tgmKelley1982, Glossary, p. 236 of our copy]. Ledger entry: CG-02.
+
+Two related claims are judged elsewhere: that the Line of Compression is the single principle of golf mechanics (C02-01, @sec-ch02), and that ball speed depends on head speed both before and after impact (C01-09, @sec-ch03). @sec-ch03-2e has also checked the arithmetic of the 2-E examples against momentum conservation. This chapter does not repeat that check; it asks whether the conclusion Kelley draws from it could be acted on.
+
+### Impact, Modelled {#sec-ch10-model}
+
+We use three models of increasing detail. All parameters are listed in @sec-appC.
+
+**1. Rigid-body collinear impact.** For a centred, head-on strike by a head of effective mass $M$ at speed $V$ on a ball of mass $m$ at rest, momentum conservation and the coefficient of restitution $e$ give the ball's speed $v_b$ and the head's speed after impact $v_h$ [@tgmPenner2003; @tgmCross2014Impact]:
+
+$$
+v_b = \frac{(1+e)\,M}{M+m}\,V, \qquad v_h = \frac{M - e\,m}{M+m}\,V .
+$$ {#eq-ch10-collinear}
+
+With $M = 0.200$ kg, $m = 0.0459$ kg, $V = 44.5$ m/s (the shared baseline model of @sec-ch05) and $e = 0.80$, the ball leaves at 65.1 m/s and the head continues at 29.5 m/s. The head loses a third of its speed. Our $e = 0.80$ is chosen from measurement: the coefficient of restitution of a ball falls with impact speed, from about 0.85 at 20 m/s to about 0.78 at 45 m/s in the barrier tests that Penner reviews [@tgmPenner2003]. The rules set the ball's mass at no more than 1.62 oz (45.93 g) and, since 2016, limit driver faces through a pendulum test of characteristic time (239 µs plus an 18 µs tolerance) rather than a direct restitution limit; a restitution limit of 0.830 now applies to irons [@tgmUSGAHistory]. @sec-ch03-2e uses $e = 0.83$, which is best read as an upper bound; with it the ball would leave at about 66.2 m/s rather than 65.1 m/s, and no conclusion of this chapter changes.
+
+**2. A time-resolved contact.** To see what happens inside the contact interval, we replace the instantaneous collision with a spring and damper between head and ball (a Kelvin-Voigt contact):
+
+$$
+F(t) = k\,\delta(t) + c\,\dot{\delta}(t), \qquad
+M\,\dot{V} = -F + F_{\text{ext}}, \qquad m\,\dot{v}_b = F ,
+$$ {#eq-ch10-kv}
+
+where $\delta$ is the compression of the contact and $F_{\text{ext}}$ is any extra force on the head, for example from the shaft. We choose $k$ and $c$ so that the contact lasts 0.45 ms, the middle of the 420 to 480 µs measured for ball impacts [@tgmPenner2003]. Roberts, Jones and Rothberg timed driver impacts directly by letting the ball and face close an electrical circuit; at 44.7 m/s they found 446 µs for a 100-compression ball and 490 µs for an 80-compression ball, with contact about 65 µs shorter at 53.6 m/s than at 31.3 m/s [@tgmRoberts2001]. Our sensitivity range of 0.40 to 0.50 ms covers these values. We also choose them so that the bounce reproduces $e = 0.80$. Contact ends when $F$ returns to zero. This model is known to be simplistic: a linear damper implies a small tensile force near separation, which is why Hunt and Crossley proposed a damping force that scales with compression [@tgmHuntCrossley1975]. For the question asked here, how much an outside force can change the outcome, the simplification does not matter.
+
+@fig-ch10-impact-trace shows the result. Kelley put the duration of contact at four ten-thousandths of a second, which is right [@tgmKelley1982, sec. 14‑0, p. 232 of our copy]. In our model contact lasts 0.43 ms; the force rises to a peak of about 10.6 kN and averages about 7.0 kN; the ball leaves at 65.4 m/s and the head at 29.5 m/s, matching @eq-ch10-collinear to within half a percent.
+
+![Head and Ball Speeds and the Contact Force During a Driver Impact](figures/ch10-impact-trace.png){#fig-ch10-impact-trace fig-alt="Two panels against time from first contact, 0 to about 430 microseconds. Left: clubhead speed falls smoothly from 44.5 to about 29.5 metres per second while ball speed rises from 0 to about 65 metres per second; the curves cross at about 220 microseconds. Right: contact force rises from near zero to a peak of about 10.6 kilonewtons at 190 microseconds and falls back to zero at about 430 microseconds. An annotation notes that a 500 newton push applied directly to the head would change ball speed by 1.29 percent."}
+
+<!-- Figure generated by src/tools/tgm_review/ch10_impact.py::plot_impact_trace; ImpactConfig defaults (head 0.200 kg, ball 0.0459 kg, 44.5 m/s, e = 0.80, 0.45 ms). -->
+
+**3. An oblique impact.** Real faces have loft, so the head's velocity has components normal to the face and along it. The normal component obeys @eq-ch10-collinear. Along the face, friction acts on the ball's surface. If the ball leaves rolling on the face, without slipping, its tangential speed and spin are [@tgmPenner2003; @tgmCrossDewhurst2018]
+
+$$
+v_{b,t} = \frac{V\sin\lambda}{1 + 1/k + m/M}, \qquad \omega = \frac{v_{b,t}}{k\,r},
+$$ {#eq-ch10-oblique}
+
+where $\lambda$ is the loft, $r$ the ball's radius and $k = 0.4$ the ball's moment-of-inertia factor (a uniform sphere, an assumption: real balls are layered). Cross and Dewhurst measured launch conditions directly and found that real balls grip the face and can leave with more spin than the rolling estimate, because the ball's surface stores elastic energy tangentially [@tgmCrossDewhurst2018; @tgmCross2002GripSlip]. Our spin values are therefore approximate, but the launch angles and energy shares they imply are not sensitive to this detail.
+
+For a 10.5° driver at 44.5 m/s, @eq-ch10-oblique gives a ball speed of 64.1 m/s, a launch angle of 8.6° and 2,430 rpm of backspin. The launch angle is 0.81 of the loft. That ratio can be checked against measurement: in launch-monitor tests of 157 golfers, filtered to centred strikes, Wood, Henrikson and Broadie found the vertical launch angle to be about 0.83, 0.81 and 0.72 of the dynamic loft for a driver, a 7-iron and a wedge [@tgmWood2018FacePath]. @fig-ch10-launch-ratio compares the two. The agreement is good, and it matters for later chapters: a simple, standard model of oblique impact reproduces the data without any notion of "compression" being kept or lost.
+
+![Launch Angle as a Share of Loft, and Backspin, From the Oblique Impact Model](figures/ch10-launch-ratio.png){#fig-ch10-launch-ratio fig-alt="Two panels against effective loft from 5 to 60 degrees. Left: the ratio of launch angle to loft from the rolling-exit model falls gently from about 0.82 at low loft to about 0.71 at 60 degrees; three red points with error bars redrawn from Wood and colleagues 2018 sit at about 0.83 for the driver, 0.81 for the 7-iron and 0.72 for the wedge, close to the curve. Right: modelled backspin at 44.5 metres per second head speed rises from about 1,400 rpm at 6 degrees of loft to about 11,500 rpm at 60 degrees."}
+
+<!-- Figure generated by src/tools/tgm_review/ch10_impact.py::plot_launch_ratio; Wood et al. 2018 means and confidence half-widths redrawn; lofts of the tested clubs assumed (10.5, 33, 50 deg). -->
+
+### The Line of Compression as a Definition: CG-02 {#sec-ch10-cg02}
+
+Kelley's glossary defines the Line of Compression as the direction of the impact force relative to the ball's various centrelines [@tgmKelley1982, Glossary, p. 236 of our copy]. In standard terms this is the line of action of the contact impulse, $\mathbf{J} = \int \mathbf{F}\,\mathrm{d}t$, together with its offset from the ball's centre. That is a well-defined and important quantity. Its component normal to the face sets the ball's speed through @eq-ch10-collinear; its component along the face, through friction, sets the spin through @eq-ch10-oblique; and its offset from the head's centre of mass sets how much the head twists, the origin of gear effect [@tgmPenner2001Bulge].
+
+::: {.callout-tip}
+## Verdict: Supported (CG-02)
+As a definition, the Line of Compression is the line of action of the contact impulse, a standard and useful quantity. The difficulties lie in the claims Kelley builds on it, judged below and in @sec-ch02.
+:::
+
+### The Ball Is Not Truly Compressed: C02-04 {#sec-ch10-c0204}
+
+**Steelman.** Kelley is right that rubber is nearly incompressible. Its bulk modulus is far larger than its shear modulus, so it deforms at almost constant volume: when the ball is flattened against the face, it bulges sideways [@tgmCross1999Bounce]. His description of the ball as distorted rather than reduced in volume is accurate, and many golfers still think of "compression" as volume reduction. On this point Kelley was ahead of the folklore.
+
+**Test.** The trouble is the "kick". In 2-A the momentum of the return flow carries the ball past its normal shape, and this overshoot gives the ball a kick that matters to its response [@tgmKelley1982, sec. 2‑A, p. 13 of our copy]. While the ball is still on the face, the restoring force of the deformed ball is exactly what pushes it off, and its size is already counted in the restitution coefficient $e$, which is measured on real balls [@tgmCross2014Impact]. There is no separate push beyond it. Once the ball has left the face, any overshoot can push against nothing. The ball then vibrates about its round shape, and the energy in that vibration is energy that did not go into the ball's flight. It is part of the loss that makes $e$ less than one [@tgmCross1999Bounce; @tgmCross2014Impact]. So the overshoot Kelley describes is real but works against ball speed, not for it.
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C02-04)
+The ball does deform at nearly constant volume, as Kelley says. But the elastic return is already the whole of the ball's rebound, captured by the coefficient of restitution, and any overshoot after separation is vibration energy lost to the flight. The "kick" adds nothing.
+:::
+
+### Spin From an Off-Centre Force: C02-05 {#sec-ch10-c0205}
+
+**Steelman and test.** Kelley says spin results whenever the compressing force does not pass exactly through the ball's centre, and that roll up an inclined face does not account for all of it [@tgmKelley1982, sec. 2‑A, p. 13 of our copy]. In standard mechanics, the ball's angular impulse about its centre is $\mathbf{r} \times \mathbf{J}$, where $\mathbf{r}$ runs from the ball's centre to the contact point. On a lofted face, the normal part of the contact force points through the ball's centre and produces no spin; the friction part acts at the surface, off the centre, and produces all of it. So the resultant force of face on ball does indeed miss the centre whenever there is spin, exactly as Kelley says. His second point is also right. Cross showed that a ball does not simply roll up a face: it slides, grips, and because its surface stores tangential elastic energy it can leave spinning faster than rolling would allow [@tgmCross2002GripSlip; @tgmCrossDewhurst2018].
+
+::: {.callout-tip}
+## Verdict: Supported (C02-05)
+Spin comes from a contact force whose line of action misses the ball's centre, which on a lofted face means friction. Roll alone does not account for the measured spin, because the ball grips and stores tangential elastic energy. Both points match the modern account.
+:::

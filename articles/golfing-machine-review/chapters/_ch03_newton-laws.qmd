@@ -1,0 +1,233 @@
+## Newton's Laws in Kelley's Hands: Force, Momentum and Energy {#sec-ch03}
+
+::: {.callout-note}
+## Key Takeaways
+- TGM states Newton's laws correctly, and classical mechanics is all the golf swing needs. The problems come when the book applies the laws.
+- At impact, the ball's speed is fixed by the head's speed, its effective mass and the restitution going in. The head's speed coming out is a result of the collision, not a second lever the golfer can pull.
+- Kelley's first impact example in 2-E is consistent with momentum conservation. His second is not: it needs a ball speed of 450 mph, not 110.
+- A compliant-contact model shows the hands cannot affect the ball through a real shaft. A 50 N push during contact changes the ball's speed by less than a millionth of a metre per second. Only a near-rigid joint, which adds the hands' mass to the head, would matter.
+- Power is the rate at which kinetic energy changes, not a quantity proportional to it, and centrifugal force cannot supply thrust in a description from the ground.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley was right about the most important thing: the golf swing obeys the ordinary laws of motion that Isaac Newton wrote down more than three hundred years ago. No new physics is needed. He also stated those laws correctly in his own words. The problems start when he applies them.
+
+Three mix-ups recur. The first is between energy and power. Energy is how much work something can do; power is how fast the work is done. Kelley writes as if they were the same thing. The second is about Newton's third law, the one that says for every action there is an equal and opposite reaction. Kelley suggests a golfer can overpower the ball's push back on the club. But the third law is not a contest that one side can win: the club pushes the ball exactly as hard as the ball pushes the club, always. What a golfer could in principle do is add an extra push of his own, and we show that during the less than half a millisecond the ball is on the face that extra push is far too small to matter. The third mix-up is about cause and effect at impact. Kelley treats the club's speed after the ball has gone as something the golfer controls. In fact it is decided by the collision itself, by the club's speed going in, the masses and the bounciness of ball and face.
+
+A useful picture: two billiard balls colliding. The first ball's speed afterwards is not a separate thing you can choose. Once you know how fast it came in, how heavy the balls are and how bouncy they are, both speeds after the collision are fixed. The club and ball are the same, just with a heavier first ball.
+:::
+
+### What the Book Claims {#sec-ch03-claims}
+
+Kelley states at the outset that every law operating in a golf stroke is one of the classical laws of force and motion, geometry and trigonometry, and materials and structure, all known since at least Newton's time [@tgmKelley1982, sec. 1‑A, p. 1 of our copy], and in 2-C-0 he restates Newton's three laws: a body keeps its state of motion unless a force acts; a net force produces an acceleration in its direction, proportional to the force and inversely proportional to the mass; and every acting force has an equal and opposite reacting force [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. He then applies them in four places that this chapter examines.
+
+- In 1-L he lists, among the features of his machine, that ball speed depends on clubhead speed both before and after impact [@tgmKelley1982, sec. 1‑L, p. 11 of our copy].
+- In 2-E he works through numerical examples of impact and concludes that zero deceleration of the head through impact would give maximum ball speed, so there must be resistance to deceleration [@tgmKelley1982, sec. 2‑E, p. 25 of our copy].
+- In 2-L he lists three ways of dealing with forces (avoid, harness or overpower) and says that the ball's equal and opposite push back on the clubhead can be partly overpowered, minimising deceleration through impact [@tgmKelley1982, sec. 2‑L, p. 35 of our copy].
+- In 2-M-1 he says that clubhead power is directly proportional to kinetic energy, half the mass times the square of the velocity, that velocity is developed by Thrust, an acceleration force that normally stays constant whatever velocity it has already produced, and that Thrust may be muscular or centrifugal [@tgmKelley1982, sec. 2‑M‑1, p. 36 of our copy].
+
+Ledger entries: C01-01, C02-11, C01-09, C02-22, C02-23. The arithmetic of 2-E is entry C02-14, which @sec-ch10 judges in full; this chapter checks only its consistency with momentum conservation.
+
+### The Laws, Stated Properly {#sec-ch03-laws}
+
+We work in an inertial frame fixed to the ground, which is an excellent approximation over the duration of a swing [@tgmTaylor2005]. For a body of mass $m$ whose centre of mass has velocity $\mathbf{v}_G$, acted on by external forces $\mathbf{F}_i$,
+
+$$
+\sum_i \mathbf{F}_i = m\,\dot{\mathbf{v}}_G = \dot{\mathbf{p}}, \qquad \mathbf{p} = m\,\mathbf{v}_G ,
+$$ {#eq-ch03-newton2}
+
+and for two bodies A and B interacting, the force of A on B and the force of B on A obey
+
+$$
+\mathbf{F}_{A\to B} = -\,\mathbf{F}_{B\to A}
+$$ {#eq-ch03-newton3}
+
+at every instant [@tgmTaylor2005]. Integrating @eq-ch03-newton2 over time gives the impulse-momentum theorem; taking its dot product with velocity gives the work-energy theorem. For a rigid body with kinetic energy $T$,
+
+$$
+\frac{\mathrm{d}T}{\mathrm{d}t} = P = \sum_i \mathbf{F}_i \cdot \mathbf{v}_i + \sum_j \boldsymbol{\tau}_j \cdot \boldsymbol{\omega},
+\qquad T = \tfrac12 m v_G^2 + \tfrac12 I_G\,\omega^2 ,
+$$ {#eq-ch03-power}
+
+where $\mathbf{v}_i$ is the velocity of the point where force $\mathbf{F}_i$ acts, $\boldsymbol{\tau}_j$ are applied couples and $\boldsymbol{\omega}$ is the angular velocity [@tgmTaylor2005]. Power is the rate at which kinetic energy changes; it is not proportional to kinetic energy. A constant force on a body moving in the force's direction delivers power $P = F v$, which grows with speed while the force stays the same.
+
+#### A Note on History: Newton's Wording
+
+Kelley's restatement can be compared directly with its source. In the *Principia* of 1687, Newton's third law states that to every action there is always an opposite and equal reaction, and that the mutual actions of two bodies on each other are always equal and directed to contrary parts [@tgmNewton1999]. The law concerns a pair of forces on two different bodies. That point matters for 2-L, because a force on the club and a force on the ball cannot cancel each other or be traded against each other. Newton's second law, in his own formulation, related the change of motion (momentum) to the impressed force and made it take place along the line of that force [@tgmNewton1999]. Kelley's version in 2-C-0, stated in terms of acceleration and mass [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy], is the standard modern form and is equivalent for bodies of constant mass [@tgmTaylor2005].
+
+### Newton Is Enough: C01-01 and C02-11 {#sec-ch03-enough}
+
+The claim that classical mechanics suffices for the golf stroke is correct. The fastest object in golf, the ball, leaves the face at well under 100 m/s (about 67 m/s for a 45 m/s swing by @eq-ch03-impact below), less than $3.4 \times 10^{-7}$ of the speed of light, so relativistic corrections are utterly negligible; the bodies involved are macroscopic, so quantum effects play no role in their motion. Every serious model of the swing and of impact uses Newtonian mechanics, supplemented by materials science for the ball and shaft and by fluid dynamics for ball flight [@tgmPenner2003; @tgmJorgensen1999].
+
+Kelley's restatement of Newton's three laws in 2-C-0 is also essentially correct. His wording of the second law (an acceleration in the direction of the net force, directly proportional to the force and inversely proportional to the mass) matches the textbook statement [@tgmTaylor2005]. We credit both claims fully.
+
+::: {.callout-tip}
+## Verdict: Supported (C01-01, C02-11)
+The golf stroke obeys classical mechanics, and TGM restates Newton's three laws correctly. Whether TGM applies them correctly is a separate question, tested claim by claim below and in later chapters.
+:::
+
+### Impact, Stated Properly {#sec-ch03-impact}
+
+::: {.callout-note}
+## In Layman's Terms
+At impact the club and ball are in contact for about half a thousandth of a second. In that time the ball goes from rest to more than 60 m/s, which means the push between them averages several thousand newtons, the weight of more than half a tonne. The golfer's hands, at the other end of a flexible shaft more than a metre away, cannot do anything useful in that time.
+:::
+
+For a centred impact along a line, treat the head as a free body of effective mass $M$ moving at speed $V$ and the ball as a body of mass $m$ at rest. Momentum is conserved because, during the brief contact, the only large force on either body is their mutual force, which cancels in the sum by @eq-ch03-newton3. The coefficient of restitution $e$ is defined as the ratio of separation speed to approach speed [@tgmPenner2003; @tgmCross2014Impact]. Together these give
+
+$$
+v_b = \frac{(1+e)\,M}{M+m}\,V, \qquad v_h = \frac{M - e\,m}{M+m}\,V .
+$$ {#eq-ch03-impact}
+
+The hypotheses are explicit: a centred, head-on impact; a head that is free during contact (the grip impulse is negligible, tested below); and a single effective restitution coefficient. Loft, off-centre strikes and spin reduce the ball's speed below @eq-ch03-impact and are treated in @sec-ch10 and @sec-ch11 [@tgmPenner2001Loft; @tgmCrossDewhurst2018].
+
+The derivation takes three steps. First, momentum is conserved during contact:
+
+$$
+M V = M v_h + m v_b .
+$$
+
+Second, restitution fixes the separation speed: $v_b - v_h = e V$. Third, substituting $v_h = v_b - eV$ into the momentum equation gives $MV = M v_b - M e V + m v_b$, so $v_b (M + m) = M V (1 + e)$, which is the first half of @eq-ch03-impact. The second half follows from $v_h = v_b - eV$.
+
+A worked example puts numbers on the head's slowing. With $M = 0.200$ kg, $m = 0.0459$ kg, $e = 0.80$ and $V = 45$ m/s, the formula gives $v_b = 1.80 \times 0.200 \times 45 / 0.2459 \approx 65.9$ m/s and $v_h \approx 29.9$ m/s. The head loses about 15.1 m/s in about 0.45 ms. That is a mean deceleration of about $3.4 \times 10^{4}$ m/s², roughly 3,400 times the acceleration of gravity. No muscular action can compete with that on the time scale of contact, which is the physical content of the verdicts below.
+
+The ratio $v_b/V$ (often called smash factor) depends only on the mass ratio and on $e$. We use $e = 0.80$ throughout. Penner's review gives a ball's coefficient of restitution falling to about 0.78 at an impact speed of 45 m/s [@tgmPenner2003], and a thin driver face returns a little more energy than a rigid one. The current rule for drivers limits that spring-like effect not by a restitution value but by a timing test: a pendulum's characteristic contact time with the face may not exceed 239 µs, plus an 18 µs tolerance. That limit was set to match the earlier limit on restitution of 0.822, plus a tolerance of 0.008 (0.830), which still applies, as a restitution test, to irons of 35 degrees of loft or less [@tgmUSGAHistory]. The ball's mass has been limited to 1.62 oz (45.93 g) since 1921 [@tgmUSGAHistory]. With a 200 g head and $e = 0.80$, @eq-ch03-impact gives $v_b/V \approx 1.46$ and $v_h/V \approx 0.66$; at the 0.83 that matches the timing limit, $v_b/V \approx 1.49$. @fig-ch03-impact-mass shows how the ratio varies with head mass for several values of $e$. As the head becomes infinitely heavy, $v_b/V$ approaches $1 + e$; no real head is heavy enough for that limit, and the head always slows.
+
+![Ball Speed Ratio Versus Head Mass in a One-Dimensional Impact](figures/ch03-impact-mass.png){#fig-ch03-impact-mass fig-alt="Line chart of ball speed divided by head speed against effective head mass from 0.15 to 2 kilograms, for restitution coefficients 0.70, 0.80 and 0.83. Each curve rises steeply at low mass and flattens toward a dotted asymptote at 1 plus e. A shaded band marks typical driver head mass near 0.2 kilograms, where the ratio is about 1.4 to 1.5."}
+
+<!-- Figure generated by src/tools/tgm_review/ch03_newton.py::plot_impact_mass; ball mass 0.0459 kg (USGA 1.62 oz); e = 0.80 used in the text; 0.83 matches the driver timing limit (USGA). -->
+
+#### Impact With a Compliant Contact and a Flexible Shaft
+
+@eq-ch03-impact treats contact as instantaneous. To test whether the golfer could act during contact, we need a model in which contact takes time and the hands are joined to the head by something like a shaft. Our model has three bodies on a line: the grip, standing for the hands' effective mass; the head; and the ball. A spring-dashpot represents the ball contact, and a second spring represents the shaft. The contact's stiffness $k$ and damping $c$ are chosen to reproduce a given contact time $t_c$ and restitution $e$. For a linear spring-dashpot acting on the reduced mass $\mu = Mm/(M+m)$, the damping ratio $\zeta$ and restitution are linked by
+
+$$
+e = \exp\!\left(-\frac{\zeta \pi}{\sqrt{1-\zeta^{2}}}\right), \qquad t_c = \frac{\pi}{\omega_d}, \qquad \omega_d = \omega_n\sqrt{1-\zeta^{2}}, \qquad k = \mu\,\omega_n^{2}, \qquad c = 2\zeta\mu\,\omega_n
+$$ {#eq-ch03-contact}
+
+[@tgmTaylor2005; @tgmCross2014Impact]. With $e = 0.80$, $\ln e = -0.223$ and $\zeta = 0.223/\sqrt{\pi^{2} + 0.223^{2}} \approx 0.071$. With $t_c = 0.45$ ms, the middle of the 420 to 480 µs that Penner reviews for two-piece and three-piece balls [@tgmPenner2003] and close to the 446 µs that Roberts, Jones and Rothberg measured directly for a 100-compression ball struck at 44.7 m/s [@tgmRoberts2001], $\omega_d \approx 6{,}980$ rad/s. With $\mu = 0.0373$ kg, $k \approx 1.83 \times 10^{6}$ N/m and $c \approx 37$ N·s/m.
+
+Kelley deserves credit for the size of this interval. In the transcribed audio commentary he puts the impact interval at about 0.0004 s [@tgmEvansPrivatePosts2005, p. 14], just below the 420 to 480 µs range we use. The difficulty in the claims tested below is not the duration he assumed but what he thought the golfer could do within it.
+
+Integrating the equations with a 1 kg grip, a 50 N push at the grip throughout contact and a shaft-like coupling of about 410 N/m gives a ball speed of 66.18 m/s, a contact time of 0.430 ms and a peak contact force of 10.7 kN. The instantaneous formula gives 65.88 m/s. The small difference arises because a linear spring-dashpot lets go of the ball when the contact force reaches zero, slightly before the spring is unloaded, which makes the effective restitution a little higher than the nominal value. Removing the push changes the ball's speed by about $5 \times 10^{-7}$ m/s. Even a 500 N push, ten times our generous bound, changes it by less than $10^{-5}$ m/s.
+
+@fig-ch03-contact shows what would have to change for the hands to matter. Sweeping the coupling stiffness from a hinge to rigid, the ball's speed barely moves until the coupling reaches about $10^6$ N/m, comparable to the ball contact itself, and rises steeply between $10^6$ and $10^8$ N/m. With a rigid coupling the grip's mass simply adds to the head's: the ball's speed rises to 79.0 m/s with a 1 kg grip, 76.9 m/s with 0.5 kg and 81.4 m/s with 5 kg. That is the heavier-head effect of @fig-ch03-impact-mass, not an effect of anything the golfer does. A real shaft, which bends substantially during the downswing [@tgmMacKenzie2009Deflection], sits at the far left of the figure; our shaft-like value uses a first bending mode of 7.2 Hz, the middle of the 7.07 to 7.37 Hz that Mather and Jowett calculated for a driver swung at 45 m/s, as reviewed by Penner [@tgmPenner2003]. @sec-ch10 makes the related argument about how long a disturbance takes to travel along the shaft.
+
+![Ball Speed Against Hand-to-Head Coupling Stiffness in a Compliant-Contact Model](figures/ch03-contact.png){#fig-ch03-contact fig-alt="Two panels. Left: contact force against time for a 0.430 millisecond impact, a near half-sine peaking at about 10.7 kilonewtons. Right: ball speed against coupling stiffness between grip and head on a logarithmic axis from 1 to 10 to the 9 newtons per metre. The curve stays flat at about 66.2 metres per second up to about 10 to the 5, then rises steeply between 10 to the 6 and 10 to the 8 to about 79 metres per second for a rigid coupling. A marker shows the shaft-like value near 410 newtons per metre at the flat left end."}
+
+<!-- Figure generated by src/tools/tgm_review/ch03_contact.py::plot_contact; all values are stated modelling assumptions (ContactSetup defaults). -->
+
+### Ball Speed "Before and After": C01-09 {#sec-ch03-before-after}
+
+Kelley's 1-L statement that ball speed depends on head speed both before and after impact has a defensible reading. Momentum conservation gives an exact relation among the three speeds,
+
+$$
+m\,v_b = M\,(V - v_h),
+$$ {#eq-ch03-momentum}
+
+so if you know $V$ and $v_h$ you can compute $v_b$. In that bookkeeping sense the ball's speed is indeed related to both.
+
+The difficulty is causal. @eq-ch03-impact shows that $v_h$ is not an independent input: it is fixed by $V$, $M$, $m$ and $e$, exactly as $v_b$ is. The golfer controls the head's state before contact (its speed, path, face orientation and where on the face it meets the ball); the collision then determines both speeds after contact. Treating the post-impact head speed as a second lever the golfer can pull, as 2-E does when it calls for resistance to deceleration, mistakes an outcome of the collision for a cause of the ball's speed.
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C01-09)
+Ball speed, pre-impact head speed and post-impact head speed are linked by momentum conservation, so a relation among them exists. But the post-impact head speed is an outcome of the collision, fixed by pre-impact speed, the masses and the restitution, not an independent quantity the golfer can act on. Ball speed is caused by the head's state going in.
+:::
+
+#### What a Kelley Defender Would Say (C01-09)
+
+*Defence.* Golfers do control the head's speed after impact: a golfer who quits on the shot clearly slows the club through the ball, and one who swings through does not. Kelley is simply telling golfers not to quit.
+
+*Rebuttal.* A golfer who quits slows the club before contact, and that lowers the head's speed going in, which lowers the ball's speed by @eq-ch03-impact. What the golfer does after contact cannot reach the ball, which has already left. The instruction "swing through" may be good advice, because it encourages a fast, unchecked approach. But the mechanism is the speed going in, not the speed coming out. The compliant-contact model confirms that even during the 0.43 ms of contact, the golfer's influence is negligible.
+
+### Checking the Arithmetic of 2-E {#sec-ch03-2e}
+
+Kelley's 2-E is one of the few places where TGM does arithmetic, and it is worth checking carefully because it is the basis for one of the book's most influential instructions. We first try to make his numbers work.
+
+In his first example the head approaches at 100 mph, slows to 80 mph, and the ball leaves at 150 mph [@tgmKelley1982, sec. 2‑E, p. 25 of our copy]. The separation speed is $150 - 80 = 70$ mph, which is 70 percent of the 100 mph approach. So Kelley's "70 percent" is precisely a coefficient of restitution of 0.70, defined as physicists define it. That is to his credit: the definition is right, and 0.70 is a plausible value for golf balls of his era at high speed. Momentum then fixes the mass ratio. From @eq-ch03-momentum, $m/M = (100 - 80)/150 = 0.133$, implying a head of about 344 g for a 45.9 g ball. That is heavy for a driver but within the range of heavier clubs. On this steelman, the first example is internally consistent.
+
+His second example keeps the separation rule but changes the head's exit speed: the head leaves at 40 mph and the ball at 110 mph [@tgmKelley1982, sec. 2‑E, p. 25 of our copy]. The restitution condition is again satisfied ($110 - 40 = 70$). But momentum is not. With the same head and ball, @eq-ch03-momentum requires $v_b = (M/m)(100 - 40) = 450$ mph. Kelley's numbers can only both hold if the head became much lighter between examples, and the text gives no such reason. What the second example is really doing is treating the head's exit speed as something that can be varied independently, then applying only the restitution rule. Physically, the head's exit speed cannot fall from 80 to 40 mph unless something else changes (for example, a much lighter head), and then the ball's speed changes too, by @eq-ch03-impact. @fig-ch03-kelley-check shows the comparison.
+
+![Kelley's Impact Examples Checked Against Momentum Conservation](figures/ch03-kelley-check.png){#fig-ch03-kelley-check fig-alt="Grouped bar chart for two examples. Example 1, head slowing from 100 to 80 miles per hour: the ball speed stated in TGM and the speed required by momentum are both 150. Example 2, head slowing from 100 to 40 miles per hour: TGM states 110, but momentum with the same head mass requires 450."}
+
+<!-- Figure generated by src/tools/tgm_review/ch03_newton.py::plot_kelley_check (kelley_check: implied COR 0.70, implied m/M = 0.133). -->
+
+The conclusion Kelley draws, that zero deceleration would give maximum ball speed, is true only in a limit that cannot be reached: an infinitely heavy head, for which $v_b = (1+e)V$. For any real head the deceleration is set by @eq-ch03-impact. The golfer can lessen it in only one way, by changing the equipment, chiefly by using a heavier head (at the cost of slower swing speed). He cannot lessen it by anything he does during contact, as the next section shows. The full verdict on 2-E (C02-14) is given in @sec-ch10; the finding recorded here is that its first example is consistent with momentum and its second is not.
+
+### Can the Reaction Be Overpowered? C02-22 {#sec-ch03-overpower}
+
+The 2-L claim that the ball's equal and opposite reaction can be overpowered to some degree confuses two different things. Newton's third law, @eq-ch03-newton3, is a statement about a pair of forces acting on two different bodies. The club's push on the ball and the ball's push on the club are equal and opposite at every instant, whatever else is happening. There is nothing to overpower; no amount of effort makes one larger than the other [@tgmTaylor2005].
+
+The steelman is that Kelley meant something else: that the golfer could add his own force to the club during contact, so that the net force on the head is the ball's reaction minus the golfer's push, and the head slows less. That reading is physically meaningful, and it can be tested with numbers. The ball's impulse on the head is $m v_b$. Spread over a contact time of about 0.45 ms [@tgmPenner2003], it implies a mean contact force of
+
+$$
+\bar{F} = \frac{m\,v_b}{t_c} \approx \frac{0.0459 \times 65.9}{0.00045} \approx 6.7\ \text{kN}
+$$ {#eq-ch03-meanforce}
+
+for a 45 m/s swing with a 200 g head and $e = 0.80$. Suppose the golfer could push the head along its path with 50 N throughout contact. That is a deliberately generous assumption: in our double-pendulum model the force across the shaft in the last 30 ms before impact is only about 6 N (@sec-ch04). The extra speed that push could preserve is $\Delta v = F t_c / M = 50 \times 0.00045 / 0.2 \approx 0.11$ m/s, against the 15.1 m/s the ball removes from the head. The push changes the outcome by less than one percent of the head's speed loss, and the real figure is smaller still, because the shaft is flexible and a bending disturbance at the grip cannot travel the length of the shaft during contact (@eq-ch10-flexural).
+
+::: {.callout-important}
+## Verdict: Contradicted (C02-22)
+Newton's third law cannot be overpowered: the club and ball push on each other with equal and opposite force at every instant. On the charitable reading (that the golfer adds force to the head during contact), the effect is negligible: a generous 50 N push for the 0.45 ms of contact preserves about 0.11 m/s of the 15 m/s the head loses, even before the delay introduced by the shaft is considered.
+:::
+
+<!-- Numbers from src/tools/tgm_review/ch03_newton.py::grip_impulse_bound. -->
+
+#### How Sensitive Is This Verdict?
+
+The verdict on the steelman reading of C02-22 rests on two assumptions: the size of the push and the stiffness of the shaft. Neither assumption is close to a threshold. The push could be ten times our generous 50 N without changing the ball's speed by a measurable amount. The coupling would have to be thousands of times stiffer than a shaft-like value before the hands began to matter. The contact time is a third assumption. Doubling it to 0.9 ms doubles the impulse a push can deliver, to about 0.22 m/s at the head in the rigid-shaft estimate, still small against a speed loss of 15 m/s. Through a flexible shaft, the push still does not reach the head before the ball leaves.
+
+#### What a Kelley Defender Would Say (C02-22)
+
+*Defence.* Overpowering means building up so much momentum in the club and arms that the collision barely slows them. A heavy, fast-moving system does overpower a light ball, in the sense that it slows less.
+
+*Rebuttal.* On that reading, Kelley's claim becomes the correct statement that a heavier effective head slows less and gives more ball speed (@fig-ch03-impact-mass). The model shows how much of the arms' mass could take part: only what is rigidly joined to the head during contact, which through a real shaft is almost none. The defence therefore rescues a true sentence about equipment, not a technique the golfer can apply. Newton's third law still holds at every instant, and the word overpower is still a misdescription.
+
+### Power, Energy and Thrust: C02-23 {#sec-ch03-power-section}
+
+::: {.callout-note}
+## In Layman's Terms
+A car's energy is in its speed. Its power is how fast the engine can add speed. A parked lorry and a parked bicycle both have zero energy; the lorry's engine still has far more power. Kelley says the club's power is proportional to its energy, which is like saying a fast-moving bicycle must have a powerful engine. He also says centrifugal force can be a source of thrust, which, for reasons explained in the next chapter, it cannot be when we describe the swing from the ground.
+:::
+
+2-M-1 makes three statements that need separating [@tgmKelley1982, sec. 2‑M‑1, p. 36 of our copy].
+
+**Power is proportional to kinetic energy.** This is a confusion of units and concepts. Kinetic energy is measured in joules; power, the rate of doing work, in watts (joules per second). By @eq-ch03-power, the club's power at any instant is the rate of change of its kinetic energy, $\mathrm{d}T/\mathrm{d}t$, not $T$ itself. At impact the club's kinetic energy in our model is about 230 J and its power input, from @sec-ch07, is falling steeply toward zero, because the forces on it are no longer able to speed it up much. A club can have its largest kinetic energy at the moment its power input is small. The charitable reading, that Kelley used "power" loosely to mean the capacity of the moving club to drive the ball, makes the statement a tautology about kinetic energy rather than a claim about power.
+
+**Thrust is a constant acceleration force regardless of the velocity it has produced.** For a free body acted on by a constant force, Newton's second law gives a constant acceleration regardless of speed, so in that narrow sense the statement is correct. But two qualifications apply to golf. First, the force at the hands is not constant: in our model the force across the shaft rises and then falls through the downswing, while the force along the shaft grows continuously until impact (@sec-ch04). Second, muscles are not constant-force sources. The torque a muscle group can produce falls as its shortening speed rises, and simulation studies that build in this force-velocity property find it shapes the optimal timing of the swing [@tgmSprigingsNeal2000; @tgmSprigingsMackenzie2002]. A model in which "thrust" is constant regardless of velocity is a simplification that misses the main physiological limit on clubhead speed.
+
+**Thrust may be centrifugal.** In an inertial description there is no centrifugal force. What the golfer feels as centrifugal pull is the reaction to the inward force his hands exert on the club to keep its centre of mass on a curved path. That inward force is real, and as @sec-ch07 shows it is the largest single source of the club's kinetic energy in our model, but only because the hands are moving while they pull. Calling it "centrifugal thrust" names a fictitious force as a cause. @sec-ch04 explains why the distinction matters and when the rotating-frame language can be used correctly.
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C02-23)
+Power is the rate of change of kinetic energy, not a quantity proportional to it. A force that is constant regardless of velocity is a correct statement for an idealised free body but ignores the force-velocity limits of muscle that dominate real swings. And centrifugal force, a fictitious force of rotating frames, cannot be a source of thrust in an inertial description; the real inward pull of the hands can do work only because the hands move.
+:::
+
+#### What a Kelley Defender Would Say (C02-23)
+
+*Defence.* Kelley was writing for golfers, not physicists, and "power" in ordinary speech means the punch a moving object carries. Read that way, power proportional to kinetic energy is just a statement that a faster club hits harder.
+
+*Rebuttal.* We accept the charitable reading, and the verdict notes that it reduces the sentence to a tautology about kinetic energy. The cost of the loose wording shows up a few lines later in 2-M-1, where the same loose quantities support the conclusion that centrifugal force supplies thrust [@tgmKelley1982, sec. 2‑M‑1, p. 36 of our copy]. Precise vocabulary matters because it lets a reader check one claim against another. That check is how this chapter found that the second 2-E example breaks momentum conservation.
+
+### Kelley's Energy Vocabulary {#sec-ch03-vocabulary}
+
+The glossary carries the same confusions into definitions. It defines angular force mechanically as the kinetic energy of angular momentum [@tgmKelley1982, Glossary, p. 233 of our copy], which combines three distinct quantities (a force, an energy and an angular momentum) into one phrase. In standard mechanics, a force is measured in newtons, a torque in newton-metres, energy in joules and angular momentum in kilogram square metres per second; the four are related by the equations above but are not interchangeable [@tgmTaylor2005]. The same page defines acceleration itself, in its mechanical sense, as a change in the product of mass and velocity, that is, a change of momentum [@tgmKelley1982, Glossary, p. 233 of our copy]. Chapter 6 of TGM builds on that definition: it says that any increase in mass times velocity counts as acceleration, even with no change of speed, and that extending the radius adds "mass" that slows the hands, which it attributes to conservation of angular momentum [@tgmKelley1982, sec. 6‑C‑2‑B, p. 80 of our copy]. In standard mechanics acceleration is the rate of change of velocity, a change of momentum is an impulse, and extending a rotating body's radius raises its moment of inertia, not its mass. Section 6-F adds that the clubhead's acceleration stops once the speed produced matches the speed of the thrust [@tgmKelley1982, sec. 6‑F‑1, p. 84 of our copy], which compares a force with a speed; a constant net force keeps accelerating a body whatever its speed. These are matters of vocabulary, and a reader can often reconstruct the intended meaning. But a vocabulary that merges distinct quantities makes it hard to check a claim against the laws the book itself invokes. That is the deeper cost of the confusions identified in this chapter.
+
+### Steelman: What Kelley Got Right About Impact {#sec-ch03-steelman}
+
+Three things deserve credit. First, Kelley understood that the ball leaves the face faster than the head approaches it, and his 2-E arithmetic uses restitution correctly as a ratio of separation speed to approach speed. His glossary is less careful: it defines the coefficient of restitution, in its mechanical sense, as the force of a material's return flow after deformation, whereas the coefficient is a dimensionless ratio of speeds; its golf definition, the ball's separation speed relative to the impact speed of the clubhead, is acceptable [@tgmKelley1982, Glossary, p. 234 of our copy]. Second, he understood that the head necessarily slows at impact, and that this slowing reduces the ball's speed below what an immovable striker would give. Third, his instinct that a heavier effective head gives more ball speed for a given head speed is right, as @fig-ch03-impact-mass shows. Where he went wrong was in treating the head's exit speed as controllable during contact, and in describing the mechanism in terms (overpowering the reaction, centrifugal thrust) that the laws he cited do not permit.
+
+### What This Shows and What It Does Not {#sec-ch03-caveats}
+
+- **Shows:** that TGM's statement and restatement of Newton's laws are correct; that the 2-E first example is consistent with a restitution coefficient of 0.70 and a head of about 344 g, while the second example breaks momentum conservation; that the third law cannot be overpowered; that a generous estimate of extra hand force during contact changes the head's speed loss by under one percent; and that 2-M-1 confuses power with kinetic energy and treats a fictitious force as a source of thrust.
+- **Does not show:** anything about oblique impact, spin or off-centre strikes, which reduce ball speed below the one-dimensional value and are treated in @sec-ch10 and @sec-ch11. The one-dimensional model gives an upper bound on ball speed for given head speed, not a prediction for any real shot.
+- **Assumptions:** head mass 0.200 kg and head speed 45 m/s are representative values chosen for illustration; the 50 N hand force is a deliberately generous upper bound, not a measurement; the contact time of 0.45 ms is the middle of the 420 to 480 µs reviewed by Penner [@tgmPenner2003] and agrees with direct electrical-contact measurements of 446 to 490 µs at 44.7 m/s [@tgmRoberts2001]; the restitution of 0.80 rests on Penner's 0.78 at 45 m/s [@tgmPenner2003]; the shaft-like coupling uses a first bending mode of 7.2 Hz [@tgmPenner2003].
+
+### Further Reading {#sec-ch03-further}
+
+- Newton [@tgmNewton1999]: the *Principia* in the Cohen and Whitman translation, with the original wording of the three laws.
+- Taylor [@tgmTaylor2005]: a standard modern account of Newtonian mechanics, including impulse, work and energy.
+- Penner [@tgmPenner2003]: a thorough review of the physics of golf, including impact and the role of the shaft.
+- Cross [@tgmCross2014Impact]: impact physics in sport, including restitution and contact models.

@@ -1,0 +1,226 @@
+## The Myth and Mechanics of Centrifugal Force {#sec-ch04}
+
+::: {.callout-note}
+## Key Takeaways
+- Centrifugal force is a legitimate term only when the swing is described from a rotating viewpoint. Seen from the ground it does not exist, and in neither description does it do work on the club.
+- In a frame turning with the arms, centrifugal force is one of three fictitious terms. At impact the Coriolis term (138 N) is more than twice the centrifugal term (58 N). A description that keeps only centrifugal force leaves out the largest term.
+- The real inward pull of the hands, the shaft tension, grows four- to six-fold from natural release to impact in every case we tested, and always peaks at impact. Kelley's claim that it peaks just after release and then stays constant is contradicted.
+- The pull can add speed, but only when the hands move back along the shaft while pulling. The energy then comes from the golfer's work, not from the pull itself.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Swing a bucket of water round your head and you feel it pull outward. Most people call that pull *centrifugal force*. Seen from the ground, though, there is no outward force on the bucket: your hand pulls it inward, which it must do to stop the bucket flying off in a straight line. Seen by someone spinning with the bucket, the bucket stands still, and to make the books balance that person has to add an outward force. Centrifugal force is that bookkeeping entry, and it belongs only to the spinning viewpoint.
+
+Kelley uses the term often. Used carefully, as a description from the spinning viewpoint, it does little harm. Treated as a real push that speeds up the club, it is a mistake. This chapter sorts the two. It also confirms something Kelley half-saw: the hands' real inward pull on the club grows to more than 300 newtons at impact in our model, and pulling the hands inward at the right moment can speed the club up.
+:::
+
+### What the Book Claims {#sec-ch04-claims}
+
+Centrifugal force appears throughout TGM, as a force that acts on the swing, as a source of thrust and as the mechanism of what Kelley calls Swinging. The claims examined here are these.
+
+- In 2-L Kelley says the only escape from centrifugal force is motion in a straight line, and he describes the swing as subject to it [@tgmKelley1982, sec. 2‑L, p. 35 of our copy]. In 2-K (the Law of the Flail) and its sketches he presents the outward pull as what aligns the club with the left arm, as in a flail whose swinging bar straightens under rotation [@tgmKelley1982, sec. 2‑K, pp. 33-34 of our copy]. The same section names centripetal force, supplied by the lever assemblies, as what turns the right arm's thrust into rotation when Hitting, and calls the outward effect a centrifugal reaction; "centrifugal acceleration" is his name for that reaction, which he says propels the club when Swinging, without muscle [@tgmKelley1982, sec. 2‑K, p. 33 of our copy]. His glossary defines centrifugal force, mechanically, as the resistance of inertia to a change of direction, and in golf as the clubhead's effort to pull the lever assembly into a straight line [@tgmKelley1982, Glossary, p. 234 of our copy]. Ledger entry: C02-21.
+- In 2-M-1 he says that centrifugal acceleration is proportional to the angular speed of its centre, peaks almost at once after release and then tends to hold steady [@tgmKelley1982, sec. 2‑M‑1, p. 36 of our copy]. Ledger entry: C02-24.
+- In the glossary he defines momentum transfer, with the hammer thrower as the example, as the rotating body accelerating and sustaining the lever assembly through centrifugal throw-out, lessening the effect of angular-momentum conservation "in proportion to the difference" between the masses of the club and the body [@tgmKelley1982, Glossary, p. 236 of our copy]. Ledger entry: CG-03.
+
+Chapter 3 has already judged the related claim in 2-M-1 that centrifugal force can be a source of thrust (C02-23). @sec-ch07 judges Kelley's distinction between Hitting and Swinging, which rests on these ideas.
+
+### The Mechanics, Stated Properly {#sec-ch04-mechanics}
+
+#### Two Frames, One Motion
+
+Newton's second law, @eq-ch03-newton2, holds in an inertial frame. Suppose we describe the same motion from a frame rotating with angular velocity $\boldsymbol{\Omega}$ about a fixed point. A body's acceleration seen in the rotating frame, $\mathbf{a}_\text{rot}$, is related to the net real force $\mathbf{F}$ by
+
+$$
+m\,\mathbf{a}_\text{rot} = \mathbf{F}
+\;\underbrace{-\,m\,\boldsymbol{\Omega}\times(\boldsymbol{\Omega}\times\mathbf{r})}_{\text{centrifugal}}
+\;\underbrace{-\,2m\,\boldsymbol{\Omega}\times\mathbf{v}_\text{rot}}_{\text{Coriolis}}
+\;\underbrace{-\,m\,\dot{\boldsymbol{\Omega}}\times\mathbf{r}}_{\text{Euler}} ,
+$$ {#eq-ch04-rotating}
+
+where $\mathbf{r}$ is the position from the rotation axis and $\mathbf{v}_\text{rot}$ the velocity seen in the rotating frame [@tgmTaylor2005]. The three extra terms are called fictitious or inertial forces. They are not exerted by any body; they arise because the frame itself is accelerating. They are entirely legitimate in calculations made in that frame, and they disappear when the same motion is described from the ground.
+
+The centrifugal term points directly away from the axis and has magnitude $m\Omega^2 r$. Seen from the ground, the corresponding statement is that a body moving on a circle of radius $r$ at angular speed $\Omega$ has an inward (centripetal) acceleration $\Omega^2 r$, which requires a real inward force
+
+$$
+F_\text{in} = m\,\Omega^2 r = \frac{m v^2}{r}
+$$ {#eq-ch04-centripetal}
+
+supplied by something: a string, a shaft, the hands [@tgmTaylor2005]. The outward pull the golfer feels is the club's reaction to that inward force, acting on his hands, by Newton's third law.
+
+#### A Note on History: Huygens, Newton and the Weight on a String
+
+The word centrifugal is older than Newton's laws. Christiaan Huygens worked out the outward tendency of a body on a circle in a treatise written in 1659 and published only after his death, as *De vi centrifuga* [@tgmHuygens1703]. His 1673 book on pendulum clocks ends with propositions on uniform circular motion, stated without proof [@tgmHuygens1673]. How the idea of centrifugal force then became tied, in Newton's thinking, to the inherent force of matter is traced by Bertoloni Meli [@tgmBertoloniMeli2006]. Newton's *Principia* recast the problem from the ground. It defined centripetal force as the force by which bodies are drawn or impelled toward a point as toward a centre, and used it to explain why a body on a curved path keeps being deflected from a straight line [@tgmNewton1999]. Modern mechanics keeps both words, with a clear division of labour. The centripetal force is real and acts in every frame. The centrifugal force appears only in a rotating frame [@tgmTaylor2005].
+
+Golf instruction inherited the older picture. Ernest Jones's lessons used a weight on a string to show golfers the feel of centrifugal force pulling the clubhead outward (@sec-ch07-history) [@tgmJones1949]. The demonstration is a good one, and the feel it teaches is real. The tension in the string is what the hand feels. TGM took over the language without the division of labour, and so, as this chapter shows, mixes correct rotating-frame descriptions with claims that only make sense if centrifugal force were a real push.
+
+#### A Force That Does No Work
+
+The decisive difference between the frames is about energy. In the inertial frame, a body moving on a fixed circle has velocity perpendicular to the radius at every instant, so an inward force does no work on it:
+
+$$
+P = \mathbf{F}_\text{in} \cdot \mathbf{v} = 0 .
+$$ {#eq-ch04-nowork}
+
+We verify this numerically for a 0.2 kg mass on a 1 m string turning at 40 rad/s; the computed work over a revolution is zero to machine precision. In the rotating frame the body is at rest, so the centrifugal force does no work there either. In neither frame does centrifugal force speed anything up. Any increase of the club's kinetic energy must come from real forces and torques doing work in the inertial frame (@eq-ch03-power).
+
+<!-- Check computed by src/tools/tgm_review/ch04_centrifugal.py::fictitious_force_work_inertial. -->
+
+#### When an Inward Pull Does Work
+
+An inward force does work if the point where it is applied moves along the force. For the club, the force of the hands on the grip, $\mathbf{F}$, acts at the grip, whose velocity is $\mathbf{v}_w$. Resolve the force along the shaft (unit vector $\mathbf{e}_r$, from the hands toward the clubhead) and across it ($\mathbf{e}_t$):
+
+$$
+P_\text{grip} = \mathbf{F}\cdot\mathbf{v}_w = F_r\,(\mathbf{v}_w\cdot\mathbf{e}_r) + F_t\,(\mathbf{v}_w\cdot\mathbf{e}_t).
+$$ {#eq-ch04-grip-power}
+
+The shaft is in tension, so $F_r < 0$ (the hands pull the club toward themselves). That tension delivers positive power whenever the hands move in the direction of the pull, back along the shaft away from the clubhead ($\mathbf{v}_w \cdot \mathbf{e}_r < 0$). Miura called the effect parametric acceleration and showed with a modified double-link model that pulling the pivot inward during the last 40 ms before impact can increase clubhead speed substantially; he also reported that the hands of one expert golfer moved inward by about 0.09 m along the swing plane in that window [@tgmMiura2001]. This is the physically correct version of the intuition that the outward pull of the club can be used: not because the pull is a source of energy, but because the golfer's hands do work against it.
+
+#### The Force of the Hands on the Club
+
+For the club as a free body of mass $m_c$, with its centre of mass accelerating at $\mathbf{a}_G$ and gravity $\mathbf{g}$ acting, Newton's second law gives the force of the hands directly:
+
+$$
+\mathbf{F} = m_c\,(\mathbf{a}_G - \mathbf{g}) .
+$$ {#eq-ch04-grip}
+
+This is the quantity a force sensor in the grip would measure. Its component along the shaft is the shaft tension, which is what golfers feel as centrifugal pull. We compute it in the planar double-pendulum model of @eq-ch02-dp (parameters in @sec-ch05-model).
+
+### Evidence {#sec-ch04-evidence}
+
+#### The Pull Grows Through the Downswing
+
+@fig-ch04-grip-force shows the two components of the hands' force on the club in our baseline downswing. Early in the downswing, while the hands hold the wrist angle, the force across the shaft is comparable to the tension. After the wrist releases naturally at 107 ms, the tension grows continuously: about 67 N at release, 110 N at 150 ms, 218 N at 200 ms and 334 N at impact (250 ms). The force across the shaft never exceeds about 43 N in magnitude, and in the last 30 ms before impact it is no more than 6.5 N. At impact, the tension is about fifty times the cross-shaft force. The tension is close to the centripetal estimate of @eq-ch04-centripetal for the club's centre of mass, $m_c c\,\omega_c^2 \approx 0.31 \times 0.88 \times 33.7^2 \approx 310$ N, with the remainder due to the acceleration of the hands.
+
+![Grip Force Components in a Planar Double-Pendulum Downswing](figures/ch04-grip-force.png){#fig-ch04-grip-force fig-alt="Line chart of force from the hands on the club, in newtons, against time from the start of the downswing in milliseconds. The shaft tension curve rises slowly at first, then steeply after the marked natural release at about 107 milliseconds, reaching about 334 newtons at impact at 250 milliseconds. The cross-shaft force stays within about plus or minus 40 newtons and is close to zero near impact."}
+
+<!-- Figure generated by src/tools/tgm_review/ch04_centrifugal.py::plot_grip_force; summary numbers from grip_force_summary(). -->
+
+The shape of the tension curve matches what the physics requires. Tension tracks the square of the club's angular speed, and the club's angular speed rises throughout the downswing, most steeply after release (@sec-ch06). The general pattern, an along-shaft force that dominates late in the downswing, is also found in the energy analyses of Sprigings and Mackenzie, who identified the passive joint force at the wrist as the main source of power delivered to the club [@tgmSprigingsMackenzie2002], and is implicit in Jorgensen's original analysis of the double pendulum [@tgmJorgensen1970].
+
+#### Pulling Inward Speeds the Club Up
+
+To test the parametric acceleration mechanism in our own model, we prescribe an extra motion of the hub: a constant upward acceleration in the swing plane, away from the clubhead, during the last 40 ms before impact, sized so that the hub moves 8 cm (the order Miura reported). Everything else is unchanged. @fig-ch04-inward-pull shows the result. The horizontal clubhead speed at impact, the component that drives the ball, rises from 44.4 m/s to 46.7 m/s, an increase of about 5 percent. The total clubhead speed rises from 44.5 to 47.1 m/s. Miura's model, with different parameters, gave a larger gain, from 46.8 to 50.1 m/s [@tgmMiura2001]. The two results agree in direction and order of magnitude; the exact size depends on parameters and on how the pull is timed.
+
+![Effect of Pulling the Hub Inward Late in the Downswing](figures/ch04-inward-pull.png){#fig-ch04-inward-pull fig-alt="Line chart of clubhead speed against time for the last 100 milliseconds of the downswing. Two curves: fixed hub and hub pulled 8 centimetres in the last 40 milliseconds. The curves coincide until about 210 milliseconds, after which the pulled-hub curve rises above the fixed-hub curve and ends about 2.6 metres per second higher at impact."}
+
+<!-- Figure generated by src/tools/tgm_review/ch04_centrifugal.py::plot_inward_pull; speeds from inward_pull_speeds(). Pull: 8 cm in 40 ms, constant acceleration 100 m/s^2 (assumption, after Miura 2001). -->
+
+The energy comes from the golfer. The hands, moving away from the clubhead while pulling on it with several hundred newtons, do work on the club by @eq-ch04-grip-power. Nothing in this mechanism requires a centrifugal force to do work. It requires a real tension and a real displacement of the point where it acts.
+
+#### The Three Fictitious Forces, Computed
+
+The rotating-frame description can be carried out exactly, which lets us test Kelley's version of it on its own terms. Take the frame that turns with the arm about the fixed hub, at the arm's angular velocity $\omega_1$ and angular acceleration $\alpha_1$. Let $\mathbf{r}$ be the position of the club's centre of mass from the hub, and $\mathbf{v}_\text{rot}$ its velocity relative to the turning frame. By @eq-ch04-rotating, the three fictitious forces on the club have magnitudes
+
+$$
+F_\text{cf} = m_c\,\omega_1^{2}\,r, \qquad F_\text{cor} = 2\,m_c\,|\omega_1|\,|\mathbf{v}_\text{rot}|, \qquad F_\text{eul} = m_c\,|\alpha_1|\,r
+$$ {#eq-ch04-three-terms}
+
+[@tgmTaylor2005]. Before release the club is locked to the arm, so $\mathbf{v}_\text{rot} = 0$ and the Coriolis term vanishes. After release the club turns relative to the arm and the Coriolis term grows.
+
+A worked example at impact uses our baseline values: club mass $m_c = 0.31$ kg, $r = 1.49$ m, $\omega_1 = 11.2$ rad/s (the arm has already slowed), $|\alpha_1| = 41.2$ rad/s² and $|\mathbf{v}_\text{rot}| = 19.8$ m/s. Then
+
+$$
+F_\text{cf} = 0.31 \times 11.2^{2} \times 1.49 \approx 58\ \text{N}, \quad
+F_\text{cor} = 2 \times 0.31 \times 11.2 \times 19.8 \approx 138\ \text{N}, \quad
+F_\text{eul} = 0.31 \times 41.2 \times 1.49 \approx 19\ \text{N}.
+$$
+
+@fig-ch04-frame-terms shows the three terms through the downswing. At the start, only the Euler term is present, 49.5 N, because the arm is accelerating from rest. The centrifugal term rises to a peak of 102 N at 177 ms and then falls, as the arm slows, to 58 N at impact. The Coriolis term is zero until natural release at 107 ms and then rises to 138 N at impact. Even in the arm's own frame, the frame in which Kelley's language is most at home, centrifugal force is not the dominant fictitious force at impact. It is also not constant after release: it rises by 70 percent and then falls. The real shaft tension at impact, 334 N, is the inertial-frame quantity a sensor would measure. The fictitious terms are not additional forces on top of it. They are the rotating frame's way of accounting for the club's acceleration.
+
+![The Three Fictitious Forces on the Club in a Frame Turning With the Arm](figures/ch04-frame-terms.png){#fig-ch04-frame-terms fig-alt="Line chart of fictitious force on the club in newtons against time from the start of the downswing. The centrifugal curve rises from zero to a peak of about 102 newtons at 177 milliseconds, then falls to about 58 at impact at 250 milliseconds. The Coriolis curve is zero until natural release, marked by a dotted line at 107 milliseconds, then rises to about 138 newtons at impact. The Euler curve starts at about 50 newtons, falls to zero at about 167 milliseconds when the arm reaches peak speed, rises to about 44 newtons and ends near 19 at impact."}
+
+<!-- Figure generated by src/tools/tgm_review/ch04_centrifugal.py::plot_frame_terms (rotating_frame_terms; baseline DPParams). -->
+
+### Assessment {#sec-ch04-assessment}
+
+#### Centrifugal Force Acts on the Swing and Aligns the Shaft: C02-21
+
+The steelman of Kelley's 2-K and 2-L is that he is describing the swing in a frame that rotates with the golfer's arms. In that frame, @eq-ch04-rotating, a centrifugal term really does appear, it points outward along the club, and it really does vanish if nothing rotates, which is what Kelley's remark about moving in a straight line amounts to. His flail analogy has real content. Kelley also drew the inward and outward distinction himself. He names centripetal force as what the lever assemblies supply, and treats the outward effect as a reaction to it [@tgmKelley1982, sec. 2‑K, p. 33 of our copy], and his glossary's mechanical definition of centrifugal force, the resistance of inertia to a change of direction, is a fair one [@tgmKelley1982, Glossary, p. 234 of our copy]. In a double pendulum driven at its hub, the interaction between the segments (the velocity-product terms of @eq-ch02-dp, the same terms that become centrifugal and Coriolis forces in a rotating description) acts to straighten the hinged arm and club, without any torque at the hinge. Jorgensen showed this for the golf swing in 1970 [@tgmJorgensen1970], Pickering and Vickers analysed the natural release it produces [@tgmPickering1999], and in our model the wrist releases at 107 ms with zero wrist torque for exactly this reason (@sec-ch06). Kelley's claim that the outward pull tends to align the shaft with the arm is therefore a correct description of a real effect in rotating-frame language.
+
+What fails is consistency. In the same pages TGM also treats centrifugal force as a thrust that adds speed (2-M-1, judged in @sec-ch03) and as the agent that does the work of Swinging (judged in @sec-ch07). A fictitious force can appear in a rotating-frame balance of forces, but it can never be the answer to the question of where the club's energy comes from. A reader who learns from TGM that centrifugal force is pulling the club faster has learned something false, even though the rotating-frame description of the alignment effect is correct. We therefore revise C02-21 from the provisional Misapplied physics to Partly supported.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-21)
+In a frame rotating with the arms, a centrifugal term exists, vanishes for straight-line motion, and corresponds to a real tendency of the club to align with the arm, the natural release of a double pendulum [@tgmJorgensen1970; @tgmPickering1999]. That part of Kelley's description is correct. What does not survive is the slide, elsewhere in TGM, from describing this effect to treating centrifugal force as a source of the club's energy; in an inertial description it does no work, and the energy comes from real forces at the hands.
+:::
+
+#### What a Kelley Defender Would Say (C02-21)
+
+*Defence.* Kelley knew centrifugal force was a rotating-frame effect. When he called it a thrust, he meant only that the golfer can rely on it to carry the club, as a hammer thrower relies on the pull of the hammer. Physicists' objections are about words.
+
+*Rebuttal.* The defence is partly right about Kelley's knowledge: 2-K does name centripetal force and calls the outward effect a reaction, and the glossary defines centrifugal force as inertia's resistance to a change of direction. If that were all, the verdict would be Supported. But the same section makes the reaction what propels the club in Swinging, and the words carry predictions. A thrower who relies on the pull of the hammer is still the one doing the work. TGM's account of Swinging, which @sec-ch07 examines, assigns the work to the centrifugal force and predicts that Swinging needs no effort across the shaft. The model shows that the pull along the shaft does most of the work, but only because the hands move while pulling (@sec-ch07). The rotating-frame computation above adds a further problem. Even in the frame where centrifugal force exists, it is accompanied by Coriolis and Euler terms of comparable or larger size. A description that names only one of the three is incomplete in its own terms.
+
+#### Centrifugal Acceleration Is Constant After Release: C02-24
+
+This is a clear quantitative claim, and it is wrong. The radial acceleration of a point on the club, and the shaft tension that supplies it, scale with the square of the club's angular speed, @eq-ch04-centripetal. The club's angular speed rises throughout the downswing and fastest after release, so the tension rises too: in our model it increases fivefold between natural release and impact, from 67 N to 334 N (@fig-ch04-grip-force), reaching its maximum at impact, not soon after release. A model that held centrifugal acceleration constant after release would be a model in which the club stopped gaining angular speed at release, which is the opposite of what happens. Kelley's accompanying statement that centrifugal acceleration is proportional to angular speed (rather than its square) is also incorrect as written, though it may be a loose phrase rather than a considered claim. The transcribed audio commentary shows that the printed claim was meant as written: Kelley is reported as saying that, for a swinger, centrifugal force holds steady at any one speed, neither rising nor falling, and that any effort to speed up during release is wasted [@tgmEvansPrivatePosts2005, p. 8]. The same commentary says that centrifugal force plays no part in Hitting, which @sec-ch07 takes up.
+
+::: {.callout-important}
+## Verdict: Contradicted (C02-24)
+Radial acceleration and shaft tension scale with the square of the club's angular speed, which rises throughout the downswing. In the double-pendulum model the tension grows about fivefold from natural release to impact, peaking at impact. It neither peaks almost instantly after release nor stays constant.
+:::
+
+#### How Sensitive Is This Verdict?
+
+The verdict on C02-24 depends on one model output: the growth of shaft tension from release to impact. We re-ran it in the baseline and each of the nine one-at-a-time changes of @sec-ch05-model (ten cases). The tension at impact is between 3.96 and 6.33 times its value at natural release. The smallest growth is for an initial wrist cock of 75°, and the largest for 105°. In every case the tension's maximum falls at impact itself. No plausible change of parameters turns a rising curve into a constant one. The proportionality with the square of angular speed is the reason: the club's angular speed rises after release in every case (@sec-ch06), so the tension must rise too.
+
+#### What a Kelley Defender Would Say (C02-24)
+
+*Defence.* Kelley may have meant centrifugal acceleration in a frame turning with the arm, not in the club's own motion. In that frame the term could plausibly level off after release, as the arm stops speeding up.
+
+*Rebuttal.* We tested that reading too. In the arm's frame the centrifugal term rises from 60 N at release to a peak of 102 N, then falls by 43 percent to 58 N at impact (@fig-ch04-frame-terms). It does not peak almost instantly after release, and it does not stay constant. Neither the inertial reading nor the rotating-frame reading supports the claim.
+
+#### Momentum Transfer by Throw-Out: CG-03
+
+Kelley's hammer-thrower example points at a real phenomenon: a large rotating body (the thrower) speeds up a small attached body (the hammer) through a connection (the wire). The physics of that transfer, and of the analogous transfer from the golfer's body to the club, is well understood. Each segment exerts forces on its neighbours at the joints; those interaction forces and torques depend on the segments' angular velocities and accelerations, and they move energy and angular momentum from proximal segments to distal ones. Putnam's review describes exactly this motion-dependent interaction as the explanation for proximal-to-distal sequencing in striking and throwing: the proximal segment's forward acceleration makes the distal segment lag, and the distal segment's later acceleration arises largely from its interaction with the proximal segment's angular velocity, which in turn slows the proximal segment [@tgmPutnam1993]. Our model shows the same pattern, with the arm's kinetic energy peaking at 167 ms and falling by more than half by impact while the club's rises (@sec-ch05).
+
+The glossary's version of this goes wrong in two ways. First, the mechanism is not a throw-out action of centrifugal force; it is the real interaction force at the joint, which in the inertial frame has both along-shaft and cross-shaft components, and whose power, @eq-ch04-grip-power, depends on how the joint moves. Second, the phrase about reducing the effect of conservation of angular momentum needs care. Kelley ties the reduction to the difference between club and body mass [@tgmKelley1982, Glossary, p. 236 of our copy], not to an external drive. Proximal-to-distal transfer does depend on how segment masses compare, since how much speed a light distal segment gains from a heavy proximal one depends on their inertias [@tgmPutnam1993], but no mass ratio reduces the effect of a conservation law. There is a charitable reconstruction that is correct, and we state it as ours, not Kelley's. As the hammer, or the club, moves outward, the system's moment of inertia about the axis of rotation grows. If no external torque acted, conservation of angular momentum would make the rotation slow down, as a skater's spin slows when the arms go out. The thrower's drive, an external torque from the ground, sustains the rotation against that slowing [@tgmHan2019; @tgmTaylor2005]. Read this way, "reducing the effect of conservation" means that the drive counteracts the slowing conservation would otherwise produce, and that is right. Read literally, as internal forces weakening the conservation law, it is wrong: within the system, angular momentum is only redistributed between segments by internal forces, which is how the club gains it while the arms lose it. Because that reading is our reconstruction rather than Kelley's wording, we do not rest the verdict on it either way. The verdict below rests on the first limb, the attribution of the transfer to a throw-out action of centrifugal force; read literally, the second limb would also be misapplied, so the verdict would be the same.
+
+The transfer cue itself can be kept if it is stated as a law rather than as a throw-out. Take the club alone as the body, and a fixed point $O$ in the ground frame, here the model's hub. The change in the club's angular momentum about $O$ equals the angular impulse of the external actions on the club: the force at the grip, the couple from the hands and the club's weight [@tgmTaylor2005],
+
+$$
+L_O(t_2) - L_O(t_1) = \int_{t_1}^{t_2} \left[ \mathbf{r}_W \times \mathbf{F}_\text{grip} + \mathbf{r}_G \times m_c \mathbf{g} \right]_z + \tau_\text{hands}\, dt ,
+$$ {#eq-ch04-club-impulse}
+
+where $\mathbf{r}_W$ and $\mathbf{r}_G$ run from $O$ to the grip and to the club's centre of mass. In our baseline downswing the club gains 18.2 N·m·s of angular momentum about the hub. The grip force supplies 15.2 N·m·s of that, the hands' couple 2.8 N·m·s (all of it while the angle is held, since there is no couple after natural release) and the weight 0.2 N·m·s; the two sides of @eq-ch04-club-impulse agree to better than 0.01 N·m·s (`ch04_centrifugal.club_angular_impulse`). "Momentum transfer" is a fair name for this, provided it means that the arm acts on the club through the grip and the club's angular momentum changes by exactly the impulse it receives.
+
+That impulse cannot be read from a kinematic sequence. When we add a post-release wrist torque anywhere from −10 to +20 N·m, the arm's angular speed still peaks before the club's in every run, so the proximal-to-distal order is unchanged. Yet the couple's share of the club's angular impulse ranges from 1.3 to 5.4 N·m·s (`ch04_centrifugal.segment_peak_order`). Successive segment-speed peaks [@tgmCheetham2008] show that transfer is happening, but not how much of it passes through the grip force and how much through the couple; that takes the forces and torques at the hands, which only inverse dynamics provides [@tgmNesbit2005Kinetic].
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (CG-03)
+The transfer of motion from a large rotating body to an attached small one is real, and is explained by motion-dependent interaction forces between segments [@tgmPutnam1993]. TGM's glossary misattributes it to a throw-out action of centrifugal force. Its phrase about reducing the effect of angular momentum conservation in proportion to the club and body mass difference is wrong as written; it can be reconstructed as a correct statement (an external drive from the ground sustains rotation that would otherwise slow as the radius grows [@tgmHan2019]), but that reconstruction is ours. The verdict rests on the misattributed mechanism, and would be the same on a literal reading of the second limb. The transfer cue survives when restated, @eq-ch04-club-impulse: the club's angular momentum about a fixed point changes by the angular impulse of the grip force, the hands' couple and gravity.
+:::
+
+#### What a Kelley Defender Would Say (CG-03)
+
+*Defence.* Throw-out and centrifugal force are simply Kelley's names for the interaction forces that biomechanists describe. Reducing the effect of the conservation of angular momentum is a loose way of saying that the club gains angular momentum while the arms lose it.
+
+*Rebuttal.* The second half of the defence we accept in the stronger form given above: the drive sustains a rotation that conservation would otherwise slow. The first half is close to the verdict's own steelman, and we credit the phenomenon as real [@tgmPutnam1993]. But calling the interaction force centrifugal throw-out names the wrong cause, and the difference matters for coaching. On the physical account, angular momentum enters the golfer and club through ground reaction forces [@tgmHan2019] and is passed outward through the joints. A golfer who believes centrifugal throw-out is the source will look for the wrong cause.
+
+### Why the Rotating Description Misleads {#sec-ch04-frames-in-practice}
+
+If the rotating-frame language can be used correctly, why not simply adopt it, as Kelley did? There are three practical reasons, and they explain why sports biomechanics describes the swing from the ground.
+
+First, the swing has no single natural rotating frame. The arms, the club and the torso all rotate at different and changing rates. A frame that rotates with the arms is not one in which the club is at rest, and vice versa, so a statement such as "centrifugal force pulls the club outward" is incomplete until the frame is named. TGM never names it.
+
+Second, the frame's rotation is not uniform. During the downswing the arms' angular velocity rises and then falls (@sec-ch06), so the Euler term of @eq-ch04-rotating, proportional to the frame's angular acceleration, is large, and the Coriolis term is large whenever the club moves relative to the arms, which it does throughout release. A rotating-frame account that keeps only the centrifugal term, as TGM's does, is not just using different words; it is leaving out terms of the same size, and its predictions will be wrong. The claim that centrifugal acceleration stays constant after release (C02-24) is an example.
+
+Third, and most important for instruction, energy bookkeeping is clear only in the inertial frame. The question a golfer cares about (where does clubhead speed come from?) has a single, frame-independent answer: from work done by real forces and torques, @eq-ch03-power. Rotating-frame descriptions make it easy to believe that the centrifugal force is doing that work, because it points in the direction the club is being flung. It is not. The work is done by the hands, pulling on the shaft while they move (@sec-ch07).
+
+### Steelman: What Kelley Saw {#sec-ch04-steelman}
+
+It is worth stating plainly how much Kelley got right here, even where his vocabulary failed him. He saw that the outward pull on the club becomes very large, and that a golfer can feel it and use it as information. He saw that the hinged club tends to straighten itself without being thrown by the hands, which is the natural release of the double pendulum. He saw that the same outward pull bends the shaft so that the clubhead droops toe-down, and advised that a faster swing calls for more toe-up at address to allow for it [@tgmKelley1982, sec. 7‑10, p. 99 of our copy]; toe-down deflection at impact is recorded in every measured driver swing, and the pull of the shaft on the head's offset centre of mass is one of its two main causes [@tgmMacKenzie2009Deflection]. And through his distinction between swinging and hitting he gestured at the difference between driving the club by pulling along the shaft and driving it by pushing across it, which @sec-ch07 shows is a real and measurable difference, though not in the way TGM draws it. A physicist would phrase all of this in terms of shaft tension, interaction torques and the work done by the hands. Kelley phrased it in terms of centrifugal force. The physics he was reaching for is real; the term he chose for it led him, in several places, to claims that are not.
+
+### What This Shows and What It Does Not {#sec-ch04-caveats}
+
+- **Shows:** that centrifugal force is a legitimate term only in a rotating frame and does no work in either frame (@eq-ch04-nowork); that the real inward pull of the hands, the shaft tension, rises about fivefold from release to impact in a planar double pendulum and dominates the cross-shaft force near impact; that pulling the hub inward late in the downswing increases clubhead speed in our model (by about 5 percent for an 8 cm pull), consistent in direction with Miura [@tgmMiura2001]; and that the energy for that gain is supplied by the hands' work against the tension.
+- **Does not show:** the size of grip forces in real golfers. Our numbers come from a planar model with stated, assumed parameters; real swings are three-dimensional, the hub moves throughout, and the shaft bends [@tgmNesbitMcGinnis2009; @tgmMacKenzie2009Deflection]. The dominance of tension over cross-shaft force near impact holds in all ten cases of @sec-ch05-model (the baseline and nine one-at-a-time changes) (48 to 56 times), but the exact ratio is model-dependent.
+- **Assumptions:** the pull experiment prescribes a hub motion rather than modelling the body that produces it, so it shows that such a motion would add speed, not that golfers' hands move in exactly this way; Miura's observation of an inward hand motion of about 9 cm is the empirical anchor [@tgmMiura2001].
+
+### Further Reading {#sec-ch04-further}
+
+- Taylor [@tgmTaylor2005]: the standard treatment of rotating frames and the centrifugal, Coriolis and Euler terms.
+- Bertoloni Meli [@tgmBertoloniMeli2006]: how Huygens arrived at centrifugal force and what he took it to be.
+- Miura [@tgmMiura2001]: the paper that showed how pulling the hands inward late in the downswing adds clubhead speed.
+- Putnam [@tgmPutnam1993]: how linked segments pass motion from the body outward, without appeal to centrifugal throw-out.

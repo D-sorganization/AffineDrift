@@ -1,0 +1,271 @@
+## Reading a Machine Manual: Method, Vocabulary and Epistemology {#sec-ch02}
+
+::: {.callout-note}
+## Key Takeaways
+- TGM mixes three kinds of statement: definitions, claims about the world, and instructions. Each must be judged differently, and we sort every claim before judging it.
+- TGM's laws are not laws in the scientific sense, because the book rarely says what observation would show one wrong. We use Popper's test and a five-verdict scale, and we always test the strongest reading first.
+- Kelley's catalogue of options is far too large to try exhaustively: about 4.5 × 10^17 combinations against perhaps 1.5 million swings in a lifetime. It is not too large to test, because a screening experiment needs only a few dozen runs to estimate every component's main effect.
+- The book's small fixed core (one principle, three imperatives, the machine) makes the risky, testable claims. Later chapters test them one by one.
+:::
+
+
+::: {.callout-note}
+## In Layman's Terms
+Before we can say whether The Golfing Machine is right, we have to work out what kind of statements it makes. Some of its sentences are definitions: they tell you what a word will mean in the book, like a dictionary. A definition cannot be wrong, only more or less useful. Some sentences are instructions: do this, avoid that. An instruction is judged by whether it helps golfers, which is a question for testing on real players. And some sentences are claims about how the world works: forces, speeds, what causes what. Those are the ones physics can check.
+
+The trouble is that the book uses the same confident tone, and often the same word, *law*, for all three kinds. A reader can easily mistake a definition for a discovery, or an instruction for a law of nature. This chapter sorts the book's statements into kinds, explains the rules we use for judging each kind, and applies them to the big ideas at the front of the book: Kelley's model of the swing as a simple machine, his preference for straight lines and right angles that can be checked by eye, and his claim that geometry and physics must be kept apart.
+
+An everyday comparison helps. A recipe that says "a pinch of salt" is defining a quantity, not reporting a fact of chemistry. A recipe that says "salt lowers the freezing point of water" is making a claim chemistry can test. A recipe that mixes the two without saying which is which is still useful in the kitchen, but you should not cite it in a chemistry exam. Our job is to sort Kelley's sentences the same way, then test the ones that can be tested.
+:::
+
+### The Architecture of the Book {#sec-ch02-architecture}
+
+TGM opens by announcing that golf is both easy and difficult: easy because anyone can get the ball round, difficult because the stroke is extremely complex and demands mechanical precision [@tgmKelley1982, sec. 1‑0, p. 1 of our copy]. It then sets out a structure that the rest of the book fills in.
+
+- **One principle.** Kelley names a single Principle of Golf, the Line of Compression, and defines the Mechanics of golf as the production and handling of that line and its Secret as sustaining it [@tgmKelley1982, sec. 2‑0, p. 12 of our copy]. 2-C-0 makes the line concrete: the club compresses the ball at a chosen point and along a chosen line, held straight through impact [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy].
+- **Three imperatives.** A flat left wrist, a clubhead lag pressure point and a straight plane line are presented as requirements of every stroke [@tgmKelley1982, sec. 2‑0, p. 12 of our copy].
+- **Three essentials.** A stationary head, balance and rhythm [@tgmKelley1982, sec. 2‑0, p. 12 of our copy].
+- **Twenty-four components with variations.** Everything else is a catalogue of options. Kelley's own summary tables give the number of variations of each of the 24 components, 144 in all; multiplied together they give about 4.5 × 10^17 possible swings, the total that practitioner summaries quote [@tgmKelley1982, ch. 11, pp. 209-218 of our copy; @tgmSwingEngineerBook].
+- **A model.** The Machine, a sketch of a simple mechanical device that the body is meant to reproduce: a post that may turn but does not sway, a hinged lever assembly lying on a flat tilted plane, and a force that drives it through impact [@tgmKelley1982, sec. 1‑L, p. 11 of our copy].
+
+The combination is clever. A small fixed core (one principle, three imperatives, three essentials, one machine) is surrounded by a very large space of options. The core is presented as law; the options as personal choice. That architecture has a consequence for testing, which we examine in @sec-ch02-falsifiability: a system with so many options can absorb almost any observed swing, so only the core makes risky, testable claims.
+
+#### A Catalogue Too Big to Try, but Not Too Big to Test
+
+The size of the catalogue is worth a worked example, because it is often cited as evidence of the book's thoroughness. TGM's chapter 7 lists twenty-four basic components, each with its own group of variations [@tgmKelley1982, sec. 7‑0, p. 90 of our copy]. If each had the same number of variations $v$, the number of distinct stroke patterns would be $N = v^{24}$. With only two variations each, $N = 2^{24} \approx 1.7 \times 10^{7}$. With three, $N \approx 2.8 \times 10^{11}$. Kelley's chapter 11 tables list the variations of each component, 144 in all [@tgmKelley1982, ch. 11, p. 209 of our copy]. Multiplied together, the counts come to exactly 446,512,500,000,000,000, the total practitioner summaries quote [@tgmSwingEngineerBook], and it corresponds to a uniform
+
+$$
+v = N^{1/24} = \exp\!\left(\frac{\ln 4.465\times10^{17}}{24}\right) \approx 5.4
+$$
+
+variations per component. A golfer who hit 100 balls a day, 300 days a year, for 50 years would make about $1.5 \times 10^{6}$ swings, a small fraction of even the two-variation total. Kelley drew the same conclusion: he wrote that a player seldom uses the same stroke pattern twice in a lifetime [@tgmKelley1982, sec. 1‑J, p. 6 of our copy].
+
+That fact is sometimes taken to mean the system cannot be tested. It does not mean that. Experimental design has long dealt with exactly this problem. To estimate the main effect of every factor, a design needs at least one run per parameter estimated: $24(v-1)+1$ runs, or 49 runs with three levels per component. Practical orthogonal designs need somewhat more, 81 runs for 24 three-level factors, but the order of magnitude is the same [@tgmBox2005]. Interactions need more runs, but still far fewer than $v^{24}$. @fig-ch02-pattern-count compares the three numbers. The catalogue's size is therefore no excuse for leaving its claims untested. If a component's variations make a difference to ball flight or consistency, a modest screening study could estimate it. Replication sets the precision. In a two-level comparison with $N$ runs, a main effect is estimated with a standard error of about $2\sigma/\sqrt{N}$, where $\sigma$ is the shot-to-shot spread, so resolving an effect of half a standard deviation at two standard errors needs $N \geq 64$, and an effect of a quarter of a standard deviation needs $N \geq 256$ [@tgmBox2005]. The run counts above estimate the main effects but leave no replication with which to judge them against swing-to-swing noise. These numbers are an estimate of scale, not a study design; @sec-ch14 works through the catalogue's combinatorics in detail. If none of a component's variations makes a detectable difference, that is evidence too.
+
+![The Size of Kelley's Catalogue Against a Lifetime of Swings and a Screening Experiment](figures/ch02-pattern-count.png){#fig-ch02-pattern-count fig-alt="Line chart on a logarithmic vertical axis against variations per component, from 2 to 6, for 24 components. The number of distinct stroke patterns rises from about 10 to the 7 at two variations to about 10 to the 18 at six. A dotted gold line marks the stated total of 4.47 times 10 to the 17, between five and six variations. A dashed grey line marks a lifetime of about 1.5 million swings. The minimum number of runs needed to screen all main effects rises only from 25 to 121."}
+
+<!-- Figure generated by src/tools/tgm_review/ch02_ledger.py::plot_pattern_count; LIFETIME_SWINGS is an assumption, KELLEY_STATED_TOTAL is sourced. -->
+
+### Three Kinds of Statement {#sec-ch02-kinds}
+
+We sort every statement in TGM that this review examines into one of three kinds before judging it. The sorting is ours, and we make it explicit so that readers can disagree with it.
+
+1. **Definitions and stipulations.** A statement that fixes what a term means within the book. Kelley defines Lag, Thrust, Accumulators, Pressure Points and many more. A definition is neither true nor false; it is judged by whether it picks out something real and stable, and whether it is used consistently.
+2. **Empirical claims.** A statement about what happens in the world: which way a force acts, how a quantity changes over the downswing, what causes what. These are the statements physics and measurement can test. Most of this review is about them.
+3. **Prescriptions.** A statement of what a golfer should do. A prescription can be tested, but not by physics alone. Whether a flat left wrist at impact helps golfers is a question about outcomes in real players, which needs coaching trials, not equations [@tgmKeoghHume2012; @tgmSmith2012].
+
+Many of TGM's sentences mix two or three kinds. The 1-L rule that the shaft points at the Plane Line at all times [@tgmKelley1982, sec. 1‑L, p. 11 of our copy] could be a definition of the ideal swing in Kelley's model, an empirical claim about good swings, or an instruction. Our policy is to test every reading that a reasonable reader could take, starting with the most defensible one (the steelman), and to report which readings survive.
+
+### What Counts as a Law {#sec-ch02-law}
+
+TGM calls many of its statements laws: the Law of the Triangle, the Law of the Flail, the laws of force and motion. In physics the word has a narrow meaning. A physical law is a general statement about how quantities relate, which holds across every case we have tested and which would be refuted by a well-made observation that contradicted it. Newton's second law is a law in that sense: if a body's measured acceleration did not match the net force acting on it divided by its mass, after accounting for every force, the law would be in trouble [@tgmTaylor2005].
+
+Kelley's stated position is compatible with this. His glossary opens by saying there are no special golf laws, only the one set of physical laws, and that his Golfing Machine is a true machine in that sense [@tgmKelley1982, Glossary, p. 233 of our copy]. The trouble is in the application. The book also uses the vocabulary of law and science as rhetoric: a shift from one plane line to another, however slight, is called a "Bent Plane Line" and a "genetic deformity of unscientific golf" [@tgmKelley1982, sec. 10‑5‑0, p. 149 of our copy], a judgement that no measurement in the book supports.
+
+The philosopher Karl Popper made the point sharper. A statement is scientific, on his account, if it forbids something: if there is a possible observation that would show it false [@tgmPopper2002]. Statements that forbid nothing (because every outcome can be made to fit them) may be useful, consoling or even true, but they are not tested by evidence, and their confidence cannot come from it.
+
+Chapter 1 noted that the publisher's account describes Kelley's idea of science in terms drawn from his faith: truths that are self-evident and then shown to be "proven, definitive and demonstrable" [@tgmTGMLLCKelley]. That idea runs the other way from Popper's. On the publisher's account, a statement starts as true and is then demonstrated. On the scientific account, a statement starts as a guess and earns credibility by surviving attempts to refute it. The difference is not a matter of tone. It shows up concretely in the book: TGM rarely tells us what observation would show one of its statements wrong, and when an observed swing departs from a statement, the book's catalogue of variations usually provides a named option that accommodates it.
+
+#### A Note on History: Hard Cores and Protective Belts
+
+Popper's criterion is not the last word in the philosophy of science, and a fair review should say so. Lakatos argued that scientists rarely test single statements in isolation. They work within research programmes that have a hard core, shielded by convention from refutation, surrounded by a protective belt of auxiliary hypotheses that absorb anomalies [@tgmLakatos1978]. On his account, the question is not whether a programme can absorb an anomaly (every programme can) but whether its adjustments predict new facts that are then confirmed. A programme that only accommodates is degenerating; one that predicts is progressive.
+
+TGM fits this picture remarkably well. Its one principle, three imperatives and machine form a hard core. The catalogue of variations works as a protective belt: a swing that departs from the core's expectations can almost always be described as a combination of named variations. Lakatos's test then asks a precise question of TGM. Has the system, since 1969, predicted any new fact about swings that measurement later confirmed? We have not found one in the literature reviewed for this book. Biomechanics offers examples of the progressive kind. Simulation studies predicted that a well-timed wrist torque late in the downswing adds clubhead speed [@tgmSprigingsNeal2000], and later full-body analyses of real golfers are consistent with that prediction, identifying the wrists as important for clubhead speed [@tgmNesbit2005Kinetic]. By Lakatos's standard as well as Popper's, the core of TGM has to earn its standing through the tests in the following chapters.
+
+### Our Verdict Categories {#sec-ch02-verdicts}
+
+Every claim in the ledger gets one of five verdicts. We define them here and use them strictly throughout.
+
+- **Supported.** The claim, read in its most defensible form, agrees with established mechanics and with the measured evidence we cite.
+- **Partly supported.** A defensible core survives, but some part of the claim (its scope, its stated mechanism or its quantitative content) does not.
+- **Misapplied physics.** The claim uses a real physical concept but applies it in a way the concept does not allow: for example, assigning work to a force that does no work in the frame being used, or treating a fictitious force as a cause in an inertial description.
+- **Contradicted.** The claim, read in any reasonable form, conflicts with conservation laws, with Newton's laws, or with good measurements.
+- **Unfalsifiable.** As stated, no observation could show the claim false, usually because a key term is not defined operationally or because the claim is a stipulation presented as a finding. An unfalsifiable claim is not thereby false; it is simply not something evidence can support.
+
+![Verdicts Across the Claims Ledger](figures/ch02-verdicts.png){#fig-ch02-verdicts fig-alt="Horizontal bar chart counting claims in each of five verdict categories: Supported, Partly supported, Unfalsifiable, Misapplied physics and Contradicted. Partly supported is the largest category. The total number of claims is shown in the title."}
+
+<!-- Figure generated by src/tools/tgm_review/ch02_ledger.py::plot_verdicts from CLAIMS.csv at build time; the counts change as chapters finalise verdicts. -->
+
+@fig-ch02-verdicts summarises the ledger as it stands when this chapter is built. The figure is computed from the ledger file itself, so it always matches the verdicts in the text; @sec-ch16 discusses the final distribution.
+
+### Steelmanning as a Rule {#sec-ch02-steelman}
+
+An adversarial review can easily become a hunt for the weakest sentence in a long book. We guard against that with a rule: before testing a claim, we state the strongest reading of it that a physically literate admirer of Kelley could defend, and we test that. Where TGM uses a physics word loosely, we ask what physical quantity Kelley could have meant, and we credit him if that quantity behaves as he says. We test the weaker literal reading too, because readers of TGM meet the literal words and act on them, but a claim that fails only on its literal wording, while its charitable reading survives, gets a Partly supported verdict, not Contradicted.
+
+### Locating Claims in the Source {#sec-ch02-locating}
+
+We cite TGM by Kelley's section number and by the printed page number of our copy, for example (TGM 2-E, p. 25 of our copy). Quotations are kept to a few words, and the substance is paraphrased. The copy we reviewed was photographed page by page, and every reference was checked against the photographs. Where the printed page number was hidden, it was inferred from the section sequence (@sec-appD-cite). Section numbers are the more robust locator.
+
+### The Machine: A Reduced-Order Model {#sec-ch02-machine}
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley asks the reader to picture the swing as a simple machine: a fixed post (the head and spine), an arm and a club joined by a hinge (the wrist), lying flat on a tilted board, and pushed around by a force. Scientists do the same kind of thing when they model a swing as a double pendulum. Simple models are useful precisely because they leave things out. The question is whether the things left out matter for the conclusions drawn.
+:::
+
+#### What the Book Claims {#sec-ch02-machine-claims}
+
+In 1-L Kelley lists the features of his machine [@tgmKelley1982, sec. 1‑L, p. 11 of our copy]. The post may turn but does not sway or bob. There is no wobble at the grip. The whole shaft stays in one flat, inclined plane and points at the plane line. No part of the lever assembly can move ahead on its own, it travels in a circle whatever drives it, and through impact it must be driven by a force acting in the plane. Kelley's own wording is that the assembly is driven by pressure exerted in the plane, and pushed through impact by a force lying in the plane. The body, he says on the preceding page, can duplicate this device if each of its many moving parts is controlled by a selected procedure [@tgmKelley1982, sec. 1‑L, p. 9 of our copy]. Ledger entry: C01-04 (individual 1-L features are tested in chapters 3, 7 and 8 as C01-06 to C01-09).
+
+#### The Mechanics, Stated Properly {#sec-ch02-machine-mechanics}
+
+A reduced-order model replaces a system with many degrees of freedom by one with a few, chosen to capture the behaviour of interest. The planar double pendulum, an arm segment of length $L_1$ pivoting about a hub and a club of length $L_2$ hinged at the wrist, is the classic reduced-order model of the downswing [@tgmWilliams1967; @tgmCochran1968; @tgmJorgensen1970]. Its configuration is fixed by two angles, $\theta_1$ and $\theta_2$, and its equations of motion take the standard form
+
+$$
+\mathbf{M}(\mathbf{q})\,\ddot{\mathbf{q}} + \mathbf{c}(\mathbf{q},\dot{\mathbf{q}}) + \mathbf{g}(\mathbf{q}) = \boldsymbol{\tau},
+\qquad \mathbf{q} = (\theta_1, \theta_2)^\mathsf{T},
+$$ {#eq-ch02-dp}
+
+where $\mathbf{M}$ is the configuration-dependent mass matrix, $\mathbf{c}$ collects the velocity-product (centripetal and Coriolis) terms, $\mathbf{g}$ is gravity resolved into the plane and $\boldsymbol{\tau}$ holds the shoulder and wrist torques [@tgmTaylor2005]. Chapters 4 to 7 use exactly this model, with its parameters stated, to test Kelley's claims. The hypotheses of @eq-ch02-dp are explicit: rigid segments, a hub that is fixed (or moves on a prescribed path), motion confined to one plane, and an ideal hinge at the wrist.
+
+Kelley's machine is recognisably the same model, stated in words. It has the post (the hub), the two levers, the hinge, the plane and the driving force. That is a real achievement for an author working without equations, and we credit it.
+
+#### Evidence {#sec-ch02-machine-evidence}
+
+The question is whether the simplifications hold well enough for the conclusions Kelley draws from them. Three bodies of evidence bear on this.
+
+- **The hub moves.** The centre the swing turns about, which we call the hub (@sec-appA), is not fixed in skilled golfers: Sanders and Owens located it as the point about which the clubhead's path is momentarily circular and found that it moves [@tgmSandersOwens1992Hub], and @sec-ch12 shows what such movement does to the low point. A related result concerns the hands. Nesbit and McGinnis use "hub path" for the path of the hands, a different quantity from our hub. They measured it in four golfers and found a complex shape with changing radius and a centre of curvature that moved throughout the downswing; in their optimisation, a non-circular hand path beat a constant-radius one, generating more clubhead speed for less load on the golfer [@tgmNesbitMcGinnis2009]. A later optimisation found that every subject could gain clubhead speed, within their own force and power limits, by changing the hand path and club trajectories [@tgmNesbitMcGinnis2014].
+- **The motion is not confined to one plane.** In seven golfers of various abilities, Coleman and Rankin found that the plane containing the lead arm steepened through the downswing and rotated about a vertical axis, and that the clubhead lay on average about 0.29 m away from that plane at impact [@tgmColeman2005]. Kwon and colleagues found that skilled golfers' clubheads trace a well-defined functional plane late in the downswing, but the shoulder and arm points move on markedly different planes [@tgmKwon2012Plane].
+- **The wrist is not a single ideal hinge.** It has two rotational degrees of freedom, plus forearm rotation, all of which can be measured during the swing; Betzler and colleagues measured them in three dimensions when testing whether shaft stiffness changes wrist kinematics, and found that it made no meaningful difference [@tgmBetzler2012].
+
+None of this makes a planar double pendulum useless. Its predictions about energy transfer and release timing are qualitatively robust across many studies [@tgmPickering1999; @tgmSprigingsMackenzie2002]. It does mean that conclusions which depend on the exactness of the simplifications (a club that always points at a line, a hub that is perfectly fixed, a motion that is perfectly circular) are claims about the model, not about golfers.
+
+#### Verdict {#sec-ch02-machine-verdict}
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C01-04)
+Representing the swing as a post, a hinged two-lever assembly and a driving force is a legitimate reduced-order model, and it is essentially the double pendulum that scientists of Kelley's day used. Kelley offers it as the definition of a correct stroke rather than a description of every stroke. What does not survive is the idealisations' status as requirements of a correct stroke: measured hubs move, measured arm planes steepen and rotate, the clubhead is not in the plane of the arms, and swings that depart from the machine in these ways can be efficient. The machine is a good model; it is not a standard that efficient swings must meet.
+:::
+
+#### What a Kelley Defender Would Say (C01-04)
+
+*Defence.* The machine is a teaching model, not a scientific model. Its purpose is to give the golfer a simple picture to aim at, and simplifications that would be errors in a physics paper are virtues in a lesson.
+
+*Rebuttal.* We agree that teaching models may simplify, and our verdict credits the machine as a recognisable reduced-order model. The defence is also closer to Kelley's own framing than an earlier draft of this chapter allowed. Kelley does not say that every stroke has the machine's properties. He introduces them as the characteristics of every mechanically and geometrically correct stroke [@tgmKelley1982, sec. 1‑L, p. 11 of our copy]; he says the sketch of the machine is there to illustrate co-ordinating geometry with physics to gain efficiency, not how a stroke should look or feel [@tgmKelley1982, sec. 1‑L, p. 10 of our copy]; his photographs are posed to show the ideal whether or not anyone has achieved it [@tgmKelley1982, sec. 2‑R, p. 42 of our copy]; and the stated aim is zero deviation from that ideal [@tgmKelley1982, sec. 1‑J, p. 7 of our copy]. The machine is therefore a definition of what a correct stroke must be, rather than a description of all strokes. That weakens our critique: the evidence above does not show that Kelley mistook his model for a description of golfers. Read as a norm, though, the idealisations become prescriptions, and the evidence bears on them as prescriptions: skilled golfers succeed with moving hubs and arm planes that steepen and rotate, and in optimisation a non-circular hand path beat the circular one [@tgmNesbitMcGinnis2009]. Departing from the machine is therefore not in itself a departure from efficiency.
+
+That framing protects the machine from refutation by any single swing, but at a price. If a correct stroke is one that has the machine's properties, then no stroke can refute the properties, because a stroke without them is incorrect by definition. The claims become testable only through Kelley's linked promises: that correct strokes produce the best results (C01-09, C02-14), and that "the laboratory" would show his alignments to be within acceptable tolerances [@tgmKelley1982, sec. 1‑H, p. 5 of our copy]. Those promises are where measurement bites. The most effective measured swings do not have a fixed hub or a circular hand path [@tgmNesbitMcGinnis2009], so either the best players are executing incorrect strokes or the machine is not the efficiency optimum it is offered as. The conflict counts against that efficiency claim, not as the refutation of a universal law.
+
+### Lines That Can Be Checked by Eye {#sec-ch02-geometry}
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley liked lines that are flat, parallel, vertical, straight or square, because you can see at a glance whether they are right. That is good teaching sense. But the swing itself does not have to be built from such lines, and our eyes are less reliable judges of alignment than we think.
+:::
+
+#### What the Book Claims {#sec-ch02-geometry-claims}
+
+In 1-C Kelley says that the useful parts of plane geometry are lines and relationships that are flat, parallel, vertical, straight, on plane or centred, because they can be checked visually with no question of degree [@tgmKelley1982, sec. 1‑C, p. 2 of our copy]. He then adds a structural analogy: a structure must be geometrically correct and also not loaded beyond the strength of its materials, so a player's stroke length should suit their speed and strength [@tgmKelley1982, sec. 1‑D, p. 2 of our copy]. Ledger entries: C01-02 (visual checkability) and C01-03 (stroke length and strength).
+
+#### Assessment {#sec-ch02-geometry-assessment}
+
+The steelman of C01-02 is a claim about coaching, not physics: binary alignments (flat or not flat, on plane or not) are easier to teach and to monitor than graded ones. That is plausible and consistent with how coaches describe their own practice [@tgmSmith2012]. Two qualifications apply. First, the phrase "no question of degree" overstates the case. Whether a wrist is flat is a matter of degree as soon as one measures it, and a visual judgement of flatness has an error that depends on the viewing angle. Second, the claim is silent about whether the swing should be built from such lines. The measured swing is not planar (above), and nothing in mechanics favours alignments that happen to be easy to see. The verdict therefore stays at Partly supported: a good teaching heuristic, but not a reason to believe that the mechanically important features of the swing are the visually checkable ones.
+
+C01-03 is an analogy, not a mechanism. A brick wall and a picket fence differ in strength; golfers differ in strength and speed; therefore stroke length should vary. The conclusion may be sensible, but the argument offers no definition of what it means for a golfer to be "loaded beyond" capacity, no quantity to measure and no prediction about which stroke length suits which player. There is a real research question here, about how swing length and segment speed relate to strength and to injury risk [@tgmHume2005], but TGM does not pose it in a testable form. The verdict remains Unfalsifiable.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C01-02)
+Checkable binary alignments are a sound teaching device. The claim that such alignments involve "no question of degree" is false once measured, and nothing shows that the mechanically important features of a swing are the ones easiest to check by eye.
+:::
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable (C01-03)
+The structure-and-materials analogy suggests a sensible idea but defines no measurable quantity and makes no prediction, so no observation could confirm or refute it as stated.
+:::
+
+### One Principle: The Line of Compression {#sec-ch02-loc}
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley says everything in golf comes down to one idea: the line along which the club squeezes the ball. It is true that the direction of the push between club and ball decides where the ball goes and how it spins. It is not true that this one idea explains how the club gets its speed, which is most of what a swing is for.
+:::
+
+#### What the Book Claims {#sec-ch02-loc-claims}
+
+Kelley separates three things in 2-0: the Principle of golf, which is the Line of Compression; its Mechanics, the production and handling of that line; and its Secret, sustaining it [@tgmKelley1982, sec. 2‑0, p. 12 of our copy]. The Secret is the subject of @sec-ch06. In 2-C-0 he describes the goal as compressing the ball at a chosen point and along a chosen line, and maintaining that compression along the same straight line through the whole impact interval [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. Ledger entry: C02-01.
+
+#### The Mechanics, Stated Properly {#sec-ch02-loc-mechanics}
+
+During impact the club and ball exert equal and opposite forces on each other. The total effect of that force on the ball is its impulse,
+
+$$
+\mathbf{J} = \int_{0}^{t_c} \mathbf{F}(t)\,\mathrm{d}t = m_b\,\Delta\mathbf{v}_b ,
+$$ {#eq-ch02-impulse}
+
+where $t_c$ is the contact time, about 0.45 ms for a driver [@tgmPenner2003], and $m_b$ is the ball's mass. The direction of $\mathbf{J}$ sets the ball's launch direction. Its split into a normal part (perpendicular to the face) and a tangential part (along the face, from friction) sets the launch angle and the spin [@tgmPenner2003; @tgmCross2002GripSlip; @tgmCross2014Impact]. A physicist could fairly call the direction of $\mathbf{J}$ "the line of compression". On that reading Kelley is pointing at something real and important.
+
+#### Assessment {#sec-ch02-loc-assessment}
+
+Two features of the claim go beyond what the physics allows. The first is scope. The impulse direction tells you what happens to the ball given the club's state at contact. It says nothing about how the club reached that state: where the speed came from, how it was timed, how the body produced it. Those are the subjects of chapters 4 to 8, and of most of TGM itself. Calling the line of compression the single principle of golf mistakes the last half-millisecond for the whole stroke.
+
+The second is the requirement to maintain compression along one line through the impact interval. During contact the face and ball are both moving, the ball deforms and rebounds [@tgmCross2014Impact], and the normal force rises and falls within about 0.45 ms [@tgmPenner2003]. Nothing the golfer does during that interval can influence it, because the hands are connected to the head by a flexible shaft, and a bending disturbance at the grip travels only a small fraction of the shaft's length during contact (@eq-ch10-flexural, @sec-ch10). Kelley's detailed impact claims (compression leakage, resistance to deceleration) are examined in @sec-ch10, and the arithmetic of 2-E is checked in @sec-ch03.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C02-01)
+The direction of the impulse between face and ball does determine launch direction and spin, so the line of compression names a real and important quantity. Elevating it to the sole principle of golf mechanics is not supported: it governs the outcome of contact, not the generation of clubhead speed, and the golfer cannot act on it during contact.
+:::
+
+#### How Sensitive Is This Verdict?
+
+The second half of the verdict rests on a quantitative claim: nothing at the grip can influence the ball during contact. Two time scales decide it. Contact lasts about 0.45 ms [@tgmPenner2003]. A disturbance at the grip reaches the head through the shaft's bending. The first bending mode of a driver swung at 45 m/s has a frequency of about 7.07 to 7.37 Hz [@tgmPenner2003], a period of about 0.14 s, some 300 times the contact time. The more exact transit argument, how far a bending wave travels during contact, is made in @sec-ch10 (@eq-ch10-flexural) and gives the same answer. The compliant-contact model of @sec-ch03 makes the point without relying on either estimate. Making the coupling between hands and head 25 times stiffer than a shaft-like value changes the ball's speed by less than 0.01 m/s. The coupling has to reach about $10^6$ N/m, the stiffness of the ball contact itself, before the hands begin to matter (@fig-ch03-contact). The verdict on C02-01 would change only if the shaft were nearly rigid in bending, which no golf shaft is [@tgmMacKenzie2009Deflection].
+
+#### What a Kelley Defender Would Say (C02-01)
+
+*Defence.* Kelley's single principle is an organising principle, not a claim that impact is the only physics in the swing. Everything in the stroke exists to deliver the club to the ball on the right line, so it is natural to name the whole system after the moment it serves.
+
+*Rebuttal.* As a statement of purpose this is reasonable, and it is why the verdict is Partly supported. As a statement of mechanics, which is how 2-0 frames it [@tgmKelley1982, sec. 2‑0, p. 12 of our copy], it puts the cause in the wrong place. The ball's launch is fixed by the club's state at contact. The club's state is fixed by everything before contact, which is set by the equations of chapters 4 to 7, not by the line of compression. An organising principle that leaves out the generation of speed leaves out most of what a golfer must learn.
+
+### Geometry and Physics: A Useful Distinction, Inconsistently Kept {#sec-ch02-geophys}
+
+::: {.callout-note}
+## In Layman's Terms
+Kelley wrote that geometry (where things are and how they line up) and physics (forces and energy) must be kept clearly apart. That is a good habit: describing a motion and explaining it are different jobs. The trouble comes when the book later uses geometry alone to settle physics questions, as if knowing the shape of a motion told you what forces produced it.
+:::
+
+#### What the Book Claims {#sec-ch02-geophys-claims}
+
+In the closing chapter on the golfer's "computer", Kelley states that geometry must be kept clearly separate from physics: alignments are geometry, work and energy are physics, and together they make mechanics [@tgmKelley1982, sec. 14‑0, p. 231 of our copy]. Ledger entry: CG-01 (the ledger previously located this in the glossary; the passage is in chapter 14 of TGM, and the ledger reference has been corrected).
+
+#### The Mechanics, Stated Properly {#sec-ch02-geophys-mechanics}
+
+Standard mechanics makes the same split under other names. **Kinematics** describes positions, velocities and accelerations without asking what causes them; **kinetics** (or dynamics) relates those motions to forces and torques through Newton's laws or their equivalents, such as @eq-ch02-dp [@tgmTaylor2005]. Kelley's distinction between alignments and work matches the kinematics and kinetics split closely, and his statement that the two together make up mechanics is correct.
+
+#### Assessment {#sec-ch02-geophys-assessment}
+
+The steelman is strong, and on its literal wording the claim is correct. The difficulty lies in how the rest of the book keeps it. Kinematics and kinetics are distinct, but they are not independent: once forces are given, the motion follows, and a motion that is prescribed geometrically implies particular forces. Several of TGM's errors come from crossing this line in one direction. In 2-G and 2-P, for example, a geometric condition (a flat left wrist) is used to conclude that the club must turn at the same rate as the left arm, which is a kinetic claim and, as @sec-ch06 shows, a false one. In 1-L, a geometric idealisation (the club moves in a circle) is stated as a property of the machine however it is driven, which is also a kinetic claim (see @sec-ch07). The distinction Kelley drew was right; the book does not always respect it.
+
+We therefore revise this entry from the provisional Misapplied physics to Partly supported. The principle survives; its application elsewhere in the book does not, and those applications are judged in their own chapters.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (CG-01)
+Separating alignments (kinematics) from work and energy (kinetics) is sound and matches standard mechanics. But kinematics and kinetics are coupled through the equations of motion, and TGM repeatedly draws kinetic conclusions from geometric premises, which its own principle should have forbidden.
+:::
+
+#### What a Kelley Defender Would Say (CG-01)
+
+*Defence.* Kelley's geometric premises are not meant to imply kinetic conclusions on their own. The flat left wrist and the circle are conditions the golfer imposes, and the kinetic claims follow from the golfer's choice to impose them.
+
+*Rebuttal.* If that were so, TGM would need to say what forces impose the conditions, and then the claims would be kinetic claims with stated premises, open to test. That is not how 2-G and 2-P are written: the same-RPM conclusion is presented as following from the flat wrist itself [@tgmKelley1982, sec. 2‑P, p. 41 of our copy]. Even granting the defence, the conclusion fails, because imposing a flat lead wrist does not fix the cocking angle (@sec-ch06). The principle Kelley stated in chapter 14 is the right one [@tgmKelley1982, sec. 14‑0, p. 231 of our copy]. The verdict records that the book does not follow it.
+
+### What Would Falsify TGM? {#sec-ch02-falsifiability}
+
+A fair test of a system needs to say what it forbids. Our reading of the core suggests that TGM, taken as a body of empirical claims, forbids at least the following, and that each is testable with standard modern equipment:
+
+- **A club that turns faster than the lead arm late in the downswing** while the lead wrist stays flat. TGM's 2-G and 2-P forbid it; motion capture can measure it (@sec-ch06).
+- **A clubshaft that does not point at the plane line** during the downswing in a good swing. 1-L forbids it; three-dimensional kinematics can measure it (@sec-ch08).
+- **Clubhead speed with and without a post-release wrist torque.** 2-M-3 implies that the wrists need only hold on; if so, removing any wrist torque after release should cost no clubhead speed. Simulation and inverse dynamics can measure the difference (@sec-ch06).
+- **A ball speed that does not depend on head deceleration in the way 2-E describes.** Impact physics settles it (@sec-ch03).
+
+Much of the rest of TGM, the catalogue of variations and stroke patterns, forbids very little, because nearly every observed swing can be classified as some combination of options. That is not a flaw in a catalogue; catalogues are for describing. But it means the catalogue cannot be counted as evidence that the core is correct. @sec-ch14 examines the catalogue directly.
+
+### What This Shows and What It Does Not {#sec-ch02-caveats}
+
+- **Shows:** that TGM's statements fall into three kinds (definitions, empirical claims and prescriptions) that must be judged differently; that the book's use of the word *law* differs from the scientific meaning [@tgmPopper2002; @tgmTaylor2005]; that Kelley's machine is a recognisable reduced-order model whose idealisations conflict with measured swings [@tgmColeman2005; @tgmKwon2012Plane; @tgmNesbitMcGinnis2009]; and that his distinction between geometry and physics is correct in principle but inconsistently applied.
+- **Does not show:** that TGM is not useful for teaching. Usefulness to golfers is an empirical question about learning and performance that this chapter does not address; @sec-ch15 reviews the relevant evidence.
+- **Method limits:** the sorting of statements into kinds is a judgement, and some sentences admit more than one reading. Where that happens we test each reading and report the result for each.
+
+### Further Reading {#sec-ch02-further}
+
+- Popper [@tgmPopper2002]: the original statement of falsifiability as the mark of a scientific claim.
+- Lakatos [@tgmLakatos1978]: research programmes, hard cores and protective belts, a more forgiving and arguably more realistic standard.
+- Box, Hunter and Hunter [@tgmBox2005]: how to design experiments with many factors, including the screening designs that make a catalogue like Kelley's testable.
+- Keogh and Hume [@tgmKeoghHume2012]: what evidence exists that biomechanics research improves golfers' performance, the standard against which TGM's prescriptions should be judged.

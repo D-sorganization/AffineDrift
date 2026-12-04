@@ -1,0 +1,165 @@
+### One Point, One Line, Contact Points Together: C02-08 {#sec-ch10-c0208}
+
+**Steelman.** Kelley wants the face to compress the ball through one point along one line for the whole impact interval, keeping the original contact points together [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. Charitably, this is a demand for a clean, centred strike in which the ball does not skid across the face. Centred strikes do give the most ball speed and the least twisting of the head [@tgmPenner2003; @tgmPenner2001Bulge].
+
+**Test.** The literal requirement describes something that does not happen. The contact is a patch, not a point, and it grows and shrinks during contact as the ball flattens and recovers. On a lofted face the ball slides along the face at first, so the original contact points separate, and then grips; during the later part of contact the tangential force can even reverse [@tgmCross2002GripSlip; @tgmCrossDewhurst2018]. None of this is a defect of the strike. It is how every lofted impact works, including the ones that produce the shots Kelley wants. The requirement is also unnecessary: @eq-ch10-oblique predicts launch angle, spin and speed from the state of the head at first contact, and it agrees with measurement (@fig-ch10-launch-ratio) without any condition on contact points.
+
+Kelley also says that the point of compression must rotate around the same centre as the force, which he says is possible only if the arc is uniform [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. During the 0.45 ms of contact the head moves about 2 cm and its path turns by less than one degree (@sec-ch09-c0213), so on the scale of impact any arc is a straight line, and its uniformity is irrelevant.
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C02-08)
+A centred strike is desirable, but the specific requirement is physically wrong. The contact is a patch whose points slide and then grip on every lofted face, and launch is predicted accurately without any condition on contact points. The arc of the head during contact is effectively a straight line.
+:::
+
+### Compression Leakage as Energy Partition: C02-09 {#sec-ch10-leakage}
+
+::: {.callout-note}
+## In Layman's Terms
+When a heavy object hits a light one head-on, a lot of the energy goes into the light one. When it hits at a glancing angle, less does. The rest stays with the heavy object, or goes into spin, or is lost as heat and vibration. That is all "compression leakage" is: the share of the club's energy that does not end up in the ball's flight. A lofted iron "leaks" far more than a driver, on purpose.
+:::
+
+**Steelman.** In 2-C-0 the ball leaves with a force proportional to the compression produced, imprecision lets compression leak away, lost compression cannot be recovered, and the deliberate leakage gives backspin [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. Read as a description of outcomes, much of this is right. A glancing or off-centre blow does give less ball speed than a square, centred one at the same head speed, and some of the difference does become spin.
+
+**Test.** Read as mechanics, it is not. "Compression" is not a conserved quantity that can leak; the ball's speed is not proportional to it, and nothing about the process is irreversible in the way Kelley implies. What changes from one strike to another is how the head's kinetic energy is shared out. With the oblique model of @eq-ch10-oblique we can compute the shares exactly:
+
+$$
+1 = \underbrace{\frac{\tfrac12 m v_b^2}{\tfrac12 M V^2}}_{\text{ball flight}}
+  + \underbrace{\frac{\tfrac12 k m r^2 \omega^2}{\tfrac12 M V^2}}_{\text{ball spin}}
+  + \underbrace{\frac{\tfrac12 M v_h^2}{\tfrac12 M V^2}}_{\text{head after}}
+  + \underbrace{\epsilon_{\text{loss}}}_{\text{heat, vibration}} .
+$$ {#eq-ch10-partition}
+
+@fig-ch10-energy-partition shows the shares across lofts at a fixed head mass and speed. At 10.5° the ball's flight takes 47.6 percent of the head's energy, its spin 0.14 percent, the head keeps 45.6 percent and 6.7 percent is lost. At 50° the ball's flight takes only about 21 percent, its spin about 2 percent and the head keeps about 70 percent. Three features stand out.
+
+- The share Kelley would call "leakage" goes overwhelmingly to the head, which keeps moving. It is not lost; it was never transferred.
+- Spin takes very little energy even when it is large. At 50° the model gives over 10,000 rpm at this head speed, yet spin holds about 2 percent of the energy.
+- The dissipated share is set by $e$ and is almost independent of loft.
+
+Off-centre strikes add a further partition that @eq-ch10-partition does not include: the head rotates about its centre of mass, which lowers its effective mass at the contact point and so lowers the ball's speed, while the rotation adds side spin through gear effect [@tgmPenner2001Bulge; @tgmPenner2003].
+
+![What Kelley Calls Compression Leakage Is Energy Partition](figures/ch10-energy-partition.png){#fig-ch10-energy-partition fig-alt="Stacked area chart of the share of the clubhead's kinetic energy against effective loft from 8 to 60 degrees, for a 200 gram head at 44.5 metres per second. From the bottom: ball translation, falling from about 48 percent at low loft to about 14 percent at 60 degrees; a thin band of ball spin, growing to about 3 percent; head kinetic energy after impact, rising from about 45 to 77 percent; and a roughly constant top band of about 6 to 7 percent dissipated."}
+
+<!-- Figure generated by src/tools/tgm_review/ch10_impact.py::plot_energy_partition; rolling-exit model; head mass and speed held fixed across lofts for clarity (real irons are heavier and slower). -->
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C02-09)
+The observation is right: glancing and off-centre blows give less ball speed for the same head speed. The explanation is not: there is no conserved "compression" that leaks. Standard impact mechanics, @eq-ch10-partition, shows where the energy goes, mostly into the head's continued motion, and predicts it without Kelley's construct.
+:::
+
+### Defences Against Leakage: C02-10 {#sec-ch10-c0210}
+
+Kelley names three main defences against leakage: the Flat Left Wrist, Hinge Action and a downstroke that moves in all three dimensions [@tgmKelley1982, sec. 2‑C‑0, p. 15 of our copy]. Because "leakage" has no physical definition, this claim cannot be tested as stated: no measurement could show that a flat wrist reduced it. There is a testable version. If "leakage" is replaced by the energy shares of @eq-ch10-partition, plus the extra loss from off-centre contact, the claim becomes: golfers who keep a flat lead wrist and a consistent hinge action strike nearer the centre of the face and with more consistent loft. That is plausible and measurable, with a launch monitor and face-impact tape, but we found no study that tests it. And it would work only through how the head arrives at the ball, never through anything done during contact, as the next section shows.
+
+::: {.callout-caution}
+## Verdict: Unfalsifiable (C02-10)
+As stated, the defences protect against a quantity with no physical definition, so the claim cannot be tested. A reformulated version, that these habits improve centredness and loft consistency, is testable but untested.
+:::
+
+### Can the Golfer Resist Deceleration? C02-14 and C02-15 {#sec-ch10-shaft}
+
+::: {.callout-note}
+## In Layman's Terms
+Think of the shaft as a long, thin diving board with the clubhead at the end. If you shake the handle, the wobble takes time to run along the board. During the half-millisecond the ball is on the face, a wobble starting at the handle gets only about ten centimetres down the shaft, nowhere near the head a metre away. So for the length of the impact, the head does not know that a shaft or a golfer is attached. It behaves like a hammer head flying through the air on its own.
+:::
+
+**What Kelley says.** The ball acquires about 70 percent of the approach speed but all of the separation speed, so zero deceleration would give maximum ball speed; and centrifugal pull and the prestress of acceleration stiffen the shaft to resist deceleration [@tgmKelley1982, sec. 2‑E, p. 25 of our copy]. Chapter 6 of TGM says that the shaft, being pre-stressed, will withstand the extra load of the ball at impact, and chapter 7 that this resistance must be established before, not during, impact [@tgmKelley1982, sec. 6‑C‑2‑C, p. 80 of our copy; sec. 7‑1, p. 91 of our copy]. In 6-B-0 Kelley adds that a radius reaching down to the feet resists slowing at impact much better, and so gives a better separation speed, because the total moment of inertia grows with the pivot's lag [@tgmKelley1982, sec. 6‑B‑0, p. 66 of our copy].
+
+**Steelman.** @sec-ch03-2e shows that Kelley's "70 percent" is precisely a coefficient of restitution of 0.70, correctly defined, and that his first worked example is consistent with momentum conservation for a head of about 0.34 kg. His second example breaks momentum, but the underlying intuition has something to it: a heavier effective mass at the contact point does give more ball speed, by @eq-ch10-collinear. If the golfer could somehow make the head behave as though it were heavier during contact, by bracing it through the shaft, the ball would go faster. That is the strongest version of "resistance to deceleration", and it is a physics claim we can test.
+
+**Worked example: Kelley's two sets of numbers in 2-E.** @sec-ch03-2e checks Kelley's arithmetic in detail; here we carry it through to the deceleration claim. Momentum conservation and the definition of restitution together give the ball's speed for a head of effective mass $M$ meeting a ball of mass $m$ at speed $V$,
+
+$$
+v_b = \frac{(1+e)\,M\,V}{M+m}, \qquad v_h = V - \frac{m}{M}\,v_b ,
+$$ {#eq-ch10-twoe}
+
+which is @eq-ch10-collinear written out. Kelley's first example has a head arriving at 100 mph and leaving at 80 mph, and a ball leaving at 150 mph [@tgmKelley1982, sec. 2‑E, p. 25 of our copy].
+
+1. **Restitution.** Separation speed over approach speed is $(150 - 80)/100 = 0.70$, Kelley's "70 percent", correctly defined.
+2. **Momentum.** The head loses $M \times 20$ mph of momentum and the ball gains $m \times 150$, so $m/M = 20/150 = 0.133$. With a 45.9 g ball, the head's effective mass is about 344 g, heavy for a modern driver but a consistent physical case. @eq-ch10-twoe gives $v_b = 1.70 \times 100 / 1.133 = 150$ mph, as Kelley says.
+3. **The second example.** Kelley also has the head leaving at 40 mph and the ball at 110 mph. Restitution is again $(110 - 40)/100 = 0.70$. But the head has now lost 60 mph, three times as much momentum, and with the same masses the ball would have to leave at $60/0.133 = 450$ mph. The second example satisfies the restitution rule and breaks momentum conservation; the same club and ball cannot produce both examples.
+4. **Zero deceleration.** For the head to keep all its speed, $v_h = V$, @eq-ch10-twoe requires $m/M \to 0$: an infinitely heavy head. The ball would then leave at $(1+e)V = 170$ mph, the upper limit for this restitution.
+
+The worked example shows what is right and what is not. Kelley correctly saw that the ball's speed depends on both the approach speed and the separation speed, and that a head which slowed less would send the ball faster. What he did not see is that, for a given club and ball, the head's slowing is not a separate quantity the golfer can reduce; it is fixed by the masses and the restitution, because the momentum the ball gains is the momentum the head loses. The only way to "resist deceleration" is to change $M$, the head's effective mass during contact, and the tests below show that nothing the golfer does through the shaft can change it appreciably. For the modern driver of our model, $M = 0.200$ kg, $e = 0.80$ and $V = 44.5$ m/s give $v_b = 65.1$ m/s and $v_h = 29.5$ m/s, within half a percent of the spring-damper contact of @eq-ch10-kv.
+
+**Test 1: how much would a push on the head help?** @eq-ch10-kv lets us apply an extra force $F_{\text{ext}}$ directly to the head throughout contact, as if the shaft could deliver it instantly. A 100 N push raises ball speed by 0.26 percent; 500 N by 1.3 percent; 1,000 N by 2.6 percent. These are generous: 500 N is roughly twice the tension in the shaft from the head's circular motion near impact (@sec-ch04), and it is assumed here to arrive at the head in the right direction from the first microsecond.
+
+**Test 2: how much force can the shaft actually send in time?** A bending disturbance travels along a beam at a speed that depends on its frequency. At the frequency of impact, $\Omega \approx \pi/\tau$, the distance it covers during contact is the flexural length
+
+$$
+\ell = \tau\,\sqrt{\Omega}\,\left(\frac{EI}{\mu}\right)^{1/4} ,
+$$ {#eq-ch10-flexural}
+
+where $EI$ is the shaft's bending stiffness near the tip and $\mu$ its mass per unit length. For a graphite driver shaft with $EI$ between 2 and 8 N·m² (an assumed range) and $\mu = 0.06$ kg/m, $\ell$ is 9 to 13 cm. Only that length of shaft can act on the head during contact; the rest, the grip and the golfer cannot. Treating that short length as a cantilever spring of stiffness $3EI/\ell^3$, deflected by the distance the head falls behind its undisturbed motion during contact (3.4 mm in @eq-ch10-kv), gives an upper bound on the shaft's force on the head. @fig-ch10-shaft-bound shows it as a share of the peak contact force: 0.25 to 0.39 percent, about 25 to 40 N. Fed back into Test 1, that force changes ball speed by about 0.1 percent. The same bound answers Kelley's claim in 6-B-0 that a radius reaching to the feet resists slowing at impact. However large the moment of inertia of the golfer's body, it is coupled to the head only through that short length of shaft during contact, so it cannot add to the head's effective mass.
+
+![How Much Can the Shaft Help During Contact?](figures/ch10-shaft-bound.png){#fig-ch10-shaft-bound fig-alt="Line chart of the upper-bound shaft force on the head, as a percentage of the peak ball-face contact force, against shaft tip bending stiffness from 2 to 8 newton square metres. Three rising curves for contact times of 0.40, 0.45 and 0.50 milliseconds run from about 0.25 to 0.39 percent. All values are below half a percent."}
+
+<!-- Figure generated by src/tools/tgm_review/ch10_impact.py::plot_shaft_bound; EI range and 0.06 kg/m are assumptions; contact time from tgmPenner2003 (420-480 us). -->
+
+**Test 3: does tension stiffen the shaft?** Kelley is right that a shaft in tension is laterally stiffer, like a guitar string. A cantilever of length $\ell$ under tension $T$ gains a lateral stiffness of order $T/\ell$ on top of its bending stiffness $3EI/\ell^3$, a fractional increase of
+
+$$
+\frac{T\,\ell^2}{3\,EI} .
+$$ {#eq-ch10-tension}
+
+The tension near impact is a few hundred newtons (@sec-ch04 computes it in the shared model). For $T$ from 150 to 400 N across our range of $EI$, @eq-ch10-tension gives an increase of 10 to 54 percent in the bound, which raises the shaft's share of the contact force from at most 0.37 to at most 0.48 percent. Tension stiffening is real, and Kelley deserves credit for noticing it, but it cannot make the head resist deceleration in any way that matters. The shaft's own bending at impact, which is measurable, matters through how it presents the head before contact, not through any support during it [@tgmMacKenzie2009Deflection; @tgmMilne1992].
+
+**What follows.** The head slows from 44.5 to about 29.5 m/s in our model, whatever the golfer does. This deceleration is the mechanism by which the ball gets its speed: the momentum the ball gains is exactly the momentum the head loses. "Zero deceleration" is attainable only with an infinitely heavy head. The only lever the golfer has is the head's state before contact: its speed, where on the face the ball is met, and the face's orientation. Holding on firmly through impact may still be good advice for other reasons (it may help a golfer deliver a consistent face), but it cannot add ball speed during contact.
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C02-14)
+Kelley's 70 percent is a correctly defined coefficient of restitution, and his first example is consistent with momentum conservation. The conclusion drawn from it is not: the head's slowing is the momentum given to the ball, and the head's speed after impact is an outcome, not a control. Over the contact interval the head behaves as a free body, so no golfer action can reduce its deceleration. Ledger change: from Contradicted (provisional) to Misapplied physics, because the arithmetic is partly right and the error lies in treating separation speed as something the golfer can act on.
+:::
+
+::: {.callout-important}
+## Verdict: Misapplied Physics (C02-15)
+Tension does stiffen a shaft laterally, by 10 to 50 percent of a tiny bound in our model. But during contact only the last 9 to 13 cm of shaft can act on the head, and its force is under half a percent of the contact force. Neither tension nor any other "prestress" lets the shaft resist the head's deceleration in time.
+:::
+
+**What a Kelley defender would say.** *"Kelley never claimed the golfer could push the ball during contact. 'Resisting deceleration' means arriving with a firm, accelerating structure, so the head is supported when the ball hits it."* If that is the meaning, the advice is about the state of the club before contact, and the review agrees that the pre-contact state is all that matters. But it is then mislabelled: a firm structure at the hands does not change the head's effective mass during contact, because the shaft cannot transmit the support in time, and an accelerating hand path before impact adds speed only through the head's speed at first contact, which @eq-ch10-twoe already includes. The useful content of the advice, deliver the head fast and square, survives; the physical story attached to it does not.
+
+*"The head does behave as if heavier when the golfer grips firmly; players feel it."* What players feel is real, and a firm grip may well help deliver a consistent face. But a feel at the hands arrives after the ball has gone (@sec-ch15-feel-real), and the force the shaft can deliver during contact is small enough that standard impact analyses treat the head as a free body [@tgmCross2014Impact]; our own bound on the shaft's contribution is in @sec-ch10-shaft.
+
+**Sensitivity.** The conclusion is insensitive to every assumed parameter. Across contact times of 0.40 to 0.50 ms, shaft tip stiffness of 2 to 8 N·m² and tensions of 150 to 400 N, the shaft's share of the contact force stays below half a percent (@fig-ch10-shaft-bound, @eq-ch10-tension). Even if our bound were ten times too small, the shaft would supply under 5 percent of the force for under half a millisecond, changing ball speed by about a percent. The verdict would change only if the shaft could transmit force to the head faster than bending waves travel, which would contradict standard beam mechanics.
+
+### Square Only at Separation: C01-10 {#sec-ch10-c0110}
+
+In 1-L the face has to be square to the flight line only at separation [@tgmKelley1982, sec. 1‑L, p. 11 of our copy]. The steelman is that only the face's state while the ball is on it matters; what the face does before or after is irrelevant. That is correct and worth saying. But the distinction between the face at first contact and at separation is less than one degree (@sec-ch09-c0213), and the ball's direction follows the impulse accumulated over the whole contact, not the face's final orientation [@tgmTaylor2005]. Moreover "square to the line of flight" is not quite the right target: the start line depends on both the face and the path (@sec-ch11), so a face that is square to the intended line produces a straight shot only if the path is square too.
+
+::: {.callout-warning}
+## Verdict: Partly Supported (C01-10)
+Only the face during contact matters, which is correct. "At separation" adds nothing measurable to "at impact", and the face must be matched to the path, not to the line of flight alone, for the ball to start and stay on line.
+:::
+
+### What Survives for Coaching {#sec-ch10-survives}
+
+- The Line of Compression is a good name for the line of action of the contact impulse, and Kelley's account of spin from an off-centre force matches modern mechanics.
+- Kelley's 70 percent is a correctly used restitution coefficient. He used the term "coefficient of restitution" himself, although his glossary misdefines it, in its mechanical sense, as the force of a material's return flow rather than a ratio of speeds [@tgmKelley1982, Glossary, p. 234 of our copy].
+- Kelley also put contact at about 0.4 ms and drew a sound conclusion from it: precision going into impact is what counts [@tgmKelley1982, sec. 14‑0, p. 232 of our copy].
+- The importance of a centred strike and a consistent face at impact is real, and it is where the "leakage" vocabulary can be translated into standard energy partition.
+
+What does not survive is anything the golfer is told to do during impact, including resisting deceleration. The head is on its own once it reaches the ball.
+
+### What This Shows and What It Does Not {#sec-ch10-caveats}
+
+::: {.callout-note}
+## What This Shows
+- Standard rigid-body and oblique impact mechanics reproduce ball speed and, within measurement scatter, the launch-to-loft ratios measured by Wood and colleagues.
+- During a 0.45 ms contact the shaft can send at most about half a percent of the contact force to the head, enough to change ball speed by about 0.1 percent.
+- "Compression leakage" is better described as the partition of the head's energy, most of which stays with the head.
+:::
+
+::: {.callout-note}
+## What This Does Not Show
+- The spin values from the rolling-exit model are approximate; real balls can leave with more spin than rolling allows [@tgmCrossDewhurst2018].
+- The shaft bound uses an assumed range of tip stiffness and a simplified cantilever picture. A finite-element model of a specific shaft would sharpen it but cannot change its order of magnitude, which is set by @eq-ch10-flexural.
+- Off-centre impact, gear effect and face curvature are discussed but not modelled here.
+- The contact time comes from published measurements: Penner's review and the direct measurements of Roberts et al., both read in full for the parts used (@sec-appD). Those measurements were made with a robot at fixed speeds; a golfer's contact may differ by some tens of microseconds, which the sensitivity range covers.
+:::
+
+### Further Reading {#sec-ch10-reading}
+
+- **Penner (2003)** [@tgmPenner2003]: the physics of impact, restitution and launch in a review of golf physics.
+- **Cross (2014)** [@tgmCross2014Impact] and **Cross and Dewhurst (2018)** [@tgmCrossDewhurst2018]: modern treatments of how balls leave striking implements, including spin and launch.
+- **Roberts et al. (2001)** [@tgmRoberts2001]: direct electrical measurement of driver contact time, and how ball construction, compression and head speed change it.
+- **Hunt and Crossley (1975)** [@tgmHuntCrossley1975]: why a simple spring-damper contact is a known simplification and how restitution relates to damping.
+- **MacKenzie and Sprigings (2009)** [@tgmMacKenzie2009Deflection] and **Milne and Davis (1992)** [@tgmMilne1992]: what the shaft does, and does not do, in the swing.
