@@ -260,10 +260,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** d-sorggeneralagent
 - **Issue:** #5932
 - **Branch:** docs/ad-dec8-owner-decision-sheet
-- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936
 - **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
 - **Started:** 2026-12-04
-- **Last verified:** 2026-12-04 (`804f7a80`; collated from changes/5932-evaluate-population-generalization-outco.md)
+- **Last verified:** 2026-12-04 (`0d7f2bb4`; collated from changes/5932-keep-the-actuation-map-in-the-unconstrai.md)
 - **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
 - **Next step:** Independent exact-head review. Leave auto-merge unarmed.
 
