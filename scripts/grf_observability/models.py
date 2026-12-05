@@ -1,0 +1,57 @@
+"""Result records for the ground-reaction observability verification."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PlateCount:
+    """Rank account for one plate configuration in one spatial frame.
+
+    ``reduction`` is how many differential-wrench directions the plate sees.
+    ``redundant_checks`` are observation rows already fixed by Newton-Euler.
+    """
+
+    frame: str
+    configuration: str
+    unknowns: int
+    ne_rank: int
+    observation_rank: int
+    reduction: int
+    nullity: int
+    redundant_checks: int
+    measured_channels: int
+
+
+@dataclass(frozen=True)
+class DecouplingReport:
+    """Direct-sum account of the lower and upper loop torque nullspaces."""
+
+    lower_columns: tuple[int, ...]
+    upper_columns: tuple[int, ...]
+    lower_nullity: int
+    upper_nullity: int
+    combined_nullity: int
+    intersection_dimension: int
+    direct_sum: bool
+    euclidean_inner_product: float
+    inertia_inner_product: float
+    shared_lower_columns: tuple[int, ...]
+    shared_upper_columns: tuple[int, ...]
+    shared_column_direct_sum: bool
+
+
+@dataclass(frozen=True)
+class ClosureProblem:
+    """One perturbed one-foot inference, with the closure residual it absorbs."""
+
+    plate_under: str
+    inferred_foot: str
+    measured_wrench: tuple[float, ...]
+    plate_wrench: tuple[float, ...]
+    inferred_wrench: tuple[float, ...]
+    true_inferred_wrench: tuple[float, ...]
+    origin_residual: tuple[float, ...]
+    inferred_position: tuple[float, ...]
+    measured_position: tuple[float, ...]
