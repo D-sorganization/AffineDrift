@@ -54,5 +54,5 @@ def test_public_critique_markdown_has_unique_descriptions() -> None:
 def test_about_source_uses_explicit_em_dash_in_raw_html_copy() -> None:
     about = (ROOT_DIR / "pages" / "about.qmd").read_text(encoding="utf-8")
 
-    assert "active control—the namesake" in about
-    assert "active control---the namesake" not in about
+    assert "control-affine model—where" in about
+    assert "control-affine model---where" not in about
