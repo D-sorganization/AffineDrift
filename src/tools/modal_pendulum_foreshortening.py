@@ -63,6 +63,19 @@ def foreshortening_inertia_coefficients(
 CROSS_MASS_ETA2, MODAL_MASS_ETA2 = foreshortening_inertia_coefficients(LENGTH, DENSITY, HEAD_MASS)
 
 
+def omitted_quartic_pivot_coefficient() -> float:
+    """Return C for the pivot inertia ``C η⁴`` left out of ``mass``.
+
+    Axial foreshortening is proportional to η², and its square adds this
+    rotational inertia. The published model stops at η², so ``velocity_bias``
+    does not include the Christoffel load of this term.
+    """
+    return 4.0 * (
+        DENSITY / (_SHAFT_MODAL_DENOMINATOR * LENGTH)
+        + HEAD_MASS / (_HEAD_MODAL_DENOMINATOR * LENGTH**2)
+    )
+
+
 def phi(arc: float) -> float:
     """Return the trial shape value φ(s)."""
     return (arc / LENGTH) ** 2
@@ -80,22 +93,29 @@ def body_point(arc: float, eta: float) -> np.ndarray:
 
 
 def mass(eta: float) -> np.ndarray:
-    """Return the Hessian of the foreshortened planar kinetic energy."""
+    """Return the Hessian of the foreshortened planar kinetic energy.
+
+    Inertia corrections are kept through η². The placement integral also
+    contains a quartic pivot term from squaring axial foreshortening; that
+    term is outside this model and is not added to the bias alone.
+    """
     inertial = J0 - GEOMETRIC_STIFFENING_RATIO * A * eta**2
     cross = B + CROSS_MASS_ETA2 * eta**2
     modal = A + MODAL_MASS_ETA2 * eta**2
     return np.array([[inertial, cross], [cross, modal]])
 
 
+def _inertia_eta_derivative(eta: float) -> np.ndarray:
+    """Return ∂M/∂η for the published quadratic foreshortening inertia."""
+    cross_slope = 2.0 * CROSS_MASS_ETA2 * eta
+    modal_slope = 2.0 * MODAL_MASS_ETA2 * eta
+    spin_slope = -2.0 * GEOMETRIC_STIFFENING_RATIO * A * eta
+    return np.array([[spin_slope, cross_slope], [cross_slope, modal_slope]])
+
+
 def mass_rate(eta: float, modal_rate: float) -> np.ndarray:
     """Return η̇ times the partial derivative of the inertia matrix."""
-    scale = modal_rate
-    return scale * np.array(
-        [
-            [-2.0 * GEOMETRIC_STIFFENING_RATIO * A * eta, 2.0 * CROSS_MASS_ETA2 * eta],
-            [2.0 * CROSS_MASS_ETA2 * eta, 2.0 * MODAL_MASS_ETA2 * eta],
-        ]
-    )
+    return modal_rate * _inertia_eta_derivative(eta)
 
 
 def potential(theta: float, eta: float) -> float:
@@ -111,17 +131,28 @@ def gradient(theta: float, eta: float) -> np.ndarray:
 
 
 def velocity_bias(theta: float, eta: float, theta_rate: float, modal_rate: float) -> np.ndarray:
-    """Return Christoffel velocity loads through quadratic foreshortening."""
-    coupling = -2.0 * GEOMETRIC_STIFFENING_RATIO * A * eta * theta_rate * modal_rate
-    modal_drag = 2.0 * CROSS_MASS_ETA2 * eta * modal_rate**2
-    quadratic_coupling = 0.0236165869 * eta**2 * theta_rate * modal_rate
-    centrifugal = GEOMETRIC_STIFFENING_RATIO * A * eta * theta_rate**2
-    centrifugal_quadratic = -0.0118053739 * eta**2 * theta_rate**2
-    modal_normal = MODAL_MASS_ETA2 * eta * modal_rate**2
+    """Return the Christoffel bias of ``mass`` for coordinate rates.
+
+    Inertia depends only on η, so ``theta`` does not enter. The load is
+    ``Ṁ v − (0, ½ vᵀ ∂M/∂η v)``, which is the bias of the displayed mass
+    matrix and satisfies ``v · h = ½ v · Ṁ v``. Rate products that are not
+    derivatives of ``mass`` are omitted; they would source or sink power
+    outside the actuator and damper ports.
+    """
+    _ = theta
+    partial = _inertia_eta_derivative(eta)
+    spin_slope = float(partial[0, 0])
+    cross_slope = float(partial[0, 1])
+    modal_slope = float(partial[1, 1])
+    metric_power = 0.5 * (
+        spin_slope * theta_rate**2
+        + 2.0 * cross_slope * theta_rate * modal_rate
+        + modal_slope * modal_rate**2
+    )
     return np.array(
         [
-            coupling + modal_drag + quadratic_coupling,
-            centrifugal + centrifugal_quadratic + modal_normal,
+            modal_rate * (spin_slope * theta_rate + cross_slope * modal_rate),
+            modal_rate * (cross_slope * theta_rate + modal_slope * modal_rate) - metric_power,
         ]
     )
 

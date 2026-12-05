@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5896 · Convention Order and Protocol Repairs
+
+- **State:** in_review
+- **Owner:** d-sorggeneralagent
+- **Issue:** #5896
+- **Branch:** cursor/conventions-order-repairs-3c40
+- **PR:** #5898
+- **Paths:** pages/upstreamdrift-conventions.qmd, pages/upstreamdrift-engine-protocol.qmd
+- **Started:** 2026-12-05
+- **Last verified:** 2026-12-05 (`aee036eb`; collated from changes/5896-convention-repairs.md)
+- **Summary:** Repair base-velocity order, camera extrinsic name, and engine-protocol table leaks.
+- **Next step:** CI green on this head. Do not arm.
+
 ### DL-#5923 · Correct the Roberts 2001 Bibliography Note so It Records the Perception Comparison.
 
 - **State:** in_review
@@ -273,12 +286,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** d-sorggeneralagent
 - **Issue:** #5932
 - **Branch:** docs/ad-dec8-owner-decision-sheet
-- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936, #5963
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936, #5963, #5965
 - **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
 - **Started:** 2026-12-04
-- **Last verified:** 2026-12-05 (`c15ee628`; collated from changes/5932-gmb01-aba-gravity.md)
+- **Last verified:** 2026-12-05 (`486563d5`; collated from changes/5932-derive-the-modal-pendulum-velocity-bias.md)
 - **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
-- **Next step:** Independent exact-head review. Leave the rest of #5932 open.
+- **Next step:** Independent exact-head review, then merge.
 
 ### DL-#5295 · Remove Dead Pr-Body-Lint Reusable Caller From Public AffineDrift
 

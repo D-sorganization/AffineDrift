@@ -292,7 +292,7 @@ $$
 \end{aligned}
 $$ {#eq-pendulum_flex_block}
 
-The $\dot\eta^2$ loads are not modal damping: they follow from $\partial B/\partial\eta$ and $\partial A/\partial\eta$ in the configuration-dependent inertia, the same Christoffel structure as in @eq-appendix_eom. The reference implementation assembles the complete bias in `velocity_bias`.
+The $\dot\eta^2$ loads are not modal damping: they follow from $\partial B/\partial\eta$ and $\partial A/\partial\eta$ in the configuration-dependent inertia, the same Christoffel structure as in @eq-appendix_eom. `velocity_bias` assembles exactly this displayed bias, so $v\cdot h=\tfrac12 v\cdot\dot M v$. Squaring axial foreshortening also produces a quartic pivot inertia $C\eta^4$; that term is outside this model, and a velocity load with no matching mass derivative is not added on its own.
 
 The complete lower equation is therefore
 
