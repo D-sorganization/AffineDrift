@@ -126,15 +126,10 @@ jobs:
         run: black --check --line-length 100 .
 
       - run: pip install mypy types-PyYAML types-requests
-      - name: Verify frontend asset sync
-        # _site/ HTML is not committed (issue #1419, #4597); sync mirrors inside _site/
-        # are rebuilt by Quarto at deploy time. Skip here if _site/ is absent.
-        run: |
-          if [ -d "_site" ] && [ -f "_site/index.html" ]; then
-            python3 scripts/sync_frontend_assets.py --check
-          else
-            echo "_site/ not present (expected: built by deploy workflow). Skipping frontend asset sync."
-          fi
+      # Wave-1 gate retirement (RM #3125): "Verify frontend asset sync" was an
+      # always-skip stub — _site/ HTML is never committed (issues #1419,
+      # #4597), so its guard could not execute here. The real check stays
+      # post-render in deploy-website.yml.
       - name: Verify Quarto Render Coverage
         run: python3 scripts/check_quarto_render_coverage.py
       - name: Verify Programming Companion Catalog Is Current
@@ -414,37 +409,11 @@ jobs:
       - name: Verify Code Quality
         run: python3 -m src.tools.code_quality_check
 
-      - name: Verify Site Health (Broken Links Blocking)
-        # _site/ HTML is not committed (issue #1419, #4597); site health runs in
-        # deploy-website.yml after Quarto renders the site. This step will always
-        # skip in ci-standard.yml because _site/index.html is never present here —
-        # that is intentional and expected. The check runs post-deploy instead.
-        run: |
-          if [ -f "_site/index.html" ]; then
-            python3 -m src.tools.check_site_health --fail-on broken
-          else
-            echo "_site/ HTML not present (expected: built by deploy workflow). Skipping site health check."
-          fi
-
-      # FIX: Run Python-based MATLAB Quality Check (Works without License)
-      # Non-blocking: Script not present in all repos
-      - name: MATLAB Quality Check
-        continue-on-error: true
-        run: |
-          if [ -f "src/tools/matlab_utilities/scripts/matlab_quality_check.py" ]; then
-            python3 src/tools/matlab_utilities/scripts/matlab_quality_check.py --output-format text > matlab_quality_report.txt
-            cat matlab_quality_report.txt
-          else
-            echo "MATLAB quality check script not found, skipping..."
-          fi
-
-      - name: Upload MATLAB Report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: matlab-quality-report
-          path: matlab_quality_report.txt
-
+      # Wave-1 gate retirement (RM #3125): the always-skip Site Health stub
+      # and the advisory MATLAB check/report pair are removed. A
+      # continue-on-error step can never fail the build, so the MATLAB steps
+      # had no enforcement at all; the license-free static checker module
+      # remains available locally (src/tools/matlab_utilities/).
       - name: Readability Check (Advisory)
         # WEB-12.5: Flesch-Kincaid grade level for lay blocks, summary-plain,
         # and hub pages against the WEB-12.1 threshold. Non-blocking until
@@ -674,13 +643,9 @@ jobs:
           pip install --no-cache-dir -r requirements.txt
           echo "$RUNNER_TEMP/ci-venv/bin" >> "$GITHUB_PATH"
 
-      - name: Reject Raw Merge Conflict Markers
-        run: |
-          MARKER="<<<<<<< HEAD"
-          if grep -rne "$MARKER" . --exclude-dir=.git --exclude-dir=.github; then
-            echo "::error::Raw git merge conflict markers found!"
-            exit 1
-          fi
+      # Wave-1 gate retirement (RM #3125): duplicate "Reject Raw Merge
+      # Conflict Markers" removed — the static-checks lane already blocks on
+      # the identical grep within the same workflow run.
 
       - name: Install System Dependencies
         if: steps.e2e_changes.outputs.run == 'true'
@@ -904,25 +869,8 @@ jobs:
           npm run lint:css
           npm run lint:html
 
-  # =============================================================================
-  # MATLAB TESTS - COMMENTED OUT BY DEFAULT
-  # =============================================================================
-  # This job requires a MATLAB license which is NOT available in GitHub CI.
-  # DO NOT uncomment unless you have configured MATLAB licensing for your CI.
-  # To enable: remove the comment markers below and configure matlab-actions.
-  # Users with local MATLAB can run: matlab/run_all.m for equivalent tests.
-  # =============================================================================
-  # matlab-tests:
-  #   needs: [pick-runner, quality-gate]
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: matlab-actions/setup-matlab@v2
-  #     - uses: matlab-actions/run-command@v2
-  #       with:
-  #         command: |
-  #           addpath('matlab');
-  #           run_all
+  # Wave-1 gate retirement (RM #3125): the disabled MATLAB job block was
+  # removed as dead code (AGENTS.md §5m); git history keeps the recipe.
 
   # Cost optimization enforced
 
