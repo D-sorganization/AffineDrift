@@ -1,0 +1,181 @@
+{
+  "issue": 5969,
+  "epic": 5968,
+  "rows": [
+    {
+      "frame": "3d",
+      "configuration": "no_grf",
+      "unknowns": 12,
+      "ne_rank": 6,
+      "observation_rank": 0,
+      "reduction": 0,
+      "nullity": 6,
+      "redundant_checks": 0,
+      "measured_channels": 0
+    },
+    {
+      "frame": "3d",
+      "configuration": "single_plate",
+      "unknowns": 12,
+      "ne_rank": 6,
+      "observation_rank": 6,
+      "reduction": 0,
+      "nullity": 6,
+      "redundant_checks": 6,
+      "measured_channels": 6
+    },
+    {
+      "frame": "3d",
+      "configuration": "dual_plate",
+      "unknowns": 12,
+      "ne_rank": 6,
+      "observation_rank": 12,
+      "reduction": 6,
+      "nullity": 0,
+      "redundant_checks": 6,
+      "measured_channels": 12
+    },
+    {
+      "frame": "3d",
+      "configuration": "one_foot_plate",
+      "unknowns": 12,
+      "ne_rank": 6,
+      "observation_rank": 6,
+      "reduction": 6,
+      "nullity": 0,
+      "redundant_checks": 0,
+      "measured_channels": 6
+    },
+    {
+      "frame": "planar",
+      "configuration": "no_grf",
+      "unknowns": 6,
+      "ne_rank": 3,
+      "observation_rank": 0,
+      "reduction": 0,
+      "nullity": 3,
+      "redundant_checks": 0,
+      "measured_channels": 0
+    },
+    {
+      "frame": "planar",
+      "configuration": "single_plate",
+      "unknowns": 6,
+      "ne_rank": 3,
+      "observation_rank": 3,
+      "reduction": 0,
+      "nullity": 3,
+      "redundant_checks": 3,
+      "measured_channels": 3
+    },
+    {
+      "frame": "planar",
+      "configuration": "dual_plate",
+      "unknowns": 6,
+      "ne_rank": 3,
+      "observation_rank": 6,
+      "reduction": 3,
+      "nullity": 0,
+      "redundant_checks": 3,
+      "measured_channels": 6
+    },
+    {
+      "frame": "planar",
+      "configuration": "one_foot_plate",
+      "unknowns": 6,
+      "ne_rank": 3,
+      "observation_rank": 3,
+      "reduction": 3,
+      "nullity": 0,
+      "redundant_checks": 0,
+      "measured_channels": 3
+    }
+  ],
+  "decoupling": {
+    "lower_columns": [
+      0,
+      1,
+      2
+    ],
+    "upper_columns": [
+      3,
+      4,
+      5
+    ],
+    "lower_nullity": 1,
+    "upper_nullity": 1,
+    "combined_nullity": 2,
+    "intersection_dimension": 0,
+    "direct_sum": true,
+    "euclidean_inner_product": 0.0,
+    "inertia_inner_product": -0.5,
+    "shared_lower_columns": [
+      0,
+      1,
+      2
+    ],
+    "shared_upper_columns": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "shared_column_direct_sum": false
+  },
+  "detectors": [
+    {
+      "residual": "vertical",
+      "plate_under": "lead",
+      "inferred_foot": "trail",
+      "leak_exact": true,
+      "fz_nonnegative": false,
+      "cop_inside": false,
+      "friction_cone": false
+    },
+    {
+      "residual": "vertical",
+      "plate_under": "trail",
+      "inferred_foot": "lead",
+      "leak_exact": true,
+      "fz_nonnegative": true,
+      "cop_inside": true,
+      "friction_cone": true
+    },
+    {
+      "residual": "shear",
+      "plate_under": "lead",
+      "inferred_foot": "trail",
+      "leak_exact": true,
+      "fz_nonnegative": true,
+      "cop_inside": true,
+      "friction_cone": false
+    },
+    {
+      "residual": "shear",
+      "plate_under": "trail",
+      "inferred_foot": "lead",
+      "leak_exact": true,
+      "fz_nonnegative": true,
+      "cop_inside": true,
+      "friction_cone": true
+    },
+    {
+      "residual": "moment",
+      "plate_under": "lead",
+      "inferred_foot": "trail",
+      "leak_exact": true,
+      "fz_nonnegative": true,
+      "cop_inside": false,
+      "friction_cone": true
+    },
+    {
+      "residual": "moment",
+      "plate_under": "trail",
+      "inferred_foot": "lead",
+      "leak_exact": true,
+      "fz_nonnegative": true,
+      "cop_inside": true,
+      "friction_cone": true
+    }
+  ]
+}
