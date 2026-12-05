@@ -205,28 +205,28 @@ Finite channel work is $W_j=\int u_j(t)y_j(t)\,dt$. Along one recorded trajector
 
 ### Reaction Forces Depend on the Input
 
-For a stationary holonomic constraint $\phi(q)=0$ with full-row-rank $J=\partial\phi/\partial q$, admissible velocities satisfy $Jv=0$ and accelerations satisfy $J\dot v=-\kappa$, where $\kappa=\dot Jv$. The configuration manifold is a set of positions; its tangent space is the allowed velocity space at one position. Accelerations form an affine set because of the curvature term. General rolling constraints need not integrate to a configuration equation and must not be classified as holonomic without checking integrability.
+For a stationary holonomic constraint $\phi(q)=0$ with full-row-rank $J_c=\partial\phi/\partial q$, admissible velocities satisfy $J_cv=0$ and accelerations satisfy $J_c\dot v=-\gamma$, where $\gamma=\dot J_cv$. The configuration manifold is a set of positions; its tangent space is the allowed velocity space at one position. Accelerations form an affine set because of the curvature term. General rolling constraints need not integrate to a configuration equation and must not be classified as holonomic without checking integrability.
 
 Use the reaction convention
 $$
-M\dot v=r+Bu+J^T\lambda,\qquad r=Q_e-c-\nabla U-Dv.
+M\dot v=r+Bu+J_c^T\lambda,\qquad r=Q_e-c-\nabla U-Dv.
 $$
 Together with the acceleration constraint this is the regular saddle-point system
 $$
-\begin{bmatrix}M&-J^T\\J&0\end{bmatrix}
+\begin{bmatrix}M&-J_c^T\\J_c&0\end{bmatrix}
 \begin{bmatrix}\dot v\\\lambda\end{bmatrix}
-=\begin{bmatrix}r+Bu\\-\kappa\end{bmatrix}.
+=\begin{bmatrix}r+Bu\\-\gamma\end{bmatrix}.
 $$
-Let $W=JM^{-1}J^T$ and $P=I-M^{-1}J^TW^{-1}J$. The solution is
+Let $K_c=J_cM^{-1}J_c^T$ be the constraint inverse inertia and $\Pi_M=I-M^{-1}J_c^TK_c^{-1}J_c$. The solution is
 $$
-\dot v=PM^{-1}r-M^{-1}J^TW^{-1}\kappa+PM^{-1}Bu,
+\dot v=\Pi_MM^{-1}r-M^{-1}J_c^TK_c^{-1}\gamma+\Pi_MM^{-1}Bu,
 $$
 $$
-\lambda=-W^{-1}\left(\kappa+JM^{-1}r+JM^{-1}Bu\right).
+\lambda=-K_c^{-1}\left(\gamma+J_cM^{-1}r+J_cM^{-1}Bu\right).
 $$
-Thus the constrained acceleration remains affine in effort, but its slope is $PM^{-1}B$, and its anchor includes curvature. The reactions vary with $u$. Holding their values fixed while changing effort generally violates the constraint. $P$ is a projection orthogonal in the mass metric, not necessarily in the Euclidean metric. Per [NOTATION.md](../../../NOTATION.md), the same idempotent projector is written $\Pi_M$ when contrasting it with the constrained acceleration operator $\mathcal{H}_M:=\Pi_M M^{-1}$ used in induced-acceleration ledgers ([Induced Acceleration, Chapter 3b](ch03b_induced_acceleration_biomechanics.html)).
+Thus the constrained acceleration remains affine in effort, but its slope is $\Pi_MM^{-1}B$, and its anchor includes curvature. The reactions vary with $u$. Holding their values fixed while changing effort generally violates the constraint. $\Pi_M$ is a projection orthogonal in the mass metric, not necessarily in the Euclidean metric. Per [NOTATION.md](../../../NOTATION.md), $\Pi_M$ is the same matrix as the velocity projector $P_v$ of Chapter 9 and is distinct from the constrained acceleration operator $\mathcal{H}_M:=\Pi_M M^{-1}$ used in induced-acceleration ledgers ([Induced Acceleration, Chapter 3b](ch03b_induced_acceleration_biomechanics.html)).
 
-For a particle of mass $m$ constrained to a circle of radius $R$, take $\phi=(q^Tq-R^2)/2$. Then $J=q^T$ and $\kappa=v^Tv$. At $q=(R,0)$ with tangential speed $s$, the radial acceleration must be $-s^2/R$, even with zero applied force. An additional radial force changes the reaction; an additional tangential force changes the tangential acceleration. This elementary example makes both the offset and the input-dependent reaction visible.
+For a particle of mass $m$ constrained to a circle of radius $R$, take $\phi=(q^Tq-R^2)/2$. Then $J_c=q^T$ and $\gamma=v^Tv$. At $q=(R,0)$ with tangential speed $s$, the radial acceleration must be $-s^2/R$, even with zero applied force. An additional radial force changes the reaction; an additional tangential force changes the tangential acceleration. This elementary example makes both the offset and the input-dependent reaction visible.
 
 ### Reduced Coordinates and Contact Feasibility
 
@@ -236,7 +236,7 @@ $$
 $$
 Dropping $\dot Nw$ removes the geometry-induced acceleration. An arbitrary null-space basis for a velocity constraint may instead define quasi-velocities; it does not automatically define integrable coordinates $z$.
 
-Stationary ideal reactions have zero total power because $\lambda^TJv=0$. For $\phi(q,t)=0$, the velocity condition is $Jv=-\phi_t$, so reaction power is $-\lambda^T\phi_t$: a moving boundary can supply or absorb energy. Its acceleration equation also needs the corresponding time derivatives.
+Stationary ideal reactions have zero total power because $\lambda^TJ_cv=0$. For $\phi(q,t)=0$, the velocity condition is $J_cv=-\phi_t$, so reaction power is $-\lambda^T\phi_t$: a moving boundary can supply or absorb energy. Its acceleration equation also needs the corresponding time derivatives.
 
 Ground contact adds inequalities: a normal reaction cannot pull a unilateral surface together, and tangential reactions must satisfy the selected friction law. The affine expression is usable only while its solved reactions remain admissible in the assumed mode. Lift-off, slip, impact, or a change of constraint rank requires the appropriate new equations. A golf swing model with permanently fixed feet must justify that assumption over the analyzed interval; the projection is not a substitute for that check.
 

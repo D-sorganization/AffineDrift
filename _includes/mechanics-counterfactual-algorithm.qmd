@@ -4,15 +4,23 @@ Use the same model, parameter set, generalized-coordinate convention and
 external loads for each paired evaluation. Record whether constraints are
 eliminated or enforced, and what the force output actually measures.
 
-1. At each measured or simulated state, compute $M$, $h$, and the applied
-   generalized load $\tau_{\mathrm{ID}}=M\dot v+h$.
-2. Form pointwise ZTCF drift $a_{\mathrm{ZTCF}}=-M^{-1}h(z,v)$ and pointwise
-   ZVCF control $a_{\mathrm{ZVCF}}=M^{-1}\tau_{\mathrm{ID}}$ under the stated
-   ZVCF protocol (zero velocity and no gravity in the control operand). Verify
-   $\dot v=a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}$ within declared tolerances.
-3. Optionally evaluate the zero-velocity baseline $h_0=h(z,0)$ and report
-   $-h_0$ or holding load $h_0$ with its sign convention. Do not label that
-   baseline as ZVCF control.
+1. At each measured or simulated state $(q,v)$, form $M(q)$, actuation map
+   $B(q)$, autonomous load $f_0(q,v) = -C(q,v)v - g(q) - k(q) - D(q)v + p$,
+   and active constraint terms $(J, \dot J v, \beta)$ to build
+   $W = J M^{-1} J^{\mathsf T}$, $P_c = I - J^{\mathsf T} W^+ J M^{-1}$, and
+   $H = M^{-1} P_c$ (reducing to $H = M^{-1}$ when unconstrained).
+2. Form pointwise ZTCF drift (`ztcf/1`)
+   $a_{\mathrm{ZTCF}} = H f_0(q,v) - M^{-1} J^{\mathsf T} W^+(\dot J v + \beta)$
+   and canonical pointwise ZVCF control (`zvcf/2`) via the direct operator
+   $a_{\mathrm{ZVCF}} = H B \tau$ or the same-branch difference
+   $a(q,v,\tau) - a(q,v,0)$ (zeroing velocity and gravity alone does not
+   isolate `zvcf/2` when $k(q)$, $p$, or constraints are present). Verify
+   $a_{\mathrm{full}} = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$ to machine
+   precision.
+3. Optionally evaluate the zero-velocity baseline `zvbl/1` ($a(q,0,0)$) and
+   control-preserved `zvcp/1` ($a(q,0,\tau) = a_{\mathrm{ZVBL}} + a_{\mathrm{ZVCF}}$).
+   Do not label `zvbl/1` (or read-only legacy `zvcf/1`) as canonical ZVCF
+   control.
 4. For reaction forces, solve the constraint/reaction equations twice at the
    **same state**, once with the declared input and once without it. Compare
    homologous outputs in the same frame and at the same reference point.
@@ -22,16 +30,15 @@ eliminated or enforced, and what the force output actually measures.
    at every actual sample produces pointwise samples or short branches, not
    one forward trajectory.
 
-Conceptually, the force bookkeeping is:
+Conceptually, the counterfactual bookkeeping is:
 
 ```text
-for each actual sample (z, v, tau):
-    M = inertia(z)
-    h = bias_load(z, v)
-    ztcf_accel = solve(M, -h)              # drift, u = 0
-    zvcf_accel = solve(M, tau)             # control, ZVCF protocol
-    check(acceleration == ztcf_accel + zvcf_accel)
-    zero_velocity_baseline = -bias_load(z, zero_velocity)
+for each actual sample (q, v, tau):
+    H = constrained_accel_operator(M, J)   # M^{-1} P_c; reduces to M^{-1} unconstrained
+    ztcf_accel = a(q, v, 0)                # ztcf/1 drift: H f_0 - M^{-1} J^T W^+ (Jdot v + beta)
+    zvcf_accel = H @ (B @ tau)             # zvcf/2 control (or same-branch a(q, v, tau) - a(q, v, 0))
+    check(a_full == ztcf_accel + zvcf_accel)
+    zvbl_accel = a(q, 0, 0)                # zvbl/1 static baseline (not zvcf/2)
 
 forward_ztcf = integrate(drift_field, initial_state, declared_horizon)
 ```

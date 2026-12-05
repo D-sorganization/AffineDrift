@@ -111,17 +111,28 @@ by itself establish site- or equipment-level transport.
 
 ## Hierarchical Uncertainty and Calibration
 
-The report gives participant-weighted error bounds rather than pretending every
-trial is independent. A future measured analysis must predeclare its hierarchical
-model or cluster-resampling unit and propagate measurement, parameter, model,
-event-time, and sampling uncertainty separately.
+The report distinguishes row-weighted trial `mean_error` from
+`equal_participant_mean_error` (which differ whenever trial counts vary across
+participants) and reports `observed_participant_mean_error_range` as a
+**descriptive observed range of participant mean errors** (min to max across
+observed participants). That range is descriptive only — it is **not** a
+confidence interval, uncertainty bound, or inferential interval on unobserved
+trials or participants. For statistical mean-bias inference, the evaluator
+requires at least five participant clusters before computing a two-sided 95%
+participant-cluster Student-$t$ interval on the equal-participant mean error;
+on the two-participant manufactured test fixture, statistical mean-bias
+inference is therefore classified as **unavailable** rather than inferring
+"null" from whether the sample range crosses zero. A future measured analysis
+must predeclare its hierarchical model or cluster-resampling unit and propagate
+measurement, parameter, model, event-time, and sampling uncertainty separately.
 
 For the tiny manufactured test, ordinary linear calibration gives an intercept
-of 5.0 and slope of 0.5. The adverse slope is retained. Two synthetic records
-cannot qualify calibration, and the value is not a confidence interval or a
-golfer result. External validation should report calibration and error without
-refitting the locked model on the external outcome [@collins2015tripod;
-@vancalster2019calibration].
+of 5.0 and slope of 0.5, evaluated dynamically against the declared
+`[0.8, 1.2]` slope tolerance band around 1.0 (status: **negative**, below
+tolerance). Two synthetic records cannot qualify calibration, and the value is
+not a confidence interval or a golfer result. External validation should report
+calibration and error without refitting the locked model on the external
+outcome [@collins2015tripod; @vancalster2019calibration].
 
 ## Subgroup Performance and Suppression
 
@@ -158,8 +169,8 @@ registered here.
 ::: {.table-responsive}
 | Outcome | Status | Current Manufactured Finding |
 |---|---|---|
-| Calibration slope | **Negative** | 0.5, below the declared ideal of one; inadequate sample for qualification |
-| Participant-level mean bias | **Null** | The manufactured participant-level interval includes zero |
+| Calibration slope | **Negative** | 0.500 (intercept 5.000), below the declared `[0.8, 1.2]` tolerance around 1.0; inadequate sample for qualification |
+| Participant-level mean bias | **Unavailable** | Statistical inference requires at least 5 participant clusters (fixture has 2); descriptive equal-participant and row-weighted mean error is -2.500 with observed participant mean-error range `[-5.000, 0.000]` (not an uncertainty interval) |
 | External-site population validation | **Unavailable** | No measured, governed external dataset exists |
 | Causal effect | **Unavailable** | No intervention, identification assumptions, or approved participant study exists |
 :::

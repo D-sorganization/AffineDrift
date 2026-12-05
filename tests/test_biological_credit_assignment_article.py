@@ -24,7 +24,7 @@ DOUBLED_AUTHOR_CITE = re.compile(r"[A-Za-z.]\[@")
 CITE_KEY = re.compile(r"@([A-Za-z][\w:-]*\d\w*)")
 CAPTIONS = {
     "fig-architecture": (
-        "Closed-Loop Biological Credit Assignment Coupled to the " "Control-Affine Golf Swing Plant"
+        "Closed-Loop Biological Credit Assignment Coupled to the Control-Affine Golf Swing Plant"
     ),
     "fig-continual-learning": "Continual-Learning View of Golf Swing Retraining",
     "fig-temporal-windows": (
@@ -107,7 +107,14 @@ def test_session_length_comparison_is_a_prediction() -> None:
 
 
 def test_change_fragment_records_the_article() -> None:
-    """Each pull request ships its own change fragment."""
-    text = (REPO_ROOT / FRAGMENT).read_text(encoding="utf-8")
-    assert "issue: 4021" in text
-    assert "summary:" in text
+    """The article is recorded in its change fragment or, once collated, in DL/SPEC."""
+    fragment_path = REPO_ROOT / FRAGMENT
+    if fragment_path.is_file():
+        text = fragment_path.read_text(encoding="utf-8")
+        assert "issue: 4021" in text
+        assert "summary:" in text
+        return
+    dev_log = (REPO_ROOT / "docs/development/DEVELOPMENT_LOG.md").read_text(encoding="utf-8")
+    spec = (REPO_ROOT / "SPEC.md").read_text(encoding="utf-8")
+    assert "### DL-#4021 " in dev_log
+    assert "| #5920 |" in spec

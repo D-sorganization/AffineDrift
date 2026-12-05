@@ -154,22 +154,31 @@ def test_fragment_for_a_merged_pr_collates_into_shipped_not_active() -> None:
     next step writes a shipped change into Active. Both review bots rejected that
     output for DL-#5894 on the collation PR (#5914), and because the collator
     rebuilds its branch from main on every run, the branch fix only holds while
-    that review stands. This pins the fragment on main instead.
+    that review stands. Verify the fragment while it is pending and the
+    durable development-log entry after collation consumes the fragment.
     """
-    fragment = load_fragment(MERGED_FRAGMENT_SOURCE)
-    assert fragment.dl_state == "shipped"
-    assert not fragment.next_step
+    if MERGED_FRAGMENT_SOURCE.is_file():
+        fragment = load_fragment(MERGED_FRAGMENT_SOURCE)
+        assert fragment.dl_state == "shipped"
+        assert not fragment.next_step
+        text = apply_devlog_entry(
+            EMPTY_LOG,
+            fragment,
+            pr=5899,
+            today=date(2026, 11, 27),
+            sha=COLLATION_SHA,
+            source=f"changes/{MERGED_FRAGMENT_SOURCE.name}",
+        )
+    else:
+        text = (REPO_ROOT / DEVLOG_RELATIVE).read_text(encoding="utf-8")
 
-    text = apply_devlog_entry(
-        EMPTY_LOG,
-        fragment,
-        pr=5899,
-        today=date(2026, 11, 27),
-        sha=COLLATION_SHA,
-        source=f"changes/{MERGED_FRAGMENT_SOURCE.name}",
-    )
+    heading = "### DL-#5894 · "
     active, _, shipped = text.partition("## Shipped")
-    assert "DL-#5894" not in active
-    assert "DL-#5894" in shipped
-    assert "- **State:** shipped" in shipped
-    assert "- **Next step:** Shipped in PR #5899." in shipped
+    assert heading not in active
+    if heading not in shipped and not MERGED_FRAGMENT_SOURCE.is_file():
+        archive = (REPO_ROOT / DEVLOG_RELATIVE).with_name("DEVELOPMENT_LOG_ARCHIVE_2026.md")
+        shipped = archive.read_text(encoding="utf-8")
+    assert heading in shipped
+    entry = shipped.split(heading, maxsplit=1)[1].split("\n### ", maxsplit=1)[0]
+    assert "- **State:** shipped" in entry
+    assert "- **Next step:** Shipped in PR #5899." in entry
