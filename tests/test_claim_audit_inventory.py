@@ -611,6 +611,9 @@ def test_deferred_route_partition_is_exhaustive_and_exact() -> None:
     urdf_joint_map = _find_route(inventory, "/models/golf-urdf-joint-map.html")
     assert urdf_joint_map["status"] == "reviewed"
     assert urdf_joint_map["review"]["source_path"] == "models/golf-urdf-joint-map.qmd"
+    swing_funnels_ucm = _find_route(inventory, "/articles/swing-robust-funnels-ucm.html")
+    assert swing_funnels_ucm["status"] == "reviewed"
+    assert swing_funnels_ucm["review"]["source_path"] == "articles/swing-robust-funnels-ucm.qmd"
     assert len(deferred) + len(reviewed_completed_batches) == sum(
         DEFERRED_AUDIT_SCOPE_COUNTS.values()
     )
