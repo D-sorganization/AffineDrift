@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5968 · Add the First-Draft Article on Ground-Reaction Observability and Upper/Lower Closed-Loop Decoupling (Epic #5968 Track 1, Panel Th_A48f2b9c13c0).
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5968
+- **Branch:** docs/5968-grf-observability-loop-decoupling
+- **PR:** #5970
+- **Paths:** see #5970
+- **Started:** 2026-12-05
+- **Last verified:** 2026-12-05 (`e1288b38`; collated from changes/5968-add-the-first-draft-article-on-ground-re.md)
+- **Summary:** Add the first-draft article on ground-reaction observability and upper/lower closed-loop decoupling (Epic #5968 Track 1, panel th_a48f2b9c13c0).
+- **Next step:** Independent review; Track 2 golden test against the UpstreamDrift count modules; panel to confirm the corrected one-foot-plate redundancy cell.
+
 ### DL-#5896 · Convention Order and Protocol Repairs
 
 - **State:** in_review
