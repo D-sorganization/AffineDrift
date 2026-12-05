@@ -58,7 +58,7 @@ or backend is an optional extra, and a missing extra surfaces as an import or av
 | Pinocchio | `pin>=2.6.0,<5.0.0` plus `meshcat`, `pin-pink` ([L158][pyproject-extras]) | |
 | OpenSim | `opensim>=4.4.0,<5.0.0` ([L245][pyproject-extras]) | Experimental tier |
 | MyoSuite | `myosuite>=2.0.0`, `gymnasium>=0.29.0` ([L246][pyproject-extras]) | Experimental tier |
-| JaxSim | `jaxsim==0.9.0` ([L163][pyproject-extras]) | Linux-only per its [README][jaxsim-readme] |
+| `jaxsim` extra | `jaxsim==0.9.0` ([L163][pyproject-extras]) | Linux-only per its [README][jaxsim-readme] |
 | `mjx` backend | `mujoco-mjx`, `jax`, `jaxlib` ([L171][pyproject-extras]) | |
 | `mjwarp` backend | `mujoco-warp`, `warp-lang`; CUDA GPU ([L258][pyproject-extras]) | |
 | Pendulum, putting green | none beyond core | Analytical engines |
@@ -262,16 +262,8 @@ engine = OpenSimPhysicsEngine()
 engine.load_from_path("src/engines/physics_engines/opensim/models/golf_humanoid.osim")
 ```
 
-**JaxSim 0.9.0** ([dynamics][jax-dyn]) uses the SDF fixture to avoid a URDF-to-SDF
-conversion. Its free body has seven position entries and six velocity entries.
-The drift is `[0, 0, 0, 0, 0, -9.81]` in the floating-base velocity order.
-
-```python
-from src.engines.physics_engines.jaxsim import JaxSimBackend
-
-engine = JaxSimBackend()
-engine.load_from_path("tests/fixtures/jaxsim/single_link.sdf")
-```
+**JaxSim** was not verified at this pin. The optional extra is listed above; drift,
+control, and stepping claims for that backend are not recorded on this page.
 
 **Putting Green** ([dynamics][putt-dyn]) uses a flat surface by default and needs
 no model file. At 1 m/s along `x`, the drift is about `[-0.54936, 0]` m/s².
@@ -351,7 +343,7 @@ due to applied `tau`, with the contract `a_drift + a_control = a_full`
 | **MyoSuite** | `ctrl` zeroed, `sim.forward()`, returns `qacc`; `qfrc_applied` and `xfrc_applied` untouched ([L29-L45][myo-drift]) | **Yes**, same MuJoCo forward pass | Same as MuJoCo (read) | `M^-1 tau` with `tau` a generalized force `(n_v,)`, unrelated to the muscle `ctrl` ([L47-L60][myo-drift]) |
 | **Pendulum** | `-M^-1 (C v + g + d)` ([L243-L263][pend-dyn]) | N/A | **Yes**: viscous damping `d`, defaults 0.4 and 0.25 N·m·s/rad ([constants][pend-damp]) | `M^-1 tau` ([L265-L296][pend-dyn]) |
 | **Putting green** | Slope plus rolling friction acceleration ([L216-L220][putt-dyn]) | Rolling friction yes | Rolling friction | `tau / m` ([L222-L226][putt-dyn]) |
-| **JaxSim** | `M^-1 (-bias)` ([L390-L395][jax-dyn]) | Not read | Not read | `M^-1 tau`, `tau` shape `(6 + dofs,)` ([L397-L404][jax-dyn]) |
+| **JaxSim** | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin |
 | **Simscape adapter** | Raises `NotImplementedError` ([L702-L722][simscape-drift], [L1169-L1172][simscape-drift]) | N/A | N/A | Raises `NotImplementedError` |
 
 ### When Does `a_drift + a_control` Equal the Full Acceleration?
@@ -362,7 +354,7 @@ due to applied `tau`, with the contract `a_drift + a_control = a_full`
 | --- | --- | --- | --- |
 | **MuJoCo** `compute_control_acceleration` | **Exact by construction**: control is defined as `a_full(tau) - a_drift`. Run: residual 1.1e-14 with an active `connect` constraint | Not guaranteed with constraints or passive forces absent from `h`; equality holds when drift is `-M^-1 h` and control is `M^-1 tau`. The free-chain 3.6e-15 above compares the control term only | Read and run as labeled |
 | **MuJoCo** `compute_control_acceleration_at_state` | Not that identity: returns `M^-1 tau` at `q` with `v = 0`, even with constraints (run: 0.0 difference from `M^-1 tau`) | The sum matches `M^-1 (tau - h)` only when its drift equals `-M^-1 h`; this helper does not remove constraints or damping from drift | Read and run as labeled |
-| **Drake, Pinocchio, OpenSim, JaxSim, pendulum** | Algebraically `M^-1 (tau - bias)`, if `bias` is the same one used for drift | Equal | Read |
+| **Drake, Pinocchio, OpenSim, pendulum** | Algebraically `M^-1 (tau - bias)`, if `bias` is the same one used for drift | Equal | Read |
 | **MyoSuite** | **Not guaranteed**: drift comes from a constrained forward pass while control is the unconstrained `M^-1 tau`; no `a_full` is defined in the mixin | Not applicable | Read, not run |
 
 Two consequences follow. First, a MuJoCo drift on a model with a grip weld, ground contact or
@@ -405,7 +397,7 @@ control operand). The `PhysicsEngine` protocol still carries an older method nam
 some implementations retain model forces or constraints. Its output must not be called ZVCF on this site: it does not supply the control term required for
 $\ddot q \approx a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}$ under AffineDrift notation.
 
-## Integrator, Timestep, and Contact Defaults {#integrator-defaults}
+## Integrator and Timestep Defaults {#integrator-defaults}
 
 `step()` with no argument advances a different amount in each engine. Always pass `dt` explicitly when
 comparing engines or publishing trajectories.
@@ -415,13 +407,14 @@ comparing engines or publishing trajectories.
 | Suite constant | 0.001 s (`DEFAULT_TIME_STEP`) | Not applicable | [constants.py L99-L101][constants] |
 | MuJoCo | `model.opt.timestep` from the loaded MJCF; a given `dt` temporarily overrides it for one step | Whatever the MJCF sets. `generated/golfer.xml`: 0.002 s, `RK4` ([L4][golfer-xml]). `simple_pendulum.xml`: 0.01 s, no `integrator` attribute ([L3][pend-xml]), so the MuJoCo default applies (an external MuJoCo fact, not read in UpstreamDrift) | [step L226-L239][mj-step] |
 | Drake | `plant.time_step()`, which is the constructor argument `time_step`, default 0.001 s; passed to `AddMultibodyPlantSceneGraph`, so the plant is discrete | The code sets none; Drake's `Simulator` default applies via `AdvanceTo` | [L96-L111][drake-init], [L212-L221][drake-step] |
-| Pinocchio | `DEFAULT_TIME_STEP`, 0.001 s, a module constant (not per model) | `integrator` attribute defaults to `"rk4"`; `"semi_implicit"` (symplectic Euler) is the other option; per-call override with `step(dt, integrator=...)` | [L68-L69][pin-init], [L92-L104][pin-init], [L221-L248][pin-step] |
+| Pinocchio | `DEFAULT_TIME_STEP`, 0.001 s, a module constant (not per model) | `integrator` attribute defaults to `"rk4"`; `"semi_implicit"` (symplectic Euler) is the other option | `pinocchio_physics_engine.py` [L68-L104][pin-init], [L221-L248][pin-step] |
 | OpenSim | `_time_step = 0.01` s | `opensim.Manager.integrate`; integrator not set in this code | [L83][os-init], [L260-L278][os-step] |
 | MyoSuite | Ignored: a differing `dt` triggers a warning; the step is `env.step(action)`. `_dt` is 0.002 until a model loads, then `model.opt.timestep` | Environment-defined | [L27][myo-init], [L35-L58][myo-core], [L87][myo-init] |
 | Pendulum | 0.01 s | RK4 in `DoublePendulumDynamics.step` | [L134-L142][pend-step], [L506-L545][pend-damp] |
 | Putting green | `DT_S`, 0.002 s | No integration: trajectory planned once by `simulate_ball`, then sampled | [L125-L131][putt-step], [solver.py L90][putt-dt] |
-| JaxSim | `model.time_step` when present, else 0.0 | JaxSim `model.step` | [L241-L259][jax-step] |
 | `ode`, `mujoco`, `mjwarp`, `mjx` backends | None: `rollout(controls, horizon, dt)` takes `dt` | `ode`: analytical RK4 | [README L13-L30][sb-readme-map], [L55-L67][sb-readme-usage] |
+
+JaxSim's default step was not verified at this pin.
 
 ### Contact Parameters
 
@@ -452,7 +445,7 @@ MyoSuite's `get_capabilities` does not set `drift_acceleration`).
 | Pinocchio ([L149-L161][pin-caps]) | F | F | **N** | F | F | N | |
 | OpenSim ([L97-L131][os-caps]) | F | F | P | F | **P** | F | Muscle or torque control |
 | MyoSuite ([L73-L96][myo-caps]) | P | P | P | **N** | **N (unset)** | F | Activation-driven; contact step F |
-| JaxSim ([L450-L467][jax-caps]) | F | F | P | F | P | N | Parameter and state/control gradients F, trajectory optimization P |
+| JaxSim | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin |
 | Pendulum ([L83-L93][pend-caps]) | F | F | N | F | F | N | 2 DOF |
 | Putting green ([L93-L106][putt-caps]) | F | F | P | F | F | N | Contact step F, point-mass ball |
 | Simscape adapter ([L636-L641][simscape-caps]) | N | N | N | N | N | N | Drift and control raise `NotImplementedError` |
@@ -464,7 +457,7 @@ Decision guide, each line tied to the table or sections above:
 | Drift or control with ground contact, welds or grip constraints | MuJoCo | Only MuJoCo declares full contact forces together with a drift that includes constraints; know that its drift is not the rigid-body bias |
 | Drift as pure `M^-1 (-bias)` for cross-engine comparison | Drake or Pinocchio | Their drift path contains no contact, constraint or damping term |
 | Rigid-body dynamics without contact | Pinocchio | `contact_forces` is `NONE`; its drift is `aba` with zero torque |
-| Gradients, trajectory optimization | Drake (declared F); JaxSim for parameter gradients (declared F) | `get_capabilities` fields |
+| Gradients, trajectory optimization | Drake (declared F) | `get_capabilities` fields |
 | Muscle-driven models | OpenSim or MyoSuite | Only these declare `muscles=FULL`; OpenSim drift is `PARTIAL`, MyoSuite has no inverse dynamics and no declared drift |
 | Teaching, double pendulum | Pendulum engine or `ode` backend | No optional dependency; run in [Runnable Examples](#minimal-usage) |
 | Many parallel rollouts | `mjwarp` (non-differentiable) or `mjx` (differentiable) | Backend table below; a single 2-DOF rollout is slower on GPU per the backend README |
@@ -484,8 +477,8 @@ comparison with the code cited in the table above.
 
 | UpstreamDrift's docs say | The code at this commit says | What a reader should do |
 | --- | --- | --- |
-| Drift-control decomposition is "Pinocchio only" and induced acceleration is MuJoCo's "only implementation" ([L360-L362][cap-compliance], [L309-L310][cap-recommend]) | Refuted twice. Inside the same file, the matrix rows mark drift-control `Full` for all six engines ([L47][cap-row-f]) and induced acceleration `Full` for MuJoCo, Drake **and** Pinocchio ([L50][cap-row-h1]). Outside it, every engine but Simscape implements `compute_drift_acceleration` ([MuJoCo][mj-drift], [Drake][drake-drift], [Pinocchio][pin-drift], [OpenSim][os-drift], [MyoSuite][myo-drift], [JaxSim][jax-dyn]) | Treat those lines as superseded by the correction the file itself records at [L13-L19][cap-correction]; the compliance table was never brought in line with it. |
-| The runtime manifest declares `drift_acceleration` `FULL` for every engine except JaxSim ([L13-L19][cap-correction]) | The manifest is [`src/config/engine_capability_matrix.json`][cap-manifest], loaded by [`launcher.py` L244-L287][launcher-caps]. It records MyoSuite `partial` ([L152][manifest-myo]) and JaxSim `partial` ([L239][manifest-jax]). | The sentence is wrong about MyoSuite, and the next row shows it wrong about a seventh engine. |
+| Drift-control decomposition is "Pinocchio only" and induced acceleration is MuJoCo's "only implementation" ([L360-L362][cap-compliance], [L309-L310][cap-recommend]) | Refuted twice. Inside the same file, the matrix rows mark drift-control `Full` for all six engines ([L47][cap-row-f]) and induced acceleration `Full` for MuJoCo, Drake **and** Pinocchio ([L50][cap-row-h1]). Outside it, every engine but Simscape and JaxSim implements `compute_drift_acceleration` ([MuJoCo][mj-drift], [Drake][drake-drift], [Pinocchio][pin-drift], [OpenSim][os-drift], [MyoSuite][myo-drift]) | Treat those lines as superseded by the correction the file itself records at [L13-L19][cap-correction]; the compliance table was never brought in line with it. |
+| The runtime manifest declares `drift_acceleration` `FULL` for every engine except one ([L13-L19][cap-correction]) | The manifest is [`src/config/engine_capability_matrix.json`][cap-manifest], loaded by [`launcher.py` L244-L287][launcher-caps]. It records MyoSuite `partial` ([L152][manifest-myo]) and JaxSim `partial` ([L239][manifest-jax]). | The sentence is wrong about MyoSuite, and the next row shows it wrong about a seventh engine. |
 | The Simscape adapter is a skeleton that declares `NONE` and raises `NotImplementedError` ([L636-L641][simscape-caps], [L702-L709][simscape-drift]) | The manifest advertises Simscape `mass_matrix`, `jacobian`, `contact_forces`, `inverse_dynamics` and `drift_acceleration` all as `full` ([L167-L195][manifest-sim-block]) and lists it in `advertised_engines` ([L4-L11][manifest-adv]) | `GET /engines/capabilities` serves the manifest, not the adapter. Trust the code: drift and control on a Simscape model are unavailable through this protocol. |
 | Hill-type muscles are "MuJoCo-ONLY" ([L36][sel-muscles], [L53][sel-myosite]) | MyoSuite and OpenSim are the only engines declaring `muscles` `FULL`; MuJoCo declares `NONE` ([myo-caps], [os-caps], [mj-caps]) | The guide means the MuJoCo *family*, since MyoSuite is built on MuJoCo. Do not read it as MuJoCo's own `get_capabilities`. |
 | The suite reports spatial Jacobian rows `[angular; linear]` ([capabilities.py L28-L36][spatial-order]) | No profile in [the manifest][cap-manifest] sets `spatial_jacobian_order`, so [`launcher.py` L278][launcher-default] reports `translation_rotation` for all nine engines | The API's reported order is a fallback default, not a per-engine measurement. The Drake and OpenSim implementations themselves remain unread ([see below](#not-verified)). |
@@ -579,7 +572,8 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 - The `Checkpointable` signatures, the lower-body model `SPEC.md`, and the model inventory in
   `src/engines/model_inventory.py` were not read for this page.
 - Drake and OpenSim spatial-Jacobian row order was not read; the suite convention is `[angular; linear]`
-  ([capabilities.py L28-L36][spatial-order]) and MuJoCo, Pinocchio and JaxSim were read to follow it.
+  ([capabilities.py L28-L36][spatial-order]) and MuJoCo and Pinocchio were read to follow it.
+  JaxSim's Jacobian order was not verified at this pin.
   No manifest profile declares `spatial_jacobian_order`, so the capabilities API answers
   `translation_rotation` for all nine engines regardless of what their code returns
   ([launcher.py L278][launcher-default]).
@@ -600,8 +594,6 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 
 - [Programming Companion](../models/models.html) — artifact-pinned catalog boundary
 - [Models: Pendulum](../models/models-pendulum.html) — AffineDrift entry pointing at UpstreamDrift pendulum assets
-
-Refs #5620
 
 [pyproject-core]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/pyproject.toml#L33-L33
 [pyproject-extras]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/pyproject.toml#L149-L258

@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5923 · Correct the Roberts 2001 Bibliography Note so It Records the Perception Comparison.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5923
+- **Branch:** grok/w3-ad5923-roberts-note
+- **PR:** #5964
+- **Paths:** see #5964
+- **Started:** 2026-12-04
+- **Last verified:** 2026-12-04 (`d01e99aa`; collated from changes/5923-roberts-2001-note.md)
+- **Summary:** Correct the Roberts 2001 bibliography note so it records the perception comparison.
+- **Next step:** Merge this note fix and leave the unpublished Golfing Machine review draft untouched.
+
 ### DL-#5186 · Lie-Group SO(3) Trivialisations, Chart Checks, and Part-1 Prose.
 
 - **State:** in_review
@@ -260,12 +273,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** d-sorggeneralagent
 - **Issue:** #5932
 - **Branch:** docs/ad-dec8-owner-decision-sheet
-- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936, #5963
 - **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
 - **Started:** 2026-12-04
-- **Last verified:** 2026-12-04 (`0d7f2bb4`; collated from changes/5932-keep-the-actuation-map-in-the-unconstrai.md)
+- **Last verified:** 2026-12-05 (`c15ee628`; collated from changes/5932-gmb01-aba-gravity.md)
 - **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
-- **Next step:** Independent exact-head review. Leave auto-merge unarmed.
+- **Next step:** Independent exact-head review. Leave the rest of #5932 open.
 
 ### DL-#5295 · Remove Dead Pr-Body-Lint Reusable Caller From Public AffineDrift
 
@@ -2754,15 +2767,16 @@ Older entries live in `DEVELOPMENT_LOG_ARCHIVE_<year>.md`.
 
 - **State:** shipped
 - **Owner:** claude
-- **PR:** #4676
+- **PR:** #4676, #5961
 - **Issue:** #4547 (WEB-07.5)
 - **Branch:** `claude/issue-4547`
 - **Paths:** `scripts/check_bibliography_cross_file.py`, `tests/test_check_bibliography_cross_file.py`, `articles/The_Physics_of_Golf/golf_physics.bib` (metadata fix only).
 - **Started:** 2026-09-29
-- **Last verified:** 2026-09-29 (SELF: reworked after review blocked the original mechanical-merge draft. `python3 scripts/check_bibliography_cross_file.py` reports 163 keys shared across files, 0 disagreeing, 0 CI-flagged duplicate DOIs (82 raw shared-DOI groups exist pre-exemption, mostly legitimate per-book copies — see PR #4676 for the list); `pytest tests/test_check_bibliography_cross_file.py` 18/18; `python3 -m scripts.check_citation_resolution`, `python3 -m scripts.check_qmd_citation_keys`, and `scripts/check_latex_structure.py` (pre-existing, already CI-wired citation-resolution checks) all pass clean against the reverted tree; `ruff check .` and `black --check --line-length 100 .` clean.); metadata provenance `422f85b8b08c` (original entry, not a new scientific or CI validation)
+- **Last verified:** 2026-12-04 (`926d06e7`; collated from changes/4547-bib-case-collision-gate.md)
 - **Summary:** Reworked after review blocked the original mechanical dedupe: that merge broke the locked `proximal_distal_energy_transfer` article, touched an owner-sign-off-gated book audit ledger, deleted citation keys still in use, and silently renamed a key. All of that is reverted to `origin/main` byte-for-byte. What ships instead: `proximal_distal_energy_transfer/references.bib` added to `STANDALONE_LINKED` (it is `index.qmd`'s sole `bibliography:` override) and `clark2013whatever` fixed to the `@article`/*Behavioral and Brain Sciences*/Cambridge University Press record it actually is everywhere it appears. No new citation-resolution test was added: `scripts/check_citation_resolution.py`, `scripts/check_qmd_citation_keys.py`, and `scripts/check_latex_structure.py` already do exactly that (CI-gated, all currently passing), so writing a parallel implementation would have duplicated working infrastructure. The 82 raw duplicate-DOI groups the mechanical merge would have addressed are left in place; most are legitimate copies across `STANDALONE_LINKED` files, and the CI check does not flag any of them as violations.
 - **Next step:** Resolve duplicate bibliography keys/DOIs and verify rendered-citation equivalence without the reverted broad dedupe.
 - **Status checked:** 2026-10-17 (GitHub PR #4676 merged; docs/development/development-log-review-reconciliation-2026-10-17.md)
+
 ### DL-#4564 · Cross-Browser Coverage (Nightly Firefox/WebKit)
 
 - **State:** shipped
