@@ -1,0 +1,352 @@
+---
+title: "What Force Plates Can and Cannot See: Ground Reactions and the Two Closed Loops of the Golfer"
+subtitle: "Exact Counts for Single and Dual Plates, and Why the Feet Tell Us Nothing Direct About the Grip"
+description: "Counts the unknowns that ground-reaction measurements remove from golfer inverse dynamics, and proves that the foot loop and the two-hand grip loop decouple."
+author: "Dieter Olson"
+date: "2026-12-04"
+date-source: "initial-publication-record"
+date-modified: "2026-12-04"
+last-reviewed: "2026-12-04"
+canonical: "/articles/grf-observability-and-loop-decoupling.html"
+status: "experimental"
+draft: true
+draft-mode: unlinked
+audience-level: "advanced"
+evidence-rung: "mathematical-identity"
+summary-plain: "A golfer on two feet holding a club with two hands forms two closed loops. Each hides up to six unknown load components. Separate force plates under each foot reveal the foot loop completely. No force plate reveals how the two hands share the load on the club."
+abstract: "With exact kinematics and inertia, floating-base inverse dynamics leaves two families of undetermined loads: the differential wrench between the feet and the internal wrench between the hands. We count each family for full-wrench and point feet in three dimensions and in the plane, show which force-plate layouts remove which unknowns, and reconcile the counts with exact rank computations in UpstreamDrift. A two-line argument from disjoint Jacobian column support shows that the two families form a direct sum, so ground reactions carry no algebraic information about the grip."
+key-takeaways:
+  - "Whole-body Newton-Euler balance already fixes the total ground wrench; the lower-loop unknown is the differential wrench between the feet: up to 6 components in 3D and 3 in the plane."
+  - "One plate under both feet removes none of those unknowns and adds six residual checks; a plate under one foot removes all of them and adds no check; two plates do both."
+  - "The hand-to-hand internal wrench, up to 6 components, is invisible to every ground-reaction measurement; only grip instrumentation observes it."
+  - "The lower and upper null spaces form a direct sum because the two closure Jacobians have disjoint column support; friction, center-of-pressure and unilateral limits bound each family without reducing its dimension."
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: false
+categories:
+  - inverse-dynamics
+  - theory-core
+---
+
+## Three Questions About Force Plates
+
+Stand on a bathroom scale with your feet apart and try to slide them away from each other without moving.
+Your hip muscles work, the floor pushes back on each foot with an equal and opposite sideways force, and the scale reading does not change.
+Now squeeze a golf grip as if trying to stretch it between your hands.
+Your forearms work, and the scale again reads the same.
+Both are loads that circulate inside a closed loop of the body, and both are invisible to a single measurement of the total ground reaction.
+
+A golfer at address closes two such loops: pelvis, leg, ground, leg; and thorax, arm, club, arm.
+This article answers three questions about what ground-reaction force (GRF) data can determine in that structure, for a rigid multibody model with exactly known motion and inertia.
+
+**Question 1.** How many unknowns does each force-plate layout remove?
+Whole-body balance already determines the total ground wrench, so the lower-loop unknown is the *differential* wrench between the feet: 6 components in 3D and 3 in the plane, for feet that transmit a full wrench.
+One plate under both feet removes 0 of them.
+A plate under one foot, or one plate under each foot, removes all 6 (3).
+
+**Question 2.** Does GRF help globally, or only inside the lower loop?
+Both, but in different ways.
+A measured total ground wrench turns the six whole-body Newton--Euler equations into six redundant equations, equivalently an independent bottom-up estimate of the lumbosacral wrench.
+It contributes exactly zero direct observability of the hand-to-hand internal wrench.
+
+**Question 3.** Are the two loops coupled?
+No.
+The two closure Jacobians have disjoint column support, so the undetermined joint torques split as a direct sum $\mathcal N_{\mathrm{lower}}\oplus\mathcal N_{\mathrm{upper}}$.
+Internal loads in one loop give no algebraic information about the other.
+GRF helps the upper body only indirectly, through better whole-body kinematics and inertia.
+
+The counts and the decoupling statement were agreed by the fleet expert panel `th_a48f2b9c13c0`.
+One cell of the panel's table is corrected here: a plate under one foot leaves no redundant equations (@sec-channel-accounting).
+
+## Force Convention and What Inverse Dynamics Returns
+
+The counts below concern what remains unknown *after* inverse dynamics has done everything it can.
+The shared conventions are these.
+
+{{< include ../_includes/mechanics-inverse-dynamics.qmd >}}
+
+## Two Loops in One Balance {#sec-two-loops}
+
+Use relative joint coordinates on a tree rooted at the pelvis, and split the generalized velocity as $v=(v_b,v_L,v_T,v_U)$: the six-dimensional floating base, both legs, the trunk joints between pelvis and thorax, and both arms.
+The tree is cut at the feet and at the trail hand, and the cuts are restored by constraints.
+With the left-hand side $M\dot v+h$ of the convention above and joint-torque actuation $\bar B u=S^{\mathsf T}\tau$,
+
+$$
+M\dot v+h=S^{\mathsf T}\tau+J_L^{\mathsf T}\lambda_L+J_U^{\mathsf T}\lambda_U .
+$$ {#eq-grf_two_loop_balance}
+
+Here $S^{\mathsf T}$ embeds the joint torques $\tau=(\tau_L,\tau_T,\tau_U)$ and has zero base rows, since nothing actuates the pelvis relative to the world.
+The multiplier $\lambda_L=(w_1,w_2)$ stacks the wrenches the ground exerts on the two feet, and $\lambda_U$ is the wrench the grip closure exerts on the trail hand.
+This is the constrained form used in [the inverse-methods chapter](forward_dynamics_matching/05_inverse_methods.html) and derived geometrically in [the constrained-dynamics chapter](The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.html#sec-ch9-lagrangian) [@featherstone2008rigid; @murray1994mathematical].
+
+Each foot's velocity depends on the pelvis and on its own leg.
+The trail hand's pose *relative to the grip frame carried by the lead hand* depends only on the arm joints, because both arms hang from the thorax and any motion of the thorax carries both hands together.
+The Jacobians therefore have the block structure
+
+$$
+J_L=\begin{bmatrix}J_{Lb}&J_{LL}&0&0\end{bmatrix},\qquad
+J_U=\begin{bmatrix}0&0&0&J_{UU}\end{bmatrix}.
+$$ {#eq-grf_block_support}
+
+Reading @eq-grf_two_loop_balance one row block at a time gives the entire structure of the problem:
+
+$$
+\begin{aligned}
+(M\dot v+h)_b&=J_{Lb}^{\mathsf T}\lambda_L, &\quad (M\dot v+h)_T&=\tau_T,\\
+(M\dot v+h)_L&=\tau_L+J_{LL}^{\mathsf T}\lambda_L, &\quad (M\dot v+h)_U&=\tau_U+J_{UU}^{\mathsf T}\lambda_U .
+\end{aligned}
+$$ {#eq-grf_row_blocks}
+
+The base rows are the whole-body Newton--Euler equations: $J_{Lb}^{\mathsf T}\lambda_L$ is the total ground wrench referred to the pelvis origin.
+The trunk rows contain no multiplier at all.
+Trunk joint torques are determined by the motion with no force plate and no grip sensor, a point that matters in @sec-global.
+
+With measured motion the left-hand sides are known, and the unknowns are $x=(\tau,\lambda_L,\lambda_U)$.
+Two solutions differ by a null vector $(\delta\tau,\delta\lambda_L,\delta\lambda_U)$ of $A=[\,S^{\mathsf T}\ \ J_L^{\mathsf T}\ \ J_U^{\mathsf T}\,]$.
+The undetermined joint torques of loop $k\in\{L,U\}$ are the loads that the loop's reactions can produce on actuated coordinates alone:
+
+$$
+\dim\mathcal N_k=\dim\!\left(\operatorname{im}J_k^{\mathsf T}\cap\operatorname{im}S_k^{\mathsf T}\right)
+=\operatorname{rank}J_k-\operatorname{rank}J_{k,b}\le d ,
+$$ {#eq-grf_loop_dimension}
+
+where $J_{k,b}$ holds the base columns, $S_k^{\mathsf T}$ embeds the torques of the joints inside loop $k$, and $d=6$ in 3D or $d=3$ in the plane.
+The intersection says it in words: a reaction pattern is undetermined when the joints of its own loop can absorb it without loading the unactuated base.
+This is the same null-space bookkeeping as in [the constraint, task and input redundancy section](The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.html#sec-ch9-null-space), applied to reactions, and a positive dimension counts independent directions, not a number of solutions ([Degrees of Freedom and the Curse of Dimensionality](degrees-of-freedom-and-dimensionality.html#infinite-solution-sets-and-finite-search)).
+
+## Question 1: How Many Unknowns Does a Force Plate Remove? {#sec-counts}
+
+### The Unknown Is the Differential Wrench
+
+With two feet that each transmit a full wrench, $\lambda_L$ has $2d=12$ components in 3D.
+The six base rows of @eq-grf_row_blocks fix the total $w_1+w_2$, both referred to a common point.
+What remains is the family
+
+$$
+w_1\mapsto w_1+\delta w,\qquad w_2\mapsto w_2-\delta w,\qquad
+\delta\tau_L=-J_{LL}^{\mathsf T}\begin{bmatrix}\delta w\\-\delta w\end{bmatrix},
+$$ {#eq-grf_differential_family}
+
+with $\delta w$ any of $d$ components: 6 in 3D (three forces, three moments) and 3 in the plane (two forces, one moment).
+That is @eq-grf_loop_dimension with $\operatorname{rank}J_L=12$ and $\operatorname{rank}J_{Lb}=6$.
+Physically it is the scale experiment: push the feet apart, twist them against each other, or shift vertical load between them while the leg torques change to keep every segment's motion the same.
+
+### Channel Accounting {#sec-channel-accounting}
+
+A force-plate layout is a linear observation $E\lambda_L=g$.
+Let the columns of $N$ span the null vectors.
+Each independent row of $E$ is spent exactly once:
+
+$$
+\operatorname{rank}E=\underbrace{\operatorname{rank}(E_xN)}_{\text{unknowns removed}}
++\underbrace{\operatorname{rank}E-\operatorname{rank}(E_xN)}_{\text{redundant equations}},
+\qquad E_x=\begin{bmatrix}0&E&0\end{bmatrix}.
+$$ {#eq-grf_channel_accounting}
+
+A row combination that varies along the null family removes an unknown.
+One that is constant along it was already predicted by the model, so it becomes a residual check.
+The results for full-wrench feet, in 3D with the planar count in parentheses, are:
+
+| Force-Plate Layout | Lower-Loop Unknowns Left | Upper-Loop Unknowns Left | Redundant Equations |
+|---|---|---|---|
+| No force plate | 6 (3) | 6 (3) | 0 |
+| One plate under both feet (6D total) | 6 (3) | 6 (3) | 6 (3) |
+| One plate under one foot (6D) | 0 | 6 (3) | 0 |
+| Two plates, one per foot (12D) | 0 | 6 (3) | 6 (3) |
+
+: Unknown Load Components After Each Force-Plate Layout {#tbl-grf-headline}
+
+- **One plate under both feet** measures $w_1+w_2$, which the base rows already determine. It removes 0 of 6 unknowns and supplies 6 residual equations.
+- **One plate under one foot** measures $w_1$. Whole-body balance then gives $w_2$, and the lower loop closes: 6 of 6 removed (3 of 3 planar). All six channels were spent on unknowns, so no check remains. Any error in the measured motion or segment inertia passes straight into the inferred $w_2$.
+- **Two plates** measure $w_1$ and $w_2$: 6 unknowns removed and 6 residual equations, out of 12 channels.
+
+The upper-loop column never changes.
+That is the content of Questions 2 and 3.
+
+### Point Feet, Line Feet, and the UpstreamDrift Fixtures
+
+The count of 6 is an upper bound that belongs to full-wrench feet.
+If foot $i$ can transmit only a $c_i$-dimensional wrench space and the two feet together load the base with rank $r_b$, the lower-loop family has dimension $c_1+c_2-r_b$:
+
+| Foot Contact Model | $c_1+c_2$ | $r_b$ | Lower-Loop Unknowns |
+|---|---|---|---|
+| Full wrench per foot, 3D | 12 | 6 | 6 |
+| Two contact points per foot, 3D | 10 | 6 | 4 |
+| One contact point per foot, 3D | 6 | 5 | 1 |
+| Full wrench per foot, planar | 6 | 3 | 3 |
+| One contact point per foot, planar | 4 | 3 | 1 |
+
+: Lower-Loop Dimension by Foot Contact Model {#tbl-grf-foot-models}
+
+Two point feet cannot resist a moment about the line joining them, so $r_b=5$ and one whole-body equation contains no unknown at all.
+The single remaining unknown is the squeeze along that line.
+
+UpstreamDrift pins these numbers by exact rational arithmetic.
+[`spatial_counts.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/docs/research/loop_nullspace/derivations/spatial_counts.py) builds a floating root with two seven-joint arms welded to a club and point feet fixed to the root.
+[`lower_body_counts.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/docs/research/loop_nullspace/derivations/lower_body_counts.py) then evaluates $\operatorname{rank}(E_xN)$ for a set of ground-reaction selectors.
+Its free nullity is 7 with one point per foot ($6$ grip $+\,1$ foot squeeze) and 12 with two points per foot ($6$ grip $+\,6$ contact).
+
+| Selector | Removed (One Point per Foot) | Nullity Left of 7 | Removed (Two Points per Foot) | Nullity Left of 12 |
+|---|---|---|---|---|
+| `net_wrench` | 0 | 7 | 0 | 12 |
+| `normal_load_per_foot` | 0 | 7 | 1 | 11 |
+| `force_per_foot` | 1 | 6 | 3 | 9 |
+| `all_point_forces` | 1 | 6 | 6 | 6 |
+| `vertical_per_foot` | 0 | 7 | 1 | 11 |
+| `vertical_per_foot_sensing_depth` | 1 | 6 | 3 | 9 |
+
+: Exact Nullity Reductions in the UpstreamDrift Lower-Body Fixture {#tbl-grf-fixture}
+
+Three readings reconcile this table with @tbl-grf-headline.
+
+1. `net_wrench` removes nothing in either variant. That is the single-plate row.
+2. With one point per foot, a per-foot force measurement removes the one squeeze unknown, the point-foot version of "dual plates close the lower loop". With two points per foot the six contact unknowns are four between the feet ($10-6$, the line-foot row above) and one squeeze inside each foot. A per-foot six-component plate removes the four; evaluated on the same null basis for this article, it leaves a nullity of 8. The two squeezes inside the rigid feet load no joint.
+3. No selector takes the nullity below 6, even one that reads every contact force. The six that remain are the grip loop.
+
+The fixture freezes the legs, so its contact family is a multiplier gauge that changes no joint torque (`gauge_total_fg_free` is 1 or 6, while the attainable torque variation stays 6).
+Articulated legs convert the same family into undetermined leg torques through @eq-grf_differential_family.
+A sufficient condition for all six to appear as torques is six or more joints per leg; with fewer leg joints part of the family stays a pure reaction gauge.
+The vertical-cell rows carry a practical warning: a plate that senses only vertical load sees none of the point-foot squeeze when its sensing plane passes through the contacts, and sees it through a shear lever when the plane lies below them.
+
+The same restriction logic applies to the grip.
+[`restriction_counts.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/docs/research/loop_nullspace/derivations/restriction_counts.py) keeps only the closure rows a looser hand--club joint can transmit, and the upper-loop count falls from 6 (`WELD6`) to 5 (`SHAFT_FREE5`, no twist moment about the shaft) to 3 (`BALL3`) in every base and foot variant.
+All of these are instances of the bound in @eq-grf_loop_dimension.
+
+## Question 2: A Global Benefit and a Blind Spot {#sec-global}
+
+### Six Redundant Equations
+
+Cut the body at the lumbosacral joint.
+The net wrench across the cut can be computed two ways:
+
+- **Top-down**, from the motion of everything above the cut: thorax, head, arms and club, with gravity and any declared aerodynamic load.
+- **Bottom-up**, from the motion of the pelvis and legs together with the *total* ground wrench.
+
+Without a force plate only the top-down route exists.
+With one, the difference between the two routes is the six-component whole-body residual of the base rows in @eq-grf_row_blocks.
+These are the six redundant equations of @tbl-grf-headline, and "an independent bottom-up estimate of the lumbosacral wrench" is the same statement viewed at the cut.
+
+This benefit is global in the sense that every segment's mass, center of mass and acceleration enters the residual.
+The residuals can expose a wrong body mass, a plate misalignment or a timing offset, and a residual-reduction step can use them to adjust kinematics or a few well-excited inertial parameter combinations, subject to the cautions in [the inverse-methods chapter](forward_dynamics_matching/05_inverse_methods.html) and the plate-handling rules in [the measurement chapter](forward_dynamics_matching/04_measurements.html) [@winter2009biomechanics].
+
+Two details follow from the algebra.
+The bottom-up route needs only the total wrench, because the differential family cancels at the pelvis; a single plate under both feet delivers the whole global benefit.
+A plate under one foot delivers none of it, since its channels were all spent closing the lower loop.
+
+### What the Residuals Cannot Reach
+
+The six residual equations contain $\lambda_U$ nowhere.
+This is Newton's third law rather than a modelling artifact: the total ground wrench equals the rate of change of whole-body momentum minus weight, and equal and opposite loads between the hands change neither.
+The arms-plus-club subsystem transmits to the thorax a net wrench fixed by its own motion, however the two hands share it.
+The upper-loop column of @tbl-grf-headline is therefore 6 (3) in every row.
+
+## The Same Structure at the Grip
+
+The shared treatment of the hand wrench states the upper-loop problem in club-centered terms.
+Its two-contact-point example, with one invisible squeeze along the line joining the points, is the grip counterpart of the point-foot row in @tbl-grf-foot-models.
+
+{{< include ../_includes/mechanics-wrench-inference.qmd >}}
+
+UpstreamDrift audits both grip cases.
+[`bilateral_wrench_identifiability.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/scripts/research/proximal_distal_energy/bilateral_wrench_identifiability.py) maps two point forces, or two full hand wrenches, to the net club wrench; the null spaces have dimension 1 and 6, the same pair as point and full-wrench feet.
+[`two_arm_closed_loop.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/scripts/research/proximal_distal_energy/two_arm_closed_loop.py) is the planar counterpart: two pinned hands give four multipliers against three club equations, and the model reports the hand forces in resultant and internal coordinates.
+
+## Question 3: Why the Two Loops Decouple {#sec-decoupling}
+
+### A Two-Line Proof
+
+**Claim.** The undetermined joint torques satisfy $\mathcal N=\mathcal N_{\mathrm{lower}}\oplus\mathcal N_{\mathrm{upper}}$, with $\dim\mathcal N\le 6+6$ in 3D and $3+3$ in the plane.
+
+**Proof.** A null vector satisfies $S^{\mathsf T}\delta\tau=-J_L^{\mathsf T}\delta\lambda_L-J_U^{\mathsf T}\delta\lambda_U$.
+*Line 1.* By the disjoint Jacobian column support in @eq-grf_block_support, $J_L^{\mathsf T}\delta\lambda_L$ is nonzero only in the base and leg rows and $J_U^{\mathsf T}\delta\lambda_U$ only in the arm rows, so the equation separates into
+
+$$
+J_{Lb}^{\mathsf T}\delta\lambda_L=0,\qquad
+\delta\tau_L=-J_{LL}^{\mathsf T}\delta\lambda_L,\qquad
+\delta\tau_T=0,\qquad
+\delta\tau_U=-J_{UU}^{\mathsf T}\delta\lambda_U .
+$$ {#eq-grf_null_split}
+
+*Line 2.* The lower solutions have $\delta\tau$ supported on leg joints and the upper solutions on arm joints; the two sets of coordinates share no element, so the subspaces meet only at zero and their dimensions add. $\blacksquare$
+
+The trunk torque is the same in every solution.
+The trunk is the determinate bridge between two indeterminate loops.
+Changing how many trunk coordinates the model carries, as UpstreamDrift's [coupled-versus-free lumbar--thoracic decision](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/docs/adr/0059-trunk-lumbar-thoracic-coupled-by-default.md) does, changes how the lumbosacral wrench projects onto trunk torques and leaves $\mathcal N_{\mathrm{lower}}\oplus\mathcal N_{\mathrm{upper}}$ unchanged.
+
+### Why "Disjoint Support" and Not "Orthogonal"
+
+Joint torques are covectors, and orthogonality needs a metric.
+In the Euclidean metric on relative joint torques the two subspaces happen to be orthogonal, but under the inverse-mass-matrix metric natural to generalized loads, which couples leg and arm coordinates through the pelvis and trunk, they generally are not.
+The direct sum is the coordinate-independent statement.
+Disjoint column support is how it appears in relative coordinates below the common ancestor of each loop, and it identifies the structural reason: no coordinate enters both closure conditions.
+
+### No Algebraic Information Crosses the Trunk
+
+Any ground observation has the form $E_x=[\,0\ \ E\ \ 0\,]$.
+On an upper null vector, $\delta\lambda_L=0$, so $E_x$ returns zero.
+In the language of [the identifiability chapter](forward_dynamics_matching/15_identifiability.html), the sensitivity of every GRF channel to every upper-loop coordinate is an exactly zero column, a structural failure that more trials of the same measurement cannot repair.
+The converse also holds: an instrumented grip that reads $\lambda_U$ says nothing about how the feet share the ground load.
+Learning that a golfer squeezes the grip harder tells us, through these equations, nothing about the hip torques, and the reverse.
+
+### Inequalities Bound the Family Without Shrinking Its Dimension
+
+Real contact is not bilateral.
+Each foot needs $F_z>0$, a tangential force inside the friction cone, a center of pressure inside its support area, and a bounded free moment, as described in [the ground-contact section](The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.html#sec-ch9-grf).
+These are inequalities on $\lambda_L$.
+Intersected with the six-dimensional family of @eq-grf_differential_family they give a convex set that is still six-dimensional whenever it has an interior.
+The vertical load on one foot, for example, is confined to the interval between zero and the total vertical force: a bounded range rather than a line, but not a value.
+
+Two consequences are useful.
+The bounds are informative, and reporting the feasible range of a leg torque is a legitimate result where a single pseudoinverse value is not.
+The family collapses only at the boundary: when one foot is unloaded its entire wrench is forced to zero, the loop opens, and the remaining foot carries the total wrench that whole-body balance already determines.
+The bounds also factor.
+Foot inequalities involve only $\lambda_L$ and grip limits only $\lambda_U$, so the feasible set is a product of a lower and an upper set, and the decoupling survives.
+
+### How GRF Helps the Upper Body Indirectly
+
+Every solution is a particular solution plus a null vector.
+GRF acts on the first term only.
+
+- **Sharper net loads.** The six residuals constrain whole-body kinematics and inertia, which include the arm and club segments. Better accelerations and mass properties reduce the uncertainty of the net shoulder loads and the net club wrench.
+- **A boundary check.** The bottom-up lumbosacral wrench cross-checks the top-down chain that begins at the club.
+- **Statistical association.** Across swings or golfers, foot loading and grip loading may be correlated, and a prior or a learned model can exploit that. This is information about a population or a strategy; a different golfer, or the same golfer on a different day, can break the association without violating any equation here.
+
+None of these reduces $\dim\mathcal N_{\mathrm{upper}}$.
+
+## Assumptions and Verification Status
+
+The counts hold for a rigid multibody model at a regular configuration with exactly known motion, inertia and declared external loads.
+The headline values of 6 and 3 are upper bounds under three assumptions: enough leg joints for the foot family to appear as torques, a rigid two-hand grasp, and both feet in bilateral contact.
+The following change the structure, not just the numbers:
+
+- **A third closure across the trunk**, such as a hand on the thigh or the club grounded at address, adds a Jacobian whose columns span both regions; the support is no longer disjoint.
+- **Muscles that span both regions.** The decoupling concerns joint torques. Muscle-level redundancy is a separate null space, discussed in [the inverse-methods chapter](forward_dynamics_matching/05_inverse_methods.html), and a muscle crossing from pelvis to arm couples the regions at that level.
+- **Compliance** in the grip, shaft or soft tissue makes internal loads change deformation. That can create a kinematic signature of grip squeeze, but still no ground-reaction signature.
+- **Noise.** Structural counts describe the limit of vanishing measurement error; practical identifiability depends on conditioning, synchronization and filtering.
+
+On evidence: @tbl-grf-fixture and the grip restriction counts were obtained by running the linked UpstreamDrift modules at the pinned commit.
+The articulated-leg entries of @tbl-grf-headline and @tbl-grf-foot-models follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and were confirmed for this draft by a generic-rank numerical check; the governed golden test that imports the UpstreamDrift modules directly is a separate work item of this article's epic and has not yet been run.
+This article reports no measured ground-reaction magnitudes.
+Empirical GRF claims in the series are governed by UpstreamDrift's [`grf_source_reconciliation.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/scripts/research/proximal_distal_energy/grf_source_reconciliation.py) register.
+
+## In Plain Language
+
+Two people carry a table.
+Nobody needs a scale to know the total they lift; the table's weight and motion give that.
+What the motion cannot tell is how they share it, or whether they are also pushing against each other through the table.
+Put a scale under one carrier and the sharing is known.
+A golfer has this problem twice: once between the feet through the ground, once between the hands through the club.
+Force plates are scales under the feet.
+They can settle the first question completely and leave the second untouched, because nothing the hands do to each other through the club changes what the ground must supply.
+
+## Related Articles
+
+- [Degrees of Freedom and the Curse of Dimensionality](degrees-of-freedom-and-dimensionality.html)
+- [Parallel Mechanisms and Constrained Dynamics](The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.html)
+- [Measurement and Preprocessing for Dynamic Matching](forward_dynamics_matching/04_measurements.html)
+- [Inverse Kinematics and Inverse Dynamics as Baselines](forward_dynamics_matching/05_inverse_methods.html)
+- [Identifiability Before Dimension Selection](forward_dynamics_matching/15_identifiability.html)
+- [Inference From Inverse Dynamics](inverse-dynamics-inference.html)
+- [After One Solution](after-one-solution-null-space-exploration.html)
