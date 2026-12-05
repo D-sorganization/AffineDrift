@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,18 @@ def test_upstream_modules_are_linked_by_commit(parts: Parts) -> None:
     assert all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in refs), refs
     for module in UPSTREAM_MODULES:
         assert f"/{module})" in body, module
+
+
+def test_upstream_commits_are_companion_pins(parts: Parts) -> None:
+    """Every full UpstreamDrift blob SHA cited here is a companion pin."""
+    _, body = parts
+    refs = set(re.findall(UD_BLOB, body))
+    document = json.loads((REPO_ROOT / "data/companion/pins.json").read_text(encoding="utf-8"))
+    pins = document.get("pins")
+    assert isinstance(pins, list)
+    pinned = {str(pin.get("commit")) for pin in pins if isinstance(pin, dict)}
+    missing = sorted(refs - pinned)
+    assert not missing, missing
 
 
 def test_citations_resolve_in_bibliography(parts: Parts) -> None:
