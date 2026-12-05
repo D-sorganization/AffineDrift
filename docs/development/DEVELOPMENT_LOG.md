@@ -1548,6 +1548,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Shipped (Last 90 Days)
 
+### DL-#5978 · Update the About Page Author Bio to the Approved Technical-Hobbyist Version (Nesbit Removed; Links UpstreamDrift and AffineDrift).
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #5978
+- **Branch:** docs/5978-about-bio-technical-hobbyist
+- **PR:** #5979
+- **Paths:** see #5979
+- **Started:** 2026-12-05
+- **Last verified:** 2026-12-05 (`a58a41ec`; collated from changes/5978-update-the-about-page-author-bio-to-the.md)
+- **Summary:** Update the About page author bio to the approved technical-hobbyist version (Nesbit removed; links UpstreamDrift and AffineDrift).
+- **Next step:** Shipped in PR #5979.
+
 ### DL-#5916 · CF/CP WP-5: Reproducibility Bundle Schema (Schemas/Reproducibility-Bundle-V1.Schema.Json) and Standalone Offline Verifier (Scripts/verify_reproducibility_bundle.py) With Fail-Closed Integrity, Completeness, and Declared-Result Evidence Checks
 
 - **State:** shipped
