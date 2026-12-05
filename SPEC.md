@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-05 | #5979 | Update the About page author bio to the approved technical-hobbyist version (Nesbit removed; links UpstreamDrift and AffineDrift). |
 | 2026-12-05 | #5924 | Retire four provably inert CI Standard steps and pin the retired state with contract tests (Wave-1 gate audit, RM #3125 Day-3) |
 | 2026-12-05 | #5970 | Add the first-draft article on ground-reaction observability and upper/lower closed-loop decoupling (Epic #5968 Track 1, panel th_a48f2b9c13c0). |
 | 2026-12-05 | #5965 | Derive the modal-pendulum velocity bias from the published mass so high-spin power balance holds (TH-02). |
