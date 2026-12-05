@@ -12,7 +12,7 @@ CALCS_DIR = Path(__file__).resolve().parent
 if str(CALCS_DIR) not in sys.path:
     sys.path.insert(0, str(CALCS_DIR))
 
-from alpha_war_sensitivity_suite import (  # noqa: E402
+from alpha_war_sensitivity_suite import (  # noqa: E402 -- local import after sys.path insert
     run_study_1_grip_point_transport,
     run_study_2_couple_vs_sum_of_moments,
     run_study_3_frame_conventions,

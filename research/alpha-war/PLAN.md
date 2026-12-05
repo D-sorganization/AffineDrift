@@ -14,17 +14,19 @@ status: do-not-publish
 **Tone.** Neutral, educational, readable by a layperson, full mathematics in boxed derivations and appendices.
 
 ## Execution
-| Stage | Model (Antigravity on OGLaptop) | Output |
-|---|---|---|
-| 1. Corpus extraction | Gemini 3.8 Flash | `work/01_corpus_digest.md` |
-| 2. Reference gathering + claim matrix | Gemini 3.8 Flash | `work/02_references.md`, `work/03_claims.md` |
-| 3. Full synthesis, first pass | Gemini 4 Argon (High) | `draft/alpha-war-v0.md` |
-| 4. Calculations | UpstreamDrift tools (inverse dynamics, double-pendulum / grip couple decomposition) | `calcs/` |
-| 5. Panel review (4-seat) | after v0 is complete | `critiques/` |
+
+| Stage                                 | Model (Antigravity on OGLaptop)                                                     | Output                                       |
+| ------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1. Corpus extraction                  | Gemini 3.8 Flash                                                                    | `work/01_corpus_digest.md`                   |
+| 2. Reference gathering + claim matrix | Gemini 3.8 Flash                                                                    | `work/02_references.md`, `work/03_claims.md` |
+| 3. Full synthesis, first pass         | Gemini 4 Argon (High)                                                               | `draft/alpha-war-v0.md`                      |
+| 4. Calculations                       | UpstreamDrift tools (inverse dynamics, double-pendulum / grip couple decomposition) | `calcs/`                                     |
+| 5. Panel review (4-seat)              | after v0 is complete                                                                | `critiques/`                                 |
 
 Raw Facebook data stays local (git-excluded `corpus/`); only paraphrase and short attributed quotes enter the draft.
 
 ## Outline
+
 1. Problem statement: what "alpha torque" means and why it matters
 2. Definitions and coordinate frames (club, grip, functional swing plane; alpha/beta/gamma axes; sign conventions)
 3. Kinematics and kinetics: Newton–Euler for the club as a rigid body, grip force and couple, centripetal/"pull" contributions, energy and power flow

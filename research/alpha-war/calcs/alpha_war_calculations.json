@@ -5,18 +5,9 @@
       "time_s": 0.1933,
       "clubhead_speed_mph": 115.076918114863,
       "grip_separation_m": 0.0761974722699402,
-      "lead_force_axial_normal_n": [
-        -857.3001610053668,
-        89.06786465026454
-      ],
-      "trail_force_axial_normal_n": [
-        335.8399892043658,
-        -92.43923498841686
-      ],
-      "resultant_axial_normal_n": [
-        -521.460171801001,
-        -3.3713703381523175
-      ],
+      "lead_force_axial_normal_n": [-857.3001610053668, 89.06786465026454],
+      "trail_force_axial_normal_n": [335.8399892043658, -92.43923498841686],
+      "resultant_axial_normal_n": [-521.460171801001, -3.3713703381523175],
       "differential_normal_force_n": 90.75354981934069,
       "force_couple_about_mid_hands_nm": -6.915191095757849,
       "free_wrist_torque_sum_nm": -7.165377412425721,
@@ -78,18 +69,9 @@
       "time_s": 0.2151,
       "clubhead_speed_mph": 109.92133354975,
       "grip_separation_m": 0.07619674854685612,
-      "lead_force_axial_normal_n": [
-        -370.1665057093766,
-        228.57329326621732
-      ],
-      "trail_force_axial_normal_n": [
-        -97.83445835427524,
-        -259.52909874064284
-      ],
-      "resultant_axial_normal_n": [
-        -468.00096406365185,
-        -30.955805474425517
-      ],
+      "lead_force_axial_normal_n": [-370.1665057093766, 228.57329326621732],
+      "trail_force_axial_normal_n": [-97.83445835427524, -259.52909874064284],
+      "resultant_axial_normal_n": [-468.00096406365185, -30.955805474425517],
       "differential_normal_force_n": 244.05119600343008,
       "force_couple_about_mid_hands_nm": -18.59590761443286,
       "free_wrist_torque_sum_nm": -4.218858051730777,
@@ -149,18 +131,9 @@
     "analytical_driver_transport_cases": [
       {
         "case": "positive_moment_of_force_about_COM (R_y = -75 N, levering clubhead +54 Nm)",
-        "lead_force_n": [
-          -300.0,
-          172.47375328083987
-        ],
-        "trail_force_n": [
-          -120.0,
-          -247.47375328083987
-        ],
-        "resultant_force_n": [
-          -420.0,
-          -75.0
-        ],
+        "lead_force_n": [-300.0, 172.47375328083987],
+        "trail_force_n": [-120.0, -247.47375328083987],
+        "resultant_force_n": [-420.0, -75.0],
         "couple_about_mid_hands_nm": -15.999999999999998,
         "sign_flip_offset_from_mid_hands_m": 0.21333333333333332,
         "stations": [
@@ -198,18 +171,9 @@
       },
       {
         "case": "negative_moment_of_force_about_COM (R_y = +75 N, levering clubhead -54 Nm)",
-        "lead_force_n": [
-          -300.0,
-          247.47375328083987
-        ],
-        "trail_force_n": [
-          -120.0,
-          -172.47375328083987
-        ],
-        "resultant_force_n": [
-          -420.0,
-          75.0
-        ],
+        "lead_force_n": [-300.0, 247.47375328083987],
+        "trail_force_n": [-120.0, -172.47375328083987],
+        "resultant_force_n": [-420.0, 75.0],
         "couple_about_mid_hands_nm": -15.999999999999998,
         "sign_flip_offset_from_mid_hands_m": -0.21333333333333332,
         "stations": [
@@ -640,27 +604,16 @@
   },
   "study_5_closed_loop_and_identifiability": {
     "bilateral_point_force_map": {
-      "shape": [
-        6,
-        6
-      ],
+      "shape": [6, 6],
       "rank": 5,
       "nullity": 1,
       "condition_number": 26.24671916010499,
       "null_basis_vector": [
-        0.7071067811865475,
-        0.0,
-        0.0,
-        -0.7071067811865475,
-        0.0,
-        0.0
+        0.7071067811865475, 0.0, 0.0, -0.7071067811865475, 0.0, 0.0
       ]
     },
     "bilateral_full_wrench_map": {
-      "shape": [
-        6,
-        12
-      ],
+      "shape": [6, 12],
       "rank": 6,
       "nullity": 6,
       "condition_number": 1.0007255417945522
@@ -670,19 +623,10 @@
       "drift_only_force_moment_nm": -0.9290566967111971,
       "control_only_force_moment_nm": -1.437356093457086,
       "additivity_residual_nm": 0.0,
-      "drift_resultant_force_n": [
-        1.2182168140284704,
-        16.90992641850018
-      ],
-      "drift_differential_force_n": [
-        -5.726595089011491,
-        -9.372055421134645
-      ],
+      "drift_resultant_force_n": [1.2182168140284704, 16.90992641850018],
+      "drift_differential_force_n": [-5.726595089011491, -9.372055421134645],
       "zero_grip_separation_moment_nm": 0.0,
-      "club_position_m": [
-        0.0,
-        -0.5
-      ]
+      "club_position_m": [0.0, -0.5]
     }
   },
   "study_6_shaft_flex_contribution": {
