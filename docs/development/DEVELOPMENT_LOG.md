@@ -273,12 +273,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** d-sorggeneralagent
 - **Issue:** #5932
 - **Branch:** docs/ad-dec8-owner-decision-sheet
-- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936
+- **PR:** #5934, #5937, #5947, #5939, #5938, #5933, #5945, #5949, #5948, #5946, #5935, #5950, #5936, #5963
 - **Paths:** docs/development/ad-dec8-owner-decision-sheet-2026-12-02.md
 - **Started:** 2026-12-04
-- **Last verified:** 2026-12-04 (`0d7f2bb4`; collated from changes/5932-keep-the-actuation-map-in-the-unconstrai.md)
+- **Last verified:** 2026-12-05 (`c15ee628`; collated from changes/5932-gmb01-aba-gravity.md)
 - **Summary:** Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues.
-- **Next step:** Independent exact-head review. Leave auto-merge unarmed.
+- **Next step:** Independent exact-head review. Leave the rest of #5932 open.
 
 ### DL-#5295 · Remove Dead Pr-Body-Lint Reusable Caller From Public AffineDrift
 
