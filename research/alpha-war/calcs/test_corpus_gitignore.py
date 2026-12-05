@@ -28,7 +28,7 @@ class TestAlphaWarCorpusGitignore(unittest.TestCase):
         probe = CORPUS_DIR / ".keep"
         probe.write_text("", encoding="utf-8")
         try:
-            result = subprocess.run(  # noqa: S603 - fixed argv, no shell, no user input
+            result = subprocess.run(  # noqa: S603 -- fixed argv, no shell, no user input
                 [git, "check-ignore", "-q", str(probe.relative_to(REPO_ROOT))],
                 cwd=REPO_ROOT,
                 check=False,

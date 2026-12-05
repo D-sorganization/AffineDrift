@@ -11,7 +11,7 @@ ALPHA_WAR_DIR = CALCS_DIR.parent
 if str(CALCS_DIR) not in sys.path:
     sys.path.insert(0, str(CALCS_DIR))
 
-from alpha_war_hand_force_bounds import (  # noqa: E402
+from alpha_war_hand_force_bounds import (  # noqa: E402 -- local import after sys.path insert
     GRIP_SEPARATION_M,
     differential_force_y_from_force_couple,
     newtons_to_lbf,
