@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5896 · Convention Order and Protocol Repairs
+
+- **State:** in_review
+- **Owner:** d-sorggeneralagent
+- **Issue:** #5896
+- **Branch:** cursor/conventions-order-repairs-3c40
+- **PR:** #5898
+- **Paths:** pages/upstreamdrift-conventions.qmd, pages/upstreamdrift-engine-protocol.qmd
+- **Started:** 2026-12-05
+- **Last verified:** 2026-12-05 (`aee036eb`; collated from changes/5896-convention-repairs.md)
+- **Summary:** Repair base-velocity order, camera extrinsic name, and engine-protocol table leaks.
+- **Next step:** CI green on this head. Do not arm.
+
 ### DL-#5923 · Correct the Roberts 2001 Bibliography Note so It Records the Perception Comparison.
 
 - **State:** in_review

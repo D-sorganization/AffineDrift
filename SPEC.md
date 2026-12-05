@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-05 | #5898 | Repair base-velocity order, camera extrinsic name, and engine-protocol table leaks. |
 | 2026-12-05 | #5963 | Correct the printed fixed-base ABA gravity sign so algorithmic acceleration opposes physical gravity (GMB01). |
 | 2026-12-04 | #5964 | Correct the Roberts 2001 bibliography note so it records the perception comparison. |
 | 2026-12-04 | #5961 | Extend the bibliography cross-file gate to catch within-file duplicate keys and divergent case-folded key collisions, with the six verified existing collisions frozen as a shrink-only baseline. |
