@@ -55,8 +55,8 @@ test.describe("PR Smoke", () => {
     expect(response.ok()).toBeTruthy();
 
     const bodyText = await page.locator("body").innerText();
-    expect(bodyText).toContain("active control—the namesake");
-    expect(bodyText).not.toContain("active control---the namesake");
+    expect(bodyText).toContain("control-affine model—where");
+    expect(bodyText).not.toContain("control-affine model---where");
   });
 
   test("static assets load without errors", async ({ page }) => {

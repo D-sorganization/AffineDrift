@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5968 · Add the First-Draft Article on Ground-Reaction Observability and Upper/Lower Closed-Loop Decoupling (Epic #5968 Track 1, Panel Th_A48f2b9c13c0).
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5968
+- **Branch:** docs/5968-grf-observability-loop-decoupling
+- **PR:** #5970
+- **Paths:** see #5970
+- **Started:** 2026-12-05
+- **Last verified:** 2026-12-05 (`e1288b38`; collated from changes/5968-add-the-first-draft-article-on-ground-re.md)
+- **Summary:** Add the first-draft article on ground-reaction observability and upper/lower closed-loop decoupling (Epic #5968 Track 1, panel th_a48f2b9c13c0).
+- **Next step:** Independent review; Track 2 golden test against the UpstreamDrift count modules; panel to confirm the corrected one-foot-plate redundancy cell.
+
 ### DL-#5896 · Convention Order and Protocol Repairs
 
 - **State:** in_review
@@ -1430,10 +1443,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5116
 - **Branch:** fix/ci-render-cache-5116
-- **PR:** #5119
+- **PR:** #5119, #5924
 - **Paths:** .github/workflows/ci-standard.yml, scripts/quarto_cache_key.py, tests/test_quarto_cache_key.py, tests/test_deployment_integrity.py, docs/development/ci-profiles/render-cache-inputs-5116.md
 - **Started:** 2026-10-22
-- **Last verified:** 2026-10-22 (`295ff41e`; collated from changes/5116-render-cache-inputs.md)
+- **Last verified:** 2026-12-05 (`598c619b`; collated from changes/5116-retire-four-provably-inert-ci-standard-s.md)
 - **Summary:** Filter CI Render Cache Inputs Without Reducing Validation
 - **Next step:** Validate the source fix, merge through protected checks, then observe normal runs for seven days and at least ten eligible completions.
 
