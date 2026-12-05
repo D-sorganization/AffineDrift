@@ -28,6 +28,7 @@ from src.tools.modal_pendulum_foreshortening import (
     mass,
     mass_from_quadrature,
     mass_rate,
+    omitted_quartic_pivot_coefficient,
     potential,
     potential_from_quadrature,
     quadrature_nodes,
@@ -68,16 +69,37 @@ def test_published_flex_pendulum_equation_includes_mass_derivative_velocity_term
         assert snippet in text
 
 
+# Published TH-02 state: the retired eta-squared rate products left about -0.108 W here.
+_HIGH_SPIN_POWER_STATES = (
+    (0.2, 0.03, 45.0, 5.0),
+    (0.2, 0.03, 45.0, -5.0),
+)
+_POWER_BALANCE_ABS_TOLERANCE = 1e-8
+
+
 def test_leading_euler_lagrange_velocity_terms_match_mass_derivatives() -> None:
-    samples = [(0.4, 0.02, 8.0, -0.3), (-0.5, 0.02, 8.0, -0.3), (0.0, 0.03, 45.0, 0.0)]
+    samples = [
+        (0.4, 0.02, 8.0, -0.3),
+        (-0.5, 0.02, 8.0, -0.3),
+        (0.0, 0.03, 45.0, 0.0),
+        *_HIGH_SPIN_POWER_STATES,
+    ]
     for _theta, eta, theta_rate, modal_rate in samples:
         leading = _leading_foreshortening_velocity_bias(eta, theta_rate, modal_rate)
         reference = velocity_bias(_theta, eta, theta_rate, modal_rate)
-        np.testing.assert_allclose(leading, reference, atol=0.05)
+        np.testing.assert_allclose(leading, reference, atol=1e-9)
+
+
+def _velocity_load_from_quadrature(
+    theta: float, eta: float, theta_rate: float, modal_rate: float
+) -> np.ndarray:
+    nodes, weights = quadrature_nodes(12)
+    potential_gradient = _quadrature_gradient(theta, eta, nodes, weights)
+    full_bias = christoffel_bias_from_quadrature(theta, eta, theta_rate, modal_rate, nodes, weights)
+    return full_bias - potential_gradient
 
 
 def test_quadrature_bias_matches_declared_velocity_loads() -> None:
-    nodes, weights = quadrature_nodes(12)
     samples = [
         (0.4, 0.02, 8.0, -0.3),
         (-0.5, 0.02, 8.0, -0.3),
@@ -86,10 +108,27 @@ def test_quadrature_bias_matches_declared_velocity_loads() -> None:
     ]
     for theta, eta, theta_rate, modal_rate in samples:
         declared = velocity_bias(theta, eta, theta_rate, modal_rate)
-        reference = christoffel_bias_from_quadrature(
-            theta, eta, theta_rate, modal_rate, nodes, weights
-        ) - _quadrature_gradient(theta, eta, nodes, weights)
+        reference = _velocity_load_from_quadrature(theta, eta, theta_rate, modal_rate)
         np.testing.assert_allclose(declared, reference, atol=1.5e-2)
+
+
+def test_quadrature_gap_is_the_omitted_quartic_pivot_inertia() -> None:
+    """The placement integral keeps C η^4; the published mass stops at η^2.
+
+    The gap has to be that term's Christoffel load. The retired TH-02 rate
+    products were a different, power-violating guess.
+    """
+    theta, eta, theta_rate, modal_rate = _HIGH_SPIN_POWER_STATES[0]
+    declared = velocity_bias(theta, eta, theta_rate, modal_rate)
+    reference = _velocity_load_from_quadrature(theta, eta, theta_rate, modal_rate)
+    quartic = omitted_quartic_pivot_coefficient() * eta**3
+    omitted_bias = np.array(
+        [
+            4.0 * quartic * theta_rate * modal_rate,
+            -2.0 * quartic * theta_rate**2,
+        ]
+    )
+    np.testing.assert_allclose(reference - declared, omitted_bias, atol=1e-4)
 
 
 def _quadrature_gradient(
@@ -147,19 +186,34 @@ def test_inextensible_foreshortening_arc_residual_is_quartic() -> None:
     assert without_foreshortening > with_foreshortening * 5.0
 
 
-def test_velocity_terms_satisfy_the_mechanical_power_identity() -> None:
-    state = np.array([-0.5, 0.02, 8.0, -0.3])
+def _mechanical_power_residual(state: np.ndarray, torque: float) -> float:
+    """Return dE/dt minus actuator power and modal damping."""
     theta, eta, angular_rate, modal_rate = state
     velocity = state[2:]
-    torque = 1.3
     energy_rate = (
         velocity @ mass(eta) @ acceleration(state, torque)
         + 0.5 * velocity @ mass_rate(eta, modal_rate) @ velocity
         + gradient(theta, eta) @ velocity
     )
-    assert energy_rate == pytest.approx(
-        angular_rate * torque - DAMPING * modal_rate**2, rel=1e-4, abs=1e-4
-    )
+    return float(energy_rate - (angular_rate * torque - DAMPING * modal_rate**2))
+
+
+def test_velocity_terms_satisfy_the_mechanical_power_identity() -> None:
+    state = np.array([-0.5, 0.02, 8.0, -0.3])
+    assert _mechanical_power_residual(state, torque=1.3) == pytest.approx(0.0, rel=1e-4, abs=1e-4)
+
+
+def test_high_spin_bias_does_not_create_unaccounted_power() -> None:
+    """TH-02: v·h = ½ v·Ṁ v, including the state that used to leak ~0.1 W."""
+    torque = 1.3
+    for theta, eta, theta_rate, modal_rate in _HIGH_SPIN_POWER_STATES:
+        velocity = np.array([theta_rate, modal_rate])
+        bias_power = float(velocity @ velocity_bias(theta, eta, theta_rate, modal_rate))
+        metric_power = float(0.5 * velocity @ mass_rate(eta, modal_rate) @ velocity)
+        assert bias_power == pytest.approx(metric_power, abs=_POWER_BALANCE_ABS_TOLERANCE)
+        state = np.array([theta, eta, theta_rate, modal_rate])
+        residual = _mechanical_power_residual(state, torque)
+        assert residual == pytest.approx(0.0, abs=_POWER_BALANCE_ABS_TOLERANCE)
 
 
 def test_integrated_energy_matches_applied_work_and_dissipation() -> None:
