@@ -58,3 +58,22 @@ def test_protocol_states_that_shared_p3_tolerances_agree() -> None:
     """The doc-side and code-side tolerance lists must be reconciled metric by metric."""
     text = PROTOCOL.read_text(encoding="utf-8")
     assert "Only the code's ten keys are enforced" in text
+
+
+@pytest.mark.content_lint
+def test_protocol_keeps_pinned_jaxsim_drift_method() -> None:
+    """Pinned JaxSim drift must be cited, not described as missing.
+
+    UpstreamDrift ca9d8887 implements ``compute_drift_acceleration`` at
+    ``jaxsim_backend.py`` L390-L395. JaxSim table cells stay unlabeled.
+    """
+    text = " ".join(PROTOCOL.read_text(encoding="utf-8").split())
+    denied = "but Simscape and JaxSim implements `compute_drift_acceleration`"
+    cited = (
+        "every engine but Simscape implements `compute_drift_acceleration` "
+        "([MuJoCo][mj-drift], [Drake][drake-drift], [Pinocchio][pin-drift], "
+        "[OpenSim][os-drift], [MyoSuite][myo-drift], [JaxSim][jax-dyn])"
+    )
+    assert denied not in text
+    assert cited in text
+    assert "has no recorded run at this pin" in text

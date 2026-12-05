@@ -262,8 +262,9 @@ engine = OpenSimPhysicsEngine()
 engine.load_from_path("src/engines/physics_engines/opensim/models/golf_humanoid.osim")
 ```
 
-**JaxSim** was not verified at this pin. The optional extra is listed above; drift,
-control, and stepping claims for that backend are not recorded on this page.
+**JaxSim** has no recorded run at this pin. The optional extra is listed above.
+The pinned `compute_drift_acceleration` is cited with the other engines; no run,
+contact, or stepping result for that backend is recorded on this page.
 
 **Putting Green** ([dynamics][putt-dyn]) uses a flat surface by default and needs
 no model file. At 1 m/s along `x`, the drift is about `[-0.54936, 0]` m/s².
@@ -477,7 +478,7 @@ comparison with the code cited in the table above.
 
 | UpstreamDrift's docs say | The code at this commit says | What a reader should do |
 | --- | --- | --- |
-| Drift-control decomposition is "Pinocchio only" and induced acceleration is MuJoCo's "only implementation" ([L360-L362][cap-compliance], [L309-L310][cap-recommend]) | Refuted twice. Inside the same file, the matrix rows mark drift-control `Full` for all six engines ([L47][cap-row-f]) and induced acceleration `Full` for MuJoCo, Drake **and** Pinocchio ([L50][cap-row-h1]). Outside it, every engine but Simscape and JaxSim implements `compute_drift_acceleration` ([MuJoCo][mj-drift], [Drake][drake-drift], [Pinocchio][pin-drift], [OpenSim][os-drift], [MyoSuite][myo-drift]) | Treat those lines as superseded by the correction the file itself records at [L13-L19][cap-correction]; the compliance table was never brought in line with it. |
+| Drift-control decomposition is "Pinocchio only" and induced acceleration is MuJoCo's "only implementation" ([L360-L362][cap-compliance], [L309-L310][cap-recommend]) | Refuted twice. Inside the same file, the matrix rows mark drift-control `Full` for all six engines ([L47][cap-row-f]) and induced acceleration `Full` for MuJoCo, Drake **and** Pinocchio ([L50][cap-row-h1]). Outside it, every engine but Simscape implements `compute_drift_acceleration` ([MuJoCo][mj-drift], [Drake][drake-drift], [Pinocchio][pin-drift], [OpenSim][os-drift], [MyoSuite][myo-drift], [JaxSim][jax-dyn]) | Treat those lines as superseded by the correction the file itself records at [L13-L19][cap-correction]; the compliance table was never brought in line with it. |
 | The runtime manifest declares `drift_acceleration` `FULL` for every engine except one ([L13-L19][cap-correction]) | The manifest is [`src/config/engine_capability_matrix.json`][cap-manifest], loaded by [`launcher.py` L244-L287][launcher-caps]. It records MyoSuite `partial` ([L152][manifest-myo]) and JaxSim `partial` ([L239][manifest-jax]). | The sentence is wrong about MyoSuite, and the next row shows it wrong about a seventh engine. |
 | The Simscape adapter is a skeleton that declares `NONE` and raises `NotImplementedError` ([L636-L641][simscape-caps], [L702-L709][simscape-drift]) | The manifest advertises Simscape `mass_matrix`, `jacobian`, `contact_forces`, `inverse_dynamics` and `drift_acceleration` all as `full` ([L167-L195][manifest-sim-block]) and lists it in `advertised_engines` ([L4-L11][manifest-adv]) | `GET /engines/capabilities` serves the manifest, not the adapter. Trust the code: drift and control on a Simscape model are unavailable through this protocol. |
 | Hill-type muscles are "MuJoCo-ONLY" ([L36][sel-muscles], [L53][sel-myosite]) | MyoSuite and OpenSim are the only engines declaring `muscles` `FULL`; MuJoCo declares `NONE` ([myo-caps], [os-caps], [mj-caps]) | The guide means the MuJoCo *family*, since MyoSuite is built on MuJoCo. Do not read it as MuJoCo's own `get_capabilities`. |
