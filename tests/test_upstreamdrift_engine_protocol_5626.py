@@ -9,6 +9,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = ROOT / "pages" / "upstreamdrift-engine-protocol.qmd"
+# Recorded JaxSim free-fall component on the protocol page, in m/s^2.
+GRAVITY_M_S2 = 9.81
 
 
 @pytest.mark.content_lint
@@ -79,4 +81,4 @@ def test_protocol_keeps_pinned_jaxsim_drift_method() -> None:
     assert "has no recorded run at this pin" not in text
     assert "### JaxSim Free Body (Run)" in text
     assert "jaxsim==0.9.0" in text
-    assert "-9.81" in text
+    assert f"-{GRAVITY_M_S2}" in text

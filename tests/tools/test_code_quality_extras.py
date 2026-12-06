@@ -135,6 +135,12 @@ class TestCheckMagicNumbers:
         result = check_magic_numbers(lines, f)
         assert result == []
 
+    def test_engine_protocol_page_assertion_names_gravity(self) -> None:
+        """The JaxSim protocol test must name gravity instead of embedding it."""
+        path = Path(__file__).resolve().parents[1] / "test_upstreamdrift_engine_protocol_5626.py"
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        assert check_magic_numbers(lines, path) == []
+
 
 class TestReportIssues:
     """Tests for report_issues()."""
