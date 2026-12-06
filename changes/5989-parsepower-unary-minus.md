@@ -7,4 +7,4 @@ branch: "cursor-ad/5989-parsepower-unary-minus"
 paths: "src/tools/wrist_universal_joint/grip_angle_polynomial_evaluator.js, tests/grip-angle-polynomial-evaluator.test.js"
 ---
 
-Jest covers -2**2 and a parenthesized base through evaluatePolynomialExpression.
+Jest covers -2\*\*2 and a parenthesized base through evaluatePolynomialExpression.
