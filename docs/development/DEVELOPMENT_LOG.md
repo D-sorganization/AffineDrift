@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5400 · Add Figure 2 and Figure 4 With Propagated Bands and Tested Zero-Lag Filtering.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5400
+- **Branch:** agent-grok/5400-fig2-fig4
+- **PR:** #5987
+- **Paths:** see #5987
+- **Started:** 2026-12-06
+- **Last verified:** 2026-12-06 (`e3397bfd`; collated from changes/5400-add-figure-2-and-figure-4-with-propagate.md)
+- **Summary:** Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering.
+- **Next step:** Review the figure tests. Do not arm auto-merge.
+
 ### DL-#5989 · Bind Grip-Angle Unary Minus After Exponentiation so -2**2 Equals -4.
 
 - **State:** in_review
