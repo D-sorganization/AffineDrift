@@ -86,6 +86,58 @@ def test_fenced_tables_and_headings_are_skipped(fence: str) -> None:
     assert [entry.symbol for entry in parse(inline_code)] == ["v", "u"]  # not a GFM fence
 
 
+OVERLOAD = """\
+### R (Rotation, Resistance, Radius)
+
+| Context | Meaning | Type | Example |
+| --- | --- | --- | --- |
+| Electrical | Resistance | Scalar | R = V/I |
+"""
+#: Each Context-overload row in NOTATION.md. The glyph is the heading token.
+OVERLOAD_ROWS = (
+    ("F (Force, Frame, Frequency)", "F", "Dynamics chapter", "Force vector"),
+    ("F (Force, Frame, Frequency)", "F", "Coordinate systems", "Reference frame"),
+    ("F (Force, Frame, Frequency)", "F", "Signal processing", "Frequency"),
+    ("F (Force, Frame, Frequency)", "F", "Trajectory", "Frequency domain"),
+    ("R (Rotation, Resistance, Radius)", "R", "Rotation matrices", "Rotation matrix"),
+    ("R (Rotation, Resistance, Radius)", "R", "Electrical", "Resistance"),
+    ("R (Rotation, Resistance, Radius)", "R", "Geometry", "Radius"),
+    ("R (Rotation, Resistance, Radius)", "R", "Drag force", "Aerodynamic resistance"),
+    ("m (Mass, Meter)", "m", "Physics", "Mass"),
+    ("m (Mass, Meter)", "m", "Units", "Meter (SI length)"),
+    ("ω (Angular velocity, Frequency)", "ω", "Rotation", "Angular velocity"),
+    ("ω (Angular velocity, Frequency)", "ω", "Oscillation", "Angular frequency"),
+    ("ω (Angular velocity, Frequency)", "ω", "Signals", "Angular frequency"),
+    ("v (Velocity, Volt)", "v", "Kinematics", "Velocity"),
+    ("v (Velocity, Volt)", "v", "Electrical", "Voltage"),
+)
+
+
+def test_overload_row_rejects_an_empty_meaning() -> None:
+    text = "### F (Force)\n\n| Context | Meaning |\n| --- | --- |\n| Dynamics |  |\n"
+    with pytest.raises(ValueError, match="line 5: empty meaning cell"):
+        parse(text)
+
+
+def test_context_overload_row_uses_the_heading_glyph() -> None:
+    entries = parse(OVERLOAD)
+    assert [
+        (entry.symbol, entry.columns["Context"], entry.columns["Meaning"]) for entry in entries
+    ] == [("R", "Electrical", "Resistance")]
+    assert entries[0].section == "R (Rotation, Resistance, Radius)"
+    assert entries[0].columns["Type"] == "Scalar"
+
+
+def test_inventory_covers_context_overload_rows() -> None:
+    """Context tables name alternate meanings the symbol-column pass skips (#5596)."""
+    found = [
+        (entry.section, entry.symbol, entry.columns.get("Context"), entry.columns.get("Meaning"))
+        for entry in parse((ROOT / "NOTATION.md").read_text(encoding="utf-8"))
+    ]
+    missing = [row for row in OVERLOAD_ROWS if row not in found]
+    assert missing == []
+
+
 def test_inventory_covers_every_notation_section() -> None:
     by_section: dict[str, set[str]] = {}
     for entry in parse((ROOT / "NOTATION.md").read_text(encoding="utf-8")):
