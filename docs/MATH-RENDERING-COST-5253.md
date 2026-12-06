@@ -1,7 +1,7 @@
 # Math rendering cost on Theory Part 1 (#5253, idea 6 of #5248)
 
-Status: **partial evidence, measurement only.** No production switch, no SSR
-prototype built yet (see "Not done").
+Status: **local measurement recorded.** Production math stays client MathJax.
+The branch-local prototype is Pandoc MathML. See "Local Lighthouse and MathML Prototype".
 
 ## Baseline (client MathJax, current build)
 
@@ -58,7 +58,54 @@ math SSR. Nightly `config/lighthouserc.json` still uses `numberOfRuns: 1` for th
 full URL matrix; three-run Theory Part 1 mobile evidence lives under
 `docs/development/math-rendering-cost-5253/`.
 
-## Not done (acceptance gaps)
+## Local Lighthouse and MathML Prototype
 
-- True server-side math SSR and Lighthouse comparison on a prototype build are
-  still outstanding (owner dependency decision).
+Measured on 2026-12-06 from a worktree of `origin/main` at `c25fce1a8`.
+Quarto 1.8.26. Lighthouse 13.7.0, mobile, simulated throttling, 390 by 844,
+device scale factor 3, performance category only, full-page screenshot disabled.
+Three runs each against `http://127.0.0.1:8765/articles/theory-part1.html`.
+Production `html-math-method` stays `mathjax`. The prototype passes
+`-M html-math-method:mathml` and then removes the client MathJax loader from
+that rendered HTML file only.
+
+| Metric (median) | Current MathJax | MathML SSR |
+| --- | ---: | ---: |
+| Performance score | 0.50 | 0.57 |
+| LCP (ms) | 8259 | 8408 |
+| Total blocking time (ms) | 328 | 100 |
+| Math transfer (bytes) | 207582 | 0 |
+| Math script boot-up (ms) | 448 | 0 |
+| Math render-blocking (ms) | 154 | 0 |
+
+Current-run spread: performance 0.33 to 0.52, math boot-up 425 to 1720 ms.
+SSR runs sit in a tight band (performance 0.56 to 0.57, math cost 0). LCP does
+not improve. The client math cost that SSR removes is transfer, boot-up, the
+equation-gate render block, and most of the blocking time above about 100 ms.
+
+### Build-Time Delta
+
+Wall clock for `quarto render articles/theory-part1.qmd --no-cache`, in order:
+
+| Order | Variant | Seconds | Role |
+| --- | --- | ---: | --- |
+| 1 | Client MathJax | 91.025 | warmup |
+| 2 | MathML SSR | 59.835 | Lighthouse page |
+| 3 | Client MathJax | 57.704 | warm pair |
+| 4 | MathML SSR | 57.448 | warm pair |
+
+Warm-pair delta (run 4 minus run 3): **-0.255 seconds**. The first render is
+warmup and is not the delta.
+
+```bash
+python scripts/theory_part1_ssr_prototype.py --variant current
+python scripts/theory_part1_ssr_prototype.py --variant ssr
+python scripts/lighthouse_math_cost.py current-1.json current-2.json current-3.json
+```
+
+JSON evidence lives in `docs/development/math-rendering-cost-5253/`.
+
+## Result
+
+The prototype is branch-local. `_quarto.yml` still selects client MathJax. SSR
+removes the measured client math cost and does not move LCP. The warm build-time
+delta is a fraction of a second on a one-minute render.

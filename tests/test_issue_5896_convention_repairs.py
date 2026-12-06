@@ -3,7 +3,7 @@
 The checks fail while the published pages still reverse canonical-v2 base
 velocity against the spatial Jacobian, contradict the camera extrinsic name,
 shift the Pinocchio integrator evidence cell, leak source-path syntax, or
-label unverified JaxSim rows as if a pass had recorded adapter behavior.
+drop the recorded JaxSim free-body run back to an unlabeled row.
 """
 
 from __future__ import annotations
@@ -147,12 +147,21 @@ def test_engine_protocol_does_not_leak_source_paths_or_refs() -> None:
         raise AssertionError("leaked Refs line")
 
 
-def test_engine_protocol_jaxsim_rows_do_not_claim_adapter_behavior() -> None:
-    """JaxSim rows stay unlabeled claims: every data cell is the unverified label."""
+def test_engine_protocol_jaxsim_rows_record_the_free_body_run() -> None:
+    """JaxSim rows record the free-body run and do not invent contact contents."""
     rows = _labeled_rows(_read(PROTOCOL), "JaxSim")
-    if len(rows) != 2:
-        raise AssertionError(f"expected 2 JaxSim rows, found {len(rows)}")
+    if len(rows) != 3:
+        raise AssertionError(f"expected 3 JaxSim rows, found {len(rows)}")
+    drift_row, step_row, capability_row = rows
+    if "-M^{-1} h" not in drift_row[1] or "M^{-1} tau" not in drift_row[4]:
+        raise AssertionError(f"drift row lost the recorded split: {drift_row}")
+    if "no collision geometry" not in drift_row[2]:
+        raise AssertionError(f"contact cell overclaims the rest run: {drift_row[2]}")
+    if "0.001" not in step_row[1]:
+        raise AssertionError(f"default step lost the free-body measurement: {step_row}")
+    if capability_row[1:7] != ["F", "F", "P", "F", "P", "N"]:
+        raise AssertionError(f"capability probe row changed: {capability_row}")
     for row in rows:
-        for cell in row[1:]:
-            if cell != UNVERIFIED_CELL:
-                raise AssertionError(f"JaxSim cell claims content: {cell}")
+        for cell in row:
+            if UNVERIFIED_CELL in cell:
+                raise AssertionError(f"JaxSim cell is unlabeled after the run: {cell}")

@@ -117,24 +117,21 @@
             return value;
         }
 
+        // A leading sign wraps the power, so -2**2 is -(2**2) while (-2)**2 stays 4.
         function parsePower() {
-            let value = parseUnary();
-            if (currentToken() && currentToken().type === 'operator' && currentToken().value === '**') {
-                consumeToken();
-                const rhs = parsePower();
-                value = value ** rhs;
-            }
-            return value;
-        }
-
-        function parseUnary() {
             const token = currentToken();
             if (token && token.type === 'operator' && (token.value === '+' || token.value === '-')) {
                 consumeToken();
-                const value = parseUnary();
-                return token.value === '+' ? value : -value;
+                const magnitude = parsePower();
+                return token.value === '+' ? magnitude : -magnitude;
             }
-            return parsePrimary();
+
+            let value = parsePrimary();
+            if (currentToken() && currentToken().type === 'operator' && currentToken().value === '**') {
+                consumeToken();
+                value = value ** parsePower();
+            }
+            return value;
         }
 
         function parsePrimary() {

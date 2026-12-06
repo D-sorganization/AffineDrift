@@ -232,6 +232,11 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-06 | #5987 | Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering. |
+| 2026-12-06 | #5992 | Bind grip-angle unary minus after exponentiation so -2**2 equals -4. |
+| 2026-12-06 | #5984 | Name Chapter 9 constraint-space inverse inertia S to match NOTATION.md |
+| 2026-12-06 | #5991 | Record Theory Part 1 mobile Lighthouse cost for client MathJax and a branch-local MathML prototype, including the warm build-time delta. |
+| 2026-12-06 | #5982 | Record NOTATION.md context-overload meanings in the generated notation inventory. |
 | 2026-12-06 | #5983 | Align the Geometry of Motion landing page with current chapter titles. |
 | 2026-12-05 | #5979 | Update the About page author bio to the approved technical-hobbyist version (Nesbit removed; links UpstreamDrift and AffineDrift). |
 | 2026-12-05 | #5924 | Retire four provably inert CI Standard steps and pin the retired state with contract tests (Wave-1 gate audit, RM #3125 Day-3) |
