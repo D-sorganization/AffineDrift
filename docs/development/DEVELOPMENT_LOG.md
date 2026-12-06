@@ -845,10 +845,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5606
 - **Branch:** cursor/gom-5603-5606-9baf
-- **PR:** #5653, #5701, #5746
+- **PR:** #5653, #5701, #5746, #5983
 - **Paths:** see #5653
 - **Started:** 2026-11-13
-- **Last verified:** 2026-11-17 (`3f29ead5`; collated from changes/5606-validate-geometry-of-motion-landing-page.md)
+- **Last verified:** 2026-12-06 (`388c87de`; collated from changes/5606-align-the-geometry-of-motion-landing-pag.md)
 - **Summary:** Sync GoM book landing pages with rendered chapters and archive stale audit runbooks.
 - **Next step:** CI green
 
