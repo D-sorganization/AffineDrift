@@ -607,9 +607,9 @@ jobs:
           echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Restore cached Quarto render
         # Skip the render only on an exact key match. There is no restore-keys
-        # fallback -- an inexact match must never restore a _site/ tree that does
-        # not reflect this commit, so any changed render input falls through to
-        # the full render below, unchanged from before this cache existed.
+        # fallback -- an inexact match must never become the tested site. A miss
+        # may restore the exact base commit and re-render only changed documents
+        # (#5342). Shared inputs still take the full render below.
         # Restore-only by design (#5342 follow-up): the combined actions/cache
         # step deferred its save to the job-end post phase, which never ran for
         # a failed or timeout-cancelled job, so every rerun of an unchanged
@@ -688,15 +688,65 @@ jobs:
         run: |
           quarto --version
           python -m pytest tests/test_header_reading_experience.py -q
+      - name: Plan Quarto render scope
+        # #5342: a content edit misses the exact head key. Reuse the exact base
+        # commit's render when only document bodies changed; do not prefix-match.
+        id: render_scope
+        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_NAME: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base_ref="origin/${BASE_NAME}"
+          elif [ "$EVENT_NAME" = "merge_group" ]; then
+            git fetch --no-tags origin main
+            base_ref="origin/main"
+          else
+            base_ref="HEAD^"
+          fi
+          python3 -m scripts.quarto_render_scope plan \
+            --repo-root . \
+            --base-ref "$base_ref" \
+            --documents-out "$RUNNER_TEMP/quarto-render-documents.txt" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Restore base Quarto render
+        id: quarto_base_cache
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          steps.render_scope.outputs.mode != 'full'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _site
+            .quarto
+          key: ${{ steps.render_scope.outputs.base_key }}
       - name: Build site for E2E
         # Full-site render (measured at 14 min on the fleet runner for the
         # 2026-09-03 deploy) so the E2E baseline is the real site rather than
         # 14 hand-listed pages (#4126). The site has no executable cells, so a
         # Quarto freeze cache would buy nothing; the render is pure Pandoc.
-        # WEB-13.1 (#4595): skipped only when the cache step above restored an
-        # exact match, so _site/ already is what this render would produce.
-        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        # WEB-13.1 (#4595): skipped on an exact head-key hit. #5342: also skipped
+        # when the exact base render was restored and only documents need updating.
+        id: full_render
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          (steps.render_scope.outputs.mode == 'full' ||
+          steps.quarto_base_cache.outputs.cache-hit != 'true')
         run: quarto render --to html
+      - name: Render changed Quarto documents
+        id: incremental_render
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          steps.render_scope.outputs.mode == 'incremental' &&
+          steps.quarto_base_cache.outputs.cache-hit == 'true'
+        run: >-
+          python3 -m scripts.quarto_render_scope render
+          --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
       - name: Save Quarto render cache
         # Persist the render the moment it exists (#5342 follow-up): the Playwright
         # and axe-core steps below run ~20 more minutes against a 90-minute job
@@ -705,7 +755,13 @@ jobs:
         # The cached tree is exactly the render output; "Sync Frontend Assets"
         # below runs on hit and miss alike, so both paths converge on the same
         # _site/ before the gates execute.
-        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          (steps.full_render.outcome == 'success' ||
+          steps.incremental_render.outcome == 'success' ||
+          (steps.render_scope.outputs.mode == 'reuse' &&
+          steps.quarto_base_cache.outputs.cache-hit == 'true'))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
