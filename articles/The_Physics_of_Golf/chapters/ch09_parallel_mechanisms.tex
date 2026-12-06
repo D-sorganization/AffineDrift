@@ -244,15 +244,15 @@ Do not put $h$ on the left and then subtract it again inside an additional
 right-hand-side drift torque. Different bookkeeping conventions are possible,
 but each physical term must occur exactly once.
 
-Set $a_0=M^{-1}(Bu+p-h)$ and $A=J_cM^{-1}J_c^T$. If $J_c$ has independent rows,
-$A$ is positive definite. Substitution into the acceleration constraint yields
+Set $a_0=M^{-1}(Bu+p-h)$ and $\bm S=J_cM^{-1}J_c^T$. If $J_c$ has independent rows,
+$\bm S$ is positive definite. Substitution into the acceleration constraint yields
 \begin{equation}
- \lambda=-A^{-1}(J_c a_0+\dot J_c\dot q),\qquad
- \ddot q=a_0-M^{-1}J_c^TA^{-1}(J_c a_0+\dot J_c\dot q).
+ \lambda=-\bm S^{-1}(J_c a_0+\dot J_c\dot q),\qquad
+ \ddot q=a_0-M^{-1}J_c^T\bm S^{-1}(J_c a_0+\dot J_c\dot q).
  \label{eq:reaction_elimination}
 \end{equation}
 The acceleration correction depends on the mass matrix as well as the geometry.
-The matrix $I-M^{-1}J_c^TA^{-1}J_c$ acts on velocities or acceleration
+The matrix $I-M^{-1}J_c^T\bm S^{-1}J_c$ acts on velocities or acceleration
 increments; its transpose acts on generalized-force covectors. They cannot be
 interchanged merely because both are called projections.
 
@@ -517,7 +517,7 @@ At a fixed admissible state and contact mode, reaction elimination gives
 \begin{equation}
  \begin{aligned}
  \ddot q &= f_c(q,\dot q,z)+G_c(q)u,\\
- G_c &=\big(I-M^{-1}J_c^TA^{-1}J_c\big)M^{-1}B.
+ G_c &=\big(I-M^{-1}J_c^T\bm S^{-1}J_c\big)M^{-1}B.
  \end{aligned}
  \label{eq:constrained_affine_dynamics}
 \end{equation}
@@ -607,7 +607,7 @@ determine actual finite self-motion.
 
 Report which Jacobian is tested, its coordinate and unit scaling, the posture,
 and the numerical threshold. Conditioning of $J_yZ$ concerns task velocity;
-conditioning of $J_cM^{-1}J_c^T$ concerns reaction elimination; rank of
+conditioning of $\bm S$ concerns reaction elimination; rank of
 $[B\;J_c^T]$ concerns inverse load identification. Their numerical values answer
 different questions. Local input rank also does not alone determine finite-time
 reachability, because drift, input bounds, time horizon, and contact transitions

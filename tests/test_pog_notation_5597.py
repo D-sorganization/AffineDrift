@@ -257,3 +257,24 @@ def test_notation_names_the_ch23_mass_metric_projector() -> None:
     text = NOTATION.read_text(encoding="utf-8")
     assert "Physics of Golf Mass-Metric Projector" in text
     assert "**$P_M$**" in text
+
+
+CH09 = (
+    POG / "quarto" / "ch09_parallel_mechanisms.qmd",
+    POG / "chapters" / "ch09_parallel_mechanisms.tex",
+)
+
+
+@pytest.mark.parametrize("path", CH09)
+def test_ch09_constraint_space_inertia_is_s_not_a(path: Path) -> None:
+    """Chapter 9's Schur complement is S, the symbol NOTATION.md reserves for it."""
+    text = path.read_text(encoding="utf-8")
+    assert r"\bm S=J_cM^{-1}J_c^T" in text
+    assert r"$\bm S$ is positive definite" in text
+    assert r"\lambda=-\bm S^{-1}(J_c a_0+\dot J_c\dot q)" in text
+    assert r"M^{-1}J_c^T\bm S^{-1}" in text
+    assert r"conditioning of $\bm S$" in text
+    assert r"A=J_cM^{-1}J_c^T" not in text
+    assert r"$A$ is positive definite" not in text
+    assert r"A^{-1}" not in text
+    assert r"$A_x$" in text
