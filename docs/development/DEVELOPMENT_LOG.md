@@ -546,10 +546,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5620
 - **Branch:** cursor/engine-protocol-reference-5620-615e
-- **PR:** #5654, #5879
+- **PR:** #5654, #5879, #5781
 - **Paths:** see #5654
 - **Started:** 2026-11-14
-- **Last verified:** 2026-11-26 (`ffd7cf72`; collated from changes/5620-backend-trace-guide.md)
+- **Last verified:** 2026-12-06 (`2664b474`; collated from changes/5620-correct-the-upstreamdrift-engine-protoco.md)
 - **Summary:** UpstreamDrift engine protocol reference page (drift/control, defaults, validation).
 - **Next step:** Review the unarmed PR; remaining engine-protocol acceptance stays open.
 
@@ -2516,12 +2516,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5342
 - **Branch:** brick/ci-toolchain/5342-quarto-cache-seed
-- **PR:** #5382, #5927
+- **PR:** #5382, #5927, #5985
 - **Paths:** see #5382
 - **Started:** 2026-11-03
-- **Last verified:** 2026-12-04 (`9babcffb`; collated from changes/5342-fix-the-quarto-e2e-render-cache-so-uncha.md)
+- **Last verified:** 2026-12-06 (`53769586`; collated from changes/5342-e2e-quarto-render-scope.md)
 - **Summary:** Seed the exact-key Quarto E2E render cache on main push so PRs and merge groups can restore it (WEB-13.1 #4595)
-- **Next step:** Shipped in PR #5382.
+- **Next step:** Independent exact-head review.
 
 ### DL-#5361 · Add Label-Merge-Guard Workflow Enforcing Do-Not-Merge and Do-Not-Automate Holds
 
