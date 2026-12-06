@@ -1,8 +1,10 @@
 """Generated inventory of every NOTATION.md symbol-table row (#5596).
 
 The exhaustive layer beneath the curated ``data/symbol_references.json`` and
-``data/agent/symbol_registry.json``: every row of every table whose header has a
-``Symbol`` or ``Canonical symbol`` column, or starts with ``Notation``.
+``data/agent/symbol_registry.json``. A row is recorded when its table has a
+``Symbol`` or ``Canonical symbol`` column, starts with ``Notation``, or is a
+``Context`` overload table under a ``glyph (gloss)`` heading. The overload
+glyph is the inventory symbol, and every cell stays in ``columns``.
 """
 
 from __future__ import annotations
@@ -18,6 +20,9 @@ INVENTORY_PATH = ROOT / "data" / "agent" / "notation_inventory.json"
 SCHEMA_ID = "affinedrift/notation-inventory/v1"
 _SYMBOL_COLUMNS = ("Symbol", "Canonical symbol")
 _FIRST_COLUMN_SYMBOL = "Notation"
+_CONTEXT_COLUMN = "Context"
+_MEANING_COLUMN = "Meaning"
+_OVERLOAD_GLYPH_RE = re.compile(r"^(\S+)\s+\(")
 _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{#([^}\s]+)\})?\s*$")
 # Non-greedy so a cell such as ``**v** or **v̄**`` loses each pair of markers.
@@ -83,6 +88,50 @@ def _symbol_column(header: list[str]) -> str | None:
     return named[0] if named and named[0] in (*_SYMBOL_COLUMNS, _FIRST_COLUMN_SYMBOL) else None
 
 
+def _overload_glyph(title: str) -> str | None:
+    """Return the leading glyph of a ``glyph (gloss)`` heading."""
+    match = _OVERLOAD_GLYPH_RE.match(title)
+    return match.group(1) if match else None
+
+
+def _context_entry(
+    cells: list[str], header: list[str], heading: _Heading, line: int
+) -> InventoryEntry | None:
+    """One overload row, or None when the heading names no glyph.
+
+    Preconditions:
+        ``header`` starts with Context. ``line`` is the 1-based source row.
+
+    Raises:
+        ValueError: the overload table lacks Meaning, or that cell is empty.
+    """
+    glyph = _overload_glyph(heading[0])
+    if glyph is None:
+        return None
+    if _MEANING_COLUMN not in header:
+        raise ValueError(f"line {line}: Context table has no Meaning column")
+    if not cells[header.index(_MEANING_COLUMN)]:
+        raise ValueError(f"line {line}: empty meaning cell")
+    columns = dict(zip(header, cells, strict=True))
+    return InventoryEntry(glyph, heading[0], heading[1], columns)
+
+
+def _parsed_row(
+    cells: list[str], header: list[str], heading: _Heading, line: int
+) -> InventoryEntry | None:
+    """Return one inventory row, or None when this table is not recorded."""
+    if len(cells) != len(header):
+        raise ValueError(f"line {line}: {len(cells)} cells, header has {len(header)}")
+    if header[:1] == [_CONTEXT_COLUMN]:
+        return _context_entry(cells, header, heading, line)
+    column = _symbol_column(header)
+    if column is None:
+        return None
+    if not cells[header.index(column)]:
+        raise ValueError(f"line {line}: empty symbol cell")
+    return _entry(cells, header, column, heading)
+
+
 def _entry(cells: list[str], header: list[str], column: str, heading: _Heading) -> InventoryEntry:
     """Build one entry; the caller has checked the cell count."""
     symbol = _BOLD_SPAN_RE.sub(r"\1", cells[header.index(column)])
@@ -102,26 +151,20 @@ def _parse_table(lines: list[str], start: int, heading: _Heading) -> list[Invent
     """Parse one table; raise ``ValueError`` naming the 1-based line on a bad row."""
     header = _cells(lines[start])
     _check_delimiter(lines, start, header)
-    column = _symbol_column(header)
     entries: list[InventoryEntry] = []
     for index in range(start + 2, _table_rows(lines, start)):
-        cells = _cells(lines[index])
-        if len(cells) != len(header):
-            raise ValueError(f"line {index + 1}: {len(cells)} cells, header has {len(header)}")
-        if column is None:
-            continue
-        if not cells[header.index(column)]:
-            raise ValueError(f"line {index + 1}: empty symbol cell")
-        entries.append(_entry(cells, header, column, heading))
+        row = _parsed_row(_cells(lines[index]), header, heading, index + 1)
+        if row is not None:
+            entries.append(row)
     return entries
 
 
 def parse_notation_inventory(text: str) -> tuple[InventoryEntry, ...]:
-    """Return every symbol-table row in document order.
+    """Return every recorded symbol row in document order.
 
     Raises:
-        ValueError: a table row is ragged or has an empty symbol cell, or the
-            text has no symbol tables.
+        ValueError: a table row is ragged, a symbol or overload meaning cell is
+            empty, or the text has no recorded tables.
     """
     lines = text.splitlines()
     heading: _Heading = ("", None)
