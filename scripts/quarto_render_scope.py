@@ -3,7 +3,10 @@
 An exact head-key hit is handled by the workflow before this runs. On a miss,
 restore the cache saved for the base commit — never a prefix match — and
 re-render only documents whose output can change. Shared project inputs, route
-adds and deletes, and frontmatter edits still render the whole site.
+adds and deletes, frontmatter edits, and binary blob changes still render the
+whole site: a reuse must be provable from the text diff, and the planner
+cannot prove one for a path no longer in the HEAD tree or for bytes it cannot
+compare as text.
 """
 
 from __future__ import annotations
@@ -41,15 +44,22 @@ class FileChange:
     old_path: str = ""
     old_text: str | None = None
     new_text: str | None = None
+    binary: bool = False
 
 
 @dataclass(frozen=True)
 class RenderCatalog:
-    """Quarto inputs that decide whether a path can change rendered HTML."""
+    """Quarto inputs that decide whether a path can change rendered HTML.
+
+    ``rendered`` is resolved against the HEAD tree, so it cannot contain a
+    deleted route; ``render_patterns`` keeps the ordered ``project.render``
+    list (``!`` negations included) to decide membership for such paths.
+    """
 
     rendered: frozenset[str]
     resource_patterns: tuple[str, ...]
     extra_sensitive: frozenset[str]
+    render_patterns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,8 +83,8 @@ def plan_render_scope(
 
     Preconditions: ``catalog.rendered`` is the Quarto render list and
     ``sources`` holds the HEAD text of every other rendered document when the
-    diff is incremental. A sensitive input, a route add or delete, or a
-    frontmatter edit returns ``full``. More than
+    diff is incremental. A sensitive input, a route add or delete, a binary
+    change, or a frontmatter edit returns ``full``. More than
     ``MAX_INCREMENTAL_DOCUMENTS`` changed documents also returns ``full``.
     """
     if not isinstance(catalog, RenderCatalog):
@@ -109,10 +119,12 @@ def catalog_from_repo(root: Path) -> RenderCatalog:
     project = loaded.get("project", {})
     if not isinstance(project, dict):
         raise ScopeError("Quarto project section must be a mapping")
+    render = _string_list(project.get("render", []))
     return RenderCatalog(
-        rendered=_select_paths(root, _string_list(project.get("render", []))),
+        rendered=_select_paths(root, render),
         resource_patterns=tuple(_string_list(project.get("resources", []))),
         extra_sensitive=_extra_sensitive(root, project, loaded),
+        render_patterns=tuple(render),
     )
 
 
@@ -124,15 +136,35 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _is_blocking(change: FileChange, catalog: RenderCatalog) -> bool:
+    if change.binary:
+        return True
     paths = tuple(path for path in (change.path, change.old_path) if path)
     if any(_is_sensitive(path, catalog) for path in paths):
         return True
-    rendered = [path for path in paths if path in catalog.rendered]
+    rendered = [path for path in paths if _is_render_path(path, catalog)]
     if not rendered:
         return False
     if change.status != "M" or change.old_path:
         return True
     return not _is_body_only(change.old_text, change.new_text)
+
+
+def _is_render_path(path: str, catalog: RenderCatalog) -> bool:
+    """Whether the path is a rendered route even when the HEAD glob lost it.
+
+    Membership in the ordered ``project.render`` replay equals the last
+    pattern that matches the path, which is exactly how ``_select_paths``
+    builds the set from the same config. ``_quarto.yml`` itself is sensitive,
+    so base and HEAD always share this pattern universe for other paths.
+    """
+    if path in catalog.rendered:
+        return True
+    eligible = False
+    for pattern in catalog.render_patterns:
+        exclude = pattern.startswith("!")
+        if _glob_match(path, pattern[1:] if exclude else pattern):
+            eligible = not exclude
+    return eligible
 
 
 def _is_sensitive(path: str, catalog: RenderCatalog) -> bool:

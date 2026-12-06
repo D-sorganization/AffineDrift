@@ -43,6 +43,22 @@ def _catalog(*rendered: str, resources: tuple[str, ...] = ()) -> RenderCatalog:
     )
 
 
+def _head_catalog(
+    *render_patterns: str, files: tuple[str, ...] = (), resources: tuple[str, ...] = ()
+) -> RenderCatalog:
+    """The shape ``catalog_from_repo`` yields at HEAD: resolved files plus raw patterns.
+
+    A deleted route is absent from ``files`` (its glob ran against the HEAD
+    tree), so only the ordered patterns can still recognise it as a route.
+    """
+    return RenderCatalog(
+        rendered=frozenset(files),
+        resource_patterns=resources,
+        extra_sensitive=frozenset(),
+        render_patterns=render_patterns,
+    )
+
+
 def _edit(path: str, old: str, new: str) -> FileChange:
     return FileChange(path=path, status="M", old_text=old, new_text=new)
 
@@ -98,6 +114,35 @@ def test_added_or_deleted_rendered_document_uses_the_full_render() -> None:
 
     assert plan_render_scope((added,), catalog, {}).mode == "full"
     assert plan_render_scope((deleted,), catalog, {}).mode == "full"
+
+
+def test_deleted_route_missing_from_head_catalog_uses_the_full_render() -> None:
+    """Production catalog_from_repo cannot list a deleted page; patterns still bind it."""
+    catalog = _head_catalog("page.qmd", "!drafts/**")
+    deleted = FileChange(path="page.qmd", status="D")
+
+    assert plan_render_scope((deleted,), catalog, {}).mode == "full"
+
+
+def test_moved_route_off_the_render_list_uses_the_full_render() -> None:
+    catalog = _head_catalog("page.qmd", "!drafts/**")
+    moved = FileChange(path="drafts/page.qmd", status="R", old_path="page.qmd")
+
+    assert plan_render_scope((moved,), catalog, {}).mode == "full"
+
+
+def test_deleting_an_unpublished_document_still_reuses() -> None:
+    catalog = _head_catalog("page.qmd", "!drafts/**")
+    deleted = FileChange(path="drafts/note.qmd", status="D")
+
+    assert plan_render_scope((deleted,), catalog, {}).mode == "reuse"
+
+
+def test_binary_change_is_never_reused() -> None:
+    catalog = _head_catalog("page.qmd", files=("page.qmd",))
+    change = FileChange(path="static/logo.png", status="M", binary=True)
+
+    assert plan_render_scope((change,), catalog, {"page.qmd": _PAGE}).mode == "full"
 
 
 def test_shared_input_and_resource_changes_use_the_full_render() -> None:
@@ -211,6 +256,79 @@ def test_plan_cli_names_the_exact_base_key_and_changed_document(scoped_repo: Pat
     assert documents.read_text(encoding="utf-8").splitlines() == ["page.qmd"]
 
 
+def _site_repo(tmp_path: Path) -> Path:
+    """A tiny Quarto site on one base commit; the caller commits the head change."""
+    _git(tmp_path, "init", "--quiet", "--initial-branch=main")
+    quarto = "project:\n  type: website\n  render:\n    - page.qmd\n    - '!drafts/**'\n"
+    _commit_repo(
+        tmp_path,
+        {"_quarto.yml": quarto, "page.qmd": _PAGE, "README.md": "Notes.\n"},
+        "base",
+    )
+    return tmp_path
+
+
+def _plan_mode(repo: Path) -> str:
+    output = repo / "plan-output.txt"
+    documents = repo / "plan-documents.txt"
+    exit_code = main(
+        [
+            "plan",
+            "--repo-root",
+            str(repo),
+            "--base-ref",
+            "HEAD~1",
+            "--documents-out",
+            str(documents),
+            "--github-output",
+            str(output),
+        ]
+    )
+
+    assert exit_code == 0
+    recorded = output.read_text(encoding="utf-8")
+    return next(line.split("=", 1)[1] for line in recorded.splitlines() if line.startswith("mode="))
+
+
+def test_plan_cli_deleted_rendered_page_forces_the_full_render(tmp_path: Path) -> None:
+    repo = _site_repo(tmp_path)
+    (repo / "page.qmd").unlink()
+    _git(repo, "add", "--all")
+    _git(repo, "commit", "-m", "retire the page")
+
+    assert _plan_mode(repo) == "full"
+
+
+def test_plan_cli_moved_rendered_page_forces_the_full_render(tmp_path: Path) -> None:
+    repo = _site_repo(tmp_path)
+    (repo / "drafts").mkdir()
+    _git(repo, "mv", "page.qmd", "drafts/page.qmd")
+    _git(repo, "commit", "-m", "unpublish the page")
+
+    assert _plan_mode(repo) == "full"
+
+
+def test_plan_cli_binary_asset_change_forces_the_full_render(tmp_path: Path) -> None:
+    repo = _site_repo(tmp_path)
+    image = repo / "static" / "logo.png"
+    image.parent.mkdir()
+    image.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x01")
+    _git(repo, "add", "--all")
+    _git(repo, "commit", "-m", "add the logo")
+    image.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x02")
+    _git(repo, "add", "--all")
+    _git(repo, "commit", "-m", "redraw the logo")
+
+    assert _plan_mode(repo) == "full"
+
+
+def test_plan_cli_unrendered_text_edit_still_reuses(tmp_path: Path) -> None:
+    repo = _site_repo(tmp_path)
+    _commit_repo(tmp_path, {"README.md": "Updated notes.\n"}, "docs only")
+
+    assert _plan_mode(repo) == "reuse"
+
+
 def test_ls_tree_fingerprint_matches_a_clean_checkout(scoped_repo: Path) -> None:
     parent = _git(scoped_repo, "rev-parse", "HEAD~1").stdout.decode().strip()
     ls_tree = _git(scoped_repo, "ls-tree", "-r", "-z", parent)
@@ -270,12 +388,22 @@ def test_real_project_catalog_follows_the_quarto_render_list() -> None:
 
     assert "index.qmd" in catalog.rendered
     assert "articles/slack-takeup-identifiability.qmd" not in catalog.rendered
+    assert "*.qmd" in catalog.render_patterns
     scope = plan_render_scope(
         (FileChange(path="scripts/post_render_search.py", status="M"),),
         catalog,
         {},
     )
     assert scope.mode == "full"
+
+
+def test_real_catalog_deleting_a_published_route_never_reuses_a_ghost() -> None:
+    catalog = catalog_from_repo(ROOT)
+    ghost = FileChange(path="articles/deleted-study.qmd", status="D")
+    unpublished = FileChange(path="articles/slack-takeup-identifiability.qmd", status="D")
+
+    assert plan_render_scope((ghost,), catalog, {}).mode == "full"
+    assert plan_render_scope((unpublished,), catalog, {}).mode == "reuse"
 
 
 def _step(text: str, name: str) -> str:

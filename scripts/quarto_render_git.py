@@ -24,6 +24,8 @@ from scripts.quarto_render_scope import (
 logger = logging.getLogger(__name__)
 _GIT_TIMEOUT_SECONDS = 30
 _TEXT_SUFFIXES = (".qmd", ".md")
+_BINARY_SNIFF_BYTES = 8000
+_LFS_POINTER_PREFIX = b"version https://git-lfs"
 _REV_RE = re.compile(r"[A-Za-z0-9_./^{}~-]+\Z")
 _SHA_RE = re.compile(r"[0-9a-f]{40}\Z")
 _Runner = subprocess.CompletedProcess[bytes]
@@ -119,7 +121,39 @@ def _change_from_record(
     needs_text = status == "M" and _touches_rendered(path, old_path, catalog)
     old_text = _blob_text(root, base_sha, old_path or path) if needs_text else None
     new_text = _blob_text(root, "HEAD", path) if needs_text else None
-    return FileChange(path, status, old_path, old_text, new_text)
+    if needs_text and old_text is not None and new_text is not None:
+        binary = False
+    else:
+        binary = _change_is_binary(root, base_sha, status, path, old_path)
+    return FileChange(path, status, old_path, old_text, new_text, binary)
+
+
+def _change_is_binary(root: Path, base_sha: str, status: str, path: str, old_path: str) -> bool:
+    if status == "D":
+        sides: tuple[tuple[str, str], ...] = ((base_sha, old_path or path),)
+    elif status == "M":
+        sides = ((base_sha, path), ("HEAD", path))
+    elif old_path:
+        sides = ((base_sha, old_path), ("HEAD", path))
+    else:
+        sides = (("HEAD", path),)
+    return any(_blob_is_binary(root, rev, side) for rev, side in sides if side)
+
+
+def _blob_is_binary(root: Path, rev: str, path: str) -> bool:
+    if ":" in path or path.startswith("-"):
+        return True
+    result = _git(root, ["show", f"{rev}:{path}"])
+    if result.returncode != 0:
+        return False
+    payload = result.stdout
+    if payload.startswith(_LFS_POINTER_PREFIX) or b"\0" in payload[:_BINARY_SNIFF_BYTES]:
+        return True
+    try:
+        payload.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
 
 
 def _touches_rendered(path: str, old_path: str, catalog: RenderCatalog) -> bool:
