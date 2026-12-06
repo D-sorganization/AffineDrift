@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-06 | #5987 | Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering. |
 | 2026-12-06 | #5992 | Bind grip-angle unary minus after exponentiation so -2**2 equals -4. |
 | 2026-12-06 | #5984 | Name Chapter 9 constraint-space inverse inertia S to match NOTATION.md |
 | 2026-12-06 | #5991 | Record Theory Part 1 mobile Lighthouse cost for client MathJax and a branch-local MathML prototype, including the warm build-time delta. |
