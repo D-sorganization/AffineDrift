@@ -98,7 +98,7 @@ jobs:
         id: render_scope
         if: steps.quarto_cache.outputs.cache-hit != 'true'
         run: |
-          python3 scripts/quarto_render_scope.py plan \
+          python3 -m scripts.quarto_render_scope plan \
             --repo-root . \
             --base-ref HEAD^ \
             --documents-out "$RUNNER_TEMP/quarto-render-documents.txt" \
@@ -129,7 +129,7 @@ jobs:
           steps.render_scope.outputs.mode == 'incremental' &&
           steps.quarto_base_cache.outputs.cache-hit == 'true'
         run: >-
-          python3 scripts/quarto_render_scope.py render
+          python3 -m scripts.quarto_render_scope render
           --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
 
       - name: Save seeded Quarto render cache

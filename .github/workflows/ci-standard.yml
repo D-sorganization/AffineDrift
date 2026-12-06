@@ -706,7 +706,7 @@ jobs:
           else
             base_ref="HEAD^"
           fi
-          python3 scripts/quarto_render_scope.py plan \
+          python3 -m scripts.quarto_render_scope plan \
             --repo-root . \
             --base-ref "$base_ref" \
             --documents-out "$RUNNER_TEMP/quarto-render-documents.txt" \
@@ -745,7 +745,7 @@ jobs:
           steps.render_scope.outputs.mode == 'incremental' &&
           steps.quarto_base_cache.outputs.cache-hit == 'true'
         run: >-
-          python3 scripts/quarto_render_scope.py render
+          python3 -m scripts.quarto_render_scope render
           --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
       - name: Save Quarto render cache
         # Persist the render the moment it exists (#5342 follow-up): the Playwright

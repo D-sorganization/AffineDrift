@@ -1,8 +1,7 @@
 ---
 issue: 5342
 summary: "Scope the e2e Quarto render cache so a content edit reuses the exact base render."
-dl_state: "in_review"
-next_step: "Merge the pull request."
+next_step: "Independent exact-head review."
 branch: "grok-ad/5342-e2e-quarto-cache"
 paths: ".github/workflows/ci-standard.yml, .github/workflows/seed-quarto-e2e-cache.yml, scripts/quarto_render_scope.py, scripts/quarto_render_git.py"
 ---

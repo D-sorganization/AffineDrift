@@ -9,6 +9,7 @@ Prefix restore-keys stay forbidden: an inexact tree is never the tested site.
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -251,6 +252,19 @@ def test_render_command_rejects_documents_outside_the_repository(tmp_path: Path)
         main(["render", "--repo-root", str(tmp_path), "--documents", str(listing)])
 
 
+def test_module_entrypoint_imports_the_git_helper() -> None:
+    """The e2e job runs the planner as a module so ``scripts`` imports resolve."""
+    completed = subprocess.run(
+        [sys.executable, "-m", "scripts.quarto_render_scope", "plan", "--help"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert "--base-ref" in completed.stdout
+
+
 def test_real_project_catalog_follows_the_quarto_render_list() -> None:
     catalog = catalog_from_repo(ROOT)
 
@@ -275,12 +289,13 @@ def test_e2e_restores_the_exact_base_render_for_a_content_miss() -> None:
     e2e = text.split("  e2e-tests:", maxsplit=1)[1]
 
     assert "Plan Quarto render scope" in e2e
-    assert "scripts/quarto_render_scope.py plan" in e2e
-    assert "scripts/quarto_render_scope.py render" in e2e
+    assert "python3 -m scripts.quarto_render_scope plan" in e2e
+    assert "python3 -m scripts.quarto_render_scope render" in e2e
+    assert "python3 scripts/quarto_render_scope.py" not in e2e
     assert "run: quarto render --to html" in e2e
     plan_at = e2e.index("Plan Quarto render scope")
     render_at = e2e.index("run: quarto render --to html")
-    update_at = e2e.index("scripts/quarto_render_scope.py render")
+    update_at = e2e.index("python3 -m scripts.quarto_render_scope render")
     save_at = e2e.index("- name: Save Quarto render cache")
     assert plan_at < render_at < update_at < save_at
 
@@ -298,8 +313,9 @@ def test_seed_workflow_scopes_a_main_push_the_same_way() -> None:
     text = SEED_WORKFLOW.read_text(encoding="utf-8")
 
     assert "fetch-depth: 2" in text
-    assert "scripts/quarto_render_scope.py plan" in text
-    assert "scripts/quarto_render_scope.py render" in text
+    assert "python3 -m scripts.quarto_render_scope plan" in text
+    assert "python3 -m scripts.quarto_render_scope render" in text
+    assert "python3 scripts/quarto_render_scope.py" not in text
     assert "restore-keys" not in text
     assert text.index("run: quarto render --to html") < text.index(
         "- name: Save seeded Quarto render cache"
