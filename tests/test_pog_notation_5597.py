@@ -288,8 +288,17 @@ def test_ch09_fragment_keeps_shipped_dl_5597() -> None:
     """A Chapter 9 slice must not reopen shipped DL-#5597.
 
     Precondition: issue 5597 is already shipped, so this note must not declare
-    an active development-log state.
+    an active development-log state. Once the fragment is collated, the
+    DL-#5597 entry carries that guarantee instead.
     """
-    fragment = load_fragment(CH09_FRAGMENT)
-    assert fragment.issue == 5597
-    assert fragment.dl_state not in ACTIVE_STATES
+    if CH09_FRAGMENT.is_file():
+        fragment = load_fragment(CH09_FRAGMENT)
+        assert fragment.issue == 5597
+        assert fragment.dl_state not in ACTIVE_STATES
+        return
+    dev_log = (ROOT / "docs/development/DEVELOPMENT_LOG.md").read_text(encoding="utf-8")
+    entry = dev_log.split("### DL-#5597 ", 1)[-1].split("\n### ", 1)[0]
+    state = re.search(r"^- \*\*State:\*\* (\S+)$", entry, re.MULTILINE)
+    assert state is not None, "collated DL-#5597 entry lost its State line"
+    assert state.group(1) not in ACTIVE_STATES
+    assert "collated from changes/5597-name-chapter-9-constraint-space-inverse.md" in entry

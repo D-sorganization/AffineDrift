@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5989 · Bind Grip-Angle Unary Minus After Exponentiation so -2**2 Equals -4.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5989
+- **Branch:** cursor-ad/5989-parsepower-unary-minus
+- **PR:** #5992
+- **Paths:** src/tools/wrist_universal_joint/grip_angle_polynomial_evaluator.js, tests/grip-angle-polynomial-evaluator.test.js
+- **Started:** 2026-12-06
+- **Last verified:** 2026-12-06 (`26d7ed42`; collated from changes/5989-parsepower-unary-minus.md)
+- **Summary:** Bind grip-angle unary minus after exponentiation so -2**2 equals -4.
+- **Next step:** independent exact-head review.
+
 ### DL-#5968 · Add the First-Draft Article on Ground-Reaction Observability and Upper/Lower Closed-Loop Decoupling (Epic #5968 Track 1, Panel Th_A48f2b9c13c0).
 
 - **State:** in_review
@@ -2022,12 +2035,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5597
 - **Branch:** merged via #5680
-- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955
+- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955, #5984
 - **Paths:** see #5680
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`c6cd2a09`; collated from changes/5597-physics-of-golf-ch-30-30b-constraint-jac.md)
+- **Last verified:** 2026-12-06 (`17cbc038`; collated from changes/5597-name-chapter-9-constraint-space-inverse.md)
 - **Summary:** Harmonise PoG ch08/ch10/ch25 notation with NOTATION.md; extend notation gate
-- **Next step:** Shipped in PR #5680.
+- **Next step:** Rename the Chapter 9b constraint Jacobian from A to J_c, then harmonise the Chapter 12-18 muscle symbols.
 
 ### DL-#5688 · Fix Broken Ch12 Companion Link in Upstreamdrift-Physics-Models Article
 
@@ -2360,10 +2373,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5253
 - **Branch:** merged via #5486
-- **PR:** #5486, #5520, #5563
+- **PR:** #5486, #5520, #5563, #5991
 - **Paths:** see #5486
 - **Started:** 2026-11-06
-- **Last verified:** 2026-11-14 (`3ad95c44`; collated from changes/5253-branch-local-katex-quarto-profile-and-th.md)
+- **Last verified:** 2026-12-06 (`00c489d7`; collated from changes/5253-record-theory-part-1-mobile-lighthouse-c.md)
 - **Summary:** Measure math-rendering cost on Theory Part 1 from the nightly Lighthouse report (script, test, evidence doc; no SSR prototype yet)
 - **Next step:** Review the baseline slice; retain SSR and pinned local-build comparison as open acceptance
 
