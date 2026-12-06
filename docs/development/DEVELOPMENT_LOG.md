@@ -572,10 +572,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5596
 - **Branch:** cursor/agent-readiness-5596-3da0
-- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944, #5956
+- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944, #5956, #5982
 - **Paths:** see #5662
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`7800cd07`; collated from changes/5596-export-techarticle-json-ld-on-the-golf-m.md)
+- **Last verified:** 2026-12-06 (`c25fce1a`; collated from changes/5596-record-notation-md-context-overload-mean.md)
 - **Summary:** Add llms.txt agent entry point, extend symbol registry v2 from NOTATION.md, and CI freshness gates.
 - **Next step:** Merge after CI green.
 
