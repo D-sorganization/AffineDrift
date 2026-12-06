@@ -1,6 +1,8 @@
 # Repeated Math Rendering Baseline for #5253
 
-Measurement-only follow-up to #5486. Refs #5253; the issue remains open.
+Measurement follow-up to #5486. Refs #5253. The November public-site baseline
+below is unchanged. The 2026-12-06 local current build and MathML SSR prototype
+are the acceptance measurements.
 Three independent public-site captures were made on DeskComputer on November 6,
 2026, with Lighthouse 12.6.1 and Playwright Chromium 1248, mobile 390 by 844,
 device scale factor 3 and Lighthouse's default simulated throttling.
@@ -56,9 +58,12 @@ The three deterministic gzip files contain the original JSON bytes. Decompress
 with Python's `gzip.decompress` and verify both compressed and raw hashes before
 recomputing the summary. No screenshots or raw reports are fabricated fixtures.
 
-## Remaining Acceptance
+## Local Current Build and MathML SSR
 
-The branch-local SSR prototype, three prototype runs, build-time delta and pinned
-local-build comparison are still outstanding. A build-time renderer dependency
-remains an owner decision. This slice changes no dependencies, production math
-configuration, workflows, article content, publication state or existing holds.
+Quarto 1.8.26, Lighthouse 13.7.0 mobile, three runs each. Production MathJax is
+unchanged. The prototype is `-M html-math-method:mathml` plus stripping the
+client loader from that HTML file only. Median performance 0.50 versus 0.57,
+LCP 8259 ms versus 8408 ms, math transfer 207582 bytes versus 0. Warm-pair
+build-time delta: **-0.255 seconds**. Narrative, commands, and the run table are
+in `docs/MATH-RENDERING-COST-5253.md`. This directory holds `build-delta.json`,
+`current-summary.json`, `ssr-summary.json`, and the gzip Lighthouse JSON.
