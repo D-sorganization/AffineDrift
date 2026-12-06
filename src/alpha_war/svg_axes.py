@@ -41,6 +41,7 @@ def svg_header(width: int, height: int) -> str:
 
 
 def _nice_step(span: float) -> float:
+    """Choose a 1-2-2.5-5 tick step for a data span."""
     if span <= 0.0:
         return 1.0
     raw = span / TICK_TARGET
@@ -53,6 +54,7 @@ def _nice_step(span: float) -> float:
 
 
 def _tick_values(low: float, high: float) -> tuple[float, list[float]]:
+    """Return the tick step and the values that fall inside the range."""
     step = _nice_step(high - low)
     start = math.ceil((low / step) - 1e-9) * step
     values: list[float] = []
@@ -69,6 +71,7 @@ def _tick_values(low: float, high: float) -> tuple[float, list[float]]:
 
 
 def _format_tick(value: float, step: float) -> str:
+    """Format one tick label from its value and step."""
     if abs(value) < 1e-9:
         return "0"
     if step >= 1.0:
