@@ -62,10 +62,10 @@ def test_protocol_states_that_shared_p3_tolerances_agree() -> None:
 
 @pytest.mark.content_lint
 def test_protocol_keeps_pinned_jaxsim_drift_method() -> None:
-    """Pinned JaxSim drift must be cited, not described as missing.
+    """Pinned JaxSim drift is cited, and the free-body example is a recorded run.
 
     UpstreamDrift ca9d8887 implements ``compute_drift_acceleration`` at
-    ``jaxsim_backend.py`` L390-L395. JaxSim table cells stay unlabeled.
+    ``jaxsim_backend.py`` L390-L395. Criterion 1 needs that call executed.
     """
     text = " ".join(PROTOCOL.read_text(encoding="utf-8").split())
     denied = "but Simscape and JaxSim implements `compute_drift_acceleration`"
@@ -76,4 +76,7 @@ def test_protocol_keeps_pinned_jaxsim_drift_method() -> None:
     )
     assert denied not in text
     assert cited in text
-    assert "has no recorded run at this pin" in text
+    assert "has no recorded run at this pin" not in text
+    assert "### JaxSim Free Body (Run)" in text
+    assert "jaxsim==0.9.0" in text
+    assert "-9.81" in text

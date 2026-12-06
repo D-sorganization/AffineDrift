@@ -14,7 +14,7 @@ categories:
 - reference
 - tools
 caveats:
-  evidence-level: "Interface inventory and runnable examples at a pinned UpstreamDrift commit, including the observed MyoSuite loader limitation; the selection guide, capability matrix and runtime capability manifest were cross-checked line by line"
+  evidence-level: "Interface inventory and runnable examples at a pinned UpstreamDrift commit, including the observed MyoSuite loader limitation and a JaxSim free-body run; the selection guide, capability matrix and runtime capability manifest were cross-checked line by line"
   establishes:
     - "Which methods the UpstreamDrift PhysicsEngine protocol declares, the array shapes and units its docstrings state, and how each engine computes its drift and control accelerations at commit ca9d8887f2ed46de484b64615dd4a50148e07bd0."
     - "Where the drift-plus-control sum equals the full acceleration by construction and where it does not."
@@ -41,6 +41,7 @@ How each statement was established:
   capability manifest at the same commit, not only against engine code. Those sources disagree with the
   code in five places, recorded in [Where UpstreamDrift's Own Guides Disagree](#ud-guide-divergences).
 - The optional-engine examples use Linux. JaxSim lists Linux in its [README][jaxsim-readme].
+  The free-body example ran there with `jaxsim==0.9.0` and CPU JAX.
 
 For array layouts, frames, and quaternion order when moving state between engines, see
 the [UpstreamDrift Conventions Reference](upstreamdrift-conventions.html). AffineDrift's
@@ -262,10 +263,6 @@ engine = OpenSimPhysicsEngine()
 engine.load_from_path("src/engines/physics_engines/opensim/models/golf_humanoid.osim")
 ```
 
-**JaxSim** has no recorded run at this pin. The optional extra is listed above.
-The pinned `compute_drift_acceleration` is cited with the other engines; no run,
-contact, or stepping result for that backend is recorded on this page.
-
 **Putting Green** ([dynamics][putt-dyn]) uses a flat surface by default and needs
 no model file. At 1 m/s along `x`, the drift is about `[-0.54936, 0]` m/s².
 
@@ -288,6 +285,47 @@ control = engine.compute_control_acceleration(np.ones_like(velocity))
 assert drift.shape == control.shape == velocity.shape
 assert np.isfinite(drift).all() and np.isfinite(control).all()
 print(position.shape, velocity.shape, drift, control)
+```
+
+### JaxSim Free Body (Run)
+
+Python 3.12 on Linux, with `jaxsim==0.9.0` and CPU JAX. The model is the contact-free
+free body in [`tests/cross_engine/test_jaxsim_forward_sim.py`][jax-forward]: mass 1 kg,
+principal moments 1, 2 and 3 kg·m², no joints and no collision geometry.
+`get_capabilities()` reports mass matrix, Jacobian and inverse dynamics `FULL`, drift
+and contact forces `PARTIAL`, and muscles `NONE`. At the reset state, drift equals
+`-M^{-1} h` with residual 0. The mass-matrix diagonal is `[1, 2, 3, 1, 1, 1]` and the
+only nonzero drift entry is the last component, `-9.81` m/s², so this vector is
+angular, then linear. `step()` with no argument advances `model.time_step`, 0.001 s
+on this description. The run does not show whether contact forces enter drift when
+the model has collisions.
+
+```python
+import numpy as np
+from src.engines.physics_engines.jaxsim.jaxsim_backend import JaxSimBackend
+
+SDF = """<?xml version="1.0"?>
+<sdf version="1.7">
+  <model name="inline_model">
+    <link name="base_link">
+      <inertial>
+        <mass>1.0</mass>
+        <inertia>
+          <ixx>1.0</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>2.0</iyy><iyz>0</iyz><izz>3.0</izz>
+        </inertia>
+      </inertial>
+    </link>
+  </model>
+</sdf>
+"""
+
+engine = JaxSimBackend()
+engine.load_from_string(SDF, "sdf")
+position, velocity = engine.get_state()                 # (7,), (6,)
+drift = engine.compute_drift_acceleration()             # [0, 0, 0, 0, 0, -9.81] m/s^2
+control = engine.compute_control_acceleration(np.ones(6))  # [1, 0.5, 0.33333333, 1, 1, 1]
+engine.step()                                           # get_time() -> 0.001
 ```
 
 ### MyoSuite Native Step and Loader Compatibility (Run)
@@ -344,7 +382,7 @@ due to applied `tau`, with the contract `a_drift + a_control = a_full`
 | **MyoSuite** | `ctrl` zeroed, `sim.forward()`, returns `qacc`; `qfrc_applied` and `xfrc_applied` untouched ([L29-L45][myo-drift]) | **Yes**, same MuJoCo forward pass | Same as MuJoCo (read) | `M^-1 tau` with `tau` a generalized force `(n_v,)`, unrelated to the muscle `ctrl` ([L47-L60][myo-drift]) |
 | **Pendulum** | `-M^-1 (C v + g + d)` ([L243-L263][pend-dyn]) | N/A | **Yes**: viscous damping `d`, defaults 0.4 and 0.25 N·m·s/rad ([constants][pend-damp]) | `M^-1 tau` ([L265-L296][pend-dyn]) |
 | **Putting green** | Slope plus rolling friction acceleration ([L216-L220][putt-dyn]) | Rolling friction yes | Rolling friction | `tau / m` ([L222-L226][putt-dyn]) |
-| **JaxSim** | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin |
+| **JaxSim** | `-M^{-1} h`, with `h` from `free_floating_bias_forces` ([L390-L395][jax-dyn], [L334-L336][jax-bias]) | Not measured: the run's model has no collision geometry | Not measured on the free-body rest state | `M^{-1} tau` with `tau` shaped like `v` ([L397-L404][jax-dyn]) |
 | **Simscape adapter** | Raises `NotImplementedError` ([L702-L722][simscape-drift], [L1169-L1172][simscape-drift]) | N/A | N/A | Raises `NotImplementedError` |
 
 ### When Does `a_drift + a_control` Equal the Full Acceleration?
@@ -413,9 +451,8 @@ comparing engines or publishing trajectories.
 | MyoSuite | Ignored: a differing `dt` triggers a warning; the step is `env.step(action)`. `_dt` is 0.002 until a model loads, then `model.opt.timestep` | Environment-defined | [L27][myo-init], [L35-L58][myo-core], [L87][myo-init] |
 | Pendulum | 0.01 s | RK4 in `DoublePendulumDynamics.step` | [L134-L142][pend-step], [L506-L545][pend-damp] |
 | Putting green | `DT_S`, 0.002 s | No integration: trajectory planned once by `simulate_ball`, then sampled | [L125-L131][putt-step], [solver.py L90][putt-dt] |
+| JaxSim | 0.001 s (`model.time_step`) on the free-body model above, which sets no timestep | The adapter sets none; `step()` advances `model.time_step` | [L241-L259][jax-step] |
 | `ode`, `mujoco`, `mjwarp`, `mjx` backends | None: `rollout(controls, horizon, dt)` takes `dt` | `ode`: analytical RK4 | [README L13-L30][sb-readme-map], [L55-L67][sb-readme-usage] |
-
-JaxSim's default step was not verified at this pin.
 
 ### Contact Parameters
 
@@ -446,7 +483,7 @@ MyoSuite's `get_capabilities` does not set `drift_acceleration`).
 | Pinocchio ([L149-L161][pin-caps]) | F | F | **N** | F | F | N | |
 | OpenSim ([L97-L131][os-caps]) | F | F | P | F | **P** | F | Muscle or torque control |
 | MyoSuite ([L73-L96][myo-caps]) | P | P | P | **N** | **N (unset)** | F | Activation-driven; contact step F |
-| JaxSim | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin | Unverified at this pin |
+| JaxSim ([L450-L467][jax-caps]) | F | F | P | F | P | N | State and control gradients F, parameter gradients F, forward sim F, contact step P |
 | Pendulum ([L83-L93][pend-caps]) | F | F | N | F | F | N | 2 DOF |
 | Putting green ([L93-L106][putt-caps]) | F | F | P | F | F | N | Contact step F, point-mass ball |
 | Simscape adapter ([L636-L641][simscape-caps]) | N | N | N | N | N | N | Drift and control raise `NotImplementedError` |
@@ -578,7 +615,8 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
   No manifest profile declares `spatial_jacobian_order`, so the capabilities API answers
   `translation_rotation` for all nine engines regardless of what their code returns
   ([launcher.py L278][launcher-default]).
-- Whether OpenSim and JaxSim drift include contact or constraint forces was not determined.
+- Whether OpenSim drift, or JaxSim drift on a model with collisions, includes contact or
+  constraint forces was not determined. The recorded JaxSim model has no collision geometry.
 - No integrator is set in the Drake, OpenSim or MyoSuite engine code; the defaults belong to those libraries.
 - Which providers implement `ConstrainedEquationsOfMotionProvider` was not enumerated.
 - UpstreamDrift tile IDs and CLI flags for launching each engine were not read.
@@ -657,6 +695,8 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [putt-caps]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/putting_green/python/shared_engine.py#L93-L106
 [putt-dt]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/putting_dynamics/solver.py#L90-L90
 [jax-dyn]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L390-L404
+[jax-bias]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L334-L336
+[jax-forward]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/cross_engine/test_jaxsim_forward_sim.py
 [jax-step]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L241-L259
 [jax-caps]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L450-L467
 [simscape-drift]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/simscape/adapter.py#L702-L722
