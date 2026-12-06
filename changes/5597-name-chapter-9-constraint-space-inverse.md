@@ -1,7 +1,6 @@
 ---
 issue: 5597
 summary: "Name Chapter 9 constraint-space inverse inertia S to match NOTATION.md"
-dl_state: "in_review"
 next_step: "Rename the Chapter 9b constraint Jacobian from A to J_c, then harmonise the Chapter 12-18 muscle symbols."
 branch: "cursor/5597-pog-notation-slice"
 ---

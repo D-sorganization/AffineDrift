@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from shared_scripts.changes_fragment import load_fragment
+from shared_scripts.development_log import ACTIVE_STATES
+
 ROOT = Path(__file__).resolve().parents[1]
 POG = ROOT / "articles" / "The_Physics_of_Golf"
 NOTATION = ROOT / "NOTATION.md"
@@ -263,6 +266,7 @@ CH09 = (
     POG / "quarto" / "ch09_parallel_mechanisms.qmd",
     POG / "chapters" / "ch09_parallel_mechanisms.tex",
 )
+CH09_FRAGMENT = ROOT / "changes" / "5597-name-chapter-9-constraint-space-inverse.md"
 
 
 @pytest.mark.parametrize("path", CH09)
@@ -278,3 +282,14 @@ def test_ch09_constraint_space_inertia_is_s_not_a(path: Path) -> None:
     assert r"$A$ is positive definite" not in text
     assert r"A^{-1}" not in text
     assert r"$A_x$" in text
+
+
+def test_ch09_fragment_keeps_shipped_dl_5597() -> None:
+    """A Chapter 9 slice must not reopen shipped DL-#5597.
+
+    Precondition: issue 5597 is already shipped, so this note must not declare
+    an active development-log state.
+    """
+    fragment = load_fragment(CH09_FRAGMENT)
+    assert fragment.issue == 5597
+    assert fragment.dl_state not in ACTIVE_STATES
