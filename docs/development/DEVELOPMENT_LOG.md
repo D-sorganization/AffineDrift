@@ -1587,6 +1587,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Shipped (Last 90 Days)
 
+### DL-#5997 · Docs(Datasets): Add SportsPose/AthletePose3D Zero-Golf Audit Notes and Catalog MultiSenseGolf, CMU Subject 64, and Zenodo Putting+GCQuad Datasets
+
+- **State:** shipped
+- **Owner:** qwen-ogl-3
+- **Issue:** #5997
+- **Branch:** qwen-ogl-3-5997
+- **PR:** #5998
+- **Paths:** see #5998
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`86e70789`; collated from changes/5997-docs-datasets-add-sportspose-athletepose.md)
+- **Summary:** docs(datasets): add SportsPose/AthletePose3D zero-golf audit notes and catalog MultiSenseGolf, CMU subject 64, and Zenodo putting+GCQuad datasets
+- **Next step:** Shipped in PR #5998.
+
 ### DL-#5978 · Update the About Page Author Bio to the Approved Technical-Hobbyist Version (Nesbit Removed; Links UpstreamDrift and AffineDrift).
 
 - **State:** shipped
