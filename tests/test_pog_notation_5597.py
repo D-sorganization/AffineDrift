@@ -9,6 +9,7 @@ import pytest
 
 from shared_scripts.changes_fragment import load_fragment
 from shared_scripts.development_log import ACTIVE_STATES
+from tests.helpers.fragment_collation import assert_collated_devlog_entry_is_terminal
 
 ROOT = Path(__file__).resolve().parents[1]
 POG = ROOT / "articles" / "The_Physics_of_Golf"
@@ -297,16 +298,13 @@ def test_ch09_fragment_keeps_shipped_dl_5597() -> None:
 
     Precondition: issue 5597 is already shipped, so this note must not declare
     an active development-log state. Once the fragment is collated, the
-    DL-#5597 entry carries that guarantee instead.
+    DL-#5597 entry carries that guarantee instead; the collate step rewrites
+    the marker on every run, so only the ``changes/5597-`` fragment prefix is
+    stable across later slices.
     """
     if CH09_FRAGMENT.is_file():
         fragment = load_fragment(CH09_FRAGMENT)
         assert fragment.issue == 5597
         assert fragment.dl_state not in ACTIVE_STATES
         return
-    dev_log = (ROOT / "docs/development/DEVELOPMENT_LOG.md").read_text(encoding="utf-8")
-    entry = dev_log.split("### DL-#5597 ", 1)[-1].split("\n### ", 1)[0]
-    state = re.search(r"^- \*\*State:\*\* (\S+)$", entry, re.MULTILINE)
-    assert state is not None, "collated DL-#5597 entry lost its State line"
-    assert state.group(1) not in ACTIVE_STATES
-    assert "collated from changes/5597-name-chapter-9-constraint-space-inverse.md" in entry
+    assert_collated_devlog_entry_is_terminal(ROOT, 5597)

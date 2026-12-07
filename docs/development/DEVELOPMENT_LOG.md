@@ -572,12 +572,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5602
 - **Branch:** cursor/gom-notation-harmonise-dd74
-- **PR:** #5681, #5764, #5873, #5903, #5941
+- **PR:** #5681, #5764, #5873, #5903, #5941, #6005
 - **Paths:** see #5681
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`308c446c`; collated from changes/5602-gom-constraint-symbols.md)
+- **Last verified:** 2026-12-07 (`f6c4dfaa`; collated from changes/5602-com-and-constrained-operator-notation.md)
 - **Summary:** Harmonise Geometry of Motion notation with NOTATION.md: constrained symbols, transverse coordinates, chapter notation notes.
-- **Next step:** Merge after CI green; ch03b operational-inertia prose uses K_c.
+- **Next step:** Independent exact-head review; #5602 and #5597 stay open for their remaining findings, including the \ell_{c,i} row in NOTATION.md.
 
 ### DL-#5598 · Physics of Golf Content Corrections (Piezo Form, Shaft Cn, Cross-Refs, Pedagogy)
 
@@ -2087,10 +2087,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5597
 - **Branch:** merged via #5680
-- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955, #5984
+- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955, #5984, #6004
 - **Paths:** see #5680
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-06 (`17cbc038`; collated from changes/5597-name-chapter-9-constraint-space-inverse.md)
+- **Last verified:** 2026-12-07 (`70606ad8`; collated from changes/5597-notation-gate-registry-rules.md)
 - **Summary:** Harmonise PoG ch08/ch10/ch25 notation with NOTATION.md; extend notation gate
 - **Next step:** Rename the Chapter 9b constraint Jacobian from A to J_c, then harmonise the Chapter 12-18 muscle symbols.
 
