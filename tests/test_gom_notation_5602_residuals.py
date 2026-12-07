@@ -12,8 +12,28 @@ from pathlib import Path
 
 import pytest
 
+from shared_scripts.changes_fragment import load_fragment
+from shared_scripts.development_log import ACTIVE_STATES
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GOM = REPO_ROOT / "articles" / "The_Geometry_of_Motion"
+
+FRAGMENT = REPO_ROOT / "changes" / "5602-com-and-constrained-operator-notation.md"
+
+# The chapter artifacts the #5602 residual slice rewrites. A fragment may claim a
+# path only when this slice actually rewrote it: NOTATION.md is bound as review
+# evidence for /pages/notation.html and stays unedited until the `\ell_{c,i}`
+# registry row lands under #5597, and the Chapter 3 Quarto twin already carried
+# the projector bridge on `main`.
+SLICE_EDITS = frozenset(
+    {
+        "articles/The_Geometry_of_Motion/Volume_0/chapters/ch10_articulated_body_algorithm.tex",
+        "articles/The_Geometry_of_Motion/Volume_I/chapters/ch03_superposition.tex",
+        "articles/The_Geometry_of_Motion/quarto/vol0_ch10_articulated_body_algorithm.qmd",
+        "articles/The_Physics_of_Golf/chapters/ch08_triple_pendulum.tex",
+        "articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd",
+    }
+)
 
 
 def _paired(quarto_name: str, tex_rel: str) -> list[Path]:
@@ -151,3 +171,25 @@ def test_vol0_chapter_declares_local_overloads(path: Path, symbols: tuple[str, .
     for symbol in symbols:
         assert symbol in note
     assert "NOTATION.md" in note or "Notation reference" in note
+
+
+def test_5602_fragment_claims_only_paths_the_slice_rewrote() -> None:
+    r"""Every path in the change fragment must be an artifact this slice edited.
+
+    Precondition: DL-#5602 is already shipped, so a residual slice declares no
+    active development-log state (the collate step refuses to move a terminal
+    entry). Postcondition: the declared paths stay within ``SLICE_EDITS``, and a
+    fragment may list ``NOTATION.md`` only once it carries the `\ell_{c,i}`
+    registry row, which is the part of this work held open by #5597.
+    """
+    fragment = load_fragment(FRAGMENT)
+    assert fragment.issue == 5602
+    assert fragment.dl_state not in ACTIVE_STATES
+    declared = {
+        entry.strip().strip("`") for entry in (fragment.paths or "").split(",") if entry.strip()
+    }
+    assert (
+        declared <= SLICE_EDITS
+    ), f"fragment claims untouched paths: {sorted(declared - SLICE_EDITS)}"
+    if "NOTATION.md" in declared:
+        assert r"\ell_{c,i}" in _read(REPO_ROOT / "NOTATION.md")
