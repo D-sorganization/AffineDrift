@@ -14,6 +14,7 @@ import pytest
 
 from shared_scripts.changes_fragment import load_fragment
 from shared_scripts.development_log import ACTIVE_STATES
+from tests.helpers.fragment_collation import assert_collated_devlog_entry_is_terminal
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GOM = REPO_ROOT / "articles" / "The_Geometry_of_Motion"
@@ -178,10 +179,15 @@ def test_5602_fragment_claims_only_paths_the_slice_rewrote() -> None:
 
     Precondition: DL-#5602 is already shipped, so a residual slice declares no
     active development-log state (the collate step refuses to move a terminal
-    entry). Postcondition: the declared paths stay within ``SLICE_EDITS``, and a
-    fragment may list ``NOTATION.md`` only once it carries the `\ell_{c,i}`
-    registry row, which is the part of this work held open by #5597.
+    entry). Postcondition: the declared paths stay within ``SLICE_EDITS``, and
+    a fragment may list ``NOTATION.md`` only once it carries the `\ell_{c,i}`
+    registry row, which is the part of this work held open by #5597. Once the
+    fragment is collated away, the DL-#5602 entry carries the terminal-state
+    and provenance guarantees instead.
     """
+    if not FRAGMENT.is_file():
+        assert_collated_devlog_entry_is_terminal(REPO_ROOT, 5602)
+        return
     fragment = load_fragment(FRAGMENT)
     assert fragment.issue == 5602
     assert fragment.dl_state not in ACTIVE_STATES
