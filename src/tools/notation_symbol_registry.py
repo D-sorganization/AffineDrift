@@ -1,7 +1,8 @@
-"""Reserved notation symbol registry for later chapter checks (#5596).
+"""Reserved notation symbol registry for the chapter checks (#5596, #5597).
 
 ``NOTATION.md`` stays the prose source. One row per glyph carries the meaning,
-shape, sign, and forbidden roles that #5602 and #5597 can check.
+shape, sign, and forbidden roles that #5602 and #5597 check, plus the regex
+lint rules (``forbidden_patterns``) that ``scripts/check_notation.py`` enforces.
 """
 
 from __future__ import annotations
@@ -22,6 +23,15 @@ _HEADING_RE = re.compile(r"\{#([^}]+)\}")
 
 
 @dataclass(frozen=True)
+class ForbiddenPattern:
+    """One lint rule: a regex occurrence of a forbidden use of a reserved glyph."""
+
+    pattern: str
+    rule: str
+    fix: str
+
+
+@dataclass(frozen=True)
 class SymbolContract:
     """One reserved glyph. Optional JSON fields are None when omitted."""
 
@@ -37,6 +47,7 @@ class SymbolContract:
     sign: str | None = None
     notation_heading: str | None = None
     forbidden_roles: tuple[str, ...] = ()
+    forbidden_patterns: tuple[ForbiddenPattern, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -56,6 +67,10 @@ class SymbolRegistry:
         if len(matches) != 1:
             raise ValueError(f"symbol {symbol!r} must have exactly one reserved contract")
         return matches[0]
+
+    def forbidden_patterns(self) -> tuple[ForbiddenPattern, ...]:
+        """Return every lint rule in document order, flattened across rows."""
+        return tuple(rule for item in self.symbols for rule in item.forbidden_patterns)
 
 
 def _parse_json(text: str) -> dict[str, Any]:
@@ -84,6 +99,35 @@ def _forbidden(raw: dict[str, Any]) -> tuple[str, ...]:
     return tuple(str(role) for role in roles)
 
 
+def _forbidden_patterns(raw: dict[str, Any]) -> tuple[ForbiddenPattern, ...]:
+    """Return this row's lint rules. The schema guarantees the field shapes.
+
+    Raises:
+        ValueError: ``forbidden_patterns`` is not a list of objects, or a
+        pattern does not compile as a regular expression.
+    """
+    entries = raw.get("forbidden_patterns", [])
+    if not isinstance(entries, list):
+        raise ValueError("forbidden_patterns must be a list")
+    rules: list[ForbiddenPattern] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("forbidden_patterns entries must be objects")
+        rule = ForbiddenPattern(
+            pattern=str(entry["pattern"]),
+            rule=str(entry["rule"]),
+            fix=str(entry["fix"]),
+        )
+        try:
+            re.compile(rule.pattern)
+        except re.error as exc:
+            raise ValueError(
+                f"forbidden pattern {rule.pattern!r} is not a valid regex: {exc}"
+            ) from exc
+        rules.append(rule)
+    return tuple(rules)
+
+
 def _contract(raw: dict[str, Any]) -> SymbolContract:
     """Build one contract from a schema-valid row."""
     return SymbolContract(
@@ -99,6 +143,7 @@ def _contract(raw: dict[str, Any]) -> SymbolContract:
         sign=_optional_str(raw.get("sign")),
         notation_heading=_optional_str(raw.get("notation_heading")),
         forbidden_roles=_forbidden(raw),
+        forbidden_patterns=_forbidden_patterns(raw),
     )
 
 
