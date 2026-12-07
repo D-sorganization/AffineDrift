@@ -19,6 +19,13 @@ updates:
       interval: weekly
     patterns: ["*"]
     multi-ecosystem-group: weekly-deps
+    # requirements.txt caps pytest below 9.2.0 until pytest-benchmark and
+    # nested pytest.approx are proven on 9.2.0+; bumping past the cap turns the
+    # weekly group red on tests/test_docker_lock.py and
+    # tests/test_deployment_integrity.py.
+    ignore:
+      - dependency-name: "pytest"
+        versions: [">= 9.2.0"]
     reviewers:
       - D-sorganization
     labels:
