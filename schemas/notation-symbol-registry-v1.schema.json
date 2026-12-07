@@ -42,6 +42,19 @@
             "type": "array",
             "uniqueItems": true,
             "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+          },
+          "forbidden_patterns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pattern", "rule", "fix"],
+              "properties": {
+                "pattern": { "type": "string", "minLength": 1 },
+                "rule": { "type": "string", "minLength": 1 },
+                "fix": { "type": "string", "minLength": 1 }
+              }
+            }
           }
         }
       }

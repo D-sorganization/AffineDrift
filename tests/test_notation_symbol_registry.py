@@ -15,6 +15,7 @@ import pytest
 from scripts import check_agent_registries as registry_gate
 from src.tools.notation_symbol_registry import (
     SYMBOL_REGISTRY_PATH,
+    ForbiddenPattern,
     assert_matches_notation,
     load_symbol_registry,
 )
@@ -139,3 +140,55 @@ def test_witness_only_row_does_not_require_a_heading() -> None:
 def test_registry_check_fails_when_the_file_is_missing(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(registry_gate, "SYMBOL_REGISTRY_PATH", tmp_path / "missing.json")
     assert registry_gate.main(["--check"]) == 1
+
+
+_FORBIDDEN_ENTRY = {
+    "pattern": r"W\(x\)",
+    "rule": "weight metric written as a function call",
+    "fix": "the metric matrix W per NOTATION.md",
+}
+
+
+def test_forbidden_patterns_parse_into_lint_rules() -> None:
+    registry = load_symbol_registry(_document([_row(forbidden_patterns=[dict(_FORBIDDEN_ENTRY)])]))
+    assert registry.forbidden_patterns() == (
+        ForbiddenPattern(
+            pattern=_FORBIDDEN_ENTRY["pattern"],
+            rule=_FORBIDDEN_ENTRY["rule"],
+            fix=_FORBIDDEN_ENTRY["fix"],
+        ),
+    )
+
+
+def test_forbidden_patterns_flatten_rows_in_document_order() -> None:
+    first = _row(forbidden_patterns=[dict(_FORBIDDEN_ENTRY)])
+    second = _row(id="mass-m", symbol="M", tex="M(q)", forbidden_patterns=[dict(_FORBIDDEN_ENTRY)])
+    registry = load_symbol_registry(_document([first, second]))
+    assert [rule.pattern for rule in registry.forbidden_patterns()] == [r"W\(x\)", r"W\(x\)"]
+    assert [item.id for item in registry.symbols] == ["drift-f", "mass-m"]
+
+
+def test_loader_rejects_non_list_forbidden_patterns() -> None:
+    with pytest.raises(ValueError, match="JSON Schema"):
+        load_symbol_registry(_document([_row(forbidden_patterns="nope")]))
+
+
+def test_loader_rejects_forbidden_pattern_missing_fix() -> None:
+    with pytest.raises(ValueError, match="JSON Schema"):
+        load_symbol_registry(_document([_row(forbidden_patterns=[{"pattern": "W", "rule": "r"}])]))
+
+
+def test_loader_rejects_an_uncompilable_pattern() -> None:
+    entry = dict(_FORBIDDEN_ENTRY, pattern="W(")
+    with pytest.raises(ValueError, match="regex"):
+        load_symbol_registry(_document([_row(forbidden_patterns=[entry])]))
+
+
+def test_committed_registry_ships_the_three_gate_rules() -> None:
+    """#5597: the reserved-glyph prohibitions move from the script into the registry."""
+    registry = load_symbol_registry(SYMBOL_REGISTRY_PATH.read_text(encoding="utf-8"))
+    assert {rule.pattern for rule in registry.forbidden_patterns()} == {
+        r"g\(x\)",
+        r"M\\ddot\s*q\+h\+G",
+        r"N=I-\\bar J J",
+    }
