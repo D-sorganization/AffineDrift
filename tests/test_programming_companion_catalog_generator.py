@@ -6,7 +6,9 @@ the pinned UpstreamDrift companion manifest under strict TDD, DbC, LoD, and DRY 
 
 from __future__ import annotations
 
+import copy
 import json
+import re
 from pathlib import Path
 from typing import cast
 
@@ -17,8 +19,13 @@ from src.affine_control.programming_companion.catalog_generator import (
     CatalogGeneratorError,
 )
 
+ROOT = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "companion"
 AUTHORITATIVE_MANIFEST = FIXTURES_DIR / "manifest_v1_0_0_authoritative.json"
+TIER_MEMBERSHIP = re.compile(r"- \*\*Tier (?P<tier>\d):[^[]*\[(?P<members>[^\]]*)\]:\*\*")
+ENGINES_TABLE_HEADER = (
+    "| Engine ID | Engine Name | Support Tier | Equivalency Tier | Operational Notes |"
+)
 
 
 @pytest.fixture
@@ -283,3 +290,55 @@ def test_cli_check_flag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     # Drifted check fails
     (tmp_path / "engines.qmd").write_text("drift", encoding="utf-8")
     assert main() == 1
+
+
+def _engine_rows(page: str) -> dict[str, str]:
+    """Map each table row's engine id to its raw markdown line."""
+    return {
+        line.split("|")[1].strip().strip("`"): line
+        for line in page.splitlines()
+        if line.startswith("| `")
+    }
+
+
+@pytest.mark.unit
+def test_engines_table_publishes_the_equivalency_tier_of_each_tiled_engine(
+    manifest_data: dict[str, object],
+) -> None:
+    """Redline A3: every tiled engine row carries the tier membership the page states below it."""
+    page = CatalogGenerator(manifest_data).generate_engines()
+
+    assert ENGINES_TABLE_HEADER in page
+    rows = _engine_rows(page)
+    tier_of: dict[str, set[str]] = {}
+    for match in TIER_MEMBERSHIP.finditer(page):
+        for name in (member.strip() for member in match.group("members").split(",")):
+            tier_of.setdefault(name, set()).add(match.group("tier"))
+    assert tier_of, "the equivalency tier list disappeared from the engines page"
+    for engine_id, row in rows.items():
+        cells = [cell.strip() for cell in row.strip("|").split("|")]
+        rendered = {part.strip() for part in cells[3].split(",")} - {"\u2014"}
+        expected = tier_of.get(cells[1].strip("*"), set())
+        assert rendered == expected, f"engine row {engine_id} contradicts the tier list"
+
+
+@pytest.mark.unit
+def test_engines_page_names_engine_ids_that_have_no_support_tile(
+    manifest_data: dict[str, object],
+) -> None:
+    """Redline A3: program records naming an untiled engine must not read as absent support."""
+    manifest = copy.deepcopy(manifest_data)
+    manifest["programs"] = [{"id": "putting_green", "name": "Putting Green", "engine_id": "zz"}]
+    page = CatalogGenerator(manifest).generate_engines()
+
+    assert "### Engine Ids Without a Support Tile" in page
+    assert "`zz`" in page.split("### Engine Ids Without a Support Tile", 1)[1]
+
+
+@pytest.mark.unit
+def test_committed_engines_page_completes_the_support_tier_table() -> None:
+    """Redline A3: the committed reader page carries the tier column and the untiled note."""
+    page = (ROOT / "models" / "programming" / "engines.qmd").read_text(encoding="utf-8")
+
+    assert ENGINES_TABLE_HEADER in page
+    assert "### Engine Ids Without a Support Tile" in page

@@ -11,6 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = ROOT / "pages" / "upstreamdrift-engine-protocol.qmd"
 # Recorded JaxSim free-fall component on the protocol page, in m/s^2.
 GRAVITY_M_S2 = 9.81
+COUNTERFACTUAL_SECTION = "## PhysicsEngine Counterfactual Names Versus AffineDrift Notation"
+
+
+def counterfactual_section() -> str:
+    """Return the body of the counterfactual-naming section, up to the next H2."""
+    text = PROTOCOL.read_text(encoding="utf-8")
+    assert COUNTERFACTUAL_SECTION in text, "counterfactual-naming section was removed"
+    return text.split(COUNTERFACTUAL_SECTION, 1)[1].split("\n## ", 1)[0]
 
 
 @pytest.mark.content_lint
@@ -82,3 +90,26 @@ def test_protocol_keeps_pinned_jaxsim_drift_method() -> None:
     assert "### JaxSim Free Body (Run)" in text
     assert "jaxsim==0.9.0" in text
     assert f"-{GRAVITY_M_S2}" in text
+
+
+@pytest.mark.content_lint
+def test_counterfactual_table_uses_adr_0062_versioned_identifiers() -> None:
+    """Redline A1: ZVCF is canonical `zvcf/2` at the held state, never bare `M^-1 tau`.
+
+    NOTATION.md binds the ADR-0062 identifiers `ztcf/1`, `zvcf/2`, `zvbl/1` and `zvcp/1`
+    plus the read-only legacy alias `zvcf/1`. Naming the same-state control operand
+    `M^-1 tau` without the constraint projector teaches the constrained case wrong.
+    """
+    section = counterfactual_section()
+    assert "`zvcf/2`" in section
+    assert "`zvbl/1`" in section
+    assert r"$a(q,v,\tau) - a(q,v,0)$" in section
+    assert r"**ZVCF** ($M^{-1}\tau$)" not in section
+
+
+@pytest.mark.content_lint
+def test_counterfactual_section_scopes_identity_to_the_engine_tier_contract() -> None:
+    """Redline A1: state which engines the pointwise affine split is comparable across."""
+    section = counterfactual_section().lower()
+    assert "cross-engine-mathematical-equivalency-tiers" in section
+    assert "three-tier" in section

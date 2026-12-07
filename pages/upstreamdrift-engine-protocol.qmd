@@ -420,21 +420,38 @@ trajectories and the per-trajectory accelerations no longer sum to the base one
 
 ## PhysicsEngine Counterfactual Names Versus AffineDrift Notation {#physicsengine-counterfactual-names}
 
-AffineDrift's [Notation Reference](notation.html) pins **ZVCF** to the pointwise control
-acceleration $M^{-1}\tau$ (equivalently $M^{-1}Bu$ at $\dot q=0$ with gravity excluded from the
-control operand). The `PhysicsEngine` protocol still carries an older method name that does **not** match.
+AffineDrift's [Notation Reference](notation.html) pins canonical **ZVCF** to the ADR-0062 versioned
+identifier `zvcf/2`: the same-state control increment $a(q,v,\tau) - a(q,v,0)$, in closed form
+$H B\tau = M^{-1} P_c B\tau$, evaluated at the state the engine holds and not at zero velocity. It reduces
+to $M^{-1}\tau$ only when no constraint is active and $B = I$
+([Pointwise ZTCF Drift and ZVCF Control](notation.html#term-zvcf)). The `PhysicsEngine` protocol still
+carries an older method name that does **not** match that definition.
 
-| Reader goal | AffineDrift term | UpstreamDrift API at this commit | Caution |
+| Reader goal | AffineDrift term (ADR-0062 id) | UpstreamDrift API at this commit | Caution |
 | --- | --- | --- | --- |
-| Pointwise drift at fixed state | ZTCF (drift) | `compute_ztcf(q, v)` or `compute_drift_acceleration()` | At the current state the contract says they agree ([L247-L298][dyn-if-drift]); for OpenSim they are separate computations: ZTCF zeroes controls and reads `UDot` after `realizeAcceleration`, drift is `-M^-1 * bias` ([L983-L1018][os-ztcf]) |
-| Pointwise control acceleration | **ZVCF** ($M^{-1}\tau$) | `compute_control_acceleration(tau)`, or `compute_control_acceleration_at_state(q, tau)` | Under MuJoCo constraints the first is the constrained increment, the second is `M^-1 tau` |
-| Same ZVCF in simulation backends | **ZVCF** ($M^{-1}\tau$) | [`simulation_backends/ztcf_zvcf.py`][ztcf-mod] | Canonical module for the NOTATION definition |
-| Zero-velocity gravity acceleration | not ZVCF | `compute_gravity_only_acceleration(q)` | Legacy diagnostic ([L233-L243][dyn-if-drift]) |
-| Old `compute_zvcf(q)` | not ZVCF | Deprecated shim to the row above in MuJoCo, Pinocchio and the putting-green engine ([MuJoCo L921-L927][mj-drift]) | Drake keeps a direct gravity-only implementation ([L713-L756][drake-drift]); OpenSim and MyoSuite compute a zero-control, zero-velocity forward pass, which includes model forces or constraints ([OpenSim L1020-L1035][os-ztcf], [MyoSuite L80-L102][myo-drift]) |
+| Pointwise drift at fixed state | ZTCF drift, `ztcf/1` ($a(q,v,0)$) | `compute_ztcf(q, v)` or `compute_drift_acceleration()` | At the current state the contract says they agree ([L247-L298][dyn-if-drift]); for OpenSim they are separate computations: ZTCF zeroes controls and reads `UDot` after `realizeAcceleration`, drift is `-M^-1 * bias` ([L983-L1018][os-ztcf]) |
+| Pointwise control acceleration | **ZVCF**, `zvcf/2` ($HB\tau$) | `compute_control_acceleration(tau)`, or `compute_control_acceleration_at_state(q, tau)` | The first is the constrained increment $M^{-1}P_cB\tau$ and is the canonical `zvcf/2`; the second is the unconstrained $M^{-1}\tau$, equal to `zvcf/2` only when no constraint is active |
+| Same ZVCF in simulation backends | `zvcf/2` ($HB\tau$) | [`simulation_backends/ztcf_zvcf.py`][ztcf-mod] | Canonical module for the NOTATION definition |
+| Zero-velocity static baseline | `zvbl/1` ($a(q,0,0)$); read-only legacy alias `zvcf/1` | `compute_gravity_only_acceleration(q)` | A separate diagnostic, never the control operand ([L233-L243][dyn-if-drift]) |
+| Old `compute_zvcf(q)` | `zvbl/1`, never `zvcf/2` | Deprecated shim to the row above in MuJoCo, Pinocchio and the putting-green engine ([MuJoCo L921-L927][mj-drift]) | Drake keeps a direct gravity-only implementation ([L713-L756][drake-drift]); OpenSim and MyoSuite compute a zero-control, zero-velocity forward pass, which includes model forces or constraints ([OpenSim L1020-L1035][os-ztcf], [MyoSuite L80-L102][myo-drift]) |
 
 `compute_zvcf(q)` returns a legacy zero-velocity baseline at zero control, not necessarily gravity-only:
-some implementations retain model forces or constraints. Its output must not be called ZVCF on this site: it does not supply the control term required for
-$\ddot q \approx a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}$ under AffineDrift notation.
+some implementations retain model forces or constraints. Its output must not be called ZVCF on this site: it
+is `zvbl/1`, and it does not supply the canonical `zvcf/2` control term required for the exact pointwise
+identity $a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}} = a_{\mathrm{full}}$ of the Notation Reference.
+
+**Which engines the identity is comparable across.** The split is a property of one declared affine plant at
+one state. AffineDrift's
+[Engines and Runtime Support](../models/programming/engines.html#cross-engine-mathematical-equivalency-tiers)
+records UpstreamDrift's three-tier cross-engine equivalency contract: Tier 1 rigid-body dynamics (MuJoCo,
+Pinocchio, Drake), Tier 2 soft contact and impact interval (MuJoCo, Putting Green, Simscape), and Tier 3
+musculoskeletal actuation (OpenSim, MyoSuite). The tiers certify parity of the equations of motion; they do
+not make the engines' drift and control operands the same quantity, which is engine-specific
+([What Is Inside Drift and Control?](#drift-control-semantics)). Two table rows above must be read with that
+distinction: the Simscape adapter raises `NotImplementedError` for both operands
+([L702-L722][simscape-drift]), so its Tier 2 membership runs through the impact-interval oracle and not
+through this protocol; and MyoSuite's control operand is `M^-1 tau` for a generalized force unrelated to the
+muscle `ctrl`, so it is not the Tier 3 Hill-type actuation term ([L47-L60][myo-drift]).
 
 ## Integrator and Timestep Defaults {#integrator-defaults}
 
