@@ -1587,6 +1587,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Shipped (Last 90 Days)
 
+### DL-#6000 · Sanitation: Archive Two Orphaned April 2026 Session Reports to Docs/Archive/Docs-Ia-2026-12-07 With Provenance
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #6000
+- **Branch:** merged via #6000
+- **PR:** #6000
+- **Paths:** see #6000
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`431b3c95`; collated from changes/6000-archive-orphaned-april-session-reports.md)
+- **Summary:** Sanitation: archive two orphaned April 2026 session reports to docs/archive/docs-ia-2026-12-07 with provenance
+- **Next step:** Shipped in PR #6000.
+
 ### DL-#5997 · Docs(Datasets): Add SportsPose/AthletePose3D Zero-Golf Audit Notes and Catalog MultiSenseGolf, CMU Subject 64, and Zenodo Putting+GCQuad Datasets
 
 - **State:** shipped
