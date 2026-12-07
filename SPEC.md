@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-07 | #5972 | Verify GRF plate nullspace counts, loop direct-sum decoupling, and one-foot residual leak. |
 | 2026-12-06 | #5781 | Correct the UpstreamDrift engine protocol page against a pinned commit: method shapes, per-engine drift and control contents, superposition conditions, defaults, validator tolerances, and a line-by-line cross-check of UpstreamDrift's own selection guide, capability matrix and runtime capability manifest (#5620). |
 | 2026-12-06 | #5985 | Scope the e2e Quarto render cache so a content edit reuses the exact base render. |
 | 2026-12-06 | #5987 | Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering. |
