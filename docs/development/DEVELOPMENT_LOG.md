@@ -241,6 +241,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5969 · GRF Observability Verification
+
+- **State:** in_review
+- **Owner:** cursor-agent
+- **Issue:** #5969
+- **Branch:** cursor/5969-grf-observability-verification
+- **PR:** #5972
+- **Paths:** scripts/grf_observability/, tests/test_grf_observability_verification.py, docs/development/grf-observability/
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`0999fc8d`; collated from changes/5969-grf-observability-verification.md)
+- **Summary:** Verify GRF plate nullspace counts, loop direct-sum decoupling, and one-foot residual leak.
+- **Next step:** CI on this head. Do not arm.
+
 ### DL-#5400 · Add Figure 2 and Figure 4 With Propagated Bands and Tested Zero-Lag Filtering.
 
 - **State:** in_review
