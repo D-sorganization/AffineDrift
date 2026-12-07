@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-07 | #6008 | Clear the High/Critical pip-audit findings in the Docker lockfile |
 | 2026-12-07 | #6005 | Split colliding COM and constrained-dynamics symbols in the triple-pendulum and ABA chapters |
 | 2026-12-07 | #6004 | Notation gate reads its forbidden patterns from data/agent/symbol_registry.json instead of hard-coding them; baseline support kept, gate fails closed on a rule-free registry |
 | 2026-12-07 | #6003 | Align the pinned engine-protocol counterfactual table with ADR-0062 zvcf/2 and the three-tier engine equivalency contract, and complete the companion support-tier table with per-engine equivalency tiers and the engine ids that carry no support tile. |

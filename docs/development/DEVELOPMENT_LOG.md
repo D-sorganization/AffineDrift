@@ -1587,6 +1587,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Shipped (Last 90 Days)
 
+### DL-#6008 · Clear the High/Critical Pip-Audit Findings in the Docker Lockfile
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #6008
+- **Branch:** merged via #6008
+- **PR:** #6008
+- **Paths:** see #6008
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`5bd1f170`; collated from changes/6008-docker-lock-pip-audit-high-critical.md)
+- **Summary:** Clear the High/Critical pip-audit findings in the Docker lockfile
+- **Next step:** Independent exact-head review, then merge; weekly-deps lane owns the residual bumps.
+
 ### DL-#6000 · Sanitation: Archive Two Orphaned April 2026 Session Reports to Docs/Archive/Docs-Ia-2026-12-07 With Provenance
 
 - **State:** shipped
