@@ -232,6 +232,7 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-07 | #6003 | Align the pinned engine-protocol counterfactual table with ADR-0062 zvcf/2 and the three-tier engine equivalency contract, and complete the companion support-tier table with per-engine equivalency tiers and the engine ids that carry no support tile. |
 | 2026-12-07 | #6000 | Sanitation: archive two orphaned April 2026 session reports to docs/archive/docs-ia-2026-12-07 with provenance |
 | 2026-12-07 | #5998 | docs(datasets): add SportsPose/AthletePose3D zero-golf audit notes and catalog MultiSenseGolf, CMU subject 64, and Zenodo putting+GCQuad datasets |
 | 2026-12-07 | #5972 | Verify GRF plate nullspace counts, loop direct-sum decoupling, and one-foot residual leak. |
