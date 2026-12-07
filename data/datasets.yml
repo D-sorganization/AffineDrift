@@ -9,6 +9,10 @@
 # this entry was added; verify against the source before reuse. AffineDrift's
 # own `data/` and `schemas/` artefacts are authored data under CC BY 4.0 per
 # COPYRIGHT.md; repository software remains MIT per LICENSE.
+#
+# An optional `audit_note` records an AffineDrift resource-audit finding (for
+# example a zero-golf verdict from the #5997 32-resource audit) and renders as
+# its own "Audit Note" row on the dataset card.
 
 third_party:
   - id: golfdb
@@ -80,6 +84,10 @@ third_party:
       Ingwersen, C. K., Mikkelstrup, C., Jensen, J. N., Hannemose, M. R., &
       Dahl, A. B. (2023). SportsPose: A Dynamic 3D Sports Pose Dataset.
       arXiv:2304.01865.
+    audit_note: >-
+      Resource audit #5997 (December 2026): SportsPose contains zero golf
+      content — none of its five sport activities involves a golf swing — so it
+      is a dynamic multi-joint pose benchmark, not a source of swing data.
 
   - id: movi
     name: "MoVi: A Large Multipurpose Motion and Video Dataset"
@@ -106,6 +114,103 @@ third_party:
       Ghorbani, S., Mahdaviani, K., Thaler, A., Kording, K., Cook, D. J.,
       Blohm, G., & Troje, N. F. (2021). MoVi: A large multi-purpose human motion
       and video dataset. arXiv:2003.01888.
+
+  - id: multisensegolf
+    name: "MultiSenseGolf: A Multimodal Sensor-Based Dataset for Golf Swing Motion and Shot Performance Analysis"
+    description: >-
+      MultiSenseGolf is a multimodal, sensor-based dataset of golf swings for
+      motion and shot performance analysis. It contains 1,557 swing records from
+      24 participants spanning beginner, intermediate, and professional skill
+      levels. Each swing pairs full-body joint kinematic estimates from an
+      inertial motion capture system with bilateral foot pressure streams,
+      first-person view (FPV) video, gaze coordinates and head-mounted
+      inertial measurement unit data, front-view RGB-D video, and shot outcome
+      measurements (ball speed, spin axis, launch direction, and carry distance)
+      recorded by an optical launch monitor. Swing boundaries are annotated and
+      inter-device timestamp offsets corrected, so processed streams are stored
+      as swing-level records.
+    paper_url: "https://doi.org/10.1038/s41597-026-08648-4"
+    repo_url: "https://github.com/Oh-Minwoo/MultiSenseGolf"
+    licence: "Dataset released under CC0 1.0 on Harvard Dataverse; the article is CC BY-NC-ND 4.0, per the publisher"
+    size: "1,557 swing records from 24 participants across three skill levels"
+    modality: "Inertial full-body mocap, foot pressure, FPV video, gaze and head IMU, RGB-D video, launch-monitor shot outcomes"
+    access: "Public download via Harvard Dataverse (doi:10.7910/DVN/LCCLLW)"
+    citation: >-
+      Oh, M., Seong, M., Ko, K., Lim, C., Kim, G., Choi, H., DelPreto, J.,
+      Rus, D., & Kim, S. (2026). MultiSenseGolf: A Multimodal Sensor-Based
+      Dataset for Golf Swing Motion and Shot Performance Analysis. Scientific
+      Data. doi:10.1038/s41597-026-08648-4.
+
+  - id: zenodo-putting-gcquad
+    name: "Golf Putting Kinematic-Chain Data: Wearable Inertial Mocap and GCQuad Launch Monitor"
+    description: >-
+      De-identified data and analysis code from a study of 20 right-handed
+      university golf-major students who each performed ten straight 5 m putts
+      while wearing a full-body inertial motion capture suit (Perception
+      Neuron, 60 Hz), with every stroke recorded by a Foresight GCQuad launch
+      monitor. The archive contains the code repository (preprocessing,
+      analysis, synthetic validation, processed data, results, and figures)
+      and the 200 raw motion-capture recordings, and one script reproduces the
+      study's statistics, table, and figures.
+    paper_url: "https://zenodo.org/records/24341413"
+    repo_url: "https://github.com/haochenwu1110/putting-kinematic-chain"
+    licence: "CC BY 4.0, per the Zenodo record"
+    size: "200 putting trials (20 participants, 10 putts each) with paired GCQuad shot records"
+    modality: "Full-body inertial motion capture (60 Hz), GCQuad launch-monitor shot outcomes"
+    access: "Public download via Zenodo (doi:10.5281/zenodo.24341413)"
+    citation: >-
+      Chen, W., Chen, J., Fan, X., & Lv, W. (2026). Data and code for: Testing
+      the Pendulum Model of Golf Putting: A Stroke-by-Stroke Kinematic-Chain
+      Analysis Using Wearable Inertial Sensors and a Launch Monitor [Data set].
+      Zenodo. https://doi.org/10.5281/zenodo.24341413
+
+  - id: cmu-subject-64
+    name: "CMU Motion Capture Database: Subject #64 (Golf)"
+    description: >-
+      Subject #64 of the CMU Graphics Lab Motion Capture Database is the
+      database's dedicated golf session: ten full swings (trials 64_01-64_10),
+      five putts (64_11-64_15), and fifteen setup and reset motions (placing
+      tee, placing ball, picking up ball, 64_16-64_30) recorded with optical
+      marker-based full-body motion capture. It remains one of the few openly
+      downloadable 3D golf-swing mocap sources and is widely reused in
+      kinematic modelling studies; the recording covers body motion only, with
+      no instrumented club or ball data.
+    paper_url: "https://mocap.cs.cmu.edu/"
+    licence: "Free for all uses per the source site, with requested acknowledgement of the CMU Graphics Lab and NSF EIA-0196217"
+    size: "30 trials from 1 subject (10 swings, 5 putts, 15 setup and reset motions)"
+    modality: "Optical marker-based full-body motion capture (asf/amc; BVH conversions also distributed)"
+    access: "Free download from the CMU Motion Capture Database site (subject 64)"
+    citation: >-
+      Carnegie Mellon University Graphics Lab. CMU Motion Capture Database,
+      Subject #64 (golf). NSF EIA-0196217. https://mocap.cs.cmu.edu/
+
+  - id: athletepose3d
+    name: "AthletePose3D: A Benchmark Dataset for 3D Human Pose Estimation and Kinematic Validation in Athletic Movements"
+    description: >-
+      AthletePose3D is a 3D human pose benchmark of high-speed,
+      high-acceleration athletic movements, containing approximately 1.3
+      million frames and 165,000 individual postures across 12 types of sports
+      motions. The dataset pairs monocular video with high-speed optical motion
+      capture ground truth and is used to evaluate and fine-tune monocular 2D
+      and 3D pose estimation models, with waveform-based validation showing
+      strong joint-angle correlations but reported limitations in velocity
+      estimation.
+    paper_url: "https://arxiv.org/abs/2503.07499"
+    repo_url: "https://github.com/calvinyeungck/AthletePose3D"
+    licence: "Custom non-commercial scientific research licence per the source repository; citation required"
+    size: "~1.3M frames and ~165K postures across 12 sports motion types"
+    modality: "Monocular video, high-speed optical motion capture ground truth (3D pose)"
+    access: "Public download via the project GitHub repository"
+    citation: >-
+      Yeung, C., Suzuki, T., Tanaka, R., Yin, Z., & Fujii, K. (2025).
+      AthletePose3D: A Benchmark Dataset for 3D Human Pose Estimation and
+      Kinematic Validation in Athletic Movements. CVPR 2025 CVSports Workshop.
+      arXiv:2503.07499.
+    audit_note: >-
+      Resource audit #5997 (December 2026): AthletePose3D contains zero golf
+      content — its twelve actions are running, track-and-field throws, and
+      figure skating — so it is a high-acceleration pose-estimation benchmark,
+      not a source of swing data.
 
 affinedrift:
   - id: ztcf-fixtures
