@@ -559,12 +559,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5620
 - **Branch:** cursor/engine-protocol-reference-5620-615e
-- **PR:** #5654, #5879, #5781
+- **PR:** #5654, #5879, #5781, #6003
 - **Paths:** see #5654
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-06 (`2664b474`; collated from changes/5620-correct-the-upstreamdrift-engine-protoco.md)
+- **Last verified:** 2026-12-07 (`9f2ad657`; collated from changes/5620-engine-counterfactual-and-tier-table.md)
 - **Summary:** UpstreamDrift engine protocol reference page (drift/control, defaults, validation).
-- **Next step:** Review the unarmed PR; remaining engine-protocol acceptance stays open.
+- **Next step:** Independent exact-head review of the redline A1 and A3 edits.
 
 ### DL-#5602 · Harmonise Geometry of Motion Notation With NOTATION.md: Constrained Symbols, Transverse Coordinates, Chapter Notation Notes.
 
