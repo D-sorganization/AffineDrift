@@ -30,6 +30,10 @@ CH04 = _paired("ch04_contraction.qmd", "Volume_I/chapters/ch04_contraction.tex")
 CH05 = _paired("ch05_optimal_control.qmd", "Volume_I/chapters/ch05_optimal_control.tex")
 VOL0_CH01 = _paired("vol0_ch01_linear_algebra.qmd", "Volume_0/chapters/ch01_linear_algebra.tex")
 VOL0_CH02 = _paired("vol0_ch02_state_space.qmd", "Volume_0/chapters/ch02_state_space.tex")
+VOL0_CH10 = _paired(
+    "vol0_ch10_articulated_body_algorithm.qmd",
+    "Volume_0/chapters/ch10_articulated_body_algorithm.tex",
+)
 
 
 def _read(path: Path) -> str:
@@ -51,6 +55,35 @@ def test_ch03_constraint_section_uses_canonical_symbols(path: Path) -> None:
     assert r"\Pi_M=I-M^{-1}J_c^TK_c^{-1}J_c" in section
     for legacy in (r"\kappa", "W=JM^{-1}J^T", "W^{-1}", "P=I-M^{-1}", "J=q^T"):
         assert legacy not in section
+
+
+@pytest.mark.parametrize("path", CH03, ids=lambda p: p.suffix)
+def test_ch03_bridges_pi_m_to_the_ch09_projectors(path: Path) -> None:
+    """gom-b F2 / gom-d F6: both editions state the Pi_M / P_v / H_M relation."""
+    section = _constraint_section(_read(path))
+    assert r"$\Pi_M$ is the same matrix as the velocity projector $P_v$" in section
+    assert r"$\mathcal{H}_M:=\Pi_M M^{-1}$" in section
+
+
+def test_ch03_print_edition_names_the_force_space_projector() -> None:
+    """The print edition carries the $P_F=P_v^{\\mathsf T}$ half of the duality too."""
+    section = _constraint_section(_read(CH03[1]))
+    assert r"$P_v^{\mathsf T}=P_F$" in section
+
+
+@pytest.mark.parametrize("path", VOL0_CH10, ids=lambda p: p.suffix)
+def test_vol0_ch10_separates_projector_from_acceleration_operator(path: Path) -> None:
+    """gom-c F2: the constrained torque-to-acceleration slope is not a projector.
+
+    $\\mathcal{H}_M=P_M M^{-1}$ is the operator; $P_M$ stays the idempotent
+    mass-metric projector that NOTATION.md registers.
+    """
+    text = _read(path)
+    assert r"\delta\dot\nu=\mathcal{H}_M\delta\tau" in text
+    assert r"\mathcal{H}_M=P_M M^{-1}" in text
+    assert r"=M^{-1}-M^{-1}J^T(JM^{-1}J^T)^{-1}JM^{-1}" in text
+    assert r"P_M=I-M^{-1}J^T(JM^{-1}J^T)^{-1}J" in text
+    assert r"P_M=M^{-1}-M^{-1}J^T" not in text
 
 
 @pytest.mark.parametrize("path", CH03B, ids=lambda p: p.suffix)

@@ -230,7 +230,7 @@ Let $K_c=J_cM^{-1}J_c^T$ be the constraint inverse inertia and $\Pi_M=I-M^{-1}J_
 \begin{equation}
 \lambda=-K_c^{-1}\left(\gamma+J_cM^{-1}r+J_cM^{-1}Bu\right).
 \end{equation}
-Thus the constrained acceleration remains affine in effort, but its slope is $\Pi_MM^{-1}B$, and its anchor includes curvature. The reactions vary with $u$. Holding their values fixed while changing effort generally violates the constraint. $\Pi_M$ is a projection orthogonal in the mass metric, not necessarily in the Euclidean metric.
+Thus the constrained acceleration remains affine in effort, but its slope is $\Pi_MM^{-1}B$, and its anchor includes curvature. The reactions vary with $u$. Holding their values fixed while changing effort generally violates the constraint. $\Pi_M$ is a projection orthogonal in the mass metric, not necessarily in the Euclidean metric. Per the Notation reference, $\Pi_M$ is the same matrix as the velocity projector $P_v$ of Chapter~9, whose transpose $P_v^{\mathsf T}=P_F$ is the force-space projector, and $\Pi_M$ is distinct from the constrained acceleration operator $\mathcal{H}_M:=\Pi_M M^{-1}$ used in induced-acceleration ledgers (Chapter~3b).
 
 For a particle of mass $m$ constrained to a circle of radius $R$, take $\phi=(q^Tq-R^2)/2$. Then $J_c=q^T$ and $\gamma=v^Tv$. At $q=(R,0)$ with tangential speed $s$, the radial acceleration must be $-s^2/R$, even with zero applied force. An additional radial force changes the reaction; an additional tangential force changes the tangential acceleration. This elementary example makes both the offset and the input-dependent reaction visible.
 

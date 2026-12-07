@@ -28,16 +28,24 @@ CH25 = (
 )
 
 COM_DISTANCE_IN_CH08 = re.compile(r"m_[123]c_[123]|m_[123]L_[12]c_[23]")
+COM_SCALAR_WRITTEN_AS_VECTOR = re.compile(r"r_[123](?!\w)")
 GRAVITY_UPPERCASE_EOM = re.compile(r"M\\ddot\s*q\+h\+G")
 DELIVERY_MAP_G = re.compile(r"\\bm\{y\}=G\(\\bm\{x\}")
 AFFINE_B_INPUT = re.compile(r"\\bm\{f\}\(\\bm\{x\}\)\+B\(\\bm\{x\}\)\\bm\{u\}")
 
 
 @pytest.mark.parametrize("path", CH08)
-def test_ch08_com_distances_use_r_not_c(path: Path) -> None:
+def test_ch08_separates_com_distance_position_and_bias(path: Path) -> None:
+    """Three objects, three symbols: $r_i$ is a vector, $\\ell_{c,i}$ a distance, $c_i$ a bias.
+
+    A prior pass renamed some COM distances to $r_i$ while $r_i$ was already the
+    COM position vector, so $h_1=m_1r_1$ multiplied a mass by a vector.
+    """
     text = path.read_text(encoding="utf-8")
     assert COM_DISTANCE_IN_CH08.search(text) is None
-    assert "m_3r_3" in text
+    assert COM_SCALAR_WRITTEN_AS_VECTOR.search(text) is None
+    assert r"r_i=\sum_{k<i}L_k e(\theta_k)+\ell_{c,i} e(\theta_i)" in text
+    assert r"\ell_{c,3}=L_3/2" in text
     assert re.search(r"c_3=\\beta", text) is not None
 
 

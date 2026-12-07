@@ -796,9 +796,12 @@ For smooth unconstrained motion at a fixed state, the immediate torque-to-accele
 
 
 $$
-\delta\dot\nu=P_M\delta\tau,\qquad
- P_M=M^{-1}-M^{-1}J^T(JM^{-1}J^T)^{-1}JM^{-1}.
+\delta\dot\nu=\mathcal{H}_M\delta\tau,\qquad
+ \mathcal{H}_M=P_M M^{-1}=M^{-1}-M^{-1}J^T(JM^{-1}J^T)^{-1}JM^{-1},
 $$
+
+
+where $P_M=I-M^{-1}J^T(JM^{-1}J^T)^{-1}J$ is the mass-metric projector onto $\ker J$ ([NOTATION.md](../../../NOTATION.md)). The operator $\mathcal{H}_M$ is not itself a projector: premultiplying by $M^{-1}$ gives it units of inverse inertia and removes idempotence.
 
 
 The reaction changes when a torque changes. Holding the old contact force fixed would answer a different question and can violate the constraint. Both hands on a rigid club close a kinematic loop through the arms and torso; a cut-tree ABA calculation must restore that loop through constraints or an explicitly compliant grip model.
