@@ -12,8 +12,28 @@ from pathlib import Path
 
 import pytest
 
+from shared_scripts.changes_fragment import load_fragment
+from shared_scripts.development_log import ACTIVE_STATES
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GOM = REPO_ROOT / "articles" / "The_Geometry_of_Motion"
+
+FRAGMENT = REPO_ROOT / "changes" / "5602-com-and-constrained-operator-notation.md"
+
+# The chapter artifacts the #5602 residual slice rewrites. A fragment may claim a
+# path only when this slice actually rewrote it: NOTATION.md is bound as review
+# evidence for /pages/notation.html and stays unedited until the `\ell_{c,i}`
+# registry row lands under #5597, and the Chapter 3 Quarto twin already carried
+# the projector bridge on `main`.
+SLICE_EDITS = frozenset(
+    {
+        "articles/The_Geometry_of_Motion/Volume_0/chapters/ch10_articulated_body_algorithm.tex",
+        "articles/The_Geometry_of_Motion/Volume_I/chapters/ch03_superposition.tex",
+        "articles/The_Geometry_of_Motion/quarto/vol0_ch10_articulated_body_algorithm.qmd",
+        "articles/The_Physics_of_Golf/chapters/ch08_triple_pendulum.tex",
+        "articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd",
+    }
+)
 
 
 def _paired(quarto_name: str, tex_rel: str) -> list[Path]:
@@ -30,6 +50,10 @@ CH04 = _paired("ch04_contraction.qmd", "Volume_I/chapters/ch04_contraction.tex")
 CH05 = _paired("ch05_optimal_control.qmd", "Volume_I/chapters/ch05_optimal_control.tex")
 VOL0_CH01 = _paired("vol0_ch01_linear_algebra.qmd", "Volume_0/chapters/ch01_linear_algebra.tex")
 VOL0_CH02 = _paired("vol0_ch02_state_space.qmd", "Volume_0/chapters/ch02_state_space.tex")
+VOL0_CH10 = _paired(
+    "vol0_ch10_articulated_body_algorithm.qmd",
+    "Volume_0/chapters/ch10_articulated_body_algorithm.tex",
+)
 
 
 def _read(path: Path) -> str:
@@ -51,6 +75,35 @@ def test_ch03_constraint_section_uses_canonical_symbols(path: Path) -> None:
     assert r"\Pi_M=I-M^{-1}J_c^TK_c^{-1}J_c" in section
     for legacy in (r"\kappa", "W=JM^{-1}J^T", "W^{-1}", "P=I-M^{-1}", "J=q^T"):
         assert legacy not in section
+
+
+@pytest.mark.parametrize("path", CH03, ids=lambda p: p.suffix)
+def test_ch03_bridges_pi_m_to_the_ch09_projectors(path: Path) -> None:
+    """gom-b F2 / gom-d F6: both editions state the Pi_M / P_v / H_M relation."""
+    section = _constraint_section(_read(path))
+    assert r"$\Pi_M$ is the same matrix as the velocity projector $P_v$" in section
+    assert r"$\mathcal{H}_M:=\Pi_M M^{-1}$" in section
+
+
+def test_ch03_print_edition_names_the_force_space_projector() -> None:
+    """The print edition carries the $P_F=P_v^{\\mathsf T}$ half of the duality too."""
+    section = _constraint_section(_read(CH03[1]))
+    assert r"$P_v^{\mathsf T}=P_F$" in section
+
+
+@pytest.mark.parametrize("path", VOL0_CH10, ids=lambda p: p.suffix)
+def test_vol0_ch10_separates_projector_from_acceleration_operator(path: Path) -> None:
+    """gom-c F2: the constrained torque-to-acceleration slope is not a projector.
+
+    $\\mathcal{H}_M=P_M M^{-1}$ is the operator; $P_M$ stays the idempotent
+    mass-metric projector that NOTATION.md registers.
+    """
+    text = _read(path)
+    assert r"\delta\dot\nu=\mathcal{H}_M\delta\tau" in text
+    assert r"\mathcal{H}_M=P_M M^{-1}" in text
+    assert r"=M^{-1}-M^{-1}J^T(JM^{-1}J^T)^{-1}JM^{-1}" in text
+    assert r"P_M=I-M^{-1}J^T(JM^{-1}J^T)^{-1}J" in text
+    assert r"P_M=M^{-1}-M^{-1}J^T" not in text
 
 
 @pytest.mark.parametrize("path", CH03B, ids=lambda p: p.suffix)
@@ -118,3 +171,25 @@ def test_vol0_chapter_declares_local_overloads(path: Path, symbols: tuple[str, .
     for symbol in symbols:
         assert symbol in note
     assert "NOTATION.md" in note or "Notation reference" in note
+
+
+def test_5602_fragment_claims_only_paths_the_slice_rewrote() -> None:
+    r"""Every path in the change fragment must be an artifact this slice edited.
+
+    Precondition: DL-#5602 is already shipped, so a residual slice declares no
+    active development-log state (the collate step refuses to move a terminal
+    entry). Postcondition: the declared paths stay within ``SLICE_EDITS``, and a
+    fragment may list ``NOTATION.md`` only once it carries the `\ell_{c,i}`
+    registry row, which is the part of this work held open by #5597.
+    """
+    fragment = load_fragment(FRAGMENT)
+    assert fragment.issue == 5602
+    assert fragment.dl_state not in ACTIVE_STATES
+    declared = {
+        entry.strip().strip("`") for entry in (fragment.paths or "").split(",") if entry.strip()
+    }
+    assert (
+        declared <= SLICE_EDITS
+    ), f"fragment claims untouched paths: {sorted(declared - SLICE_EDITS)}"
+    if "NOTATION.md" in declared:
+        assert r"\ell_{c,i}" in _read(REPO_ROOT / "NOTATION.md")
