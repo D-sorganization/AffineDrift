@@ -521,6 +521,34 @@ Decision guide, each line tied to the table or sections above:
 Support tiers (Supported, Extended, Experimental) are release-gate policy, not capability;
 they are listed in [Engines and Runtime Support](../models/programming/engines.html).
 
+### Launching an Engine From the CLI {#engine-launch}
+
+`--engine` does not draw on one list of engine names. Argparse builds its `choices` from the
+`EngineType` enum ([launcher.py L256-L265][launch-args]; [engine_registry.py L14-L27][engine-type]),
+while the direct-launch call at the end of the same module ([launcher.py L339][launch-ep]) resolves
+the chosen string through a separate `ENGINE_MODULES` mapping ([launcher_factory.py L15-L48][launch-modules]). At this pin the
+two key sets disagree, so a value can be accepted by argparse and still fail to launch:
+
+| `--engine` value | Listed in | What the launcher does |
+| --- | --- | --- |
+| `mujoco`, `drake`, `pinocchio`, `opensim`, `pendulum` | `EngineType` and `ENGINE_MODULES` | Imports the engine's GUI module and calls its `main()` ([launcher_factory.py L38-L44][launch-modules]) |
+| `myosim` | `EngineType` only | No module: logs "Direct launch not available" and exits 1 ([launcher_factory.py L34-L36][launch-modules]) |
+| `jaxsim`, `golf_swing_pendulum`, `putting_green` | `EngineType` only | Same exit-1 path |
+| `matlab_2d`, `matlab_3d` | `EngineType` only | Not imported; sets `GOLF_DEFAULT_ENGINE` and starts the web UI ([launcher.py L327-L339][launch-web-only]) |
+| `myosuite` | `ENGINE_MODULES` only | Rejected by argparse: not an `EngineType` value |
+
+Two consequences are worth stating plainly:
+
+- The MyoSuite GUI module is keyed `myosuite` ([launcher_factory.py L20][launch-modules]), but
+  argparse only accepts `myosim`; no accepted value opens the MyoSuite GUI directly at this pin.
+- The `ImportError` fallback list ([launcher.py L260-L261][launch-args]) predates JaxSim,
+  golf-swing pendulum, and putting green, so if the registry import fails those three disappear
+  from `choices` even though `EngineType` still declares them.
+
+`--port` and `--no-browser` sit in the same argparse block ([launcher.py L269-L277][launch-args]),
+but [Getting Started](upstreamdrift-getting-started.html) documents only `--classic` and
+`--api-only`; neither page pairs the unified `--engine` flag with those server options.
+
 ### Where UpstreamDrift's Own Guides Disagree {#ud-guide-divergences}
 
 The [selection guide][sel-guide] and [capability matrix][cap-doc] were re-read line by line at the same
@@ -636,7 +664,8 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
   constraint forces was not determined. The recorded JaxSim model has no collision geometry.
 - No integrator is set in the Drake, OpenSim or MyoSuite engine code; the defaults belong to those libraries.
 - Which providers implement `ConstrainedEquationsOfMotionProvider` was not enumerated.
-- UpstreamDrift tile IDs and CLI flags for launching each engine were not read.
+- UpstreamDrift tile IDs for launching each engine were not read; the launcher's `--engine`
+  routing that does exist is documented in [Launching an Engine From the CLI](#engine-launch).
 
 ## Related Articles
 
@@ -747,6 +776,11 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [manifest-jax]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/config/engine_capability_matrix.json#L239-L239
 [launcher-caps]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/api/routes/launcher.py#L244-L287
 [launcher-default]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/api/routes/launcher.py#L278-L278
+[launch-args]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/launch_upstream_drift.py#L256-L277
+[launch-ep]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/launch_upstream_drift.py#L339-L339
+[launch-web-only]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/launch_upstream_drift.py#L327-L339
+[launch-modules]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/launcher_factory.py#L15-L48
+[engine-type]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/engine_registry.py#L14-L27
 [validator]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/cross_engine_validator.py#L182-L248
 [validator-tol]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/cross_engine_validator.py#L231-L248
 [validator-compare]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/cross_engine_validator.py#L500-L568
