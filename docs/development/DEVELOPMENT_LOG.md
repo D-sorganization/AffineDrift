@@ -559,10 +559,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5620
 - **Branch:** cursor/engine-protocol-reference-5620-615e
-- **PR:** #5654, #5879, #5781, #6003
+- **PR:** #5654, #5879, #5781, #6003, #6011
 - **Paths:** see #5654
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-07 (`9f2ad657`; collated from changes/5620-engine-counterfactual-and-tier-table.md)
+- **Last verified:** 2026-12-08 (`7e1cc8fc`; collated from changes/5620-document-the-pinned-upstreamdrift-engine.md)
 - **Summary:** UpstreamDrift engine protocol reference page (drift/control, defaults, validation).
 - **Next step:** Independent exact-head review of the redline A1 and A3 edits.
 
@@ -572,10 +572,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5602
 - **Branch:** cursor/gom-notation-harmonise-dd74
-- **PR:** #5681, #5764, #5873, #5903, #5941, #6005
+- **PR:** #5681, #5764, #5873, #5903, #5941, #6005, #6010
 - **Paths:** see #5681
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-07 (`f6c4dfaa`; collated from changes/5602-com-and-constrained-operator-notation.md)
+- **Last verified:** 2026-12-08 (`ac69c849`; collated from changes/5602-mirror-the-volume-0-chapters-4-12-canoni.md)
 - **Summary:** Harmonise Geometry of Motion notation with NOTATION.md: constrained symbols, transverse coordinates, chapter notation notes.
 - **Next step:** Independent exact-head review; #5602 and #5597 stay open for their remaining findings, including the \ell_{c,i} row in NOTATION.md.
 
