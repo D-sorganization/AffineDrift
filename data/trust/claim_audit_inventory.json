@@ -670,6 +670,42 @@
       "status": "reviewed"
     },
     {
+      "audit_id": "ad-route-39a88e0860f5",
+      "claim_ids": [],
+      "critique_ids": [],
+      "findings": [],
+      "review": {
+        "dimensions": [
+          "evidence",
+          "uncertainty",
+          "falsifiers",
+          "audience_framing"
+        ],
+        "evidence_paths": [
+          "articles/firm-lead-wrist-preload.qmd",
+          "data/lead_wrist_preload/results.json",
+          "src/tools/lead_wrist_preload_models.py",
+          "scripts/build_lead_wrist_preload_figures.py",
+          "tests/test_firm_lead_wrist_article.py",
+          "tests/test_lead_wrist_preload_models.py"
+        ],
+        "evidence_sha256": {
+          "articles/firm-lead-wrist-preload.qmd": "65b774c4de38a331bc547870aa556f73729b4a0c57b2faf4c26f2399b942d459",
+          "data/lead_wrist_preload/results.json": "e51aaace98291b2edea413cb1f2398893de293251f370dd6227b72f7a124563f",
+          "scripts/build_lead_wrist_preload_figures.py": "3bf2b95a86f159337c211895761af5143686c9dd24491b1775bfbc8783ae6e29",
+          "src/tools/lead_wrist_preload_models.py": "13f0d79ac39e34bc49cab0f08d682756bb3f2f18086e21a0ba8ac0c26fb571eb",
+          "tests/test_firm_lead_wrist_article.py": "9686ce5d2d05cce3bc5b5e8c190ad997b62f336c5f703c3a81b43185a852f198",
+          "tests/test_lead_wrist_preload_models.py": "bf97a55f445a0481999a5333abdf668ee0369eb2c4e65bdd0d4ee986887c3962"
+        },
+        "review_commit": "9b91f2b222ef64f06482c9c7d215b8ea24818d9a",
+        "reviewed_on": "2026-12-08",
+        "reviewer": "cursor-consolidate-5134-20261029",
+        "source_path": "articles/firm-lead-wrist-preload.qmd"
+      },
+      "route": "/articles/firm-lead-wrist-preload.html",
+      "status": "reviewed"
+    },
+    {
       "audit_id": "ad-route-46e866bf487d",
       "claim_ids": [],
       "critique_ids": [],
@@ -2582,7 +2618,7 @@
           "finding_id": "ad-finding-lagrangian-reactions-contact",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4815",
           "priority": "p2",
-          "rationale": "**Reactions and Contact.** Solve stationary ideal bilateral reactions with accelerations. The constrained acceleration map G-v-c is a projection of the unconstrained M-inverse-B map, not the generalized-force map B itself. Each counterfactual branch solves its own reactions. Nonholonomic ideal constraints admit Lagrange–d'Alembert treatment; arbitrary substitution into Hamilton's action is not equivalent. Friction, separation and impact can require different smooth modes, set-valued laws or velocity resets; not every mode change requires a reset.",
+          "rationale": "**Reactions and Contact.** Solve stationary ideal bilateral reactions with accelerations. The constrained acceleration map G-v-c is a projection of the unconstrained M-inverse-B map, not the generalized-force map B itself. Each counterfactual branch solves its own reactions. Nonholonomic ideal constraints admit Lagrange\u2013d'Alembert treatment; arbitrary substitution into Hamilton's action is not equivalent. Friction, separation and impact can require different smooth modes, set-valued laws or velocity resets; not every mode change requires a reset.",
           "verification_commit": "13bd1cc29c3249e284cd379fdfb60679cc44f93e"
         },
         {
@@ -3704,7 +3740,7 @@
           "finding_id": "ad-finding-passive-control-article-walking-and-tendons",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4836",
           "priority": "p2",
-          "rationale": "Gravity supplies downhill walkers' losses; controlled level-ground robots do not establish uncontrolled human behavior. Tendon extension need not imply eccentric fascicle motion. Remove the unsupported Achilles percentage and a universal load–hold–release optimum. Tissue, activity, denominator, interval and uncertainty must accompany any energy fraction. Mechanical, electrical and metabolic costs are distinct.",
+          "rationale": "Gravity supplies downhill walkers' losses; controlled level-ground robots do not establish uncontrolled human behavior. Tendon extension need not imply eccentric fascicle motion. Remove the unsupported Achilles percentage and a universal load\u2013hold\u2013release optimum. Tissue, activity, denominator, interval and uncertainty must accompany any energy fraction. Mechanical, electrical and metabolic costs are distinct.",
           "verification_commit": "c6a12064ef6da2c24c3cc80fb399d25b87e4e47e"
         },
         {
@@ -5351,7 +5387,7 @@
           "finding_id": "ad-finding-force-work-work-and-impulse-conventions",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4739",
           "priority": "p1",
-          "rationale": "The unrestricted rotational-work expression used a vector angle differential without specifying its relation to angular velocity. Replace it with moment–angular-velocity power and the fixed-axis special case, require power-conjugate generalized moments for Euler rates, and distinguish hand work from net work and one impulse from the net external momentum balance.",
+          "rationale": "The unrestricted rotational-work expression used a vector angle differential without specifying its relation to angular velocity. Replace it with moment\u2013angular-velocity power and the fixed-axis special case, require power-conjugate generalized moments for Euler rates, and distinguish hand work from net work and one impulse from the net external momentum balance.",
           "verification_commit": "803b58ecbbfadad82e4bc826ec5b5be236e55fb1"
         },
         {
@@ -6791,7 +6827,7 @@
           "finding_id": "ad-finding-geometry-machine-reference-observer-power",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4763",
           "priority": "p2",
-          "rationale": "Reference and Observer. A pure couple is reference-independent; a small nonzero resultant needs a bounded shift and tolerance. Transport both moment and rigid-body point velocity to preserve power. Component rotation differs from a moving physical observer, whose force power changes. Retain distributed force–velocity pairings when one rigid twist is insufficient.",
+          "rationale": "Reference and Observer. A pure couple is reference-independent; a small nonzero resultant needs a bounded shift and tolerance. Transport both moment and rigid-body point velocity to preserve power. Component rotation differs from a moving physical observer, whose force power changes. Retain distributed force\u2013velocity pairings when one rigid twist is insufficient.",
           "verification_commit": "1293c48c575b28986c41a2a826d6ed2030ba85fb"
         },
         {
@@ -7033,7 +7069,7 @@
           "finding_id": "ad-finding-speed-energy-point-body-energy",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4769",
           "priority": "p2",
-          "rationale": "Point Speed Versus Body Energy. Replace the ambiguous positive-acceleration/negative-power claim with a rigid-body endpoint formula and a manufactured rod counterexample. The tip accelerates tangentially at 1 m/s² while the body's total kinetic-energy rate is -1 W; the translational loss exceeds its rotational gain. For a fixed-mass particle, increasing speed still requires positive net power. These are different system/quantity statements, not an exception to work-energy balance.",
+          "rationale": "Point Speed Versus Body Energy. Replace the ambiguous positive-acceleration/negative-power claim with a rigid-body endpoint formula and a manufactured rod counterexample. The tip accelerates tangentially at 1 m/s\u00b2 while the body's total kinetic-energy rate is -1 W; the translational loss exceeds its rotational gain. For a fixed-mass particle, increasing speed still requires positive net power. These are different system/quantity statements, not an exception to work-energy balance.",
           "verification_commit": "4c80a4a26d060791b7d3505d0a27a5657c6a2eed"
         },
         {
@@ -8879,7 +8915,7 @@
           "finding_id": "ad-finding-experiment-control-null-boundaries",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4795",
           "priority": "p2",
-          "rationale": "**Control and Null Boundaries:** Frame/reference invariance, physical interventions and deliberately corrupted channels test different propositions. For opposite forces, M = (r_L-r_R) cross f + C_L + C_R. Zero separation removes only the separated-force couple; coincident hands with direct z-moment projections -0.3 and -0.2 N·m retain -0.5 N·m. Human geometry changes can change force/control as well. Temporal surrogates and label permutations must respect dependence and the actual randomization.",
+          "rationale": "**Control and Null Boundaries:** Frame/reference invariance, physical interventions and deliberately corrupted channels test different propositions. For opposite forces, M = (r_L-r_R) cross f + C_L + C_R. Zero separation removes only the separated-force couple; coincident hands with direct z-moment projections -0.3 and -0.2 N\u00b7m retain -0.5 N\u00b7m. Human geometry changes can change force/control as well. Temporal surrogates and label permutations must respect dependence and the actual randomization.",
           "verification_commit": "2bb1a52086dd006d676d919f5f4fd4d86391e184"
         },
         {
@@ -8969,7 +9005,7 @@
           "finding_id": "ad-finding-experiment-decision-regions",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4795",
           "priority": "p2",
-          "rationale": "**Decision Regions:** Nonsignificance is not equivalence. In the idealized normal known-standard-error example, estimate zero with s=0.2 N·m gives a 90% interval approximately [-0.329,0.329] within illustrative bounds +/-0.5 N·m; s=0.5 gives approximately [-0.822,0.822], inconclusive. The interval corresponds to alpha=.05 TOST under the stated model, not a universal interval level, golf threshold, exact-zero finding or exemption from multiplicity/cluster inference.",
+          "rationale": "**Decision Regions:** Nonsignificance is not equivalence. In the idealized normal known-standard-error example, estimate zero with s=0.2 N\u00b7m gives a 90% interval approximately [-0.329,0.329] within illustrative bounds +/-0.5 N\u00b7m; s=0.5 gives approximately [-0.822,0.822], inconclusive. The interval corresponds to alpha=.05 TOST under the stated model, not a universal interval level, golf threshold, exact-zero finding or exemption from multiplicity/cluster inference.",
           "verification_commit": "2bb1a52086dd006d676d919f5f4fd4d86391e184"
         },
         {
@@ -9089,7 +9125,7 @@
           "finding_id": "ad-finding-model-ladder-full-state-interventions",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4799",
           "priority": "p2",
-          "rationale": "**Full State and Intervention Identity.** Equal reduced motion can hide elastic or activation state. In a two-mass spring fixture with displacements from equilibrium, k=100 N/m and observed mass1=1 kg, z=q2-q1=±0.01 m gives a1=±1 m/s² while q1=v1=0 initially. The unobserved mass2=2 kg has opposite momentum-rate contribution, preserving total linear momentum. Keep prescribed inverse comparisons, dynamic forward evolution, instantaneous command deletion and altered input histories distinct; register lifts and initial energy.",
+          "rationale": "**Full State and Intervention Identity.** Equal reduced motion can hide elastic or activation state. In a two-mass spring fixture with displacements from equilibrium, k=100 N/m and observed mass1=1 kg, z=q2-q1=\u00b10.01 m gives a1=\u00b11 m/s\u00b2 while q1=v1=0 initially. The unobserved mass2=2 kg has opposite momentum-rate contribution, preserving total linear momentum. Keep prescribed inverse comparisons, dynamic forward evolution, instantaneous command deletion and altered input histories distinct; register lifts and initial energy.",
           "verification_commit": "8e4660f58b6d427c6f3bd16e26890f033973f86e"
         },
         {
@@ -9299,7 +9335,7 @@
           "finding_id": "ad-finding-pendulum-configuration-coupling",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4801",
           "priority": "p2",
-          "rationale": "**Configuration-Dependent Coupling.** Give the physically parameterized absolute-coordinate inertia and velocity bias, including transported distal mass. Set delta=theta1-theta2=-phi explicitly. At delta=+pi/2, inertia coefficients (2,1,1) and absolute rates (2,0) produce distal acceleration 4 rad/s² without gravity or actuation despite an instantaneous diagonal inertia. A second nonzero-rate fixture verifies cancellation of the inertial work term and the mass-matrix derivative term. Deleting one off-diagonal entry without the associated energy and force structure is not physical decoupling.",
+          "rationale": "**Configuration-Dependent Coupling.** Give the physically parameterized absolute-coordinate inertia and velocity bias, including transported distal mass. Set delta=theta1-theta2=-phi explicitly. At delta=+pi/2, inertia coefficients (2,1,1) and absolute rates (2,0) produce distal acceleration 4 rad/s\u00b2 without gravity or actuation despite an instantaneous diagonal inertia. A second nonzero-rate fixture verifies cancellation of the inertial work term and the mass-matrix derivative term. Deleting one off-diagonal entry without the associated energy and force structure is not physical decoupling.",
           "verification_commit": "623cee52540aafa8c2d5c11fc81c67bfc620168c"
         },
         {
@@ -9359,7 +9395,7 @@
           "finding_id": "ad-finding-pendulum-moving-hand-reaction",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4801",
           "priority": "p2",
-          "rationale": "**Moving-Hand Reactions and Contact Power.** Both force components applied at the hand have zero moment about that hand, although a transverse force can have a moment about the club COM. For a body-fixed hand point, include m r_G/H cross a_H in the planar angular balance. The manufactured m=2 kg, I_G=0.5 kg m², r=(1,0) m and a_H=(0,1) m/s² state has angular acceleration -0.8 rad/s² and hand force (0,0.4) N without a couple. Its COM moment is -0.4 N m and its power at hand velocity (0,3) m/s is 1.2 W. The test reconciles COM and hand-reference balances and kinetic-energy rate. Club-side couple power uses absolute club rate; whole-system wrist-actuator power uses the relative rate.",
+          "rationale": "**Moving-Hand Reactions and Contact Power.** Both force components applied at the hand have zero moment about that hand, although a transverse force can have a moment about the club COM. For a body-fixed hand point, include m r_G/H cross a_H in the planar angular balance. The manufactured m=2 kg, I_G=0.5 kg m\u00b2, r=(1,0) m and a_H=(0,1) m/s\u00b2 state has angular acceleration -0.8 rad/s\u00b2 and hand force (0,0.4) N without a couple. Its COM moment is -0.4 N m and its power at hand velocity (0,3) m/s is 1.2 W. The test reconciles COM and hand-reference balances and kinetic-energy rate. Club-side couple power uses absolute club rate; whole-system wrist-actuator power uses the relative rate.",
           "verification_commit": "623cee52540aafa8c2d5c11fc81c67bfc620168c"
         },
         {
@@ -10305,7 +10341,7 @@
           "finding_id": "ad-finding-timing-actuator-history",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4813",
           "priority": "p2",
-          "rationale": "**Actuator History.** Use an explicitly illustrative first-order torque response, not a universal muscle law. A 35 ms time constant gives 63.2% response after one constant and 76.9 ms of 10–90% rise. A -5 to +15 N m target change crosses zero after 10.1 ms with that time constant. Distinguish pure delay, lag, rate limits, preload and transmitted load. A finite torque step does not instantaneously change velocity. Complete-state branching and finite preparation answer different causal questions; equal command is not equal impulse or mechanical work.",
+          "rationale": "**Actuator History.** Use an explicitly illustrative first-order torque response, not a universal muscle law. A 35 ms time constant gives 63.2% response after one constant and 76.9 ms of 10\u201390% rise. A -5 to +15 N m target change crosses zero after 10.1 ms with that time constant. Distinguish pure delay, lag, rate limits, preload and transmitted load. A finite torque step does not instantaneously change velocity. Complete-state branching and finite preparation answer different causal questions; equal command is not equal impulse or mechanical work.",
           "verification_commit": "8f9ec2361fbddeda985d6adf9bcbbc37270b2bc9"
         },
         {
@@ -12013,7 +12049,7 @@
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
           "resources/resources-datasets.qmd": "0ec9586fe6a3d7ead1130303273a065bb990b40fb8faa8049f5f170039cc01ff",
           "schemas/proximal-distal-falsification-atlas-v1.schema.json": "eea2f419f0c4fee8a008b7a8f1c3d4d0d541c8f64eb4c2f4285bab9c5e57107d",
-          "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
+          "scripts/claim_audit_ids.py": "fb9f94462ef47669614c45fee067cd54c3a565d0e75463a2376e94692cbe6652",
           "scripts/generate_proximal_distal_falsification_atlas.py": "b90549a8330dba445b39ec83398dfd5f13e2e5fc8937ef4f50f322fd8bd18ca3",
           "src/affine_control/falsification_atlas/__init__.py": "428228d516ea55ad134e97e7191c331e793691b39ee87fafe2550e268a8f34ce",
           "src/affine_control/falsification_atlas/errors.py": "8e4931cd6e5a2fdf186bcef1a4f45dbcd4a99f2be9dce372e628eb5fcde0b35a",
@@ -12570,7 +12606,7 @@
           "finding_id": "ad-finding-screw-reference-load-inversion",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4832",
           "priority": "p2",
-          "rationale": "**Load Compatibility and Metrics:** The transpose Jacobian maps the contribution of a specified endpoint wrench into generalized load; arbitrary actuator effort is not thereby an identified endpoint wrench. Exact inversion requires range compatibility. The manufactured seven-by-six full-column-rank map leaves a residual of square root two for the stated incompatible load. Compatible solutions form an affine null-space family, while the numerical Moore–Penrose minimum itself is unique. Minimum norm depends on the declared units, origin and metric. The N m versus N mm example demonstrates this dependence; converting the metric restores the physical solution. Transform the same wrench quadratic form as Q_s = A Q_b A^T. Neither a residual nor a null space alone identifies antagonism, internal tension or muscle activity.",
+          "rationale": "**Load Compatibility and Metrics:** The transpose Jacobian maps the contribution of a specified endpoint wrench into generalized load; arbitrary actuator effort is not thereby an identified endpoint wrench. Exact inversion requires range compatibility. The manufactured seven-by-six full-column-rank map leaves a residual of square root two for the stated incompatible load. Compatible solutions form an affine null-space family, while the numerical Moore\u2013Penrose minimum itself is unique. Minimum norm depends on the declared units, origin and metric. The N m versus N mm example demonstrates this dependence; converting the metric restores the physical solution. Transform the same wrench quadratic form as Q_s = A Q_b A^T. Neither a residual nor a null space alone identifies antagonism, internal tension or muscle activity.",
           "verification_commit": "42c6036d0387c5e79cd638240204adc1ecfba483"
         },
         {
@@ -12618,7 +12654,7 @@
           "finding_id": "ad-finding-screw-reference-forward-constraints",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4832",
           "priority": "p2",
-          "rationale": "**Solved Dynamics and Reactions:** Retain the correct declared coadjoint sign, ad-star = minus ad-transpose. Inertial demand is not an additional autonomous applied wrench. Solve the body-fixed Newton–Euler equation to obtain acceleration; include pose kinematics and internal-state evolution in the complete vector field. Account for pose-dependent spatial inertia when changing frames. The torque-free asymmetric-body fixture reproduces Euler acceleration (-3, 2, -0.5) rad/s squared. A whole-player model needs assembled multibody inertia and a declared constraint solve. Positive-definite mass and independent ideal stationary-constraint rows make the stated block system invertible. Both acceleration and workless reaction can depend affinely on input at a fixed complete state and mode. The two-mass fixture verifies the stated reactions and acceleration; changing contact mode or prescribed boundaries requires new feasibility and solution conditions.",
+          "rationale": "**Solved Dynamics and Reactions:** Retain the correct declared coadjoint sign, ad-star = minus ad-transpose. Inertial demand is not an additional autonomous applied wrench. Solve the body-fixed Newton\u2013Euler equation to obtain acceleration; include pose kinematics and internal-state evolution in the complete vector field. Account for pose-dependent spatial inertia when changing frames. The torque-free asymmetric-body fixture reproduces Euler acceleration (-3, 2, -0.5) rad/s squared. A whole-player model needs assembled multibody inertia and a declared constraint solve. Positive-definite mass and independent ideal stationary-constraint rows make the stated block system invertible. Both acceleration and workless reaction can depend affinely on input at a fixed complete state and mode. The two-mass fixture verifies the stated reactions and acceleration; changing contact mode or prescribed boundaries requires new feasibility and solution conditions.",
           "verification_commit": "42c6036d0387c5e79cd638240204adc1ecfba483"
         },
         {
@@ -23057,7 +23093,7 @@
           "scripts/generate_dataset_explorer_manifest.py": "b6b14d45aa22ab7cc365b93a741eaf1f3d58aa53e088a1214cd79cd756f8607c",
           "tests/dataset-explorer-ui.test.js": "40ec299e4900d13cb0403860ebcfcfb2e2a8dafc2d27ba346dc3a4213c7dfdec",
           "tests/dataset-explorer.test.js": "7c42b8ce1fb8aa66ecb465128c92e28393e6415c1cd9a66ee08ef6c5082a879c",
-          "tests/test_claim_audit_inventory.py": "df0a29339416a0d3ef15f527a1494644b09bb6fbaebb6d83d6e0f04cdb8f8db0",
+          "tests/test_claim_audit_inventory.py": "21d04f2be7993b0a3be9e6c3e869e51745291cc3e71bcd046cd815c7a8a441bd",
           "tests/test_generate_dataset_explorer_manifest.py": "93e8a1fc18356ed16474043bbba8d9be71ce4445995663a11a62bbc76127259f"
         },
         "review_commit": "3471f7d30245b688a62429726a3b2916442000d2",
@@ -23661,8 +23697,8 @@
           "tests/test_companion_freshness.py"
         ],
         "evidence_sha256": {
-          "data/companion/pins.json": "06c5a85a854f7f3c667c6dc34d46c59eb3682f8ea077a242fd5b67bbd2c9278c",
-          "models/programming/freshness.qmd": "e4369239979f35e91e8e068f3aa6828fd4d35d6ded5fd68aa944f7ce14cd473e",
+          "data/companion/pins.json": "8cec931d0e72ad0aa18a86bf93791688e277d23ab9228331149194bafeb9182d",
+          "models/programming/freshness.qmd": "b7d8cc9ef3cb5cb342973a58b452d6fe3900debadae3ae2d89ebc7b46da49578",
           "scripts/check_companion_pins.py": "d4593608c48091aedd7c032116f98ba1e3575d779c9ced8929434af2c6686a77",
           "scripts/generate_companion_freshness.py": "ecf49059cf02101c9e171599802c4ebc4a4594033c4a39337173a95265ece811",
           "tests/test_companion_freshness.py": "fc510bf2f68355b77bebc598a5968b79f2a7954285ef878c4efbaf1531ace853"
@@ -23869,7 +23905,7 @@
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
           "resources/resources-datasets.qmd": "0ec9586fe6a3d7ead1130303273a065bb990b40fb8faa8049f5f170039cc01ff",
           "schemas/research-protocol-readiness-v1.schema.json": "5ebf0ba682340604e1244a0ed513570f6ee6245c42d9970fb714860552393736",
-          "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
+          "scripts/claim_audit_ids.py": "fb9f94462ef47669614c45fee067cd54c3a565d0e75463a2376e94692cbe6652",
           "scripts/generate_research_readiness_library.py": "9780bbada53a8b4a900b17f03fb9769009c69f3f39eb1d2d788ac1c57fd96247",
           "src/affine_control/research_readiness/__init__.py": "0f0e968ff82d2d4b036173e07a3358bf415ff9dfe3cd83e9b23a5cf38e2d87a6",
           "src/affine_control/research_readiness/authority.py": "b35b1482afc3e1d94486075d1f7e8e59fa3169625b7b5b3e9bb55e2c18c80892",
@@ -25304,7 +25340,7 @@
           "tests/test_upstreamdrift_capture_pipeline_reference.py"
         ],
         "evidence_sha256": {
-          "data/companion/pins.json": "06c5a85a854f7f3c667c6dc34d46c59eb3682f8ea077a242fd5b67bbd2c9278c",
+          "data/companion/pins.json": "8cec931d0e72ad0aa18a86bf93791688e277d23ab9228331149194bafeb9182d",
           "pages/upstreamdrift-capture-to-model-pipeline.qmd": "a1779aeec5bbc739e21effed0ed569d8c9b8ce3ac85e4d101a87d2cb02750036",
           "tests/test_upstreamdrift_capture_pipeline_reference.py": "bbe1681bd015e32cadc46633f7912d0298f4dd3cb9c50fb1469fd5e2419b00a3"
         },
@@ -26154,7 +26190,7 @@
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
           "resources/resources-datasets.qmd": "0ec9586fe6a3d7ead1130303273a065bb990b40fb8faa8049f5f170039cc01ff",
-          "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
+          "scripts/claim_audit_ids.py": "fb9f94462ef47669614c45fee067cd54c3a565d0e75463a2376e94692cbe6652",
           "tests/test_claim_audit_followup_scope.py": "54b0866977437e52754422949716ea95ff6d671843723058c99fc57996613fa1"
         },
         "review_commit": "1a504d98de3805a2d3540896774c580f2a88ff10",
