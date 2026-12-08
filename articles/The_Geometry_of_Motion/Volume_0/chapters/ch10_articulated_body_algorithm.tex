@@ -4,6 +4,8 @@
 
 A torque at the wrist does not accelerate only the hand. The resulting joint accelerations depend on the configuration and inertia of the entire connected mechanism, the other applied torques, and its constraints. The articulated body algorithm (ABA) computes this coupled response efficiently for a rigid-body tree. Its value for golf is that it makes the mechanics calculable. It does not, by itself, identify a player's intention, solve ground contact, or determine which intervention improves club delivery.
 
+\noindent\textbf{Notation Note.} Twists, wrenches, joint subspaces, parent indices, and bias symbols are harmonised in the Notation reference. Canonical choices: angular-first twist $\mathcal{V}$, moment-first wrench $\mathcal{F}$, parent index $\lambda(i)$, joint subspace $S_i$ (distinct from PoE space screws $\xi_i$), manipulator bias $h(q,\dot q)$, and constraint Jacobian $J_c$. Local reuse of $c$, $b$, $S$, or $f$ is flagged in the chapter text where it occurs.
+
 \section{Historical Context: Recursive Forward Dynamics}
 \label{sec:aba_history}
 
