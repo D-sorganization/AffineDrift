@@ -232,6 +232,23 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-07 | #6008 | Clear the High/Critical pip-audit findings in the Docker lockfile |
+| 2026-12-07 | #6005 | Split colliding COM and constrained-dynamics symbols in the triple-pendulum and ABA chapters |
+| 2026-12-07 | #6004 | Notation gate reads its forbidden patterns from data/agent/symbol_registry.json instead of hard-coding them; baseline support kept, gate fails closed on a rule-free registry |
+| 2026-12-07 | #6003 | Align the pinned engine-protocol counterfactual table with ADR-0062 zvcf/2 and the three-tier engine equivalency contract, and complete the companion support-tier table with per-engine equivalency tiers and the engine ids that carry no support tile. |
+| 2026-12-07 | #6000 | Sanitation: archive two orphaned April 2026 session reports to docs/archive/docs-ia-2026-12-07 with provenance |
+| 2026-12-07 | #5998 | docs(datasets): add SportsPose/AthletePose3D zero-golf audit notes and catalog MultiSenseGolf, CMU subject 64, and Zenodo putting+GCQuad datasets |
+| 2026-12-07 | #5972 | Verify GRF plate nullspace counts, loop direct-sum decoupling, and one-foot residual leak. |
+| 2026-12-06 | #5781 | Correct the UpstreamDrift engine protocol page against a pinned commit: method shapes, per-engine drift and control contents, superposition conditions, defaults, validator tolerances, and a line-by-line cross-check of UpstreamDrift's own selection guide, capability matrix and runtime capability manifest (#5620). |
+| 2026-12-06 | #5985 | Scope the e2e Quarto render cache so a content edit reuses the exact base render. |
+| 2026-12-06 | #5987 | Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering. |
+| 2026-12-06 | #5992 | Bind grip-angle unary minus after exponentiation so -2**2 equals -4. |
+| 2026-12-06 | #5984 | Name Chapter 9 constraint-space inverse inertia S to match NOTATION.md |
+| 2026-12-06 | #5991 | Record Theory Part 1 mobile Lighthouse cost for client MathJax and a branch-local MathML prototype, including the warm build-time delta. |
+| 2026-12-06 | #5982 | Record NOTATION.md context-overload meanings in the generated notation inventory. |
+| 2026-12-06 | #5983 | Align the Geometry of Motion landing page with current chapter titles. |
+| 2026-12-05 | #5979 | Update the About page author bio to the approved technical-hobbyist version (Nesbit removed; links UpstreamDrift and AffineDrift). |
+| 2026-12-05 | #5924 | Retire four provably inert CI Standard steps and pin the retired state with contract tests (Wave-1 gate audit, RM #3125 Day-3) |
 | 2026-12-05 | #5970 | Add the first-draft article on ground-reaction observability and upper/lower closed-loop decoupling (Epic #5968 Track 1, panel th_a48f2b9c13c0). |
 | 2026-12-05 | #5965 | Derive the modal-pendulum velocity bias from the published mass so high-spin power balance holds (TH-02). |
 | 2026-12-05 | #5898 | Repair base-velocity order, camera extrinsic name, and engine-protocol table leaks. |

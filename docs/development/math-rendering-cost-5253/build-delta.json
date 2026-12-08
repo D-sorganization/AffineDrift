@@ -1,0 +1,15 @@
+{
+  "quarto_version": "1.8.26",
+  "source": "articles/theory-part1.qmd",
+  "command": "python scripts/theory_part1_ssr_prototype.py --variant current|ssr",
+  "ssr_metadata": "html-math-method:mathml",
+  "production_switched": false,
+  "runs": [
+    {"order": 1, "label": "current_mathjax", "seconds": 91.02533959993161, "role": "warmup"},
+    {"order": 2, "label": "ssr_mathml", "seconds": 59.834635300096124, "role": "lighthouse_page"},
+    {"order": 3, "label": "current_mathjax", "seconds": 57.70362780010328, "role": "warm_pair"},
+    {"order": 4, "label": "ssr_mathml", "seconds": 57.44836589996703, "role": "warm_pair"}
+  ],
+  "warm_pair_delta_seconds": -0.2552619001362473,
+  "delta_definition": "Fourth render (warm MathML SSR) minus third render (warm client MathJax). Both use --no-cache. The first render is warmup and is not the delta."
+}

@@ -48,6 +48,59 @@ class DriftItem:
     reason: str
 
 
+@dataclass(frozen=True)
+class EquivalencyTier:
+    """One tier of UpstreamDrift's cross-engine mathematical equivalency contract."""
+
+    number: int
+    label: str
+    members: tuple[str, ...]
+    description: str
+
+    def bullet(self) -> str:
+        """Render the tier as the reader-facing list entry."""
+        members = ", ".join(self.members)
+        return f"- **Tier {self.number}: {self.label} [{members}]:** {self.description}"
+
+
+# UpstreamDrift #11709 contract. Single source for both the table column and the list,
+# so a tier membership cannot be stated one way in the table and another way below it.
+EQUIVALENCY_TIERS: tuple[EquivalencyTier, ...] = (
+    EquivalencyTier(
+        1,
+        "Rigid-Body Dynamics",
+        ("MuJoCo", "Pinocchio", "Drake"),
+        "Kinematic and forward-dynamics parity for articulated rigid link mechanisms.",
+    ),
+    EquivalencyTier(
+        2,
+        "Soft Contact & Impact Interval",
+        ("MuJoCo", "Putting Green", "Simscape"),
+        "Compliant restitution, friction transition, and fail-closed impact-interval "
+        "verification against the Simscape Multibody oracle.",
+    ),
+    EquivalencyTier(
+        3,
+        "Musculoskeletal Actuation",
+        ("OpenSim", "MyoSuite"),
+        "Hill-type muscle activation, tendon elasticity, and biological motor-unit control "
+        "dynamics.",
+    ),
+)
+TIER_NOT_COVERED = "\u2014"
+
+
+def _equivalency_tiers_of(engine_name: str) -> str:
+    """Return the tier numbers whose contract covers ``engine_name``, or an em dash."""
+    tiers = [str(tier.number) for tier in EQUIVALENCY_TIERS if engine_name in tier.members]
+    return ", ".join(tiers) if tiers else TIER_NOT_COVERED
+
+
+def _equivalency_tier_bullets() -> str:
+    """Render the contract as the reader-facing tier list."""
+    return "\n".join(tier.bullet() for tier in EQUIVALENCY_TIERS)
+
+
 class CatalogGenerator:
     """Pure deterministic transform from companion manifest JSON to Quarto pages."""
 
@@ -299,16 +352,44 @@ categories:
 ```
 """
 
+    def _untiled_engine_note(self) -> str:
+        """Name engine ids the programs reference without the provider publishing a tile.
+
+        The support-tier table can only list engines given an engine tile. Program records
+        carry their own ``engine_id`` values, so an engine that exists upstream would
+        otherwise read here as having no support at all.
+        """
+        tiled = {str(engine.get("id", "")) for engine in self._engines}
+        referenced = {
+            str(prog.get("engine_id")) for prog in self._programs if prog.get("engine_id")
+        }
+        untiled = sorted(referenced - tiled)
+        if not untiled:
+            return "Every engine id referenced by a program record also publishes a support tile."
+        ids = ", ".join(f"`{item}`" for item in untiled)
+        return (
+            f"The manifest's program records reference {ids} without an engine tile, so no "
+            "support tier is published for them at this pin. Their absence from the table is not "
+            "a finding of non-support: declared capabilities, integrator defaults, and whether "
+            "the drift and control operands exist are read from engine code in the "
+            "[UpstreamDrift Engine Protocol Reference]"
+            "(../../pages/upstreamdrift-engine-protocol.html#engine-selection) (Refs #5620)."
+        )
+
     def generate_engines(self) -> str:
         """Build the engines and runtime support page."""
         rows: list[str] = []
         for engine in self._engines:
             eid = engine.get("id", "")
-            name = engine.get("name", eid)
-            tier = engine.get("support_tier", "unspecified").capitalize()
+            name = str(engine.get("name", eid))
+            tier = str(engine.get("support_tier", "unspecified")).capitalize()
             notes = engine.get("notes", "None")
-            rows.append(f"| `{eid}` | **{name}** | {tier} | {notes} |")
-        engine_table = "\n".join(rows) if rows else "| None | - | - | - |"
+            rows.append(
+                f"| `{eid}` | **{name}** | {tier} | {_equivalency_tiers_of(name)} | {notes} |"
+            )
+        engine_table = "\n".join(rows) if rows else "| None | - | - | - | - |"
+        untiled_note = self._untiled_engine_note()
+        equivalency_bullets = _equivalency_tier_bullets()
 
         req_py = self._compatibility.get("requires_python", ">=3.11")
         minors = ", ".join(self._compatibility.get("supported_python_minors", ["3.11", "3.12"]))
@@ -341,9 +422,16 @@ categories:
 
 ## Physics Engines & Support Tiers
 
-| Engine ID | Engine Name | Support Tier | Operational Notes |
-| :--- | :--- | :--- | :--- |
+| Engine ID | Engine Name | Support Tier | Equivalency Tier | Operational Notes |
+| :--- | :--- | :--- | :--- | :--- |
 {engine_table}
+
+Support Tier is release-gate policy; Equivalency Tier is the mathematical parity contract
+listed below, and is `\u2014` where that contract covers no claim for the engine.
+
+### Engine Ids Without a Support Tile
+
+{untiled_note}
 
 ### Support Tier Definitions
 
@@ -362,13 +450,7 @@ integrator defaults, simulation backends, and cross-engine validation tolerances
 
 ### Cross-Engine Mathematical Equivalency Tiers
 
-- **Tier 1: Rigid-Body Dynamics [MuJoCo, Pinocchio, Drake]:** Kinematic and forward-dynamics
-  parity for articulated rigid link mechanisms.
-- **Tier 2: Soft Contact & Impact Interval [MuJoCo, Putting Green, Simscape]:** Compliant
-  restitution, friction transition, and fail-closed impact-interval verification against
-  the Simscape Multibody oracle.
-- **Tier 3: Musculoskeletal Actuation [OpenSim, MyoSuite]:** Hill-type muscle activation,
-  tendon elasticity, and biological motor-unit control dynamics.
+{equivalency_bullets}
 """
 
     def generate_programs(self) -> str:

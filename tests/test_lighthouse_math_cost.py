@@ -57,6 +57,14 @@ def test_math_cost_reports_render_blocking_math_waste() -> None:
     assert math_cost(_lhr())["math_render_blocking_ms"] == 0
 
 
+def test_math_cost_reads_lighthouse_13_render_blocking_insight() -> None:
+    report = _lhr()
+    insight = report["audits"].pop("render-blocking-resources")
+    insight["details"]["items"][0]["wastedMs"] = 12
+    report["audits"]["render-blocking-insight"] = insight
+    assert math_cost(report)["math_render_blocking_ms"] == 12
+
+
 def test_math_cost_rejects_a_non_lighthouse_report() -> None:
     with pytest.raises(ValueError, match="Lighthouse"):
         math_cost({"foo": 1})
@@ -74,6 +82,18 @@ def _repeats() -> list[dict]:
         )
         report["audits"]["total-blocking-time"]["numericValue"] = [900, 100, 500][index]
     return reports
+
+
+def test_repeat_summary_accepts_lighthouse_13_render_blocking_name() -> None:
+    from scripts.lighthouse_math_cost import repeat_math_cost
+
+    reports = _repeats()
+    for report in reports:
+        insight = report["audits"].pop("render-blocking-resources")
+        insight["details"]["items"][0]["wastedMs"] = 12
+        report["audits"]["render-blocking-insight"] = insight
+    result = repeat_math_cost(reports)
+    assert result["metrics"]["math_render_blocking_ms"]["median"] == 12
 
 
 def test_repeat_summary_reports_spread_and_preserves_run_evidence() -> None:

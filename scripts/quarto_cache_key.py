@@ -26,6 +26,40 @@ class CacheKeyError(ValueError):
     """Raised when the index cannot produce a complete render fingerprint."""
 
 
+def index_bytes_from_ls_tree(payload: bytes) -> bytes:
+    """Turn ``git ls-tree -r -z`` bytes into stage-zero ``ls-files -s -z`` records.
+
+    A clean checkout hashes those records. Converting the tree keeps the same
+    key for a commit that is not the one currently checked out.
+    """
+    if not isinstance(payload, bytes) or not payload:
+        raise CacheKeyError("Git tree output must be nonempty bytes")
+    if not payload.endswith(b"\0"):
+        raise CacheKeyError("Git tree output is incomplete")
+    records = payload.split(b"\0")[:-1]
+    if any(not record for record in records):
+        raise CacheKeyError("Git tree output contains an empty record")
+    return b"".join(_ls_tree_record_to_index(record) for record in records)
+
+
+def _ls_tree_record_to_index(record: bytes) -> bytes:
+    mode, separator, rest = record.partition(b" ")
+    object_type, type_separator, rest = rest.partition(b" ")
+    object_id, path_separator, path = rest.partition(b"\t")
+    if not separator or not type_separator or not path_separator or not path:
+        raise CacheKeyError("Git tree record is malformed")
+    if object_type not in {b"blob", b"commit"}:
+        raise CacheKeyError("Git tree record type is unsupported")
+    if not _MODE_RE.fullmatch(mode) or not _OBJECT_ID_RE.fullmatch(object_id):
+        raise CacheKeyError("Git tree record metadata is malformed")
+    return b"%s %s 0\t%s\0" % (mode, object_id, path)
+
+
+def cache_key_for_index(index_bytes: bytes) -> str:
+    """Return the versioned render cache key for stage-zero index bytes."""
+    return f"{_KEY_PREFIX}{fingerprint_bytes(index_bytes)}"
+
+
 def fingerprint_bytes(index_bytes: bytes) -> str:
     """Hash stage-zero Git index records, omitting only known non-render paths."""
     if not isinstance(index_bytes, bytes) or not index_bytes:
@@ -89,11 +123,7 @@ def compute_cache_key(repo_root: Path, *, run: _RUNNER = subprocess.run) -> str:
         raise CacheKeyError("could not read the local Git index") from exc
     if not isinstance(result, subprocess.CompletedProcess) or result.returncode != 0:
         raise CacheKeyError("could not read the local Git index")
-    try:
-        digest = fingerprint_bytes(result.stdout)
-    except CacheKeyError:
-        raise
-    return f"{_KEY_PREFIX}{digest}"
+    return cache_key_for_index(result.stdout)
 
 
 def _absolute_directory(value: str) -> Path:

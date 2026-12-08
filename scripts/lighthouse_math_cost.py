@@ -27,6 +27,8 @@ REQUIRED_AUDITS = (
     "bootup-time",
     "render-blocking-resources",
 )
+# Lighthouse 13 renamed the render-blocking audit. Both item shapes use url and wastedMs.
+RENDER_BLOCKING_AUDITS = ("render-blocking-resources", "render-blocking-insight")
 
 
 def _is_math(url: str) -> bool:
@@ -36,6 +38,27 @@ def _is_math(url: str) -> bool:
 
 def _items(audits: dict[str, Any], name: str) -> list[dict[str, Any]]:
     return list(audits.get(name, {}).get("details", {}).get("items", []))
+
+
+def _blocking_items(audits: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return render-blocking rows from Lighthouse 12 or 13."""
+    for name in RENDER_BLOCKING_AUDITS:
+        if name in audits:
+            return _items(audits, name)
+    return []
+
+
+def _required_names(audits: dict[str, Any]) -> list[str]:
+    """Resolve required audits, mapping the Lighthouse 13 render-blocking name."""
+    names: list[str] = []
+    for name in REQUIRED_AUDITS:
+        if name in audits:
+            names.append(name)
+        elif name == "render-blocking-resources" and "render-blocking-insight" in audits:
+            names.append("render-blocking-insight")
+        else:
+            return []
+    return names
 
 
 def math_cost(lhr: dict[str, Any]) -> dict[str, float]:
@@ -49,7 +72,7 @@ def math_cost(lhr: dict[str, Any]) -> dict[str, float]:
     audits = lhr["audits"]
     requests = _items(audits, "network-requests")
     bootup = [i for i in _items(audits, "bootup-time") if _is_math(i["url"])]
-    blocking = [i for i in _items(audits, "render-blocking-resources") if _is_math(i["url"])]
+    blocking = [i for i in _blocking_items(audits) if _is_math(i["url"])]
     return {
         "performance_score": lhr["categories"]["performance"]["score"],
         "lcp_ms": audits.get("largest-contentful-paint", {}).get("numericValue", 0.0),
@@ -67,11 +90,12 @@ def math_cost(lhr: dict[str, Any]) -> dict[str, float]:
 def _repeat_metrics(report: dict[str, Any]) -> dict[str, float]:
     """Reject failed or incomplete repeat runs instead of treating missing audits as zero."""
     audits = report.get("audits", {})
-    if report.get("runtimeError") or any(name not in audits for name in REQUIRED_AUDITS):
+    names = _required_names(audits)
+    if report.get("runtimeError") or not names:
         raise ValueError("repeat report contains a runtime error or missing audit")
     if any(
         audits[name].get("errorMessage") or audits[name].get("scoreDisplayMode") == "error"
-        for name in REQUIRED_AUDITS
+        for name in names
     ):
         raise ValueError("repeat report contains a failed required audit")
     if any("numericValue" not in audits[name] for name in REQUIRED_AUDITS[:2]):

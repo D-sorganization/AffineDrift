@@ -241,6 +241,45 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Active
 
+### DL-#5969 · GRF Observability Verification
+
+- **State:** in_review
+- **Owner:** cursor-agent
+- **Issue:** #5969
+- **Branch:** cursor/5969-grf-observability-verification
+- **PR:** #5972
+- **Paths:** scripts/grf_observability/, tests/test_grf_observability_verification.py, docs/development/grf-observability/
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`0999fc8d`; collated from changes/5969-grf-observability-verification.md)
+- **Summary:** Verify GRF plate nullspace counts, loop direct-sum decoupling, and one-foot residual leak.
+- **Next step:** CI on this head. Do not arm.
+
+### DL-#5400 · Add Figure 2 and Figure 4 With Propagated Bands and Tested Zero-Lag Filtering.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5400
+- **Branch:** agent-grok/5400-fig2-fig4
+- **PR:** #5987
+- **Paths:** see #5987
+- **Started:** 2026-12-06
+- **Last verified:** 2026-12-06 (`e3397bfd`; collated from changes/5400-add-figure-2-and-figure-4-with-propagate.md)
+- **Summary:** Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering.
+- **Next step:** Review the figure tests. Do not arm auto-merge.
+
+### DL-#5989 · Bind Grip-Angle Unary Minus After Exponentiation so -2**2 Equals -4.
+
+- **State:** in_review
+- **Owner:** unassigned
+- **Issue:** #5989
+- **Branch:** cursor-ad/5989-parsepower-unary-minus
+- **PR:** #5992
+- **Paths:** src/tools/wrist_universal_joint/grip_angle_polynomial_evaluator.js, tests/grip-angle-polynomial-evaluator.test.js
+- **Started:** 2026-12-06
+- **Last verified:** 2026-12-06 (`26d7ed42`; collated from changes/5989-parsepower-unary-minus.md)
+- **Summary:** Bind grip-angle unary minus after exponentiation so -2**2 equals -4.
+- **Next step:** independent exact-head review.
+
 ### DL-#5968 · Add the First-Draft Article on Ground-Reaction Observability and Upper/Lower Closed-Loop Decoupling (Epic #5968 Track 1, Panel Th_A48f2b9c13c0).
 
 - **State:** in_review
@@ -520,12 +559,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5620
 - **Branch:** cursor/engine-protocol-reference-5620-615e
-- **PR:** #5654, #5879
+- **PR:** #5654, #5879, #5781, #6003
 - **Paths:** see #5654
 - **Started:** 2026-11-14
-- **Last verified:** 2026-11-26 (`ffd7cf72`; collated from changes/5620-backend-trace-guide.md)
+- **Last verified:** 2026-12-07 (`9f2ad657`; collated from changes/5620-engine-counterfactual-and-tier-table.md)
 - **Summary:** UpstreamDrift engine protocol reference page (drift/control, defaults, validation).
-- **Next step:** Review the unarmed PR; remaining engine-protocol acceptance stays open.
+- **Next step:** Independent exact-head review of the redline A1 and A3 edits.
 
 ### DL-#5602 · Harmonise Geometry of Motion Notation With NOTATION.md: Constrained Symbols, Transverse Coordinates, Chapter Notation Notes.
 
@@ -533,12 +572,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5602
 - **Branch:** cursor/gom-notation-harmonise-dd74
-- **PR:** #5681, #5764, #5873, #5903, #5941
+- **PR:** #5681, #5764, #5873, #5903, #5941, #6005
 - **Paths:** see #5681
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`308c446c`; collated from changes/5602-gom-constraint-symbols.md)
+- **Last verified:** 2026-12-07 (`f6c4dfaa`; collated from changes/5602-com-and-constrained-operator-notation.md)
 - **Summary:** Harmonise Geometry of Motion notation with NOTATION.md: constrained symbols, transverse coordinates, chapter notation notes.
-- **Next step:** Merge after CI green; ch03b operational-inertia prose uses K_c.
+- **Next step:** Independent exact-head review; #5602 and #5597 stay open for their remaining findings, including the \ell_{c,i} row in NOTATION.md.
 
 ### DL-#5598 · Physics of Golf Content Corrections (Piezo Form, Shaft Cn, Cross-Refs, Pedagogy)
 
@@ -572,10 +611,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5596
 - **Branch:** cursor/agent-readiness-5596-3da0
-- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944, #5956
+- **PR:** #5662, #5726, #5755, #5786, #5843, #5900, #5953, #5944, #5956, #5982
 - **Paths:** see #5662
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`7800cd07`; collated from changes/5596-export-techarticle-json-ld-on-the-golf-m.md)
+- **Last verified:** 2026-12-06 (`c25fce1a`; collated from changes/5596-record-notation-md-context-overload-mean.md)
 - **Summary:** Add llms.txt agent entry point, extend symbol registry v2 from NOTATION.md, and CI freshness gates.
 - **Next step:** Merge after CI green.
 
@@ -845,10 +884,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5606
 - **Branch:** cursor/gom-5603-5606-9baf
-- **PR:** #5653, #5701, #5746
+- **PR:** #5653, #5701, #5746, #5983
 - **Paths:** see #5653
 - **Started:** 2026-11-13
-- **Last verified:** 2026-11-17 (`3f29ead5`; collated from changes/5606-validate-geometry-of-motion-landing-page.md)
+- **Last verified:** 2026-12-06 (`388c87de`; collated from changes/5606-align-the-geometry-of-motion-landing-pag.md)
 - **Summary:** Sync GoM book landing pages with rendered chapters and archive stale audit runbooks.
 - **Next step:** CI green
 
@@ -1443,10 +1482,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5116
 - **Branch:** fix/ci-render-cache-5116
-- **PR:** #5119
+- **PR:** #5119, #5924
 - **Paths:** .github/workflows/ci-standard.yml, scripts/quarto_cache_key.py, tests/test_quarto_cache_key.py, tests/test_deployment_integrity.py, docs/development/ci-profiles/render-cache-inputs-5116.md
 - **Started:** 2026-10-22
-- **Last verified:** 2026-10-22 (`295ff41e`; collated from changes/5116-render-cache-inputs.md)
+- **Last verified:** 2026-12-05 (`598c619b`; collated from changes/5116-retire-four-provably-inert-ci-standard-s.md)
 - **Summary:** Filter CI Render Cache Inputs Without Reducing Validation
 - **Next step:** Validate the source fix, merge through protected checks, then observe normal runs for seven days and at least ten eligible completions.
 
@@ -1547,6 +1586,58 @@ reachable from any live state and `abandoned` from `parked`.
 - **Status checked:** 2026-10-17 (GitHub PR #4779 merged; docs/development/development-log-review-reconciliation-2026-10-17.md)
 
 ## Shipped (Last 90 Days)
+
+### DL-#6008 · Clear the High/Critical Pip-Audit Findings in the Docker Lockfile
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #6008
+- **Branch:** merged via #6008
+- **PR:** #6008
+- **Paths:** see #6008
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`5bd1f170`; collated from changes/6008-docker-lock-pip-audit-high-critical.md)
+- **Summary:** Clear the High/Critical pip-audit findings in the Docker lockfile
+- **Next step:** Independent exact-head review, then merge; weekly-deps lane owns the residual bumps.
+
+### DL-#6000 · Sanitation: Archive Two Orphaned April 2026 Session Reports to Docs/Archive/Docs-Ia-2026-12-07 With Provenance
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #6000
+- **Branch:** merged via #6000
+- **PR:** #6000
+- **Paths:** see #6000
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`431b3c95`; collated from changes/6000-archive-orphaned-april-session-reports.md)
+- **Summary:** Sanitation: archive two orphaned April 2026 session reports to docs/archive/docs-ia-2026-12-07 with provenance
+- **Next step:** Shipped in PR #6000.
+
+### DL-#5997 · Docs(Datasets): Add SportsPose/AthletePose3D Zero-Golf Audit Notes and Catalog MultiSenseGolf, CMU Subject 64, and Zenodo Putting+GCQuad Datasets
+
+- **State:** shipped
+- **Owner:** qwen-ogl-3
+- **Issue:** #5997
+- **Branch:** qwen-ogl-3-5997
+- **PR:** #5998
+- **Paths:** see #5998
+- **Started:** 2026-12-07
+- **Last verified:** 2026-12-07 (`86e70789`; collated from changes/5997-docs-datasets-add-sportspose-athletepose.md)
+- **Summary:** docs(datasets): add SportsPose/AthletePose3D zero-golf audit notes and catalog MultiSenseGolf, CMU subject 64, and Zenodo putting+GCQuad datasets
+- **Next step:** Shipped in PR #5998.
+
+### DL-#5978 · Update the About Page Author Bio to the Approved Technical-Hobbyist Version (Nesbit Removed; Links UpstreamDrift and AffineDrift).
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #5978
+- **Branch:** docs/5978-about-bio-technical-hobbyist
+- **PR:** #5979
+- **Paths:** see #5979
+- **Started:** 2026-12-05
+- **Last verified:** 2026-12-05 (`a58a41ec`; collated from changes/5978-update-the-about-page-author-bio-to-the.md)
+- **Summary:** Update the About page author bio to the approved technical-hobbyist version (Nesbit removed; links UpstreamDrift and AffineDrift).
+- **Next step:** Shipped in PR #5979.
 
 ### DL-#5916 · CF/CP WP-5: Reproducibility Bundle Schema (Schemas/Reproducibility-Bundle-V1.Schema.Json) and Standalone Offline Verifier (Scripts/verify_reproducibility_bundle.py) With Fail-Closed Integrity, Completeness, and Declared-Result Evidence Checks
 
@@ -2009,12 +2100,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5597
 - **Branch:** merged via #5680
-- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955
+- **PR:** #5680, #5765, #5846, #5874, #5902, #5943, #5955, #5984, #6004
 - **Paths:** see #5680
 - **Started:** 2026-11-14
-- **Last verified:** 2026-12-04 (`c6cd2a09`; collated from changes/5597-physics-of-golf-ch-30-30b-constraint-jac.md)
+- **Last verified:** 2026-12-07 (`70606ad8`; collated from changes/5597-notation-gate-registry-rules.md)
 - **Summary:** Harmonise PoG ch08/ch10/ch25 notation with NOTATION.md; extend notation gate
-- **Next step:** Shipped in PR #5680.
+- **Next step:** Rename the Chapter 9b constraint Jacobian from A to J_c, then harmonise the Chapter 12-18 muscle symbols.
 
 ### DL-#5688 · Fix Broken Ch12 Companion Link in Upstreamdrift-Physics-Models Article
 
@@ -2347,10 +2438,10 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5253
 - **Branch:** merged via #5486
-- **PR:** #5486, #5520, #5563
+- **PR:** #5486, #5520, #5563, #5991
 - **Paths:** see #5486
 - **Started:** 2026-11-06
-- **Last verified:** 2026-11-14 (`3ad95c44`; collated from changes/5253-branch-local-katex-quarto-profile-and-th.md)
+- **Last verified:** 2026-12-06 (`00c489d7`; collated from changes/5253-record-theory-part-1-mobile-lighthouse-c.md)
 - **Summary:** Measure math-rendering cost on Theory Part 1 from the nightly Lighthouse report (script, test, evidence doc; no SSR prototype yet)
 - **Next step:** Review the baseline slice; retain SSR and pinned local-build comparison as open acceptance
 
@@ -2477,12 +2568,12 @@ reachable from any live state and `abandoned` from `parked`.
 - **Owner:** unassigned
 - **Issue:** #5342
 - **Branch:** brick/ci-toolchain/5342-quarto-cache-seed
-- **PR:** #5382, #5927
+- **PR:** #5382, #5927, #5985
 - **Paths:** see #5382
 - **Started:** 2026-11-03
-- **Last verified:** 2026-12-04 (`9babcffb`; collated from changes/5342-fix-the-quarto-e2e-render-cache-so-uncha.md)
+- **Last verified:** 2026-12-06 (`53769586`; collated from changes/5342-e2e-quarto-render-scope.md)
 - **Summary:** Seed the exact-key Quarto E2E render cache on main push so PRs and merge groups can restore it (WEB-13.1 #4595)
-- **Next step:** Shipped in PR #5382.
+- **Next step:** Independent exact-head review.
 
 ### DL-#5361 · Add Label-Merge-Guard Workflow Enforcing Do-Not-Merge and Do-Not-Automate Holds
 
