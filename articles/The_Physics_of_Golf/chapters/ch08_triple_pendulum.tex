@@ -22,7 +22,7 @@ Our investigation connects four quantities that are often conflated: joint torqu
 \section{The Triple Pendulum Model}
 \label{sec:triple_pendulum_setup}
 \begin{definition}{Three Rigid Links and Three Relative Angles}{triple_pendulum}
-Use a fixed shoulder pivot and three ideal planar revolute joints. Link 1 represents an upper arm, link 2 a forearm-and-hand aggregate, and link 3 a rigid club. Each link has length $L_i$, positive mass $m_i$, COM distance $c_i$ from its proximal joint, and positive planar rotational inertia $I_i$ about its own center of mass. These are independent specified body properties. An inertia measured about a proximal joint must first be converted using $I_{i,\mathrm{joint}}=I_i+m_i c_i^2$; adding that offset again would double-count it.
+Use a fixed shoulder pivot and three ideal planar revolute joints. Link 1 represents an upper arm, link 2 a forearm-and-hand aggregate, and link 3 a rigid club. Each link has length $L_i$, positive mass $m_i$, COM distance $\ell_{c,i}$ from its proximal joint, and positive planar rotational inertia $I_i$ about its own center of mass. These are independent specified body properties. An inertia measured about a proximal joint must first be converted using $I_{i,\mathrm{joint}}=I_i+m_i\ell_{c,i}^2$; adding that offset again would double-count it.
 
 The angle $q_1$ is measured counterclockwise from downward vertical. The angles $q_2$ and $q_3$ are measured from the preceding link. Thus $q_2=0$ means aligned links, whereas $q_2=90^\circ$ means a right angle. The absolute orientations are
 \[
@@ -48,10 +48,10 @@ Mass alone does not order rotational inertia: the distance of mass from the refe
 
 Write the direction of a link as $e(\theta)=(\sin\theta,-\cos\theta)^T$. The COM position and its Jacobian are
 \[
-r_i=\sum_{k<i}L_k e(\theta_k)+c_i e(\theta_i),\qquad
+r_i=\sum_{k<i}L_k e(\theta_k)+\ell_{c,i} e(\theta_i),\qquad
 J_i=\frac{\partial r_i}{\partial q}.
 \]
-For $j\le i$, column $j$ of $J_i$ contains $\sum_{k=j}^{i-1}L_k e'(\theta_k)+c_i e'(\theta_i)$; later columns are zero. Let $s_i$ be the vector with its first $i$ entries equal to one and all later entries zero. Then $\dot r_i=J_i v$ and $\omega_i=s_i^T v$. This construction fixes the meaning of every subsequent term.
+For $j\le i$, column $j$ of $J_i$ contains $\sum_{k=j}^{i-1}L_k e'(\theta_k)+\ell_{c,i} e'(\theta_i)$; later columns are zero. Let $s_i$ be the vector with its first $i$ entries equal to one and all later entries zero. Then $\dot r_i=J_i v$ and $\omega_i=s_i^T v$. This construction fixes the meaning of every subsequent term.
 
 \section{Equations of Motion for the Triple Pendulum}
 \label{sec:triple_pendulum_eom}
@@ -67,10 +67,10 @@ where $g_0=9.81\ \mathrm{m/s^2}$ and upward height is positive. Define $g(q)=\na
 M(q)\ddot q+c(q,v)+g(q)=\tau.
 \label{eq:triple_pendulum_eom}
 \end{equation}
-The vector $c$ contains the velocity-dependent inertial terms; it is not itself a Coriolis matrix. COM distances are $r_i$ throughout this chapter; $c_i$ always means a bias component. The input $\tau_i$ is the net applied joint couple conjugate to relative rate $v_i$, so its mechanical power is $\tau_i v_i$. It is not an individual muscle force or neural excitation.
+The vector $c$ contains the velocity-dependent inertial terms; it is not itself a Coriolis matrix. This chapter keeps the three COM objects apart: $\ell_{c,i}$ is the scalar COM distance of link $i$, $r_i$ its two-dimensional COM position vector, and $c_i$ a component of the bias $c$. The input $\tau_i$ is the net applied joint couple conjugate to relative rate $v_i$, so its mechanical power is $\tau_i v_i$. It is not an individual muscle force or neural excitation.
 \end{definition}
 
-To verify the gravity convention, set $h_1=m_1r_1+(m_2+m_3)L_1$, $h_2=m_2r_2+m_3L_2$ and $h_3=m_3r_3$, with $r_i$ the COM distance from the proximal hinge of link $i$. Then $V=-g_0\sum_i h_i\cos\theta_i$ and
+To verify the gravity convention, set $h_1=m_1\ell_{c,1}+(m_2+m_3)L_1$, $h_2=m_2\ell_{c,2}+m_3L_2$ and $h_3=m_3\ell_{c,3}$, with $\ell_{c,i}$ the COM distance from the proximal hinge of link $i$ (the double-pendulum chapter names this distance $r_i$; this chapter reserves $r_i$ for the position vector). Then $V=-g_0\sum_i h_i\cos\theta_i$ and
 \[
 g=g_0\begin{bmatrix}
 h_1\sin\theta_1+h_2\sin\theta_2+h_3\sin\theta_3\\
@@ -91,10 +91,10 @@ M=\sum_i\left(m_i J_i^T J_i+I_i s_i s_i^T\right)
 For compact complete entries, define
 \[
 \begin{aligned}
-a&=I_1+m_1r_1^2+(m_2+m_3)L_1^2,\\
-b&=I_2+m_2r_2^2+m_3L_2^2,\qquad d=I_3+m_3r_3^2,\\
-\alpha&=m_2L_1r_2+m_3L_1L_2,\quad
-\beta=m_3L_1r_3,\quad \gamma=m_3L_2r_3.
+a&=I_1+m_1\ell_{c,1}^2+(m_2+m_3)L_1^2,\\
+b&=I_2+m_2\ell_{c,2}^2+m_3L_2^2,\qquad d=I_3+m_3\ell_{c,3}^2,\\
+\alpha&=m_2L_1\ell_{c,2}+m_3L_1L_2,\quad
+\beta=m_3L_1\ell_{c,3},\quad \gamma=m_3L_2\ell_{c,3}.
 \end{aligned}
 \]
 Every constant has units $\mathrm{kg\,m^2}$. The entries are
@@ -107,7 +107,7 @@ M_{13}&=d+\beta\cos(q_2+q_3)+\gamma\cos q_3,\\
 M_{23}&=d+\gamma\cos q_3.
 \end{aligned}
 \]
-In particular, $M_{11}$ includes all three COM inertias, and both $M_{22}$ and $M_{12}$ include $I_2+I_3$. Their presence follows from the absolute angular rates. Omitting them requires an explicitly justified point-mass approximation, not merely the observation that a club is light. A club generally does not have $r_3=L_3/2$; that is only an assumption in the manufactured examples below.
+In particular, $M_{11}$ includes all three COM inertias, and both $M_{22}$ and $M_{12}$ include $I_2+I_3$. Their presence follows from the absolute angular rates. Omitting them requires an explicitly justified point-mass approximation, not merely the observation that a club is light. A club generally does not have $\ell_{c,3}=L_3/2$; that is only an assumption in the manufactured examples below.
 \end{definition}
 
 For any nonzero $v$, the angular contribution $\sum_i I_i(s_i^T v)^2$ is positive because the three $s_i$ span the velocity space. Thus the declared model has a symmetric positive-definite $M$ at every configuration. This property survives a task-Jacobian singularity: the tip may lose an instantaneous motion direction even while the joint-space inertia remains invertible.
@@ -125,7 +125,7 @@ I_{i,\mathrm{free}}=\frac{1}{(M^{-1})_{ii}}
 the Schur complement of the remaining coordinates $r$. These are different experiments. Neither quantity alone measures anatomical strength, energetic efficiency or control precision.
 
 \begin{example}{A Computed Matrix and Its Inverse}{triple_pendulum_mass_numerical}
-Use $L=(0.4,0.3,0.5)\ \mathrm m$, $m=(2,0.5,0.2)\ \mathrm{kg}$, $I=(0.05,0.01,0.01)\ \mathrm{kg\,m^2}$ and $c_i=L_i/2$. This is a manufactured short-club chain, not calibrated adult-driver anthropometry. At $q=(50,80,100)^\circ$, the same configuration used in the bias, release, and rollout examples below,
+Use $L=(0.4,0.3,0.5)\ \mathrm m$, $m=(2,0.5,0.2)\ \mathrm{kg}$, $I=(0.05,0.01,0.01)\ \mathrm{kg\,m^2}$ and $\ell_{c,i}=L_i/2$. This is a manufactured short-club chain, not calibrated adult-driver anthropometry. At $q=(50,80,100)^\circ$, the same configuration used in the bias, release, and rollout examples below,
 \begin{equation}
 M\simeq\begin{bmatrix}
 0.277295&0.045918&-0.000105\\
@@ -293,7 +293,7 @@ G=\begin{bmatrix}0\\M^{-1}\end{bmatrix}.
 \]
 Adding a coordinate does not automatically increase a drift-control ratio. The ratio requires a stated output or state metric, input units, admissible torque set and regularization scale. Comparing $f$ with an unspecified control vector conflates available control capacity with the particular torque a golfer happened to apply. A large instantaneous drift contribution cannot establish negligible future control authority or explain neuromuscular effort by itself.
 
-For the rigid tip position $y=r_{\mathrm{tip}}(q)$, where $r_3$ is replaced by $L_3$ in the COM-position construction,
+For the rigid tip position $y=r_{\mathrm{tip}}(q)$, where $\ell_{c,3}$ is replaced by $L_3$ in the COM-position construction,
 \[
 \dot y=J_{\mathrm{tip}}v,\qquad
 \ddot y=-J_{\mathrm{tip}}M^{-1}(c+g)+\dot J_{\mathrm{tip}}v
@@ -369,7 +369,7 @@ Explain why the statement ``later release gives greater club speed at the same e
 \textbf{Worked answer.} Removing a stationary ideal lock with no impulse preserves $q$, $v$ and mechanical energy at that instant. Any benefit must come from the state reached before removal and the subsequent dynamics. Equal subjective effort does not specify equal joint work, equal torque bounds or equal initial energy. Compare the same bodies, state mapping, input limits, initial energy and strike objective; report the resulting torque histories, work, duration and club output. Some states benefit from a given timing change and others do not. The chapter's release example initially accelerates the relative wrist coordinate in the negative direction.
 
 \subsection*{2. Complete Inertia With Different Body Parameters}
-Set $m=(3,1,0.2)\ \mathrm{kg}$, $L=(0.4,0.3,0.5)\ \mathrm m$, $I=(0.1,0.02,0.01)\ \mathrm{kg\,m^2}$, $c_i=L_i/2$, $q_2=90^\circ$ and $q_3=100^\circ$. Compute the three diagonal entries and $M_{23}$. Explain the difference between a mass-matrix entry and an acceleration response.
+Set $m=(3,1,0.2)\ \mathrm{kg}$, $L=(0.4,0.3,0.5)\ \mathrm m$, $I=(0.1,0.02,0.01)\ \mathrm{kg\,m^2}$, $\ell_{c,i}=L_i/2$, $q_2=90^\circ$ and $q_3=100^\circ$. Compute the three diagonal entries and $M_{23}$. Explain the difference between a mass-matrix entry and an acceleration response.
 
 \textbf{Worked answer.} Substitution gives $M_{11}=0.450398$, $M_{22}=0.077791$, $M_{33}=0.022500$ and $M_{23}=0.019895\ \mathrm{kg\,m^2}$. The first entry includes $I_1+I_2+I_3$, not just $I_1$; the second includes $I_2+I_3$. At fixed state, freely responding acceleration increments satisfy $\delta\ddot q=M^{-1}\delta\tau$. Holding other accelerations fixed instead requires their reaction torques. The size of $M_{23}$ by itself cannot determine the sign or size of wrist acceleration under an arbitrary torque vector.
 

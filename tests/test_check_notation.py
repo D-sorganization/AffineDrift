@@ -1,9 +1,10 @@
-"""Tests for the $G(x)$ notation gate (issue #4582).
+"""Tests for the reserved-notation gate (issues #4582, #5597).
 
 NOTATION.md reserves lowercase $g$ for gravity and requires uppercase $G(x)$
 for the control-affine input map. The gate is only worth having if it fails on
 a reintroduced lowercase $g(x)$, so most of these construct a violation and
-assert it is caught.
+assert it is caught. Since #5597 the banned patterns themselves live in
+``data/agent/symbol_registry.json``; the script is the engine, not the rulebook.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from scripts.check_notation import BANNED, REPO_ROOT, key, main, scan
+from src.tools.notation_symbol_registry import SYMBOL_REGISTRY_PATH, load_symbol_registry
 
 pytestmark = pytest.mark.content_lint
 
@@ -128,16 +130,97 @@ class TestBaseline:
         assert main_with(tmp_path, baseline) == 1
 
 
-def main_with(root: Path, baseline: Path) -> int:
+def main_with(root: Path, baseline: Path | None = None, registry: Path | None = None) -> int:
     """Invoke the CLI entry point against a temporary tree."""
     import sys
 
     argv = sys.argv
-    sys.argv = ["check_notation.py", "--root", str(root), "--baseline", str(baseline)]
+    args = ["check_notation.py", "--root", str(root)]
+    if baseline is not None:
+        args += ["--baseline", str(baseline)]
+    if registry is not None:
+        args += ["--registry", str(registry)]
+    sys.argv = args
     try:
         return main()
     finally:
         sys.argv = argv
+
+
+def registry_document(pattern: str | None) -> str:
+    """A schema-valid v1 registry whose one W row optionally carries a lint pattern."""
+    row: dict[str, object] = {
+        "id": "metric-w",
+        "symbol": "W",
+        "tex": "W",
+        "meaning": "Weight metric used by the W-metric projector.",
+        "shape": "matrix",
+        "source_anchor": "/pages/notation.html#j-j-p-n-and-z",
+        "notation_witness": "metric",
+    }
+    if pattern is not None:
+        row["forbidden_patterns"] = [
+            {"pattern": pattern, "rule": "weight metric written as a function", "fix": "W"}
+        ]
+    return json.dumps(
+        {
+            "schema": "affinedrift/notation-symbol-registry/v1",
+            "scope_note": "test registry",
+            "symbols": [row],
+        }
+    )
+
+
+class TestRegistryDrivenRules:
+    """The gate must read its rules from the symbol registry, never from itself."""
+
+    def test_shipped_rules_match_the_committed_registry(self) -> None:
+        registry = load_symbol_registry(SYMBOL_REGISTRY_PATH.read_text(encoding="utf-8"))
+        assert BANNED == tuple(
+            (rule.pattern, rule.rule, rule.fix) for rule in registry.forbidden_patterns()
+        )
+
+    def test_registry_pattern_is_enforced_without_touching_the_script(self, tmp_path: Path) -> None:
+        path = tmp_path / "registry.json"
+        path.write_text(registry_document(r"W\(x\)"), encoding="utf-8")
+        write(tmp_path, "articles/ch.qmd", "$W(x)$ and $G(x)$\n")
+        findings = scan(tmp_path, registry=path)
+        assert len(findings) == 1
+        assert findings[0]["rule"] == "weight metric written as a function"
+
+    def test_default_scan_ignores_a_pattern_only_the_test_registry_declares(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "registry.json"
+        path.write_text(registry_document(r"W\(x\)"), encoding="utf-8")
+        write(tmp_path, "articles/ch.qmd", "$W(x)$\n")
+        assert scan(tmp_path) == []
+
+    def test_baseline_still_permits_a_registry_driven_occurrence(self, tmp_path: Path) -> None:
+        path = tmp_path / "registry.json"
+        path.write_text(registry_document(r"W\(x\)"), encoding="utf-8")
+        write(tmp_path, "articles/ch.qmd", "$W(x)$\n")
+        baseline = tmp_path / "baseline.json"
+        findings = scan(tmp_path, registry=path)
+        baseline.write_text(json.dumps([key(findings[0])]), encoding="utf-8")
+        assert main_with(tmp_path, baseline, registry=path) == 0
+
+    def test_new_registry_violation_fails_the_cli(self, tmp_path: Path) -> None:
+        path = tmp_path / "registry.json"
+        path.write_text(registry_document(r"W\(x\)"), encoding="utf-8")
+        write(tmp_path, "articles/ch.qmd", "$W(x)$\n")
+        assert main_with(tmp_path, registry=path) == 1
+
+    def test_registry_without_patterns_fails_closed(self, tmp_path: Path) -> None:
+        """An empty rulebook would pass everything, so the gate refuses to run."""
+        path = tmp_path / "registry.json"
+        path.write_text(registry_document(None), encoding="utf-8")
+        write(tmp_path, "articles/ch.qmd", "g(x)u\n")
+        assert main_with(tmp_path, registry=path) == 2
+
+    def test_missing_registry_fails_closed(self, tmp_path: Path) -> None:
+        write(tmp_path, "articles/ch.qmd", "clean text\n")
+        assert main_with(tmp_path, registry=tmp_path / "absent.json") == 2
 
 
 def test_every_banned_pattern_has_a_suggested_fix() -> None:

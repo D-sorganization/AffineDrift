@@ -41,6 +41,9 @@ jobs:
     runs-on: ${{ vars.RUNNER_TARGET == 'local' && 'd-sorg-fleet' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # HEAD^ is the exact base render a one-commit content edit can reuse.
+          fetch-depth: 2
 
       - name: Compute Quarto render cache key
         id: quarto_cache_key
@@ -60,7 +63,7 @@ jobs:
             .quarto
           key: ${{ steps.quarto_cache_key.outputs.key }}
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
 
@@ -91,15 +94,54 @@ jobs:
       - name: Remove .env.example
         run: rm -f .env.example
 
-      - name: Render site when cache misses
+      - name: Plan Quarto render scope
+        id: render_scope
         if: steps.quarto_cache.outputs.cache-hit != 'true'
+        run: |
+          python3 -m scripts.quarto_render_scope plan \
+            --repo-root . \
+            --base-ref HEAD^ \
+            --documents-out "$RUNNER_TEMP/quarto-render-documents.txt" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore base Quarto render
+        id: quarto_base_cache
+        if: steps.quarto_cache.outputs.cache-hit != 'true' && steps.render_scope.outputs.mode != 'full'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _site
+            .quarto
+          key: ${{ steps.render_scope.outputs.base_key }}
+
+      - name: Render site when cache misses
+        id: full_render
+        if: >-
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          (steps.render_scope.outputs.mode == 'full' ||
+          steps.quarto_base_cache.outputs.cache-hit != 'true')
         run: quarto render --to html
+
+      - name: Render changed Quarto documents
+        id: incremental_render
+        if: >-
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          steps.render_scope.outputs.mode == 'incremental' &&
+          steps.quarto_base_cache.outputs.cache-hit == 'true'
+        run: >-
+          python3 -m scripts.quarto_render_scope render
+          --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
 
       - name: Save seeded Quarto render cache
         # Saved right after the render, not in a job-end post step: the cached
         # contract is the pure `quarto render` output (all three producers now
         # agree), and consumers re-run asset sync on hit and miss alike.
-        if: steps.quarto_cache.outputs.cache-hit != 'true'
+        if: >-
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          (steps.full_render.outcome == 'success' ||
+          steps.incremental_render.outcome == 'success' ||
+          (steps.render_scope.outputs.mode == 'reuse' &&
+          steps.quarto_base_cache.outputs.cache-hit == 'true'))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

@@ -71,8 +71,10 @@ jobs:
             fail "Rule 1 (empty diff): PR has zero changed files. If intentional, set title to exactly 'chore: empty PR'."
           fi
 
-          # Rule 2: feature claim without code
-          if echo "$TITLE" | grep -qiE '^feat[(:]|Implement|System|Engine|Framework'; then
+          # Rule 2: feature claim without code. The keyword alternatives need
+          # word boundaries: unbounded "System" matched Dependabot's
+          # "...multiple ecosystems" title and failed a chore PR (AD#6002).
+          if echo "$TITLE" | grep -qiE '^feat[(:]|\bImplement\b|\bSystem\b|\bEngine\b|\bFramework\b'; then
             CODE_FILES=$(echo "$PR_FILES" | grep -cE '^(src/|rust_core/|api/)' || true)
             if [ "${CODE_FILES:-0}" -lt 1 ]; then
               fail "Rule 2 (feature without code): title claims a feature but PR touches zero files under src/, rust_core/, or api/."

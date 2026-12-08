@@ -15,6 +15,11 @@ describe('grip_angle_polynomial_evaluator', () => {
     expect(evaluatePolynomialExpression('sqrt(9) + log(e)', 0)).toBeCloseTo(4);
   });
 
+  test('binds a leading minus after exponentiation', () => {
+    expect(evaluatePolynomialExpression('-2**2', 0)).toBe(-4);
+    expect(evaluatePolynomialExpression('( -2 )**2', 0)).toBe(4);
+  });
+
   test('normalizes supported Math-prefixed symbols', () => {
     expect(normalizePolynomialExpression('Math.sin(t) + Math.PI + Math.E')).toBe('sin(t) + pi + e');
   });

@@ -25,13 +25,20 @@ Generated from the provider-published UpstreamDrift artifact `upstreamdrift-comp
 
 ## Physics Engines & Support Tiers
 
-| Engine ID | Engine Name | Support Tier | Operational Notes |
-| :--- | :--- | :--- | :--- |
-| `drake` | **Drake** | Extended | None |
-| `mujoco` | **MuJoCo** | Supported | None |
-| `myosuite` | **MyoSuite** | Experimental | None |
-| `opensim` | **OpenSim** | Experimental | None |
-| `pinocchio` | **Pinocchio** | Extended | None |
+| Engine ID | Engine Name | Support Tier | Equivalency Tier | Operational Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `drake` | **Drake** | Extended | 1 | None |
+| `mujoco` | **MuJoCo** | Supported | 1, 2 | None |
+| `myosuite` | **MyoSuite** | Experimental | 3 | None |
+| `opensim` | **OpenSim** | Experimental | 3 | None |
+| `pinocchio` | **Pinocchio** | Extended | 1 | None |
+
+Support Tier is release-gate policy; Equivalency Tier is the mathematical parity contract
+listed below, and is `—` where that contract covers no claim for the engine.
+
+### Engine Ids Without a Support Tile
+
+The manifest's program records reference `jaxsim`, `matlab`, `putting_green` without an engine tile, so no support tier is published for them at this pin. Their absence from the table is not a finding of non-support: declared capabilities, integrator defaults, and whether the drift and control operands exist are read from engine code in the [UpstreamDrift Engine Protocol Reference](../../pages/upstreamdrift-engine-protocol.html#engine-selection) (Refs #5620).
 
 ### Support Tier Definitions
 
@@ -50,10 +57,6 @@ integrator defaults, simulation backends, and cross-engine validation tolerances
 
 ### Cross-Engine Mathematical Equivalency Tiers
 
-- **Tier 1: Rigid-Body Dynamics [MuJoCo, Pinocchio, Drake]:** Kinematic and forward-dynamics
-  parity for articulated rigid link mechanisms.
-- **Tier 2: Soft Contact & Impact Interval [MuJoCo, Putting Green, Simscape]:** Compliant
-  restitution, friction transition, and fail-closed impact-interval verification against
-  the Simscape Multibody oracle.
-- **Tier 3: Musculoskeletal Actuation [OpenSim, MyoSuite]:** Hill-type muscle activation,
-  tendon elasticity, and biological motor-unit control dynamics.
+- **Tier 1: Rigid-Body Dynamics [MuJoCo, Pinocchio, Drake]:** Kinematic and forward-dynamics parity for articulated rigid link mechanisms.
+- **Tier 2: Soft Contact & Impact Interval [MuJoCo, Putting Green, Simscape]:** Compliant restitution, friction transition, and fail-closed impact-interval verification against the Simscape Multibody oracle.
+- **Tier 3: Musculoskeletal Actuation [OpenSim, MyoSuite]:** Hill-type muscle activation, tendon elasticity, and biological motor-unit control dynamics.

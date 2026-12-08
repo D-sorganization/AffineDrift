@@ -65,6 +65,29 @@ def test_primary_sources_are_registered_in_canonical_bibliography() -> None:
         assert by_id[source_id]["note"]
 
 
+_ROBERTS_NOTE_CONFLICT = (
+    "does not validate the fixture model or a golfer's perception of contact time"
+)
+
+
+def test_roberts_2001_note_records_the_perception_comparison() -> None:
+    """The Roberts 2001 title studies perception, so the note must say so.
+
+    Issue #5923: the shared bibliography note denied perception while the title
+    and the hybrid-impact page both record the comparison. The BibTeX note has
+    to carry the same corrected sentence.
+    """
+    records = json.loads(BIBLIOGRAPHY.read_text(encoding="utf-8"))
+    note = next(record["note"] for record in records if record["id"] == "roberts2001contacttime")
+    lowered = note.lower()
+    assert "perceived contact" in lowered
+    assert "did not track perception" in lowered
+    assert _ROBERTS_NOTE_CONFLICT not in note
+    bib = (ROOT / "references" / "affine-drift.bib").read_text(encoding="utf-8")
+    assert note in bib
+    assert _ROBERTS_NOTE_CONFLICT not in bib
+
+
 @pytest.mark.content_lint
 def test_public_route_has_digest_bound_review_evidence() -> None:
     inventory = json.loads(AUDIT_INVENTORY.read_text(encoding="utf-8"))

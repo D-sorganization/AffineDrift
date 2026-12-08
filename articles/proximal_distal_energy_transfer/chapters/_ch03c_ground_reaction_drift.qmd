@@ -114,38 +114,51 @@ methods document and reduce dynamic inconsistency; neither makes the residual a
 direct measurement of unmodeled muscle action or validates the present golf
 decomposition.
 
-## Pointwise Ground-Reaction ZTCF and ZVCF
+## Pointwise Ground-Reaction ZTCF, ZVCF, and ZVBL
 
-The pointwise ground-reaction zero-torque counterfactual (ZTCF) sets $u=0$ at the
-achieved $(q,\dot q)$ while retaining declared non-control external loads:
+The pointwise ground-reaction zero-torque counterfactual (**ZTCF**, `ztcf/1`)
+sets $u=0$ at the achieved $(q,\dot q)$ while retaining all autonomous/passive
+terms and declared non-control external loads:
 
 $$
-\lambda_{\mathrm{ZTCF}}=\lambda_0+\lambda_v+\lambda_e.
+\lambda_{\mathrm{ZTCF}}=\lambda(q,\dot q,0)=\lambda_0+\lambda_v+\lambda_e.
 $$
+
+Canonical **ZVCF** (`zvcf/2`) is the constrained control reaction increment at
+the achieved state:
+
+$$
+\lambda_{\mathrm{ZVCF}}=\lambda(q,\dot q,u)-\lambda(q,\dot q,0)=\lambda_u=-A^{-1}JM^{-1}Bu,
+$$
+
+so $\lambda=\lambda_{\mathrm{ZTCF}}+\lambda_{\mathrm{ZVCF}}$ closes
+identically at the achieved state, with all autonomous and passive terms
+($\lambda_0$, $\lambda_v$, $\lambda_e$) belonging strictly to ZTCF.
 
 For an autonomous holonomic constraint, with $h_v(q,0)=0$ and
-$\gamma(q,0)=0$, the ground-reaction zero-velocity counterfactual (ZVCF)
-evaluates the same configuration with both velocity and declared applied
-control set to zero:
+$\gamma(q,0)=0$, the ground-reaction **zero-velocity baseline** (**ZVBL**,
+`zvbl/1`; read-only legacy alias `zvcf/1`) evaluates the same configuration
+with velocity and declared applied control both set to zero:
 
 $$
-\lambda_{\mathrm{ZVCF}}=\lambda_0+\lambda_e.
+\lambda_{\mathrm{ZVBL}}=\lambda_0+\lambda_e.
 $$
 
-The formerly labeled quantity
-$\lambda_0+\lambda_u+\lambda_e$ is retained as the explicitly named
-**zero-velocity control-preserved reaction**. This distinction prevents a
-control-retaining intervention from being mistaken for a zero-control
-counterfactual.
+The quantity $\lambda_{\mathrm{ZVCP}}=\lambda_0+\lambda_u+\lambda_e=\lambda_{\mathrm{ZVBL}}+\lambda_{\mathrm{ZVCF}}$
+is retained as the explicitly named **zero-velocity control-preserved
+reaction** (**ZVCP**, `zvcp/1`). This distinction prevents a control-retaining
+velocity reset (`ZVCP`) or zero-velocity baseline (`ZVBL`) from being mistaken
+for canonical `ZVCF` (`zvcf/2`).
 
 For a rheonomic contact or any convention in which a velocity-zero constraint
 bias remains, the reaction must instead be recomputed with that retained term;
-the displayed shortcut is not valid. Both counterfactuals are **pointwise**.
-Neither advances a zero-torque or zero-velocity system through time. They also
-overlap in $\lambda_0+\lambda_e$; consequently,
-$\lambda_{\mathrm{ZTCF}}+\lambda_{\mathrm{ZVCF}}$ is generally not the total
-reaction. The complementary additive split is instead configuration,
-velocity, control, and other-external reaction in @eq-grf-components.
+the displayed shortcut is not valid. All of these evaluations are
+**pointwise**. Neither advances a zero-torque or zero-velocity system through
+time. Because ZTCF and ZVBL overlap in $\lambda_0+\lambda_e$,
+$\lambda_{\mathrm{ZTCF}}+\lambda_{\mathrm{ZVBL}}$ is generally not the total
+reaction (whereas $\lambda_{\mathrm{ZTCF}}+\lambda_{\mathrm{ZVCF}}=\lambda$).
+The complementary additive split is instead configuration, velocity, control,
+and other-external reaction in @eq-grf-components.
 
 Within the declared split, $\lambda_0$ supplies the configuration-dependent
 support baseline, $\lambda_v$ can create phase-dependent shear and vertical
@@ -160,7 +173,9 @@ by itself establish energy transfer through that force peak.
 The first executable case evaluates the shoulder support reaction of the same
 impact-truncated planar double pendulum used elsewhere in this report. At each
 of 161 achieved states, the analysis independently evaluates total, ZTCF,
-ZVCF, and zero-velocity/zero-control support forces. The fixed shoulder is an
+ZVCP (control-preserved velocity reset), and ZVBL (zero-velocity/zero-control
+baseline) support forces, together with the canonical ZVCF control increment
+$\lambda_{\mathrm{ZVCF}}=\lambda-\lambda_{\mathrm{ZTCF}}$. The fixed shoulder is an
 ideal support; it has no feet, COP, free moment, pelvis, or transverse-plane
 motion. Its purpose is to test the decomposition before introducing those
 degrees of freedom.
@@ -196,7 +211,7 @@ The decomposition suggests testable, not prescriptive, interpretations:
 1. **Vertical force peaks.** A peak can include configuration support,
    velocity-dependent vertical acceleration, and input-induced reaction. The
    declared algebraic velocity-term kill tests what remains after removing the
-   terms that vanish at zero velocity; a physical ZVCF additionally requires
+   terms that vanish at zero velocity; a physical ZVBL/ZVCP evaluation additionally requires
    the autonomous-constraint condition stated above. Zeroing control tests how
    much persists without the declared input at the achieved state.
 2. **Anterior--posterior and medial--lateral shear.** These components are
@@ -242,7 +257,7 @@ The following rejection criteria make the framework falsifiable:
 - the full modeled wrench does not reproduce measured force and moment within
   preregistered tolerances;
 - residual pelvis forces or moments remain large relative to measured GRF;
-- ZTCF/ZVCF shares change qualitatively under plausible inertial, filtering,
+- ZTCF/ZVCF and ZVBL shares change qualitatively under plausible inertial, filtering,
   coordinate, or contact-model perturbations;
 - a claimed bilateral attribution is not invariant across equally admissible
   contact allocations;

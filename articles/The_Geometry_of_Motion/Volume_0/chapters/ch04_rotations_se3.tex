@@ -6,6 +6,8 @@ A golfer's clubface orientation, a robot's hand orientation and a walking model'
 
 We use right-handed frames and column vectors. Every formula states which frame supplies its components and which multiplication order it uses. These conventions are essential: a transposed rotation can still be orthogonal, have determinant one and look numerically reasonable while transforming a clubface in the wrong direction. Representation checks and physical interpretation must work together.
 
+\noindent\textbf{Notation Note.} Finite rotations use the canonical symbols of Volume 0 Chapter 6 and the Notation reference: unit axis $\hat{n}$ or $s$, angle $\theta$, rotation vector $\boldsymbol{\phi}=\hat{n}\,\theta$, and frames $\{s\}$ and $\{b\}$ with $R_{sb}$ mapping $b$-components to $s$-components. This chapter may retain historical local names ($a$, $\alpha$, $u$ for a rotation vector, and similar); read them through that table and do not reuse $u$ as both a rotation vector and a control input in the same section.
+
 \section{Historical Context: From Euler to Hamilton}
 \label{sec:rotation_history}
 \label{laymans:context_box}

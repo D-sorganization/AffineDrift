@@ -173,7 +173,7 @@ $$
 M\ddot q=Q+J_c^{\mathsf T}\lambda,\qquad J_c\dot v=-\gamma.
 $$
 
-For stationary holonomic constraints, $J_c$ is the constraint Jacobian and $\gamma=\dot J_c v$ at a position- and velocity-compatible state (same symbols as [NOTATION.md](../../../NOTATION.md), @sec-ch9-control-affine, and @sec-ch7:mechanics). Assuming positive-definite $M$ and full row rank of $J_c$, define the operational-space inertia $K_c=J_cM^{-1}J_c^{\mathsf T}$, projector $\Pi_M=I-M^{-1}J_c^{\mathsf T}K_c^{-1}J_c$, and constrained acceleration operator $\mathcal{H}_M=\Pi_M M^{-1}$:
+For stationary holonomic constraints, $J_c$ is the constraint Jacobian and $\gamma=\dot J_c v$ at a position- and velocity-compatible state (same symbols as [NOTATION.md](../../../NOTATION.md), @sec-ch9-control-affine, and @sec-ch7:mechanics). Assuming positive-definite $M$ and full row rank of $J_c$, define the constraint inverse inertia $K_c=J_cM^{-1}J_c^{\mathsf T}$ (the operational-space inertia is $\Lambda_c=K_c^{-1}$), projector $\Pi_M=I-M^{-1}J_c^{\mathsf T}K_c^{-1}J_c$, and constrained acceleration operator $\mathcal{H}_M=\Pi_M M^{-1}$:
 
 $$
 \begin{aligned}

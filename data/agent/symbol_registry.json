@@ -24,7 +24,14 @@
       "source_anchor": "/pages/notation.html#drift-and-control",
       "notation_heading": "drift-and-control",
       "notation_witness": "use uppercase $G(q)$ for gravity.",
-      "forbidden_roles": ["gravity-load"]
+      "forbidden_roles": ["gravity-load"],
+      "forbidden_patterns": [
+        {
+          "pattern": "M\\\\ddot\\s*q\\+h\\+G",
+          "rule": "equation of motion uses uppercase G for the gravity load",
+          "fix": "lowercase g or g(q) for the gravity generalized-force vector per NOTATION.md"
+        }
+      ]
     },
     {
       "id": "gravity-g",
@@ -38,7 +45,14 @@
       "source_anchor": "/pages/notation.html#drift-and-control",
       "notation_heading": "drift-and-control",
       "notation_witness": "Do not use lowercase $g(x)$ for the input map.",
-      "forbidden_roles": ["input-map"]
+      "forbidden_roles": ["input-map"],
+      "forbidden_patterns": [
+        {
+          "pattern": "g\\(x\\)",
+          "rule": "control-affine input map uses lowercase g(x)",
+          "fix": "uppercase G(x) -- NOTATION.md reserves lowercase g(q) for gravity and requires uppercase G(x) for the control-affine input map"
+        }
+      ]
     },
     {
       "id": "control-u",
@@ -125,7 +139,14 @@
       "meaning": "Matrix whose columns are a basis of the kernel of J.",
       "source_anchor": "/pages/notation.html#j-j-p-n-and-z",
       "notation_witness": "$N$ is not $P_W$",
-      "forbidden_roles": ["metric-projector"]
+      "forbidden_roles": ["metric-projector"],
+      "forbidden_patterns": [
+        {
+          "pattern": "N=I-\\\\bar J J",
+          "rule": "dynamically consistent projector is written as null basis N",
+          "fix": "P_M=I-\\bar J J, the mass-metric projector P_W with W=M (NOTATION.md)"
+        }
+      ]
     },
     {
       "id": "parameters-p",

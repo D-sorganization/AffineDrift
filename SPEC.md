@@ -232,6 +232,68 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-07 | #6008 | Clear the High/Critical pip-audit findings in the Docker lockfile |
+| 2026-12-07 | #6005 | Split colliding COM and constrained-dynamics symbols in the triple-pendulum and ABA chapters |
+| 2026-12-07 | #6004 | Notation gate reads its forbidden patterns from data/agent/symbol_registry.json instead of hard-coding them; baseline support kept, gate fails closed on a rule-free registry |
+| 2026-12-07 | #6003 | Align the pinned engine-protocol counterfactual table with ADR-0062 zvcf/2 and the three-tier engine equivalency contract, and complete the companion support-tier table with per-engine equivalency tiers and the engine ids that carry no support tile. |
+| 2026-12-07 | #6000 | Sanitation: archive two orphaned April 2026 session reports to docs/archive/docs-ia-2026-12-07 with provenance |
+| 2026-12-07 | #5998 | docs(datasets): add SportsPose/AthletePose3D zero-golf audit notes and catalog MultiSenseGolf, CMU subject 64, and Zenodo putting+GCQuad datasets |
+| 2026-12-07 | #5972 | Verify GRF plate nullspace counts, loop direct-sum decoupling, and one-foot residual leak. |
+| 2026-12-06 | #5781 | Correct the UpstreamDrift engine protocol page against a pinned commit: method shapes, per-engine drift and control contents, superposition conditions, defaults, validator tolerances, and a line-by-line cross-check of UpstreamDrift's own selection guide, capability matrix and runtime capability manifest (#5620). |
+| 2026-12-06 | #5985 | Scope the e2e Quarto render cache so a content edit reuses the exact base render. |
+| 2026-12-06 | #5987 | Add Figure 2 and Figure 4 with propagated bands and tested zero-lag filtering. |
+| 2026-12-06 | #5992 | Bind grip-angle unary minus after exponentiation so -2**2 equals -4. |
+| 2026-12-06 | #5984 | Name Chapter 9 constraint-space inverse inertia S to match NOTATION.md |
+| 2026-12-06 | #5991 | Record Theory Part 1 mobile Lighthouse cost for client MathJax and a branch-local MathML prototype, including the warm build-time delta. |
+| 2026-12-06 | #5982 | Record NOTATION.md context-overload meanings in the generated notation inventory. |
+| 2026-12-06 | #5983 | Align the Geometry of Motion landing page with current chapter titles. |
+| 2026-12-05 | #5979 | Update the About page author bio to the approved technical-hobbyist version (Nesbit removed; links UpstreamDrift and AffineDrift). |
+| 2026-12-05 | #5924 | Retire four provably inert CI Standard steps and pin the retired state with contract tests (Wave-1 gate audit, RM #3125 Day-3) |
+| 2026-12-05 | #5970 | Add the first-draft article on ground-reaction observability and upper/lower closed-loop decoupling (Epic #5968 Track 1, panel th_a48f2b9c13c0). |
+| 2026-12-05 | #5965 | Derive the modal-pendulum velocity bias from the published mass so high-spin power balance holds (TH-02). |
+| 2026-12-05 | #5898 | Repair base-velocity order, camera extrinsic name, and engine-protocol table leaks. |
+| 2026-12-05 | #5963 | Correct the printed fixed-base ABA gravity sign so algorithmic acceleration opposes physical gravity (GMB01). |
+| 2026-12-04 | #5964 | Correct the Roberts 2001 bibliography note so it records the perception comparison. |
+| 2026-12-04 | #5961 | Extend the bibliography cross-file gate to catch within-file duplicate keys and divergent case-folded key collisions, with the six verified existing collisions frozen as a shrink-only baseline. |
+| 2026-12-04 | #5941 | Geometry of Motion Ch. 3/3b use canonical constrained-dynamics symbols (J_c, gamma, K_c, Pi_M) on web and print; Ch. 5 separates the Hamiltonian from the control Hessian; Volume 0 Ch. 1-2 and Volume I Ch. 5 declare local symbol overloads. |
+| 2026-12-04 | #5936 | Align NOTATION.md, mechanics includes, quick reference, and terminology record to canonical zvcf/2 (ADR-0062); Keep the actuation map in the unconstrained zvcf/2 quick reference |
+| 2026-12-04 | #5955 | Physics of Golf Ch. 30/30b: constraint Jacobian J_c, constraint inverse inertia K_c, constrained acceleration operator \mathcal H_M and output Jacobian J_p per NOTATION.md (pog-d F2) |
+| 2026-12-04 | #5956 | Export TechArticle JSON-LD on the Golf Model Maps reference page, citing its manifest, generated map data, generator and pinned UpstreamDrift tree |
+| 2026-12-04 | #5950 | Evaluate population generalization outcomes dynamically and label participant range descriptively (EVID-01, EVID-02) |
+| 2026-12-04 | #5562 | Lie-group SO(3) trivialisations, chart checks, and part-1 prose. |
+| 2026-12-04 | #5935 | Correct the flexible-pendulum cross inertia so it follows the placement derivative. |
+| 2026-12-04 | #5946 | Reconcile and deadline-order Dec 8 owner decision sheet with Dec 10 companion bundle |
+| 2026-12-04 | #5948 | Harden companion installer and verifier fail-closed checks (A6.1) |
+| 2026-12-04 | #5949 | Fix physics units, equations, reserve/null-space math, and companion anchor (ST-02/03/04/06, TP-02/03, INT-02/03) |
+| 2026-12-04 | #5945 | Fix muscle length-velocity sign (BIO-04) and null-space dimension claim (BIO-03) |
+| 2026-12-04 | #5933 | Fail closed when companion attestation is unverified, and add the Dec 8 owner decision sheet. |
+| 2026-12-04 | #5938 | Align proximal-distal ch03b/ch03c and Physics of Golf ch06 to canonical zvcf/2 (ADR-0062); Relabel the GRF drift figure baseline traces to ZVBL and ZVCP |
+| 2026-12-04 | #5939 | Align Geometry of Motion glossaries, Ch. 7, and pinned Ch. 7 erratum to canonical zvcf/2 (ADR-0062) |
+| 2026-12-04 | #5947 | Align counterfactual definitions and intervals on non-overlapping chapters (TH-05/04, PBC-01, LC-P01, PD-01, CQ-02) |
+| 2026-12-04 | #5937 | Align core theory, screw/Lagrangian reference, and ZTCF articles to canonical zvcf/2 (ADR-0062) |
+| 2026-12-04 | #5934 | Add the Dec 8 owner decision sheet with one recommendation for each of the 37 open issues. |
+| 2026-12-04 | #5921 | CF/CP WP-5: reproducibility bundle schema (schemas/reproducibility-bundle-v1.schema.json) and standalone offline verifier (scripts/verify_reproducibility_bundle.py) with fail-closed integrity, completeness, and declared-result evidence checks |
+| 2026-12-04 | #5910 | Add The Seat and the Pedals layman article (WP-1 prose, citations, trust boundary) |
+| 2026-12-04 | #5929 | pin browser/Python parity for multi-segment systems: analytic fixture v2, system ledger and balance mirrors in src and js |
+| 2026-12-04 | #5881 | Document the pinned on-disk Drake/Pinocchio golfer URDF joint map and loader boundaries |
+| 2026-12-04 | #5952 | Number the remaining Volume 0 Chapter 4 equation displays as Quarto labels (gom-a F7 slice) |
+| 2026-12-04 | #5940 | Number every Volume 0 Ch. 3, 5 and 6 equation as a Quarto label and cite them by @eq- reference (gom-a F7 slice) |
+| 2026-12-04 | #5903 | Reconcile Volume II manipulator bias and the Euler-rate matrix with NOTATION.md. |
+| 2026-12-04 | #5942 | NOTATION.md cites the MATLAB ZVCF generator by a full-SHA UpstreamDrift permalink governed by the article link-pin contract (remote path verified). |
+| 2026-12-04 | #5951 | Green-simulation Tools pin 96ab281e is checked for the cited 2 ms step, stop threshold, slope term, groove fraction, and hole radius. |
+| 2026-12-04 | #5943 | Physics of Golf Ch. 24, 26 and 27 use NOTATION.md's delay d and activation time constant T_a (web and print); Ch. 24's TD error uses the Ch. 25 convention; Ch. 27's disturbance torque is w. |
+| 2026-12-04 | #5944 | Generate data/agent/notation_inventory.json from every NOTATION.md symbol-table row (189), gated by check_agent_registries and listed in llms-full.txt |
+| 2026-12-04 | #5953 | Export TechArticle JSON-LD on the canonical parameters reference page, citing its data source, generator and checker |
+| 2026-12-04 | #5887 | Close-out #5590: model-ladder F15 caption, figure provenance manifest check, acceptance bundle |
+| 2026-12-04 | #5927 | Fix the Quarto E2E render cache so unchanged-head reruns hit: explicit actions/cache/save right after the render replaces the job-end post save, the cross-browser nightly joins scripts/quarto_cache_key.py, and the PR axe lane reloads evidence after transient local-server connection drops |
+| 2026-12-04 | #5926 | Remove Dead Pr-Body-Lint Reusable Caller From Public AffineDrift |
+| 2026-12-04 | #5912 | WP-1 of #5911: ZVCF strictly control-only (preload stays in drift); gravity-only static acceleration named separately; taxonomy table anchor linked |
+| 2026-12-04 | #5197 | Draft pending article on cross-engine and model-to-human parity beyond kinematics (#4530). |
+| 2026-12-04 | #5919 | Project steward status 2026-11-29: refresh STATUS.md (CI green, 113 commits since last pass, stuck PRs #5868/#5781/#5562); no charter status change. |
+| 2026-12-04 | #5920 | Add the biological credit-assignment swing-retraining article and repair its bibliography, captions, and citations. |
+| 2026-12-04 | #5928 | Remove the net-new AGENTS.md size-test gate landed by PR 5925; the trim and the extracted owned docs stay |
+| 2026-12-04 | #5925 | trim AGENTS.md to a 4k-token entry point with a mandatory local pre-push gate and drift tests (Repository_Management#3125) |
+| 2026-11-27 | #5899 | Correct flexible-pendulum inertia units to kg/m and kg/m^2, the O(eta^2) axial potential, and the u_ax symbol. |
 | 2026-11-26 | #5902 | Name the Chapter 23 mass-metric projector P_M instead of the null basis N. |
 | 2026-11-26 | #5897 | Escape YAML tau in Theory Part 2 key-takeaways and label the worked example a_d(x). |
 | 2026-11-26 | #5759 | Define handedness-signed golf turn separately from raw ISB axial rotation and document lead/trail angle mappings. |

@@ -7,6 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from shared_scripts.changes_fragment import load_fragment
+from shared_scripts.development_log import ACTIVE_STATES
+from tests.helpers.fragment_collation import assert_collated_devlog_entry_is_terminal
+
 ROOT = Path(__file__).resolve().parents[1]
 POG = ROOT / "articles" / "The_Physics_of_Golf"
 NOTATION = ROOT / "NOTATION.md"
@@ -25,16 +29,24 @@ CH25 = (
 )
 
 COM_DISTANCE_IN_CH08 = re.compile(r"m_[123]c_[123]|m_[123]L_[12]c_[23]")
+COM_SCALAR_WRITTEN_AS_VECTOR = re.compile(r"r_[123](?!\w)")
 GRAVITY_UPPERCASE_EOM = re.compile(r"M\\ddot\s*q\+h\+G")
 DELIVERY_MAP_G = re.compile(r"\\bm\{y\}=G\(\\bm\{x\}")
 AFFINE_B_INPUT = re.compile(r"\\bm\{f\}\(\\bm\{x\}\)\+B\(\\bm\{x\}\)\\bm\{u\}")
 
 
 @pytest.mark.parametrize("path", CH08)
-def test_ch08_com_distances_use_r_not_c(path: Path) -> None:
+def test_ch08_separates_com_distance_position_and_bias(path: Path) -> None:
+    """Three objects, three symbols: $r_i$ is a vector, $\\ell_{c,i}$ a distance, $c_i$ a bias.
+
+    A prior pass renamed some COM distances to $r_i$ while $r_i$ was already the
+    COM position vector, so $h_1=m_1r_1$ multiplied a mass by a vector.
+    """
     text = path.read_text(encoding="utf-8")
     assert COM_DISTANCE_IN_CH08.search(text) is None
-    assert "m_3r_3" in text
+    assert COM_SCALAR_WRITTEN_AS_VECTOR.search(text) is None
+    assert r"r_i=\sum_{k<i}L_k e(\theta_k)+\ell_{c,i} e(\theta_i)" in text
+    assert r"\ell_{c,3}=L_3/2" in text
     assert re.search(r"c_3=\\beta", text) is not None
 
 
@@ -257,3 +269,42 @@ def test_notation_names_the_ch23_mass_metric_projector() -> None:
     text = NOTATION.read_text(encoding="utf-8")
     assert "Physics of Golf Mass-Metric Projector" in text
     assert "**$P_M$**" in text
+
+
+CH09 = (
+    POG / "quarto" / "ch09_parallel_mechanisms.qmd",
+    POG / "chapters" / "ch09_parallel_mechanisms.tex",
+)
+CH09_FRAGMENT = ROOT / "changes" / "5597-name-chapter-9-constraint-space-inverse.md"
+
+
+@pytest.mark.parametrize("path", CH09)
+def test_ch09_constraint_space_inertia_is_s_not_a(path: Path) -> None:
+    """Chapter 9's Schur complement is S, the symbol NOTATION.md reserves for it."""
+    text = path.read_text(encoding="utf-8")
+    assert r"\bm S=J_cM^{-1}J_c^T" in text
+    assert r"$\bm S$ is positive definite" in text
+    assert r"\lambda=-\bm S^{-1}(J_c a_0+\dot J_c\dot q)" in text
+    assert r"M^{-1}J_c^T\bm S^{-1}" in text
+    assert r"conditioning of $\bm S$" in text
+    assert r"A=J_cM^{-1}J_c^T" not in text
+    assert r"$A$ is positive definite" not in text
+    assert r"A^{-1}" not in text
+    assert r"$A_x$" in text
+
+
+def test_ch09_fragment_keeps_shipped_dl_5597() -> None:
+    """A Chapter 9 slice must not reopen shipped DL-#5597.
+
+    Precondition: issue 5597 is already shipped, so this note must not declare
+    an active development-log state. Once the fragment is collated, the
+    DL-#5597 entry carries that guarantee instead; the collate step rewrites
+    the marker on every run, so only the ``changes/5597-`` fragment prefix is
+    stable across later slices.
+    """
+    if CH09_FRAGMENT.is_file():
+        fragment = load_fragment(CH09_FRAGMENT)
+        assert fragment.issue == 5597
+        assert fragment.dl_state not in ACTIVE_STATES
+        return
+    assert_collated_devlog_entry_is_terminal(ROOT, 5597)

@@ -64,58 +64,77 @@ applied-control channel under the stated frozen-plant assumptions.
 
 ### Pointwise ZTCF Drift and ZVCF Control {#term-zvcf}
 
-For second-order dynamics
+For the declared second-order plant at state $(q,v)$ (with $v=\dot q$ in
+coordinate form) and actuator input $\tau$,
 
 $$
-M(q)\ddot q+h(q,\dot q,z;p)=B(q)u,
+M(q)a + C(q,v)v + g(q) + k(q) + D(q)v - p = B(q)\tau + J(q)^{\mathsf T}\lambda,
+\qquad
+J(q)a = -\dot J v - \beta(q,v),
 $$
 
-evaluate two **pointwise** accelerations at the same achieved state
-$(q,\dot q,z;p)$. The historical acronym **ZVCF** (Zero-Velocity
-Counterfactual) names the **control** operand in the original MATLAB pipeline
-(`SCRIPT_ZVCF_GENERATOR.m`): torques on, generalized velocities zeroed, and
-gravity excluded from the ZVCF operand so gravity is counted once in drift.
-
-The **pointwise ZTCF (drift) acceleration** sets the declared applied control
-to zero while retaining the full bias load:
-
-$$
-a_{\mathrm{ZTCF}}(q,\dot q,z;p)=-M(q)^{-1}h(q,\dot q,z;p),
-\qquad u=0.
-$$
-
-It contains velocity-dependent terms, gravity, passive loads, and compatible
-constraint reactions declared in $h$.
-
-The **pointwise ZVCF (control) acceleration** applies the measured or declared
-generalized control under the ZVCF evaluation protocol (zero velocity, no
-gravity in the control operand):
+where $k(q)$ is elastic and shaft-recoil force, $D(q)v$ is viscous damping,
+$p$ is preload, $B(q)$ is the actuation map, and $\beta(q,v)$ is
+input-independent Baumgarte stabilization. The historical acronym **ZVCF**
+(Zero-Velocity Counterfactual) names the **control** operand in the original
+MATLAB pipeline
+([`SCRIPT_ZVCF_GENERATOR.m`](https://github.com/D-sorganization/UpstreamDrift/blob/b700e58941205af6f673f13ebbffcd30f8cca9d8/src/engines/Simscape_Multibody_Models/2D_Golf_Model/matlab/Scripts/SCRIPT_ZVCF_GENERATOR.m)):
+torques on, generalized velocities zeroed, and gravity excluded from the ZVCF
+operand so gravity is counted once in drift. That protocol computed the control
+operand; it is not a separate physical state. Define the locked operators
 
 $$
-a_{\mathrm{ZVCF}}(q,z;p;\tau)=M(q)^{-1}\tau,
-\qquad \dot q=0,\ u=\tau,
+W = J M^{-1} J^{\mathsf T},
+\qquad
+P_c = I - J^{\mathsf T} W^+ J M^{-1},
+\qquad
+H = M^{-1} - M^{-1} J^{\mathsf T} W^+ J M^{-1} = M^{-1} P_c,
 $$
 
-Because the plant is affine in $u$ at fixed $(q,z,p)$, $M^{-1}B(q)u$ does not
-depend on $\dot q$ or on the gravitational part of $h$; the historical
-“zero-velocity, no-gravity” simulation was only a way to compute the control
-operand, not a separate physical state. Equivalently, $a_{\mathrm{ZVCF}}=M(q)^{-1}B(q)u$
-when $\tau=B(q)u$.
+where $W^+$ is the Moore–Penrose pseudo-inverse (admitting rank-deficient $J$).
+When no constraint is active ($J$ empty), $H = M(q)^{-1}$. Writing
+$f_0(q,v) = -C(q,v)v - g(q) - k(q) - D(q)v + p$, eliminating $\lambda$ gives
+the closed form
+$a(q,v,\tau) = H(f_0(q,v) + B\tau) - M^{-1} J^{\mathsf T} W^+(\dot J v + \beta)$.
 
-Because the equation is affine in $u$ at fixed $(q,z,p)$, the achieved
-acceleration superposes exactly:
+Per ADR-0062, persisted and published counterfactuals use five versioned
+identifiers:
+
+| Identifier | Definition                                   | Closed Form                                               |
+| ---------- | -------------------------------------------- | --------------------------------------------------------- |
+| `ztcf/1`   | $a(q,v,0)$ (pointwise drift)                 | $H f_0(q,v) - M^{-1} J^{\mathsf T} W^+(\dot J v + \beta)$ |
+| `zvcf/2`   | $a(q,v,\tau) - a(q,v,0)$ (canonical control) | $H B \tau = M^{-1} P_c B \tau$                            |
+| `zvbl/1`   | $a(q,0,0)$ (static baseline)                 | $H f_0(q,0) - M^{-1} J^{\mathsf T} W^+ \beta(q,0)$        |
+| `zvcp/1`   | $a(q,0,\tau)$ (control-preserved)            | $a_{\mathrm{ZVBL}} + a_{\mathrm{ZVCF}}$                   |
+| `zvcf/1`   | Read-only legacy alias of `zvbl/1`           | Never written by new code                                 |
+
+**Canonical ZVCF is `zvcf/2`.** At a fixed achieved state, the exact pointwise
+affine identity holds to machine precision with zero double-counting:
 
 $$
-\ddot q=a_{\mathrm{ZTCF}}(q,\dot q,z;p)+a_{\mathrm{ZVCF}}(q,z;p;\tau).
+a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}} = a_{\mathrm{full}},
 $$
 
+reducing in the unconstrained case ($J$ empty, $H = M(q)^{-1}$) to
+$a_{\mathrm{ZVCF}} = M(q)^{-1} B(q)\tau$ (or $M(q)^{-1}\tau$ when $B=I$).
 Integrated forward or branched ZTCF trajectories do **not** generally add to
 integrated ZVCF evaluations; the identity is instantaneous at a fixed state
 only.
 
-A separate **zero-velocity baseline acceleration**
-$-M(q)^{-1}h(q,0,z;p)$ isolates configuration-dependent bias at zero velocity;
-do not abbreviate that diagnostic as ZVCF.
+All autonomous drift sub-components belong **strictly to ZTCF** (`ztcf/1`) and
+never to ZVCF (`zvcf/2`): gravity $H(-g)$, Coriolis and centrifugal $H(-Cv)$,
+elastic and shaft recoil $H(-k(q))$, viscous damping $H(-Dv)$, preload $Hp$,
+Baumgarte stabilization $-M^{-1} J^{\mathsf T} W^+ \beta$, and constraint
+curvature $-M^{-1} J^{\mathsf T} W^+ \dot J v$.
+
+**Evaluation rule (TH-04):** Zeroing velocity and turning off gravity does
+**not** isolate `zvcf/2` when elastic recoil $k(q)$, preload $p$, or active
+constraints are present; evaluate canonical ZVCF via the direct operator
+$H B \tau$ or the same-branch difference $a(q,v,\tau) - a(q,v,0)$. The separate
+**zero-velocity baseline acceleration** `zvbl/1` ($a(q,0,0)$, formerly
+$-M(q)^{-1}h(q,0,z;p)$ in unconstrained notation) isolates static bias at zero
+velocity; do not abbreviate that diagnostic (or legacy `zvcf/1`) as canonical
+ZVCF.
 
 ### DCR and DgCR {#term-dcr}
 
@@ -723,10 +742,15 @@ For two translational coordinates with $M=\operatorname{diag}(2,4)$ kg
 and $J_c=[1,1]$, the constraint matrix is $K_c=0.75$ kg$^{-1}$ and
 $\Lambda_c=4/3$ kg. The reciprocal units distinguish the two operators.
 
-Chapter 3 Superposition writes $\Pi_M$ as $P$ in $P=I-M^{-1}J^T W^{-1}J$ with
-$W=JM^{-1}J^T$. Chapter 3b and induced-acceleration ledgers use $\mathcal{H}_M$,
-not $P$, for the map that premultiplies $Q_0$ or $B$. Using $P$ for both the
-projector and $\mathcal{H}_M$ is a notational collision.
+Volume I Chapters 3, 3b, 7 and 9 all use the symbols in this table. Chapter 3b
+and induced-acceleration ledgers use $\mathcal{H}_M$, not a projector symbol,
+for the map that premultiplies $Q_0$ or $B$.
+
+**Bridge to ADR-0062 (`zvcf/2`):** In [Pointwise ZTCF Drift and ZVCF Control](#term-zvcf),
+the constrained acceleration operator $H = M^{-1} P_c$ coincides with
+$\mathcal{H}_M = \Pi_M M^{-1}$ via $P_c = \Pi_M^{\mathsf T} = I - J^{\mathsf T} W^+ J M^{-1}$,
+generalizing $K_c^{-1} = W^{-1}$ to the Moore–Penrose pseudo-inverse $W^+$ so
+rank-deficient constraint Jacobians $J$ are admitted.
 
 ### Contraction Metrics (Volume I Chapter 4)
 

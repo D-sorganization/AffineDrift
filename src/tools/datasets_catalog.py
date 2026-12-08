@@ -64,6 +64,7 @@ class ThirdPartyDataset:
     access: str
     citation: str
     repo_url: str | None = None
+    audit_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,7 @@ def _load_third_party(raw_entries: list[dict[str, Any]]) -> tuple[ThirdPartyData
                 access=entry["access"],
                 citation=entry["citation"],
                 repo_url=entry.get("repo_url"),
+                audit_note=entry.get("audit_note"),
             )
         )
     return tuple(datasets)
@@ -199,13 +201,18 @@ def _meta_rows(pairs: list[tuple[str, str]]) -> str:
 
 def render_third_party_card(entry: ThirdPartyDataset) -> str:
     """Render one third-party dataset as a resource-card."""
-    meta = [
-        ("Licence", escape_html(entry.licence)),
-        ("Size", escape_html(entry.size)),
-        ("Modality", escape_html(entry.modality)),
-        ("Access", escape_html(entry.access)),
-        ("Citation", escape_html(entry.citation)),
-    ]
+    meta: list[tuple[str, str]] = []
+    if entry.audit_note:
+        meta.append(("Audit Note", escape_html(entry.audit_note)))
+    meta.extend(
+        [
+            ("Licence", escape_html(entry.licence)),
+            ("Size", escape_html(entry.size)),
+            ("Modality", escape_html(entry.modality)),
+            ("Access", escape_html(entry.access)),
+            ("Citation", escape_html(entry.citation)),
+        ]
+    )
     if entry.repo_url:
         meta.append(("Repository", _link(entry.repo_url, entry.repo_url)))
     return (

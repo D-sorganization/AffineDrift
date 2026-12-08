@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce NOTATION.md's control-affine input-map notation across content sources.
+"""Enforce NOTATION.md's reserved-glyph contract across content sources.
 
 Issue #4582 found lowercase $g(x)$ used for the control-affine input map on the
 home page (`index.qmd`), several textbook chapters, and 12 critique files, even
@@ -7,49 +7,71 @@ though `NOTATION.md:342-346` reserves lowercase $g$ for gravity and requires
 uppercase $G(x)$ for the input map. This gate keeps the corpus matching that
 rule, in the same baseline style as `check_terminology.py`.
 
+Issue #5597 moved the rules out of this script: every banned pattern, its
+message, and its suggested fix now come from the ``forbidden_patterns`` of the
+reserved rows in `data/agent/symbol_registry.json`. The script is the engine,
+the registry is the rulebook; the gate fails closed when the registry is
+missing, malformed, or rule-free rather than passing vacuously.
+
 A genuinely different symbol -- for example the inequality-constraint $g(x)$ in
 an optimal-control barrier-function derivation, which has nothing to do with
 the control-affine input map -- is permitted through the baseline rather than
 rewritten, since rewriting it to $G(x)$ would misrepresent the math.
 
-    python3 scripts/check_notation.py
-    python3 scripts/check_notation.py --baseline config/notation-baseline.json
+    python3 -m scripts.check_notation
+    python3 -m scripts.check_notation --baseline config/notation-baseline.json
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import sys
 from pathlib import Path
+
+from src.tools.notation_symbol_registry import (
+    SYMBOL_REGISTRY_PATH,
+    ForbiddenPattern,
+    load_symbol_registry,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SEARCH_ROOTS = ("articles", "books", "content", "critiques", "models", "pages", "resources")
 ROOT_FILES = ("index.qmd",)
 SUFFIXES = {".tex", ".qmd", ".md"}
 
-# (regex, human-readable rule, what to use instead)
-BANNED: tuple[tuple[str, str, str], ...] = (
-    (
-        r"g\(x\)",
-        "control-affine input map uses lowercase g(x)",
-        "uppercase G(x) -- NOTATION.md reserves lowercase g(q) for gravity and "
-        "requires uppercase G(x) for the control-affine input map",
-    ),
-    (
-        r"M\\ddot\s*q\+h\+G",
-        "equation of motion uses uppercase G for the gravity load",
-        "lowercase g or g(q) for the gravity generalized-force vector per NOTATION.md",
-    ),
-    (
-        r"N=I-\\bar J J",
-        "dynamically consistent projector is written as null basis N",
-        "P_M=I-\\bar J J, the mass-metric projector P_W with W=M (NOTATION.md)",
-    ),
-)
+# (compiled regex, human-readable rule, what to use instead)
+Rule = tuple[re.Pattern[str], str, str]
 
-COMPILED = tuple((re.compile(pattern), rule, fix) for pattern, rule, fix in BANNED)
+
+def registry_rules(path: Path = SYMBOL_REGISTRY_PATH) -> tuple[ForbiddenPattern, ...]:
+    """Return the lint rules declared by the symbol registry at ``path``.
+
+    Raises:
+        ValueError: The registry is unreadable, fails validation, or carries no
+            ``forbidden_patterns`` (an empty rulebook would pass everything).
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"symbol registry {path} is unreadable: {exc}") from exc
+    rules = load_symbol_registry(text).forbidden_patterns()
+    if not rules:
+        raise ValueError(f"symbol registry {path} declares no forbidden_patterns")
+    return rules
+
+
+@functools.lru_cache(maxsize=8)
+def _compiled(path: Path) -> tuple[Rule, ...]:
+    """Compile the registry rules once per registry path."""
+    return tuple((re.compile(rule.pattern), rule.rule, rule.fix) for rule in registry_rules(path))
+
+
+BANNED: tuple[tuple[str, str, str], ...] = tuple(
+    (rule.pattern, rule.rule, rule.fix) for rule in registry_rules()
+)
 
 
 def iter_sources(root: Path) -> list[Path]:
@@ -66,8 +88,8 @@ def iter_sources(root: Path) -> list[Path]:
     return sorted(set(found))
 
 
-def scan(root: Path) -> list[dict[str, object]]:
-    """Return one finding per banned pattern occurrence."""
+def scan(root: Path, registry: Path = SYMBOL_REGISTRY_PATH) -> list[dict[str, object]]:
+    """Return one finding per registry-rule occurrence under ``root``."""
     findings: list[dict[str, object]] = []
     for path in iter_sources(root):
         relative = path.relative_to(root).as_posix()
@@ -76,7 +98,7 @@ def scan(root: Path) -> list[dict[str, object]]:
         except UnicodeDecodeError:
             text = path.read_text(encoding="utf-8-sig")
         for number, line in enumerate(text.splitlines(), start=1):
-            for pattern, rule, fix in COMPILED:
+            for pattern, rule, fix in _compiled(registry):
                 if pattern.search(line):
                     findings.append(
                         {
@@ -108,11 +130,24 @@ def main() -> int:
         help="JSON file of permitted occurrences (a distinct g(x) meaning, or a quoted source)",
     )
     parser.add_argument(
+        "--registry",
+        type=Path,
+        default=SYMBOL_REGISTRY_PATH,
+        help="symbol registry JSON declaring forbidden_patterns (default data/agent/"
+        "symbol_registry.json)",
+    )
+    parser.add_argument(
         "--write-baseline", action="store_true", help="rewrite the baseline from the scan"
     )
     args = parser.parse_args()
 
-    findings = scan(args.root)
+    try:
+        _compiled(args.registry)
+    except ValueError as exc:
+        print(f"notation gate misconfigured: {exc}", file=sys.stderr)
+        return 2
+
+    findings = scan(args.root, registry=args.registry)
 
     if args.write_baseline:
         if not args.baseline:

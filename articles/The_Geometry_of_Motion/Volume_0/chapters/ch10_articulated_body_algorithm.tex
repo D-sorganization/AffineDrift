@@ -4,6 +4,8 @@
 
 A torque at the wrist does not accelerate only the hand. The resulting joint accelerations depend on the configuration and inertia of the entire connected mechanism, the other applied torques, and its constraints. The articulated body algorithm (ABA) computes this coupled response efficiently for a rigid-body tree. Its value for golf is that it makes the mechanics calculable. It does not, by itself, identify a player's intention, solve ground contact, or determine which intervention improves club delivery.
 
+\noindent\textbf{Notation Note.} Twists, wrenches, joint subspaces, parent indices, and bias symbols are harmonised in the Notation reference. Canonical choices: angular-first twist $\mathcal{V}$, moment-first wrench $\mathcal{F}$, parent index $\lambda(i)$, joint subspace $S_i$ (distinct from PoE space screws $\xi_i$), manipulator bias $h(q,\dot q)$, and constraint Jacobian $J_c$. Local reuse of $c$, $b$, $S$, or $f$ is flagged in the chapter text where it occurs.
+
 \section{Historical Context: Recursive Forward Dynamics}
 \label{sec:aba_history}
 
@@ -538,9 +540,11 @@ The familiar velocity-first Euler update is first order. In canonical separable 
 
 For smooth unconstrained motion at a fixed state, the immediate torque-to-acceleration sensitivity is $\delta\ddot q=M^{-1}\delta\tau$. With bilateral constraints $J\dot\nu+b_c=0$ and full-row-rank $J$, solving for the reaction gives the constrained acceleration sensitivity
 \begin{equation}
- \delta\dot\nu=P_M\delta\tau,\qquad
- P_M=M^{-1}-M^{-1}J^T(JM^{-1}J^T)^{-1}JM^{-1}.
+ \delta\dot\nu=\mathcal{H}_M\delta\tau,\qquad
+ \mathcal{H}_M=P_M M^{-1}=M^{-1}-M^{-1}J^T(JM^{-1}J^T)^{-1}JM^{-1},
 \end{equation}
+where $P_M=I-M^{-1}J^T(JM^{-1}J^T)^{-1}J$ is the mass-metric projector onto $\ker J$ (see the Notation reference). The operator $\mathcal{H}_M$ is not itself a projector: premultiplying by $M^{-1}$ gives it units of inverse inertia and removes idempotence.
+
 The reaction changes when a torque changes. Holding the old contact force fixed would answer a different question and can violate the constraint. Both hands on a rigid club close a kinematic loop through the arms and torso; a cut-tree ABA calculation must restore that loop through constraints or an explicitly compliant grip model.
 
 This instantaneous response is only one component of delivery. If $x$ includes configuration, velocity, muscle activation and any shaft states, an implemented policy produces a field $\dot x=F_\pi(x,t)$. For an additional input perturbation with local input derivative $B_\pi$, the finite-interval variational equation is

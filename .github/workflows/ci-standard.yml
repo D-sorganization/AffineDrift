@@ -126,15 +126,10 @@ jobs:
         run: black --check --line-length 100 .
 
       - run: pip install mypy types-PyYAML types-requests
-      - name: Verify frontend asset sync
-        # _site/ HTML is not committed (issue #1419, #4597); sync mirrors inside _site/
-        # are rebuilt by Quarto at deploy time. Skip here if _site/ is absent.
-        run: |
-          if [ -d "_site" ] && [ -f "_site/index.html" ]; then
-            python3 scripts/sync_frontend_assets.py --check
-          else
-            echo "_site/ not present (expected: built by deploy workflow). Skipping frontend asset sync."
-          fi
+      # Wave-1 gate retirement (RM #3125): "Verify frontend asset sync" was an
+      # always-skip stub — _site/ HTML is never committed (issues #1419,
+      # #4597), so its guard could not execute here. The real check stays
+      # post-render in deploy-website.yml.
       - name: Verify Quarto Render Coverage
         run: python3 scripts/check_quarto_render_coverage.py
       - name: Verify Programming Companion Catalog Is Current
@@ -414,37 +409,11 @@ jobs:
       - name: Verify Code Quality
         run: python3 -m src.tools.code_quality_check
 
-      - name: Verify Site Health (Broken Links Blocking)
-        # _site/ HTML is not committed (issue #1419, #4597); site health runs in
-        # deploy-website.yml after Quarto renders the site. This step will always
-        # skip in ci-standard.yml because _site/index.html is never present here —
-        # that is intentional and expected. The check runs post-deploy instead.
-        run: |
-          if [ -f "_site/index.html" ]; then
-            python3 -m src.tools.check_site_health --fail-on broken
-          else
-            echo "_site/ HTML not present (expected: built by deploy workflow). Skipping site health check."
-          fi
-
-      # FIX: Run Python-based MATLAB Quality Check (Works without License)
-      # Non-blocking: Script not present in all repos
-      - name: MATLAB Quality Check
-        continue-on-error: true
-        run: |
-          if [ -f "src/tools/matlab_utilities/scripts/matlab_quality_check.py" ]; then
-            python3 src/tools/matlab_utilities/scripts/matlab_quality_check.py --output-format text > matlab_quality_report.txt
-            cat matlab_quality_report.txt
-          else
-            echo "MATLAB quality check script not found, skipping..."
-          fi
-
-      - name: Upload MATLAB Report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: matlab-quality-report
-          path: matlab_quality_report.txt
-
+      # Wave-1 gate retirement (RM #3125): the always-skip Site Health stub
+      # and the advisory MATLAB check/report pair are removed. A
+      # continue-on-error step can never fail the build, so the MATLAB steps
+      # had no enforcement at all; the license-free static checker module
+      # remains available locally (src/tools/matlab_utilities/).
       - name: Readability Check (Advisory)
         # WEB-12.5: Flesch-Kincaid grade level for lay blocks, summary-plain,
         # and hub pages against the WEB-12.1 threshold. Non-blocking until
@@ -566,7 +535,7 @@ jobs:
       'ubuntu-latest' || needs.pick-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -638,9 +607,9 @@ jobs:
           echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Restore cached Quarto render
         # Skip the render only on an exact key match. There is no restore-keys
-        # fallback -- an inexact match must never restore a _site/ tree that does
-        # not reflect this commit, so any changed render input falls through to
-        # the full render below, unchanged from before this cache existed.
+        # fallback -- an inexact match must never become the tested site. A miss
+        # may restore the exact base commit and re-render only changed documents
+        # (#5342). Shared inputs still take the full render below.
         # Restore-only by design (#5342 follow-up): the combined actions/cache
         # step deferred its save to the job-end post phase, which never ran for
         # a failed or timeout-cancelled job, so every rerun of an unchanged
@@ -654,7 +623,7 @@ jobs:
             _site
             .quarto
           key: ${{ steps.quarto_cache_key.outputs.key }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.e2e_changes.outputs.run == 'true'
         with:
           node-version-file: ".nvmrc"
@@ -674,13 +643,9 @@ jobs:
           pip install --no-cache-dir -r requirements.txt
           echo "$RUNNER_TEMP/ci-venv/bin" >> "$GITHUB_PATH"
 
-      - name: Reject Raw Merge Conflict Markers
-        run: |
-          MARKER="<<<<<<< HEAD"
-          if grep -rne "$MARKER" . --exclude-dir=.git --exclude-dir=.github; then
-            echo "::error::Raw git merge conflict markers found!"
-            exit 1
-          fi
+      # Wave-1 gate retirement (RM #3125): duplicate "Reject Raw Merge
+      # Conflict Markers" removed — the static-checks lane already blocks on
+      # the identical grep within the same workflow run.
 
       - name: Install System Dependencies
         if: steps.e2e_changes.outputs.run == 'true'
@@ -723,15 +688,65 @@ jobs:
         run: |
           quarto --version
           python -m pytest tests/test_header_reading_experience.py -q
+      - name: Plan Quarto render scope
+        # #5342: a content edit misses the exact head key. Reuse the exact base
+        # commit's render when only document bodies changed; do not prefix-match.
+        id: render_scope
+        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_NAME: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base_ref="origin/${BASE_NAME}"
+          elif [ "$EVENT_NAME" = "merge_group" ]; then
+            git fetch --no-tags origin main
+            base_ref="origin/main"
+          else
+            base_ref="HEAD^"
+          fi
+          python3 -m scripts.quarto_render_scope plan \
+            --repo-root . \
+            --base-ref "$base_ref" \
+            --documents-out "$RUNNER_TEMP/quarto-render-documents.txt" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Restore base Quarto render
+        id: quarto_base_cache
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          steps.render_scope.outputs.mode != 'full'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            _site
+            .quarto
+          key: ${{ steps.render_scope.outputs.base_key }}
       - name: Build site for E2E
         # Full-site render (measured at 14 min on the fleet runner for the
         # 2026-09-03 deploy) so the E2E baseline is the real site rather than
         # 14 hand-listed pages (#4126). The site has no executable cells, so a
         # Quarto freeze cache would buy nothing; the render is pure Pandoc.
-        # WEB-13.1 (#4595): skipped only when the cache step above restored an
-        # exact match, so _site/ already is what this render would produce.
-        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        # WEB-13.1 (#4595): skipped on an exact head-key hit. #5342: also skipped
+        # when the exact base render was restored and only documents need updating.
+        id: full_render
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          (steps.render_scope.outputs.mode == 'full' ||
+          steps.quarto_base_cache.outputs.cache-hit != 'true')
         run: quarto render --to html
+      - name: Render changed Quarto documents
+        id: incremental_render
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          steps.render_scope.outputs.mode == 'incremental' &&
+          steps.quarto_base_cache.outputs.cache-hit == 'true'
+        run: >-
+          python3 -m scripts.quarto_render_scope render
+          --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
       - name: Save Quarto render cache
         # Persist the render the moment it exists (#5342 follow-up): the Playwright
         # and axe-core steps below run ~20 more minutes against a 90-minute job
@@ -740,7 +755,13 @@ jobs:
         # The cached tree is exactly the render output; "Sync Frontend Assets"
         # below runs on hit and miss alike, so both paths converge on the same
         # _site/ before the gates execute.
-        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true' &&
+          (steps.full_render.outcome == 'success' ||
+          steps.incremental_render.outcome == 'success' ||
+          (steps.render_scope.outputs.mode == 'reuse' &&
+          steps.quarto_base_cache.outputs.cache-hit == 'true'))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -895,7 +916,7 @@ jobs:
       'ubuntu-latest' || needs.pick-runner.outputs.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
       - name: Install & Lint
@@ -904,25 +925,8 @@ jobs:
           npm run lint:css
           npm run lint:html
 
-  # =============================================================================
-  # MATLAB TESTS - COMMENTED OUT BY DEFAULT
-  # =============================================================================
-  # This job requires a MATLAB license which is NOT available in GitHub CI.
-  # DO NOT uncomment unless you have configured MATLAB licensing for your CI.
-  # To enable: remove the comment markers below and configure matlab-actions.
-  # Users with local MATLAB can run: matlab/run_all.m for equivalent tests.
-  # =============================================================================
-  # matlab-tests:
-  #   needs: [pick-runner, quality-gate]
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: matlab-actions/setup-matlab@v2
-  #     - uses: matlab-actions/run-command@v2
-  #       with:
-  #         command: |
-  #           addpath('matlab');
-  #           run_all
+  # Wave-1 gate retirement (RM #3125): the disabled MATLAB job block was
+  # removed as dead code (AGENTS.md §5m); git history keeps the recipe.
 
   # Cost optimization enforced
 

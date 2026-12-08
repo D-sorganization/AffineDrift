@@ -14,6 +14,12 @@ GLOSSARY_TEX = ROOT / "articles" / "The_Physics_of_Golf" / "chapters" / "glossar
 ZERO_TORQUE_CHAPTER = (
     ROOT / "articles" / "The_Physics_of_Golf" / "quarto" / "ch06_zero_torque_counterfactual.qmd"
 )
+ZERO_TORQUE_CHAPTER_TEX = (
+    ROOT / "articles" / "The_Physics_of_Golf" / "chapters" / "ch06_zero_torque_counterfactual.tex"
+)
+VELOCITY_RESET_NOT_ABBREVIATED_AS_ZVCF = (
+    "Do not abbreviate either velocity-reset diagnostic as ZVCF"
+)
 
 
 def test_glossary_uses_canonical_capacity_based_dcr() -> None:
@@ -59,12 +65,14 @@ def test_counterfactuals_do_not_claim_zero_control_means_zero_muscle() -> None:
 
 
 def test_zvcf_is_an_instantaneous_zero_control_acceleration() -> None:
-    """ZVCF names the control operand M^{-1}B\tau at dot q = 0 (see NOTATION)."""
+    """ZVCF keeps its control-operand formula, and neither velocity-reset diagnostic is ZVCF."""
     chapter_text = ZERO_TORQUE_CHAPTER.read_text(encoding="utf-8")
+    chapter_tex = ZERO_TORQUE_CHAPTER_TEX.read_text(encoding="utf-8")
     assert "instantaneous Zero-Velocity Counterfactual (ZVCF)" in chapter_text
     assert "control operand" in chapter_text
     assert r"a_{\mathrm{ZVCF}}(q,z,p;\tau)=M(q)^{-1}B(q)\tau" in chapter_text
-    assert "Do not abbreviate this diagnostic as ZVCF" in chapter_text
+    assert VELOCITY_RESET_NOT_ABBREVIATED_AS_ZVCF in chapter_text
+    assert VELOCITY_RESET_NOT_ABBREVIATED_AS_ZVCF in chapter_tex
     assert "first check that the reset is feasible" in chapter_text
     assert "then release" not in chapter_text
 

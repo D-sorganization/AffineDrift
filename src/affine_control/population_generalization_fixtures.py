@@ -158,7 +158,9 @@ def build_manufactured_protocol() -> PopulationProtocol:
         predictors=("predeclared model outputs", "skill", "anthropometry", "equipment"),
         outcome="held-out scalar task outcome; manufactured units in the fixture",
         metric=(
-            "mean absolute error, calibration intercept/slope, and participant-weighted interval"
+            "row-weighted and equal-participant mean error, mean absolute error, "
+            "calibration intercept/slope, observed participant mean-error range, and "
+            "cluster-level mean-bias confidence interval"
         ),
         subgroup_plan="report declared strata; suppress cells below the fixed minimum",
         sensitivity_plan=(

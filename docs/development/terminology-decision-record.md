@@ -59,38 +59,50 @@ activation, EMG, co-contraction, reflex activity, or biological effort.
 **Reasoning:** Impedance can remain in a frozen effective plant and biological
 activation is not identifiable from generalized mechanics alone.
 
-## Decision 4: ZVCF Is the Control Acceleration (MATLAB Convention)
+## Decision 4: ZVCF Is the Control Acceleration (Canonical `zvcf/2`, ADR-0062)
 
-**DECISION:** At a fixed configuration, declared internal state, contact mode,
-and frozen parameters, **ZVCF** is the **control** acceleration with generalized
-velocities and gravity removed and the declared applied control retained:
-
-$$
-a_{\mathrm{ZVCF}}(q,z;p)=M(q)^{-1}\tau,
-\qquad \dot q=0,\ u\ \text{on},\ g\ \text{off in the control slice}.
-$$
-
-**ZTCF** names the **drift** acceleration with declared control off and the
-full retained autonomous plant (velocity-dependent terms plus gravity and other
-declared passive loads):
+**DECISION:** At a fixed state $(q,v)$, declared internal state, active
+constraint/contact branch, and frozen parameters, **canonical ZVCF (`zvcf/2`)**
+is the **control** acceleration mapped through the constrained acceleration
+operator $H = M^{-1} P_c = M^{-1} - M^{-1} J^{\mathsf T} W^+ J M^{-1}$
+(with $W = J M^{-1} J^{\mathsf T}$, $P_c = I - J^{\mathsf T} W^+ J M^{-1}$,
+and Moore–Penrose pseudo-inverse $W^+$):
 
 $$
-a_{\mathrm{ZTCF}}(q,\dot q,z;p)=M(q)^{-1}\bigl(-C(q,\dot q)\dot q-g(q)-\text{passive}\bigr),
-\qquad \tau=0.
+a_{\mathrm{ZVCF}}(q,v,\tau) = a(q,v,\tau) - a(q,v,0) = H B(q)\tau = M^{-1} P_c B(q)\tau,
 $$
 
-At that fixed state only, $a_0=a_{\mathrm{ZTCF}}+a_{\mathrm{ZVCF}}$ with
-gravity counted once in drift, not again in control. Integrated counterfactual
+which reduces to $M(q)^{-1} B(q)\tau$ (or $M(q)^{-1}\tau$ for $B=I$) when
+unconstrained. **ZTCF (`ztcf/1`)** names the **drift** acceleration at
+$\tau=0$ carrying all autonomous terms strictly once—gravity $H(-g)$,
+Coriolis/centrifugal $H(-Cv)$, elastic/shaft recoil $H(-k(q))$, viscous
+damping $H(-Dv)$, preload $Hp$, Baumgarte stabilization
+$-M^{-1} J^{\mathsf T} W^+\beta$, and constraint curvature
+$-M^{-1} J^{\mathsf T} W^+\dot J v$:
+
+$$
+a_{\mathrm{ZTCF}}(q,v) = a(q,v,0) = H f_0(q,v) - M^{-1} J^{\mathsf T} W^+(\dot J v + \beta),
+\qquad
+f_0(q,v) = -C(q,v)v - g(q) - k(q) - D(q)v + p.
+$$
+
+At that fixed state only, $a_{\mathrm{full}} = a_{\mathrm{ZTCF}} + a_{\mathrm{ZVCF}}$
+holds to machine precision with zero double-counting. Integrated counterfactual
 trajectories do not generally superpose.
 
-**Migration (reverses UD #11553 / the prior Decision 4):** The former
-gravity-only, zero-velocity, zero-torque acceleration $-M(q)^{-1}h(q,0)$ is
-renamed **zero-velocity zero-torque acceleration**. A control-preserving
-zero-velocity evaluation remains **zero-velocity control-preserved
-acceleration**. A force-space image is **ZVCF generalized-force
-representation**. None of these may use bare **ZVCF** for the gravity-only slice.
-ZVCF is an instantaneous acceleration, not a state, generalized torque, or
-releasable trajectory.
+**Evaluation rule (TH-04):** Zeroing velocity and turning off gravity does
+**not** isolate `zvcf/2` when elastic recoil $k(q)$, preload $p$, or active
+constraints are present; evaluate canonical ZVCF via direct operator $H B \tau$
+or same-branch difference $a(q,v,\tau) - a(q,v,0)$.
+
+**Versioned identifiers and migration (ADR-0062, supersedes UD #11553):**
+Static zero-velocity zero-torque acceleration $a(q,0,0)$ is **`zvbl/1`**
+(**zero-velocity baseline**); **`zvcf/1`** is its read-only legacy alias and
+is never written by new code. Control-preserved zero-velocity evaluation
+$a(q,0,\tau) = a_{\mathrm{ZVBL}} + a_{\mathrm{ZVCF}}$ is **`zvcp/1`**. A
+force-space image is **ZVCF generalized-force representation**. None of these
+may use bare **ZVCF** for the static baseline slice. ZVCF is an instantaneous
+acceleration, not a state, generalized torque, or releasable trajectory.
 
 ## Decision 5: One DCR Expansion and One Comparable Space
 

@@ -31,6 +31,82 @@ def _write_catalog(tmp_path: Path, content: str) -> Path:
     return path
 
 
+def _third_party_yaml(**extra: str) -> str:
+    """A minimal single-entry catalog YAML; extra keys are appended to the entry."""
+    lines = [
+        "third_party:",
+        "  - id: sportspose",
+        "    name: SportsPose",
+        "    description: A dynamic 3D sports pose dataset.",
+        "    paper_url: https://arxiv.org/abs/2304.01865",
+        "    licence: Unknown",
+        "    size: 176,000 poses",
+        "    modality: Multi-view video, 3D pose",
+        "    access: Project website",
+        "    citation: Ingwersen et al.",
+    ]
+    lines.extend(f"    {key}: {value}" for key, value in extra.items())
+    lines.append("affinedrift: []")
+    return "\n".join(lines)
+
+
+def _qmd_page_with_markers(tmp_path: Path) -> Path:
+    qmd_path = tmp_path / "page.qmd"
+    qmd_path.write_text(
+        "before\n"
+        "<!-- GENERATED:BEGIN datasets-catalog -->\n"
+        "stale content\n"
+        "<!-- GENERATED:END datasets-catalog -->\n"
+        "after",
+        encoding="utf-8",
+    )
+    return qmd_path
+
+
+@pytest.mark.unit
+def test_load_catalog_reads_optional_audit_note(tmp_path: Path) -> None:
+    """An entry may carry an audit_note recording a resource-audit finding."""
+    path = _write_catalog(
+        tmp_path,
+        _third_party_yaml(audit_note="Resource audit found zero golf content."),
+    )
+    catalog = load_catalog(path)
+    assert catalog.third_party[0].audit_note == "Resource audit found zero golf content."
+
+
+@pytest.mark.unit
+def test_load_catalog_audit_note_defaults_to_none(tmp_path: Path) -> None:
+    """Entries without an audit_note parse cleanly and carry no note."""
+    catalog = load_catalog(_write_catalog(tmp_path, _third_party_yaml()))
+    assert catalog.third_party[0].audit_note is None
+
+
+@pytest.mark.unit
+def test_render_third_party_card_includes_audit_note_row(tmp_path: Path) -> None:
+    """The rendered card surfaces the audit note as its own definition row."""
+    catalog = load_catalog(
+        _write_catalog(
+            tmp_path,
+            _third_party_yaml(audit_note="Resource audit found zero golf content."),
+        )
+    )
+
+    updated = render_updated_qmd(_qmd_page_with_markers(tmp_path), catalog, tmp_path)
+
+    assert "<dt>Audit Note</dt>" in updated
+    assert "Resource audit found zero golf content." in updated
+
+
+@pytest.mark.unit
+def test_render_third_party_card_omits_absent_audit_note(tmp_path: Path) -> None:
+    """Cards for entries without an audit note render no Audit Note row."""
+    catalog = load_catalog(_write_catalog(tmp_path, _third_party_yaml()))
+
+    updated = render_updated_qmd(_qmd_page_with_markers(tmp_path), catalog, tmp_path)
+
+    assert "<dt>Audit Note</dt>" not in updated
+
+
 @pytest.mark.unit
 def test_load_catalog_rejects_third_party_entry_missing_required_field(tmp_path: Path) -> None:
     """A third-party entry missing a required field fails loudly (DbC boundary check)."""
@@ -65,8 +141,33 @@ def test_load_catalog_rejects_affinedrift_entry_missing_required_field(tmp_path:
 def test_load_catalog_parses_real_data_file() -> None:
     """The committed data/datasets.yml parses into non-empty third-party and affinedrift lists."""
     catalog = load_catalog(REAL_CATALOG_PATH)
-    assert len(catalog.third_party) == 4
+    assert len(catalog.third_party) == 8
     assert len(catalog.affinedrift) == 3
+
+
+@pytest.mark.unit
+def test_audit_issue_5997_registers_new_golf_datasets() -> None:
+    """The 32-resource audit (#5997) found three golf-bearing resources; all are catalogued."""
+    ids = {entry.id for entry in load_catalog(REAL_CATALOG_PATH).third_party}
+    assert {"multisensegolf", "cmu-subject-64", "zenodo-putting-gcquad"} <= ids
+
+
+@pytest.mark.unit
+def test_zero_golf_datasets_carry_audit_notes() -> None:
+    """#5997: SportsPose and AthletePose3D hold zero golf content and say so on the page."""
+    by_id = {entry.id: entry for entry in load_catalog(REAL_CATALOG_PATH).third_party}
+    for entry_id in ("sportspose", "athletepose3d"):
+        note = by_id[entry_id].audit_note
+        assert note is not None, entry_id
+        assert "zero golf content" in note.lower(), entry_id
+
+
+@pytest.mark.unit
+def test_audit_notes_end_with_sentence_punctuation() -> None:
+    """Audit notes are reader-facing prose and must not be truncated like descriptions."""
+    for entry in load_catalog(REAL_CATALOG_PATH).third_party:
+        if entry.audit_note:
+            assert entry.audit_note.strip().endswith((".", "!", "?")), entry.id
 
 
 @pytest.mark.unit
