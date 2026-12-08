@@ -136,6 +136,39 @@
       ]
     },
     {
+      "id": "pog-ch16-muscle",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch16_muscle_to_joint_torques.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch16.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/biomechanics/hill_muscle.py",
+        "src/shared/python/biomechanics/muscle_equilibrium.py",
+        "src/shared/python/biomechanics/multi_muscle.py"
+      ]
+    },
+    {
+      "id": "pog-ch29-damping",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch29_joint_damping_friction.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch29.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/physics/_friction_laws.py",
+        "src/robotics/contact/friction_cone.py",
+        "src/shared/python/putting_dynamics/friction.py"
+      ]
+    },
+    {
+      "id": "pog-ch30-chain",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch30_kinetic_chain.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch30.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/biomechanics/drift_control_transfer.py",
+        "scripts/research/proximal_distal_energy/proximal_acceleration_transfer.py",
+        "scripts/research/proximal_distal_energy/shoulder_velocity_transfer.py"
+      ]
+    },
+    {
       "id": "null-space-after-one-solution",
       "chapter": "articles/after-one-solution-null-space-exploration.qmd",
       "include": "articles/_includes/upstream-implementation/null-space-after-one-solution.qmd",

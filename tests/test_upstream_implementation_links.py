@@ -29,6 +29,13 @@ def test_ledger_lists_pog_ch27_and_ch31_ztcf_bridges() -> None:
 
 
 @pytest.mark.unit
+def test_ledger_bridges_pog_ch16_ch29_and_ch30() -> None:
+    document = bridge.load_ledger(LEDGER)
+    ids = {entry["id"] for entry in document["bridges"]}
+    assert {"pog-ch16-muscle", "pog-ch29-damping", "pog-ch30-chain"}.issubset(ids)
+
+
+@pytest.mark.unit
 def test_repository_bridges_pass_verification() -> None:
     document = bridge.load_ledger(LEDGER)
     findings = bridge.verify_document(document, REPO_ROOT)
