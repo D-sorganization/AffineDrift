@@ -1,4 +1,5 @@
 """Tests that data/agent/symbol_registry.json covers all NOTATION.md symbol keys."""
+
 from __future__ import annotations
 
 import json
@@ -7,8 +8,28 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).parent.parent
 
 NOTATION_KEYS = {
-    "x", "f", "G", "u", "M", "q", "qdot", "h", "z", "p",
-    "tau", "C", "g", "B", "ad", "Ba", "W", "Uset", "eps", "J", "v", "lam",
+    "x",
+    "f",
+    "G",
+    "u",
+    "M",
+    "q",
+    "qdot",
+    "h",
+    "z",
+    "p",
+    "tau",
+    "C",
+    "g",
+    "B",
+    "ad",
+    "Ba",
+    "W",
+    "Uset",
+    "eps",
+    "J",
+    "v",
+    "lam",
 }
 
 
@@ -24,7 +45,9 @@ def test_registry_has_no_duplicate_symbols() -> None:
     registry_path = REPO_ROOT / "data" / "agent" / "symbol_registry.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     symbols = [entry["symbol"] for entry in registry["symbols"]]
-    assert len(symbols) == len(set(symbols)), f"Duplicate symbols: {[s for s in symbols if symbols.count(s) > 1]}"
+    assert len(symbols) == len(
+        set(symbols)
+    ), f"Duplicate symbols: {[s for s in symbols if symbols.count(s) > 1]}"
 
 
 def test_registry_entries_have_required_fields() -> None:
@@ -33,4 +56,6 @@ def test_registry_entries_have_required_fields() -> None:
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     for entry in registry["symbols"]:
         missing_fields = required - entry.keys()
-        assert not missing_fields, f"Entry {entry.get('id', '?')} missing required fields: {missing_fields}"
+        assert (
+            not missing_fields
+        ), f"Entry {entry.get('id', '?')} missing required fields: {missing_fields}"
