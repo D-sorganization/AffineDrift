@@ -5,6 +5,8 @@ The golfer's joint configuration determines where a rigid club model places its 
 
 The product of exponentials (PoE) makes this construction systematic. A joint is represented by a screw axis at a reference configuration; its finite displacement is a matrix exponential. Multiplying the displacements in the correct order gives the endpoint pose. The order matters because upstream motion carries downstream axes. A consistent derivation also produces the Jacobian, its force dual and the local equations used in inverse kinematics. Each result must retain the same frame, point, coordinate ordering and task definition.
 
+\noindent\textbf{Notation Note.} Twists, wrenches, joint subspaces, parent indices, and bias symbols are harmonised in the Notation reference. Canonical choices: angular-first twist $\mathcal{V}$, moment-first wrench $\mathcal{F}$, parent index $\lambda(i)$, joint subspace $S_i$ (distinct from PoE space screws $\xi_i$), manipulator bias $h(q,\dot q)$, and constraint Jacobian $J_c$. Local reuse of $c$, $b$, $S$, or $f$ is flagged in the chapter text where it occurs.
+
 \section{Historical Context and the Choice of Representation}
 \label{sec:poe_history}
 \label{laymans:context_box}
