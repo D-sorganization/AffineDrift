@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch29}
+
+::: {.callout-note appearance="simple"}
+The damping and friction examples in this chapter are analytic. Damping coefficients in UpstreamDrift are declared per model and engine rather than in one shared law; the shared contact-friction utilities used in replay and equipment studies are pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Contact friction laws:** [`_friction_laws.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/_friction_laws.py) — friction-cone test, slip-direction computation and contact-state classification over the shared `GripParameters` and `ContactState` types.
+- **Friction cone for optimization:** [`friction_cone.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/robotics/contact/friction_cone.py) — consistent cone representations and linearizations for optimization-based contact control, with design-by-contract checks.
+- **Rolling friction (putting):** [`friction.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/putting_dynamics/friction.py) — stimpmeter-to-rolling-resistance conversion plus rolling, sliding and static-hold checks for putting.
+
+**Convention note:** a model's damping law is an assumption, not a measurement. Separate numerical energy drift from declared dissipation before attributing loss to a physical mechanism.
+:::

@@ -345,6 +345,8 @@ def joint_case() -> dict[str, float]:
 
 For example, evaluate the rotor function at a time grid from zero to one second and compare its energy with $50\theta_1$. For the modal case, verify $K\Psi=M\Psi\operatorname{diag}(\omega^2)$ and $\Psi^TM\Psi=I$; the smallest squared frequency is zero up to floating-point roundoff. Evaluate the grip case with accelerations $(0,-20)$, $(0,-9.81)$, and $(0,0)$ to reproduce the three boundary conditions. Ground and joint functions reproduce the moment and power examples directly. Small rounding differences should not be interpreted as physical residuals.
 
+{{< include ../../_includes/upstream-implementation/pog-ch30.qmd >}}
+
 ## Exercises
 
 1. **Sequence Counterexample.** Starting from the two-rotor equations, derive the mean and relative solutions and reconstruct both angular velocities. On $[0,1]$ s, locate rotor 1's maximum velocity and rotor 2's first acceleration maximum. Explain why their order refutes a universal proximal-speed/distal-acceleration rule without refuting every possible sequencing mechanism. Verify the input-work identity independently.

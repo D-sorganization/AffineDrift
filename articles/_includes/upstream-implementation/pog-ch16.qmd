@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch16}
+
+::: {.callout-note appearance="simple"}
+The muscle-to-torque derivations in this chapter are analytic. UpstreamDrift's shared musculotendon models, used for simulation and replay, are pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Hill-type musculotendon model:** [`hill_muscle.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/hill_muscle.py) — contractile, parallel-elastic and series-elastic elements combined as $F_{mt}=(F_{CE}+F_{PEE})\cos\alpha$; `MuscleParameters` declares `F_max`, `l_opt`, `l_slack` and `v_max`.
+- **Fiber–tendon equilibrium:** [`muscle_equilibrium.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/muscle_equilibrium.py) — Newton–Raphson solution of $F_{\text{fiber}}(l_{CE},v_{CE},a)=F_{\text{tendon}}(l_{MT}-l_{CE})$ for fiber length and velocity.
+- **Synergists, antagonists and co-contraction:** [`multi_muscle.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/multi_muscle.py) — muscle groups and antagonist pairs that trade joint torque against stiffness (Hogan 1984).
+
+**Convention note:** moment arms in production models come from each model's own geometry and muscle paths; the two-joint examples here are constructed. A tension set that reproduces a joint torque does not by itself establish activation, tendon state or metabolic cost.
+:::

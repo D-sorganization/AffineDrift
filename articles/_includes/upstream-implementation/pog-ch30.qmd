@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch30}
+
+::: {.callout-note appearance="simple"}
+The kinetic-chain, power-port and moving-grip derivations in this chapter are analytic. UpstreamDrift's joint-transfer attribution and proximal-to-distal research utilities are pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Drift/control joint-transfer attribution:** [`drift_control_transfer.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/drift_control_transfer.py) — pointwise split of joint transfer into drift and control contributions, with a closure check that the parts sum to the total.
+- **Proximal-acceleration intervention:** [`proximal_acceleration_transfer.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/scripts/research/proximal_distal_energy/proximal_acceleration_transfer.py) — matched-state experiments that hold configuration, velocity, gravity and distal actuator torque fixed while prescribing proximal acceleration.
+- **Shoulder-velocity transfer tests:** [`shoulder_velocity_transfer.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/scripts/research/proximal_distal_energy/shoulder_velocity_transfer.py) — pointwise velocity changes with configuration and control held fixed, reported as local state-field evidence.
+
+**Convention note:** these are research-tier, pointwise interventions. They answer local state-field questions and are not forward-trajectory or empirical evidence that a particular timing sequence is optimal.
+:::
