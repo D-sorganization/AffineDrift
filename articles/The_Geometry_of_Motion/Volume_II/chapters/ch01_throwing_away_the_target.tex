@@ -365,12 +365,12 @@ coupling spring, all with unit coefficients. In scaled coordinates,
 \end{equation}
 There is one applied force. With $x=(q_1,q_2,\dot q_1,\dot q_2)^T$,
 \begin{equation}
- \dot x=Ax+gu,\qquad
+ \dot x=Ax+Gu,\qquad
  A=\begin{pmatrix}0&I\\-K&0\end{pmatrix},\qquad
- g=\begin{pmatrix}0\\0\\1\\0\end{pmatrix}.
+ G=\begin{pmatrix}0\\0\\1\\0\end{pmatrix}.
  \label{eq:motion_spring_state}
 \end{equation}
-The controllability matrix $[g,Ag,A^2g,A^3g]$ has determinant $-1$ and rank
+The controllability matrix $[G,AG,A^2G,A^3G]$ has determinant $-1$ and rank
 four. With unconstrained signed inputs, this linear system is controllable in
 its full four-dimensional state space. Input limits restrict the size of
 reachable sets and time needed; they do not restore the asserted universal

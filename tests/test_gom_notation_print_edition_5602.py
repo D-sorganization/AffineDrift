@@ -81,3 +81,45 @@ def test_spatial_web_include_is_paired_with_a_print_note(stem: str) -> None:
     ):
         assert canonical in note
     assert "Notation reference" in note
+
+
+VOLUME_II_PRINT = REPO_ROOT / "articles" / "The_Geometry_of_Motion" / "Volume_II" / "chapters"
+
+# Print twins of the Volume II passages already harmonised in volume2_content.qmd.
+# Each row pairs the canonical strings the print file must carry with the
+# lowercase input-map spellings the web edition no longer uses.
+INPUT_MAP_PARITY = (
+    (
+        "ch01_throwing_away_the_target.tex",
+        (r"\dot x=Ax+Gu", r"G=\begin{pmatrix}0\\0\\1\\0\end{pmatrix}", r"[G,AG,A^2G,A^3G]"),
+        (r"\dot x=Ax+gu", r"[g,Ag,A^2g,A^3g]"),
+    ),
+    (
+        "ch02_curves_in_state_space.tex",
+        (r"[G_i,G_j]=DG_j\,G_i-DG_i\,G_j",),
+        (r"[g_i,g_j]=Dg_j\,g_i-Dg_i\,g_j",),
+    ),
+    (
+        "ch05_underactuation_and_passive_dyn.tex",
+        (r"\dot x=\sum_i G_i(x)u_i", r"\dot x=f(x)+\sum_i G_i(x)u_i"),
+        (r"\sum_i g_i(x)u_i",),
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("relative", "canonical", "legacy"), INPUT_MAP_PARITY, ids=[row[0] for row in INPUT_MAP_PARITY]
+)
+def test_volume2_print_twin_uses_the_web_input_map_notation(
+    relative: str, canonical: tuple[str, ...], legacy: tuple[str, ...]
+) -> None:
+    """Precondition: the web source already writes uppercase G.
+
+    Postcondition: its print twin carries every canonical spelling and none of
+    the lowercase input-map spellings, so the two editions cannot drift apart.
+    """
+    text = _read(VOLUME_II_PRINT / relative)
+    for item in canonical:
+        assert item in text
+    for item in legacy:
+        assert item not in text
