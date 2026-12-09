@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-vol0-ch06}
+
+::: {.callout-note appearance="simple"}
+The exponential-coordinate and rigid-transform bookkeeping in this chapter appears in UpstreamDrift's shared spatial layer at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Spatial (Plücker) coordinate transforms:** [`transforms.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/transforms.py) — `xrot`, `xlt`, `xtrans` and `inv_xtrans`.
+- **Six-DOF rigid transform and pose types:** [`transform.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/pose6dof/transform.py) and [`pose.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/pose6dof/pose.py) — `Transform6DOF` and `Pose6DOF`.
+
+**Convention note:** `xtrans` and `inv_xtrans` are explicit inverses, so check which direction a caller uses before comparing a printed transform with this chapter's $e^{\widehat{V}\theta}$. A matrix that looks like a small exponential error is often a child-to-parent versus parent-to-child mismatch.
+:::

@@ -371,6 +371,8 @@ For a two-hand grip, individually chosen orientation interpolations may violate 
 
 The exponential converts an integrated generator to a finite displacement. A logarithm chooses one generator among branches; it cannot recover motion history from endpoints alone. Rodrigues' formula follows from the skew-matrix power cycle, and integrating it yields the translation Jacobian. Differentiating it yields the same Jacobian as the conversion between coordinate rates and angular velocity. Half-turn branch ambiguity, small-axis uncertainty and full-turn differential singularity are distinct issues. SLERP supplies a shortest path for a specified rotation metric, while mechanical feasibility and physical optimality require additional models.
 
+{{< include ../../_includes/upstream-implementation/gom-vol0-ch06.qmd >}}
+
 ## Further Reading
 []{#sec-further_reading_ch6}
 

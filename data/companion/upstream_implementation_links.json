@@ -4,6 +4,59 @@
   "default_commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
   "bridges": [
     {
+      "id": "gom-vol0-ch01-linalg",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/vol0_ch01_linear_algebra.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-vol0-ch01.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/spatial_algebra/spatial_vectors.py",
+        "src/shared/python/spatial_algebra/manipulability.py"
+      ]
+    },
+    {
+      "id": "gom-vol0-ch03-configuration",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/vol0_ch03_configuration.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-vol0-ch03.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/spatial_algebra/joints.py",
+        "src/shared/python/pendulum_simulator/jacobians.py",
+        "src/shared/python/spatial_algebra/manipulability.py"
+      ]
+    },
+    {
+      "id": "gom-vol0-ch04-rotations",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/vol0_ch04_rotations_se3.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-vol0-ch04.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/rotation_transforms/rotation.py",
+        "src/shared/python/spatial_algebra/pose6dof/rotations.py",
+        "src/shared/python/pose_interchange/se3.py"
+      ]
+    },
+    {
+      "id": "gom-vol0-ch05-screw",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/vol0_ch05_screw_axes.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-vol0-ch05.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/screw_theory/kinematics.py",
+        "src/shared/python/spatial_algebra/spatial_vectors.py"
+      ]
+    },
+    {
+      "id": "gom-vol0-ch06-exponential",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/vol0_ch06_exponential_coordinates.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-vol0-ch06.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/spatial_algebra/transforms.py",
+        "src/shared/python/spatial_algebra/pose6dof/transform.py",
+        "src/shared/python/spatial_algebra/pose6dof/pose.py"
+      ]
+    },
+    {
       "id": "gom-vol0-ch07-rnea",
       "chapter": "articles/The_Geometry_of_Motion/quarto/vol0_ch07_recursive_algorithms.qmd",
       "include": "articles/_includes/upstream-implementation/gom-vol0-ch07.qmd",

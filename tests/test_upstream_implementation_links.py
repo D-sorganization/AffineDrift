@@ -36,6 +36,19 @@ def test_ledger_bridges_pog_ch16_ch29_and_ch30() -> None:
 
 
 @pytest.mark.unit
+def test_ledger_bridges_gom_foundational_chapters() -> None:
+    document = bridge.load_ledger(LEDGER)
+    ids = {entry["id"] for entry in document["bridges"]}
+    assert {
+        "gom-vol0-ch01-linalg",
+        "gom-vol0-ch03-configuration",
+        "gom-vol0-ch04-rotations",
+        "gom-vol0-ch05-screw",
+        "gom-vol0-ch06-exponential",
+    }.issubset(ids)
+
+
+@pytest.mark.unit
 def test_repository_bridges_pass_verification() -> None:
     document = bridge.load_ledger(LEDGER)
     findings = bridge.verify_document(document, REPO_ROOT)

@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-vol0-ch01}
+
+::: {.callout-note appearance="simple"}
+The linear-algebra primitives used in this chapter also appear in UpstreamDrift's shared spatial and diagnostics layer at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Cross products and skew-symmetric operators:** [`spatial_vectors.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py) — the `skew` helper and six-vector cross products built on it.
+- **Singular values and conditioning:** [`manipulability.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/manipulability.py) — manipulability ellipsoids, index and Jacobian condition-number monitoring.
+
+**Convention note:** the condition-number bands in `manipulability.py` (warning at $10^6$, pseudoinverse fallback at $10^{10}$, catastrophic at $10^{12}$) are dimensionless thresholds for a scaled Jacobian, not universal rules. A condition number is not comparable across task spaces whose rows carry different units, so compare it only within one fixed scaling.
+:::
