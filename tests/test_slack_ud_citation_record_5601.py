@@ -104,10 +104,20 @@ def test_every_verified_citation_is_recorded_with_its_pin_and_path() -> None:
         assert path in record, f"path {path} missing from record"
 
 
-def test_record_documents_the_var05_discrepancy() -> None:
+def test_record_documents_the_var05_verification() -> None:
     record = RECORD.read_text(encoding="utf-8")
     assert "VAR-05" in record
     assert "Impedance is declared, not measured" in record
+
+
+def test_management_article_does_not_blame_the_grip_for_var05() -> None:
+    """VAR-05 is deferred because impedance is declared, not because no grip exists."""
+    source = MANAGEMENT.read_text(encoding="utf-8")
+    assert "VAR-04 and VAR-05) are deferred for lack of an instrumented grip" not in source
+    assert "grip-preload validation (VAR-04)" in source
+    assert "instrumented grip" in source
+    assert "co-contraction or joint-impedance validation (VAR-05)" in source
+    assert "joint impedance is declared rather than measured" in source
 
 
 # --- Negative tests: prove the guard fails on each drift the review named. ---
