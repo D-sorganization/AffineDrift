@@ -1358,6 +1358,19 @@ Older entries live in `DEVELOPMENT_LOG_ARCHIVE_<year>.md`.
 
 Entries stay here for 90 days after merge, then move to the archive.
 
+### DL-#5176 · Add Phase-Zero Humanoid Rights Ledger With Five Pending Artifact Reviews and AMASS Hold
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #5176
+- **Branch:** merged via #5266
+- **PR:** #5266, #5521
+- **Paths:** see #5266
+- **Started:** 2026-10-31
+- **Last verified:** 2026-11-07 (`0497aa92`; collated from changes/5176-outline-ledger-candidates.md)
+- **Summary:** Add phase-zero humanoid rights ledger with five pending artifact reviews and AMASS hold
+- **Next step:** Review the planning inventory; exact versions and rights decisions remain owner-gated
+
 ## Archive
 
 Older entries live in `DEVELOPMENT_LOG_ARCHIVE_<year>.md`.
