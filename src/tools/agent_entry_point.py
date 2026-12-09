@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = ROOT / "data/agent/canonical_pages.json"
 LLMS_PATH = ROOT / "llms.txt"
 LLMS_FULL_PATH = ROOT / "llms-full.txt"
+SYMBOL_REGISTRY_PATH = "data/agent/symbol_registry.json"
+SYMBOL_REGISTRY_SCHEMA_PATH = "schemas/notation-symbol-registry-v1.schema.json"
 SCHEMA = "affinedrift/agent-canonical-pages/v1"
 
 
@@ -118,6 +120,8 @@ def render_llms_txt(manifest: AgentManifest) -> str:
             "## Machine-Readable Registries",
             f"- [Symbol registry]({manifest.site_url}/data/symbol_references.json): "
             "Equation symbols generated from NOTATION.md",
+            f"- [Reserved symbol registry]({manifest.site_url}/{SYMBOL_REGISTRY_PATH}): "
+            "Reserved glyphs with shape, sign, and forbidden roles checked against NOTATION.md",
             f"- [Canonical pages manifest]({manifest.site_url}/data/agent/canonical_pages.json): "
             "Structured list of agent entry pages",
             "",
@@ -163,6 +167,8 @@ def render_llms_full_txt(manifest: AgentManifest) -> str:
             "## Structured Metadata",
             "- `data/symbol_references.json` — schema `affinedrift/symbol-references/v2`",
             "- `schemas/symbol-references-v2.schema.json` — JSON Schema for the registry",
+            f"- `{SYMBOL_REGISTRY_PATH}` — schema `affinedrift/notation-symbol-registry/v1`",
+            f"- `{SYMBOL_REGISTRY_SCHEMA_PATH}` — JSON Schema for the reserved symbol registry",
             "- `data/trust/claim_registry.json` — governed claims with evidence paths",
             "- `data/research_protocols/library.json` — research protocol catalog",
             "",
