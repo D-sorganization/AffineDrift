@@ -22,6 +22,7 @@ MAINTAINED_SOURCES = (
     REPO_ROOT / "books" / "control-is-motion.qmd",
     REPO_ROOT / "docs" / "development" / "DEVELOPMENT_LOG.md",
     REPO_ROOT / "docs" / "development" / "HANDOFF.md",
+    REPO_ROOT / "articles" / "The_Geometry_of_Motion" / "quarto" / "volume2_content.qmd",
 )
 
 
@@ -46,6 +47,13 @@ def test_notation_md_defines_reduced_transverse_coordinates() -> None:
     assert r"$E(\tau)\in\mathbb{R}^{n\times(n-1)}$" in section
     assert r"$z=E(\tau)^T\delta x\in\mathbb{R}^{n-1}$" in section
     assert r"$P\delta x\in\mathbb{R}^n$ is not" in section
+
+
+def test_volume2_chapter_reduces_with_rectangular_frame() -> None:
+    path = REPO_ROOT / "articles" / "The_Geometry_of_Motion" / "quarto" / "volume2_content.qmd"
+    text = _read(path)
+    assert r"normal frame $E(s)$, with $d-1$ columns" in text
+    assert r"A_\perp=E^Tf_x(\gamma,u_*)E-v_*\Omega" in text
 
 
 def test_no_maintained_source_uses_legacy_projector_form() -> None:
