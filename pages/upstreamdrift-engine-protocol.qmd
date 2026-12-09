@@ -101,7 +101,12 @@ model with fewer actuators than DOFs has `n_u < n_v`. Units are those the docstr
 | `compute_ztcf` | `(q, v) -> ndarray` | Acceleration with applied torque zero at `(q, v)`, `(n_v,)` | [L247-L298][dyn-if-drift] |
 | `compute_zvcf` | `(q) -> ndarray` | **Deprecated shim**, see [below](#physicsengine-counterfactual-names) | [L300-L321][dyn-if-drift] |
 | `set_shaft_properties`, `get_shaft_state` | `(length, EI_profile, mass_profile, damping_ratio=0.02) -> bool`; `() -> dict \| None` | Optional; the default returns `False` / `None` | [L327-L376][dyn-if-drift] |
-| `save_checkpoint`, `restore_checkpoint`, `engine_type` | from `Checkpointable` | Signatures live in `checkpoint.py`, which was not read for this page | [interface docstring][iface] |
+| `save_checkpoint` | `() -> StateCheckpoint` | Frozen snapshot: `q` and `v` are stored as flattened tuples (lengths `n_q`, `n_v`; `get_q()`/`get_v()` return 1-D arrays), with the simulation `timestamp`, `wall_time`, `step_count`, an engine-state dict and a 16-hex SHA-256 checksum | [checkpoint L51-L184][checkpoint], [L195-L201][checkpoint] |
+| `restore_checkpoint` | `(checkpoint: StateCheckpoint) -> None` | Raises `ValueError` if the checkpoint is incompatible | [L203-L212][checkpoint] |
+| `engine_type` (property) | `-> str` | Engine identifier recorded in each checkpoint | [L214-L217][checkpoint] |
+
+**Checkpoints.** `StateCheckpoint.create` hashes the engine type, `q`, `v` and the simulation
+timestamp into the checksum, and `verify_checksum()` recomputes it ([L79-L143][checkpoint]).
 
 **Bias and torque.** The inverse-dynamics docstring states `tau = M(q) qacc + C(q,v) v + g(q)`,
 so the bias `h` from `compute_bias_forces` satisfies `M a + h = tau`. Drift and control split
@@ -652,7 +657,7 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 
 ## Not Defined or Not Verified {#not-verified}
 
-- The `Checkpointable` signatures, the lower-body model `SPEC.md`, and the model inventory in
+- The lower-body model `SPEC.md` and the model inventory in
   `src/engines/model_inventory.py` were not read for this page.
 - Drake and OpenSim spatial-Jacobian row order was not read; the suite convention is `[angular; linear]`
   ([capabilities.py L28-L36][spatial-order]) and MuJoCo and Pinocchio were read to follow it.
@@ -684,6 +689,7 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [pyproject-extras]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/pyproject.toml#L149-L258
 [jaxsim-readme]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/README.md#L1-L14
 [iface]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/interfaces.py#L72-L95
+[checkpoint]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/checkpoint.py#L51-L217
 [sim-if]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/_simulation_interface.py#L19-L301
 [sim-if-name]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/_simulation_interface.py#L22-L34
 [sim-if-load]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/engine_core/_simulation_interface.py#L44-L88
