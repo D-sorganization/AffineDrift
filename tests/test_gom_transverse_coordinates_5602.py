@@ -35,7 +35,9 @@ def test_landing_page_defines_z_with_rectangular_frame() -> None:
     assert r"$E(t)\in\mathbb{R}^{n\times(n-1)}$" in text
     assert r"with $z = E(t)^T\delta x$" in text
     assert r"$P(t)=E(t)E(t)^T$ is the accompanying $n\times n$ projector, not $z$ itself" in text
-    assert r"\dot{z} = \left(\dot{E}(t)^T + E(t)^T A(t)\right) \delta x + E(t)^T B(t) \delta u" in text
+    assert (
+        r"\dot{z} = \left(\dot{E}(t)^T + E(t)^T A(t)\right) \delta x + E(t)^T B(t) \delta u" in text
+    )
 
 
 def test_notation_md_defines_reduced_transverse_coordinates() -> None:
