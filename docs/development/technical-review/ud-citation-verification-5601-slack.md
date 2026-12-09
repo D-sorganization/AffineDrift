@@ -42,28 +42,25 @@ exist at `92100115`, which is why the atlas link uses `3fd2a59e`.
 | "UpstreamDrift VAR-03 to VAR-05 are deferred" (takeup line 67) | VAR-03, VAR-04 and VAR-05 rows are all DEFERRED | Holds |
 | UpstreamDrift paths are under `docs/research/` (takeup table caption) | `git ls-tree 3fd2a59e docs/research/` resolves | Holds |
 
-## One Discrepancy: VAR-05 Is Not Deferred for Lack of an Instrumented Grip
+## VAR-05 Reason Corrected (2026-12-09)
 
-`articles/slack-management-linked-systems.qmd` line 60 says: "Its grip-preload and co-contraction
-validations (VAR-04 and VAR-05) are deferred for lack of an instrumented grip."
+The original article sentence lumped both deferred validations together: "Its grip-preload and
+co-contraction validations (VAR-04 and VAR-05) are deferred for lack of an instrumented grip."
 
 At `3fd2a59e` the gate table gives different reasons:
 
-- VAR-04 (grip preload): "No instrumented grip; DV-12554 deferred". The article is right.
+- VAR-04 (grip preload): "No instrumented grip; DV-12554 deferred".
 - VAR-05 (co-contraction or joint impedance): "Impedance is declared, not measured (#12722);
   DV-12554 deferred". Its required evidence is perturbation-derived impedance and EMG
-  co-contraction ratios, not a grip wrench. The article is imprecise.
+  co-contraction ratios, not a grip wrench.
 
-A correct wording is: "VAR-04 is deferred for lack of an instrumented grip, and VAR-05 because
-joint impedance is declared rather than measured." Nothing else in the argument depends on the
-sentence, and `slack-takeup-identifiability.qmd` line 67 avoids the problem by not stating a reason.
-
-**Why this record does not edit the article.** The article is hashed in
-`data/trust/claim_audit_inventory.json` (`evidence_sha256`), and pre-commit and CI both run
-`python3 -m scripts.regenerate_claim_audit_evidence --check`. Editing the sentence therefore
-requires regenerating `data/trust/claim_audit_inventory.json` and
-`data/trust/generated/claim_audit_report.json`, which many open pull requests already change.
-The one-sentence fix is best folded into the next change that already refreshes those files.
+The article now reads: "Its grip-preload validation (VAR-04) is deferred for lack of an
+instrumented grip, and its co-contraction or joint-impedance validation (VAR-05) because joint
+impedance is declared rather than measured." `slack-takeup-identifiability.qmd` line 67 avoids
+the problem by not stating a reason. The guard
+`tests/test_slack_ud_citation_record_5601.py::test_management_article_does_not_blame_the_grip_for_var05`
+keeps the two reasons from being merged again. The edit refreshed
+`data/trust/claim_audit_inventory.json` and `data/trust/generated/claim_audit_report.json`.
 
 ## Deliberately Not Changed
 

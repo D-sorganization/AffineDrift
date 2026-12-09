@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from typing import cast
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -50,6 +51,33 @@ def test_normative_schema_accepts_the_registered_golden_fixture() -> None:
 
     assert intervention.schema_version == "affinedrift.ztcf-intervention/v1"
     assert intervention.status == "available"
+
+
+def test_public_fixture_inventory_matches_the_published_model_description() -> None:
+    """The chapters' "model version 2.0, rigid three-link" text must match the fixture."""
+    fixture = _load_json(FIXTURE_PATH)
+    model = cast(dict[str, object], fixture["model"])
+    parameters = cast(dict[str, list[float]], model["parameters"])
+    retained = cast(dict[str, object], fixture["retained"])
+    state = cast(dict[str, object], fixture["state"])
+
+    assert model["version"] == "2.0"
+    assert len(parameters["masses"]) == 3
+    assert len(parameters["lengths"]) == 3
+    assert len(parameters["inertias"]) == 3
+    assert state["coordinates"] == ["q1", "q2", "q3", "qd1", "qd2", "qd3"]
+    constraints = cast(list[str], retained["constraints"])
+    assert any("three-link" in constraint for constraint in constraints)
+    assert retained["contact"] == "none"
+    assert retained["internal_states"] == [
+        "no flexible modal states or additional shaft inertia are integrated"
+    ]
+
+    for source_path in PUBLIC_SOURCES:
+        source = source_path.read_text(encoding="utf-8")
+        assert "model version 2.0" in source, source_path
+        assert "three-link" in source, source_path
+        assert "no flexible shaft states or additional shaft inertia" in source, source_path
 
 
 def test_python_golden_fixture_replays_at_registered_tolerance() -> None:
