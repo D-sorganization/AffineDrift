@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import jsonschema
@@ -137,3 +138,34 @@ def test_manifest_refuses_duplicate_routes(other_section: bool) -> None:
     section["pages"].append(first_page.copy())
     with pytest.raises(ValueError, match="duplicate page path"):
         load_manifest(json.dumps(payload))
+
+
+def test_llms_txt_lists_reserved_symbol_registry() -> None:
+    """#5596: the reserved glyph registry is a machine-readable entry point."""
+    manifest = load_manifest(MANIFEST_PATH.read_text(encoding="utf-8"))
+    llms, _ = render_both(manifest)
+    assert "/data/agent/symbol_registry.json" in llms
+
+
+def test_llms_full_lists_reserved_symbol_registry_and_schema() -> None:
+    """The expanded index names the registry and the schema that validates it."""
+    manifest = load_manifest(MANIFEST_PATH.read_text(encoding="utf-8"))
+    _, full = render_both(manifest)
+    assert "`data/agent/symbol_registry.json`" in full
+    assert "`schemas/notation-symbol-registry-v1.schema.json`" in full
+
+
+def test_entry_point_data_links_resolve_to_repo_files() -> None:
+    """Every advertised site-relative data link must exist in the repository."""
+    manifest = load_manifest(MANIFEST_PATH.read_text(encoding="utf-8"))
+    llms, _ = render_both(manifest)
+    site_prefix = f"{manifest.site_url}/"
+    linked = {
+        url[len(site_prefix) :]
+        for url in re.findall(r"\]\((https?://[^)]+)\)", llms)
+        if url.startswith(site_prefix)
+    }
+    data_paths = {path for path in linked if path.startswith("data/")}
+    assert "data/agent/symbol_registry.json" in data_paths
+    for path in sorted(data_paths):
+        assert (ROOT / path).is_file(), path
