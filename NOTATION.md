@@ -514,10 +514,18 @@ Second-order equations of motion in this block use $M(q)\ddot q + h(q,\dot q;\,p
 
 ### Motor Control Delay and Activation (Ch. 24–27)
 
-| Symbol    | Meaning                                                                  |
-| --------- | ------------------------------------------------------------------------ |
-| **$d$**   | Sensorimotor delay (seconds) in delayed feedback models                  |
-| **$T_a$** | First-order muscle or activation time constant (not joint torque $\tau$) |
+| Symbol    | Meaning                                                                                             |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| **$d$**   | Sensorimotor delay (seconds) in delayed feedback models                                             |
+| **$T_a$** | First-order muscle or activation time constant (scalar or diagonal matrix; not joint torque $\tau$) |
+| **$u$**   | Neural excitation, the input to first-order activation dynamics                                     |
+
+### Physics of Golf Muscle Moment-Arm Matrix (Ch. 16–18)
+
+| Symbol       | Meaning                                                            | Rule                                                                            |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| **$r_{ij}$** | Moment-arm matrix; row $i$ is a coordinate and column $j$ a muscle | $r_{ij}=-\partial\ell_j^{MT}/\partial q_i$; Ch. 16 writes $\tau_{ij}=r_{ij}F_j$ |
+| **$R(q)$**   | Moment-arm map in Ch. 18's muscle moment balance                   | The same matrix as $\bm r$; not a rotation matrix                               |
 
 ### Physics of Golf Second-Order Loads and Inverse Dynamics (Ch. 18–19)
 

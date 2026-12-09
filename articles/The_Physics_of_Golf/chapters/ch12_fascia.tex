@@ -246,7 +246,7 @@ Here $a$ denotes muscle activation, $z$ tissue memory variables, and $J_c^T\lamb
 Tissue compliance can affect ranges of motion, contact and load paths. An ideal constraint fixing a tissue path length may be useful in a stated limit, but actual stiffness does not automatically create or remove a holonomic degree of freedom. The decision to resolve a compliant state, eliminate it quasi-statically, or replace it by a constraint changes what the model can predict.
 
 \begin{principle}{Declare the Input Before Assigning Drift}{ch12:fascia_drift_control}
-Suppose the input is neural excitation $u$ and activation follows $\dot a=(u-a)/\tau_a$ with constant $\tau_a>0$. Then muscle force depends on an activation state, and a change in $u$ does not instantly equal a change in joint torque. A possible augmented state is $x=(q,\dot q,a,z)$.
+Suppose the input is neural excitation $u$ and activation follows $\dot a=(u-a)/T_a$ with constant $T_a>0$. Then muscle force depends on an activation state, and a change in $u$ does not instantly equal a change in joint torque. A possible augmented state is $x=(q,\dot q,a,z)$.
 
 Under this particular activation law and constitutive choices, the augmented equations may be control-affine, $\dot x=f(x)+G(x)u$. Muscle activation already present in $x$ contributes to the zero-new-input baseline. That baseline is not necessarily mechanically passive. If activation time constants or force laws depend nonlinearly on excitation, a control-affine form requires additional justification.
 

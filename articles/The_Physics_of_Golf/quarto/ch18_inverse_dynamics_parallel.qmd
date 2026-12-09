@@ -425,8 +425,8 @@ measurement or physiological model connects them.
 ## Muscles, Activation, and EMG {#subsec-approach_emg}
 
 Given a net generalized moment, muscle recruitment is another inverse problem.
-If $F_m$ collects musculotendon forces and $R(q)$ their moment-arm map, a
-simplified moment balance is
+If $F_m$ collects musculotendon forces and $R(q)$ their moment-arm matrix (the
+matrix $\bm r$ of the muscle-force chapter), a simplified moment balance is
 $$
 \tau_{\rm net}=R(q)F_m+\tau_{\rm passive,other}.
 $$ {#eq-muscle_inverse_mapping}
@@ -449,7 +449,7 @@ wrench from that arm.
 A model can link processed EMG to excitation with calibration and uncertainty,
 then evolve activation and musculotendon states. For example,
 $$
-\dot a=\frac{e-a}{\tau(e,a)},\qquad
+\dot a=\frac{u-a}{T_a(u,a)},\qquad
  F_{\rm CE}=F_{\max}a f_\ell(\ell_f)f_v(\dot\ell_f).
 $$ {#eq-activation_force_chain}
 This illustrative contractile-element relation must be completed with passive

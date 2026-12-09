@@ -240,21 +240,21 @@ $$
 Neural excitation $u$ is an input to the muscle model. Activation $a$ describes its evolving active state; it is not identical to the command or to measured electromyography (EMG) amplitude. Tendon force follows from activation together with length, velocity and elastic loading. Consequently, a command change, an EMG onset and an external force onset are different events.
 :::
 
-For an elementary model, choose a fixed time constant $\tau_a>0$:
+For an elementary model, choose a fixed time constant $T_a>0$:
 
 $$
-\dot a=\frac{u-a}{\tau_a},\qquad 0\leq u,a\leq1.
+\dot a=\frac{u-a}{T_a},\qquad 0\leq u,a\leq1.
 $$
 []{#eq-activation-rise}
 For a constant command starting at $t=0$, direct integration gives
 
 $$
-a(t)=u+(a_0-u)e^{-t/\tau_a}.
+a(t)=u+(a_0-u)e^{-t/T_a}.
 $$
 []{#eq-activation-fall}
 The same equation describes decay when $u<a_0$. This fixed-constant model is intentionally simpler than activation-dependent rise and fall laws. Published implementations differ; the chosen law and any minimum activation must be specified before comparing simulations. [@OpenSimActivationDynamics]
 
-For $a_0=0$, $u=1$ and $\tau_a=25\,\mathrm{ms}$, activation reaches $63.2\%$ after one time constant, $50\%$ after $17.33\,\mathrm{ms}$ and $95\%$ after $74.89\,\mathrm{ms}$. At $50\,\mathrm{ms}$ it is about $0.8647$. Exact equality to one occurs only asymptotically. A time constant therefore is not a period of complete inactivity followed by full force. Nor does $95\%$ activation imply $95\%$ of isometric joint torque during a moving, compliant task.
+For $a_0=0$, $u=1$ and $T_a=25\,\mathrm{ms}$, activation reaches $63.2\%$ after one time constant, $50\%$ after $17.33\,\mathrm{ms}$ and $95\%$ after $74.89\,\mathrm{ms}$. At $50\,\mathrm{ms}$ it is about $0.8647$. Exact equality to one occurs only asymptotically. A time constant therefore is not a period of complete inactivity followed by full force. Nor does $95\%$ activation imply $95\%$ of isometric joint torque during a moving, compliant task.
 
 A numerical solver adds another issue. Forward Euler with a $5\,\mathrm{ms}$ step gives $a_n=1-0.8^n$, reaching $95\%$ at step 14, or $70\,\mathrm{ms}$. The exact continuous solution crosses that threshold at $74.89\,\mathrm{ms}$. Refining the time step or using a suitable integrator reduces this numerical discrepancy. It is not evidence for a faster physiological response.
 
@@ -353,7 +353,7 @@ For example, $\ell^M=0.10\,\mathrm{m}$ and $h=0.06\,\mathrm{m}$ give $\cos\alpha
 For independent joint coordinates $q$ with $v=\dot q$, virtual work connects path length to moment arms:
 
 $$
-r_{ji}(q)=-\frac{\partial\ell_i^{MT}}{\partial q_j},
+r_{ij}(q)=-\frac{\partial\ell_j^{MT}}{\partial q_i},
 \qquad \dot{\boldsymbol\ell}^{MT}=-r^T v,
 \qquad \boldsymbol\tau_M=r\boldsymbol F_T.
 $$
@@ -460,16 +460,16 @@ At fixed length and velocity, the active force's sensitivity to activation is pr
 ## Numerical Estimate: Finite-Horizon Joint Response
 
 []{#control-gain}
-Consider a deliberately simple joint with constant inertia $I=0.10\,\mathrm{kg\,m^2}$. An added actuator torque is $\tau_{\max}a(t)$, with $\tau_{\max}=2\,\mathrm{N\,m}$, $a_0=0$, $u=1$ and $\tau_a=0.025\,\mathrm{s}$. Holding all other torques equal between two trajectories, the changes after a remaining response duration $T$ are
+Consider a deliberately simple joint with constant inertia $I=0.10\,\mathrm{kg\,m^2}$. An added actuator torque is $\tau_{\max}a(t)$, with $\tau_{\max}=2\,\mathrm{N\,m}$, $a_0=0$, $u=1$ and $T_a=0.025\,\mathrm{s}$. Holding all other torques equal between two trajectories, the changes after a remaining response duration $T$ are
 
 $$
-\Delta v=\frac{\tau_{\max}}{I}\left[T-\tau_a(1-e^{-T/\tau_a})\right],
+\Delta v=\frac{\tau_{\max}}{I}\left[T-T_a(1-e^{-T/T_a})\right],
 $$
 
 
 $$
 \Delta q=\frac{\tau_{\max}}{I}
-\left[\frac{T^2}{2}-\tau_aT+\tau_a^2(1-e^{-T/\tau_a})\right].
+\left[\frac{T^2}{2}-T_aT+T_a^2(1-e^{-T/T_a})\right].
 $$
 
 At $T=0.050\,\mathrm{s}$, $\Delta q=0.0108083\,\mathrm{rad}$, or about $0.6193^\circ$. This is a finite-horizon response from explicit initial conditions, not a predicted golf correction. A specified pure delay is removed from the available interval before using $T$; if no response time remains, this command produces no pre-impact effect in this model. Existing activation, elastic loading and configuration-dependent dynamics require a different calculation.
@@ -547,9 +547,9 @@ All numerical parameters below belong to the teaching model, not a golfer datase
 
 1. For the Gaussian with $\gamma=0.5$, calculate $f_L$ at $\lambda=0.8$, $1.2$ and $1.5$. Does it have any finite zero? At $\lambda=1.2$, calculate total force divided by $F_0$ for $a=0.7$, $w=0$ and the stated passive curve.
 1. Use $r=0.02\,\mathrm{m}$, $\dot q=8.75\,\mathrm{rad/s}$, $\ell^M_{\mathrm{opt}}=0.10\,\mathrm{m}$ and $\nu=10\,\mathrm{s^{-1}}$. Assume a rigid tendon, zero pennation and shortening in the positive joint direction. Calculate $w$, $f_V$ and torque for $F_0=100\,\mathrm{N}$ at optimal length and full activation.
-1. For $\tau_a=25\,\mathrm{ms}$, $a_0=0$ and $u=1$, find the $50\%$ and $95\%$ activation times. Compare the latter with forward Euler using $5\,\mathrm{ms}$ steps. Explain why neither is a pure neural delay.
+1. For $T_a=25\,\mathrm{ms}$, $a_0=0$ and $u=1$, find the $50\%$ and $95\%$ activation times. Compare the latter with forward Euler using $5\,\mathrm{ms}$ steps. Explain why neither is a pure neural delay.
 1. A path shortens by $0.02\,\mathrm{m}$ per radian of $q_1$ and lengthens by $0.01\,\mathrm{m}$ per radian of $q_2$. Find both moment arms and path velocity at $v=(10,20)\,\mathrm{rad/s}$. With $F_T=100\,\mathrm{N}$, calculate the two joint powers and their sum. Assume no other path dependence.
-1. Derive the finite-horizon formulas by integrating $\Delta\ddot q=K a(t)$, where $K=\tau_{\max}/I$ and $a(t)=1-e^{-t/\tau_a}$. Use zero initial position and velocity differences. Evaluate $\Delta q$ after $50\,\mathrm{ms}$ using the chapter's parameters. Explain why a small instantaneous torque ratio does not set this result to zero.
+1. Derive the finite-horizon formulas by integrating $\Delta\ddot q=K a(t)$, where $K=\tau_{\max}/I$ and $a(t)=1-e^{-t/T_a}$. Use zero initial position and velocity differences. Evaluate $\Delta q$ after $50\,\mathrm{ms}$ using the chapter's parameters. Explain why a small instantaneous torque ratio does not set this result to zero.
 1. Use $F_{\mathrm{ref}}=100\,\mathrm{N}$, $L_s=0.20\,\mathrm{m}$, $\epsilon_{\mathrm{ref}}=0.04$ and $k_T=3$. Find force, extension and energy at the reference strain. Verify $dU_T/d\ell^T=F_T$, and identify the dimensional error in integrating force over strain without $L_s$.
 1. Design a comparison of two proposed swing sequences. State the common initial conditions, task outcomes, muscle-state estimates and uncertain parameters. Identify one observation that would distinguish a change in muscle timing from a change in geometry or tendon loading.
 
