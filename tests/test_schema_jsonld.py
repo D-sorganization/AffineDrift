@@ -213,6 +213,7 @@ def test_invalid_reference_metadata_fails_the_render(metadata: str, message: str
     [
         ("pages/notation.qmd", "TechArticle"),
         ("pages/upstreamdrift-engine-protocol.qmd", "TechArticle"),
+        ("pages/upstreamdrift-headless-and-agents.qmd", "TechArticle"),
         ("pages/parameters.qmd", "TechArticle"),
         ("models/golf-model-maps.qmd", "TechArticle"),
         ("pages/glossary.qmd", "DefinedTermSet"),
@@ -254,3 +255,16 @@ def test_golf_model_maps_cite_machine_readable_maps_and_the_pinned_provider() ->
     provider = [url for url in citations if "/UpstreamDrift/tree/" in url]
     assert len(provider) == 1, "cite exactly one pinned UpstreamDrift tree"
     assert provider[0] in body, "the cited provider pin must match the pin stated on the page"
+
+
+def test_headless_agent_page_cites_its_contract_and_the_pinned_provider() -> None:
+    """#5596 criterion 3: the agent entry page links its contract and pinned UD sources."""
+    text = (ROOT / "pages/upstreamdrift-headless-and-agents.qmd").read_text(encoding="utf-8")
+    _, frontmatter, body = text.split("---", 2)
+    citations = yaml.safe_load(frontmatter)["schema-citations"]
+    blob = "https://github.com/D-sorganization/AffineDrift/blob/main/"
+    assert blob + "data/upstreamdrift/headless_agent_contract.json" in citations
+    provider = [url for url in citations if "/UpstreamDrift/blob/" in url]
+    pins = {url.split("/UpstreamDrift/blob/")[1].split("/")[0] for url in provider}
+    assert len(pins) == 1, "cite exactly one pinned UpstreamDrift commit"
+    assert pins.pop() in body, "the cited provider pin must match the pin stated on the page"
