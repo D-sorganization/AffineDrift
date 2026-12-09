@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-vol0-ch05}
+
+::: {.callout-note appearance="simple"}
+Screw-theory abstractions in this chapter correspond to UpstreamDrift's shared screw and spatial-vector modules at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Twist, screw axis and instantaneous axis extraction:** [`kinematics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/screw_theory/kinematics.py) — the `Twist` and `ScrewAxis` data models plus `compute_screw_axis` and `compute_screw_endpoints`.
+- **Motion and force cross products:** [`spatial_vectors.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py) — the `crm`/`crf`-style products behind the adjoint action.
+
+**Convention note:** `Twist` stores angular and linear components together with a `reference_point`; the linear component is a moment about that point, so it changes when the reference point moves even though the physical motion does not. State the reference point whenever you compare a twist with this chapter's screw coordinates.
+:::

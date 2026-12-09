@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-vol0-ch04}
+
+::: {.callout-note appearance="simple"}
+UpstreamDrift centralizes rotation conversions rather than re-deriving them per engine. The shared implementations are pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Quaternion-backed rotation type:** [`rotation.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/rotation_transforms/rotation.py) — the immutable `Rotation` class, stored internally as a unit quaternion.
+- **Euler, axis-angle, quaternion and SLERP conversions:** [`rotations.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/pose6dof/rotations.py) — the conversion surface behind pose handling.
+- **Canonical SE(3) pose convention:** [`se3.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/pose_interchange/se3.py) — minimal pure-numpy SE(3) helpers for the canonical pose representation.
+
+**Convention note:** public quaternions use scalar-first `[w, x, y, z]` while SciPy uses `[x, y, z, w]`, and Euler conventions differ by entry point: `pose6dof/rotations.py` takes `[roll, pitch, yaw]`, whereas `pose_interchange/se3.py` documents intrinsic XYZ Euler angles in degrees. Convert through one named convention at a time instead of mixing them.
+:::

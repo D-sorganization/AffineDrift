@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-vol0-ch03}
+
+::: {.callout-note appearance="simple"}
+The configuration-space machinery in this chapter has counterparts in UpstreamDrift's shared kinematics layer at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Joint transforms and motion subspaces:** [`joints.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/joints.py) — `jcalc` returns the joint transform, its motion subspace and the degree-of-freedom index for revolute and prismatic types (`Rx`…`Pz`).
+- **Jacobians and workspace ellipsoids:** [`jacobians.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/pendulum_simulator/jacobians.py) — analytic double- and triple-pendulum Jacobians plus `ellipsoid_from_jacobian`.
+- **Singularity diagnostics:** [`manipulability.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/manipulability.py) — condition-number checks that flag near-singular configurations.
+
+**Convention note:** UpstreamDrift's motion subspaces are angular-first six-vectors $[\omega; v]$ (for example `S_RX = [1, 0, 0, 0, 0, 0]`), and `jcalc` returns a zero-based degree-of-freedom index. Match that ordering and indexing before comparing a Jacobian column with this chapter's formulas.
+:::
