@@ -112,6 +112,12 @@ timestamp into the checksum, and `verify_checksum()` recomputes it ([L79-L143][c
 so the bias `h` from `compute_bias_forces` satisfies `M a + h = tau`. Drift and control split
 the acceleration `a`, not the torque.
 
+**Spatial Jacobian row order.** The declared order is `[angular; linear]` ([order][spatial-order]).
+Read at this pin, Drake returns rows 0-2 as angular and 3-5 as linear ([L607-L616][drake-jac]);
+OpenSim documents `[angular; linear]` and reports `spatial_jacobian_order: angular_linear`
+([L544-L548][os-jac], [L126-L129][os-caps]); JaxSim returns `angular = spatial[:3]` and
+`linear = spatial[3:]` after canonicalization ([L383-L388][jax-jac]).
+
 ### Where Implementations Deviate From the Declared Contract
 
 These were read in the engine sources; none was run unless the row says so.
@@ -383,7 +389,7 @@ due to applied `tau`, with the contract `a_drift + a_control = a_full`
 | **MuJoCo** | `mj_forward` with `ctrl`, `qfrc_applied`, `xfrc_applied` zeroed; returns `qacc` ([L611-L630][mj-drift], [L663-L685][mj-drift]) | **Yes**: docstring says active constraint and contact forces are included | **Yes** (run): joint damping is included | `a_full(tau) - a_drift`, where `a_full` applies `tau` as `qfrc_applied` with `ctrl` zeroed ([L632-L661][mj-drift]) |
 | **Drake** | `-M^-1 * bias`, bias from `CalcInverseDynamics` at zero acceleration with gravity as the only external force ([L621-L647][drake-drift]) | **No**: none appears in this path; contact acts only inside the simulator advance | **No** damping term is added in this path | `M^-1 tau` ([L649-L671][drake-drift]) |
 | **Pinocchio** | `aba(q, v, 0)` ([L579-L593][pin-drift]) | **No**: no contact model in this path; `compute_contact_forces` returns zeros unless samples are injected | Not read; no damping term appears | `aba(q, v, tau) - aba(q, v, 0)`, which is `M^-1 tau` ([L600-L621][pin-drift]) |
-| **OpenSim** | `-M^-1 * ID(q, u, 0)` with `InverseDynamicsSolver` ([L771-L788][os-drift], [L476-L483][os-bias]) | Not read | The solver "includes the model's own forces"; the capability docstring says drift "keeps the model's forces at the state's muscle activations" ([L97-L115][os-caps], [L503-L525][os-bias]) | `M^-1 tau` ([L790-L811][os-drift]) |
+| **OpenSim** | `-M^-1 * ID(q, u, 0)` with `InverseDynamicsSolver` ([L771-L788][os-drift], [L476-L483][os-bias]) | **Not separated**: the bias path does not isolate contact or constraint terms ([L518-L525][os-bias]) | **Passive forces yes**: the solver includes the model's own forces, which its docstring names as springs and passive muscle ([L477-L483][os-bias]); the drift docstring says activations are zeroed, but the code never changes `u` ([L774-L786][os-drift]); the capability docstring says drift "keeps the model's forces at the state's muscle activations" ([L97-L115][os-caps]) | `M^-1 tau` ([L790-L811][os-drift]) |
 | **MyoSuite** | `ctrl` zeroed, `sim.forward()`, returns `qacc`; `qfrc_applied` and `xfrc_applied` untouched ([L29-L45][myo-drift]) | **Yes**, same MuJoCo forward pass | Same as MuJoCo (read) | `M^-1 tau` with `tau` a generalized force `(n_v,)`, unrelated to the muscle `ctrl` ([L47-L60][myo-drift]) |
 | **Pendulum** | `-M^-1 (C v + g + d)` ([L243-L263][pend-dyn]) | N/A | **Yes**: viscous damping `d`, defaults 0.4 and 0.25 N·m·s/rad ([constants][pend-damp]) | `M^-1 tau` ([L265-L296][pend-dyn]) |
 | **Putting green** | Slope plus rolling friction acceleration ([L216-L220][putt-dyn]) | Rolling friction yes | Rolling friction | `tau / m` ([L222-L226][putt-dyn]) |
@@ -416,8 +422,15 @@ stronger than the implementation identity establishes.
 projector for any provider that satisfies
 [`ConstrainedEquationsOfMotionProvider`][constrained-proto] (`closure_jacobian(q)` of shape `(m, n)`
 and `closure_drift(q, v)` of shape `(m,)`). It is a separate API over *equations-of-motion providers*,
-not a method of `PhysicsEngine`: the MuJoCo engine above does not route through it. This page did not
-enumerate which providers implement the protocol.
+not a method of `PhysicsEngine`: the MuJoCo engine above does not route through it. At this pin the
+protocol is structural. The classes that define `closure_jacobian` are six in `loop_nullspace/`
+(`AdapterClosedLoopModel`, `PlanarGolferProvider`, `AdapterConstrainedProvider`, `ReorderedProvider`,
+`_StabilisedProvider`, `_Spatial`) ([adapter L150][constrained-adapter], [planar L232][constrained-planar],
+[provider L70 and L119][constrained-provider], [replay L233][constrained-replay], [spatial L96][constrained-spatial])
+and OpenSim's `OpenSimFullBodyParityAdapter` ([L376][os-parity]); Drake's `FullBodyDrakeModel` defines a
+combined `closure_jacobian_and_drift` instead ([L928][drake-full-body]). None of the engine classes in the
+method table above defines either method, and whether each class satisfies every other protocol member
+was not checked.
 
 **Not additive over trajectories.** The split is exact at a fixed state. Integrate three forked
 trajectories and the per-trajectory accelerations no longer sum to the base one
@@ -657,18 +670,12 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 
 ## Not Defined or Not Verified {#not-verified}
 
-- The lower-body model `SPEC.md` and the model inventory in
-  `src/engines/model_inventory.py` were not read for this page.
-- Drake and OpenSim spatial-Jacobian row order was not read; the suite convention is `[angular; linear]`
-  ([capabilities.py L28-L36][spatial-order]) and MuJoCo and Pinocchio were read to follow it.
-  JaxSim's Jacobian order was not verified at this pin.
-  No manifest profile declares `spatial_jacobian_order`, so the capabilities API answers
-  `translation_rotation` for all nine engines regardless of what their code returns
-  ([launcher.py L278][launcher-default]).
-- Whether OpenSim drift, or JaxSim drift on a model with collisions, includes contact or
-  constraint forces was not determined. The recorded JaxSim model has no collision geometry.
+- The lower-body model `SPEC.md` was not read. `src/engines/model_inventory.py` re-derives its package
+  list from `models.yaml` and `engine_capability_matrix.json` and runs smoke qualification; it declares
+  no drift or control semantics.
+- JaxSim drift on a model with collisions was not determined; the recorded JaxSim model has no collision
+  geometry.
 - No integrator is set in the Drake, OpenSim or MyoSuite engine code; the defaults belong to those libraries.
-- Which providers implement `ConstrainedEquationsOfMotionProvider` was not enumerated.
 - UpstreamDrift tile IDs for launching each engine were not read; the launcher's `--engine`
   routing that does exist is documented in [Launching an Engine From the CLI](#engine-launch).
 
@@ -712,6 +719,7 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [drake-load]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/drake_physics_engine.py#L138-L164
 [drake-step]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/drake_physics_engine.py#L212-L221
 [drake-state]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/drake_physics_engine.py#L279-L298
+[drake-jac]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/drake_physics_engine.py#L597-L617
 [drake-drift]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/drake_physics_engine.py#L621-L756
 [drake-caps]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/drake_physics_engine.py#L300-L320
 [pin-init]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/pinocchio/python/pinocchio_physics_engine.py#L68-L104
@@ -727,6 +735,7 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [os-load]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L145-L157
 [os-step]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L260-L278
 [os-control]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L350-L385
+[os-jac]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L527-L548
 [os-bias]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L476-L525
 [os-drift]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L771-L811
 [os-ztcf]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/opensim_physics_engine.py#L983-L1035
@@ -748,6 +757,7 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [putt-dt]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/putting_dynamics/solver.py#L90-L90
 [jax-dyn]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L390-L404
 [jax-bias]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L334-L336
+[jax-jac]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L369-L388
 [jax-forward]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/tests/cross_engine/test_jaxsim_forward_sim.py
 [jax-step]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L241-L259
 [jax-caps]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/jaxsim/jaxsim_backend.py#L450-L467
@@ -805,4 +815,11 @@ consume canonical-v2 trajectory samples and do not integrate a counterfactual ro
 [ztcf-mod]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/simulation_backends/ztcf_zvcf.py
 [constrained-mod]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/simulation_backends/constrained_ztcf_zvcf.py#L1-L108
 [constrained-proto]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/simulation_backends/protocol.py#L440-L457
+[constrained-adapter]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/loop_nullspace/adapter_derivatives.py#L150-L150
+[constrained-planar]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/loop_nullspace/planar_model.py#L232-L232
+[constrained-provider]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/loop_nullspace/provider.py#L70-L119
+[constrained-replay]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/loop_nullspace/replay.py#L233-L233
+[constrained-spatial]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/loop_nullspace/spatial_fixture.py#L96-L96
+[os-parity]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/opensim/python/full_body_parity.py#L376-L376
+[drake-full-body]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/engines/physics_engines/drake/python/full_body_model.py#L928-L928
 [superposition-mod]: https://github.com/D-sorganization/UpstreamDrift/blob/ca9d8887f2ed46de484b64615dd4a50148e07bd0/src/shared/python/simulation_backends/superposition.py#L1-L14
