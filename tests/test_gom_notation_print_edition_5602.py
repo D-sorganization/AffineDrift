@@ -62,7 +62,15 @@ def test_rotation_web_include_is_paired_with_a_print_note(stem: str) -> None:
     note = _note(_read(_print_path(stem)))
     # ``\boldsymbol{\phi}`` is written in math mode as ``$\boldsymbol{\phi}=\hat{n}\theta$``,
     # so the assertion stops at the macro rather than requiring a closing ``$``.
-    for canonical in (r"$\hat{n}$", r"$\theta$", r"$\boldsymbol{\phi}", "R_{sb}"):
+    for canonical in (
+        r"$\hat{n}$",
+        r"$\theta$",
+        r"$\boldsymbol{\phi}",
+        "R_{sb}",
+        "SLERP fraction",
+        "Euler roll angle",
+        "integrated exponential coordinate",
+    ):
         assert canonical in note
     assert "Notation reference" in note
 

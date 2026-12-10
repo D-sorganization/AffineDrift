@@ -174,6 +174,52 @@ def test_vol0_chapter_declares_local_overloads(path: Path, symbols: tuple[str, .
     assert "NOTATION.md" in note or "Notation reference" in note
 
 
+ROTATION_NOTE = GOM / "quarto" / "_includes" / "gom_rotation_notation_note.qmd"
+VOLUME2_NOTE = GOM / "quarto" / "_includes" / "gom_volume2_control_affine_notation_note.qmd"
+
+
+def test_rotation_note_declares_the_local_reuse_of_u_phi_and_xi() -> None:
+    """gom-a F2: the canonical table alone does not name the cross-chapter collisions.
+
+    ``u`` is a rotation vector, the SLERP fraction and a point-velocity field in
+    different chapters, ``\\varphi`` is both a roll angle and the rotation
+    vector, and ``\\xi`` is an integrated coordinate rather than the twist of
+    NOTATION.md.
+    """
+    note = _read(ROTATION_NOTE)
+    for token in ("SLERP fraction", "Euler roll angle", "integrated exponential coordinate"):
+        assert token in note
+
+
+def test_volume2_note_declares_input_columns_and_bias_names() -> None:
+    """gom-e F5/F6: ``G_j`` are the input columns and the bias has one name."""
+    note = _read(VOLUME2_NOTE)
+    for token in ("G_j=G(x)e_j", "gravity", "h(q,v)", r"h_{\mathrm{dyn}}", "b_y"):
+        assert token in note
+    assert "gom_volume2_control_affine_notation_note.qmd" in _read(GOM / "quarto" / "volume2.qmd")
+
+
+def test_ch12_adjoint_declares_fixed_integration_times() -> None:
+    """gom-b F6: the terminal loss fixes the times, not the endpoint states."""
+    text = _read(GOM / "quarto" / "vol0_ch12_machine_learning.qmd")
+    assert "fixed integration times" in text
+    assert "fixed endpoints" not in text
+
+
+def test_ch03_pendulum_damping_has_one_symbol_and_one_unit() -> None:
+    """gom-c F12: the upper-block pendulum uses the same damping as its rows."""
+    text = _read(GOM / "quarto" / "ch03_superposition.qmd")
+    assert r"-c_\tau/I" in text
+    assert r"-d/I" not in text
+
+
+def test_ch02_impulse_response_uses_the_causal_kernel_interval() -> None:
+    """gom-c F14: an impulse at 0.25 s observed at 0.5 s is ``Phi(0.5,0.25)``."""
+    text = _read(GOM / "quarto" / "ch02_variational.qmd")
+    assert r"\Phi(0.5,0.25)BJ_\tau=\Phi(0.25,0)BJ_\tau" in text
+    assert "by time invariance" in text
+
+
 def test_5602_fragment_claims_only_paths_the_slice_rewrote() -> None:
     r"""Every path in the change fragment must be an artifact this slice edited.
 
