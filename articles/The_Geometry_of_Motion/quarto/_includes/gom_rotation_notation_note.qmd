@@ -7,6 +7,9 @@ unit axis $\hat{n}$ or $s$, angle $\theta$, rotation vector
 $\boldsymbol{\phi}=\hat{n}\,\theta$, frames $\{s\}$ and $\{b\}$ with
 $R_{sb}$ mapping $b$-components to $s$-components. This chapter may retain
 historical local names ($a$, $\alpha$, $u$ for a rotation vector, and similar);
-read them through that table and do not reuse $u$ as both a rotation vector and a
-control input in the same section.
+read them through that table. The same letters keep local meanings: $u$ is also
+the SLERP fraction and a point-velocity field, $\varphi$ is the Euler roll angle
+as well as the rotation vector, and $\xi$ is the integrated exponential coordinate
+rather than the twist of the Notation reference. Do not reuse $u$ as
+both a rotation vector and a control input in the same section.
 :::
