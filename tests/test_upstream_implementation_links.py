@@ -36,6 +36,15 @@ def test_ledger_bridges_pog_ch16_ch29_and_ch30() -> None:
 
 
 @pytest.mark.unit
+def test_ledger_bridges_pog_ch18_inverse_dynamics() -> None:
+    document = bridge.load_ledger(LEDGER)
+    entries = {entry["id"]: entry for entry in document["bridges"]}
+    entry = entries["pog-ch18-inverse-dynamics"]
+    assert entry["chapter"].endswith("ch18_inverse_dynamics_parallel.qmd")
+    assert any(path.endswith("rigid_body_dynamics/rnea.py") for path in entry["paths"])
+
+
+@pytest.mark.unit
 def test_ledger_bridges_gom_foundational_chapters() -> None:
     document = bridge.load_ledger(LEDGER)
     ids = {entry["id"] for entry in document["bridges"]}
