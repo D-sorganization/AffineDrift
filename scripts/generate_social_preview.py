@@ -20,10 +20,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.axes import Axes  # noqa: E402
-from PIL import Image  # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402 -- reason: Agg backend selected above
+import numpy as np  # noqa: E402 -- reason: Agg backend selected above
+from matplotlib.axes import Axes  # noqa: E402 -- reason: Agg backend selected above
+from PIL import Image  # noqa: E402 -- reason: Agg backend selected above
 
 logger = logging.getLogger(__name__)
 
