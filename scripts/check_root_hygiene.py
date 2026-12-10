@@ -97,6 +97,7 @@ ALLOWED_TRACKED_ROOT_DIRECTORIES: frozenset[str] = frozenset(
         "_templates",
         "articles",
         "assessments",
+        "assets",
         "benchmarks",
         "books",
         "changes",
