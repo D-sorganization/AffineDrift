@@ -4,9 +4,15 @@ These examples verify derivations, not empirical golfer parameters. Source and
 rendered-chapter reconciliation remain separate acceptance criteria.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy.optimize import linprog
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CH16_QMD = REPO_ROOT / "articles/The_Physics_of_Golf/quarto/ch16_muscle_to_joint_torques.qmd"
+CH16_TEX = REPO_ROOT / "articles/The_Physics_of_Golf/chapters/ch16_muscle_to_joint_torques.tex"
 
 
 def test_point_force_and_length_derivative_give_same_signed_torque() -> None:
@@ -135,3 +141,16 @@ def test_synergist_exercise_has_a_bounded_family_and_a_capacity_limit() -> None:
     np.testing.assert_allclose(at_capacity.x, [1000, 1000])
     impossible = linprog([1, 0], A_eq=moment_arms, b_eq=[61], bounds=bounds)
     assert impossible.status == 2
+
+
+@pytest.mark.parametrize("path", [CH16_QMD, CH16_TEX], ids=lambda p: p.suffix)
+def test_ch16_does_not_hardcode_the_verification_check_count(path: Path) -> None:
+    """pog-b F8 (#5601): a literal check count goes stale when checks are added.
+
+    Precondition: this file is the accompanying verification module the chapter
+    names. Postcondition: neither edition states a numeric count of its checks,
+    so adding a check here never silently falsifies the chapter text.
+    """
+    text = path.read_text(encoding="utf-8")
+    assert "nine independent" not in text.lower()
+    assert "independent checks in the accompanying verification module" in text
