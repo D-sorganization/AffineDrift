@@ -1,3 +1,5 @@
+![AffineDrift](assets/branding/banner.png)
+
 # AffineDrift
 
 [![CI Standard](https://github.com/D-sorganization/AffineDrift/actions/workflows/ci-standard.yml/badge.svg)](https://github.com/D-sorganization/AffineDrift/actions/workflows/ci-standard.yml)
