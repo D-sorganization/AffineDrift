@@ -257,15 +257,14 @@ For independent joint coordinates $\bm q$ in a nonsingular chart, consider a fix
 
 
 $$
-M(\bm q)\ddot{\bm q}+\bm c(\bm q,\dot{\bm q})
-+\nabla_{\bm q}\bigl(V_g(\bm q)+U(\bm q)\bigr)
-=B(\bm q)\bm\tau-D(\bm q)\dot{\bm q}+J_c^T\bm\lambda.
+M(\bm q)\ddot{\bm q}+\bm h(\bm q,\dot{\bm q})
+=B(\bm q)\bm u-D(\bm q)\dot{\bm q}+J_c^T\bm\lambda.
 $$
-Here $M$ is the coupled mass matrix; $\bm c$ contains velocity-dependent inertial terms; $V_g$ and $U$ are gravitational and passive elastic potentials; $B\bm\tau$ is the generalized active load; and $D$ is a positive semidefinite damping matrix. The contact multiplier $\bm\lambda$ and acceleration must satisfy the constraint equations together. Applied club, ground or apparatus loads belong in the appropriate generalized-force terms if they are not already represented by included bodies and contacts. Do not count them twice.
+Here $M$ is the coupled mass matrix; $\bm h$ collects the velocity-dependent inertial terms together with the gradients of $V_g$ and $U$; $V_g$ and $U$ are gravitational and passive elastic potentials; $B\bm u$ is the generalized active load; and $D$ is a positive semidefinite damping matrix. The contact multiplier $\bm\lambda$ and acceleration must satisfy the constraint equations together. Applied club, ground or apparatus loads belong in the appropriate generalized-force terms if they are not already represented by included bodies and contacts. Do not count them twice.
 
 The equation makes an important connection visible. Changing a hip or arm torque can change spinal acceleration through $M^{-1}$, even if no spine torque changes. Changing posture also changes inertia, moment arms, gravity, passive forces and contact geometry. A collection of uncoupled scalar springs cannot represent all those effects. Conversely, including a coupled mass matrix does not identify the individual muscles that generated a measured resultant.
 
-For quaternion or other redundant orientation coordinates, write $\dot{\bm q}=N(\bm q)\bm v$ and formulate dynamics in generalized velocity $\bm v$. One must then use the corresponding force and energy gradients rather than silently identifying $\bm v$ with $\dot{\bm q}$. For contact impacts, lift-off or slip, the active equations and possibly the state reset change. A smooth equation applies within its stated mode.
+For quaternion or other redundant orientation coordinates, write $\dot{\bm q}=N(\bm q)\bm v$ (here $N$ is the coordinate-rate map, not a null-space basis) and formulate dynamics in generalized velocity $\bm v$. One must then use the corresponding force and energy gradients rather than silently identifying $\bm v$ with $\dot{\bm q}$. For contact impacts, lift-off or slip, the active equations and possibly the state reset change. A smooth equation applies within its stated mode.
 
 ### Inverse Dynamics and Internal Load Sharing
 Choose a cut through the model and declare which tissues cross it. Measured motion, inertia and external loads can constrain the resultant wrench required across that cut. A simplified axial balance illustrates the remaining ambiguity:
@@ -450,10 +449,9 @@ $$
 \dot{\bm x}=
 \underbrace{\begin{bmatrix}
 \bm v\\
-M^{-1}(-\bm c-\nabla V-D\bm v)
+M^{-1}(-\bm h-D\bm v)
 \end{bmatrix}}_{\bm f(\bm x)}
-+\underbrace{\begin{bmatrix}0\\M^{-1}B\end{bmatrix}}_{G(\bm x)}\bm\tau,
-\qquad V=V_g+U.
++\underbrace{\begin{bmatrix}0\\M^{-1}B\end{bmatrix}}_{G(\bm x)}\bm u.
 $$
 The drift is a state-velocity field. A torque expression alone has the wrong units and omits both the kinematic component and the inverse inertia. In a constrained mode, eliminate or solve the contact reaction consistently for both drift and controlled dynamics; simply deleting $J_c^T\bm\lambda$ changes the physical problem.
 
@@ -533,7 +531,7 @@ The muscle-force model in [the muscle-force chapter](ch17_muscle_force_generatio
 
 1. **Pressure and Subsystems.** A uniform $5\,\mathrm{kPa}$ pressure acts on a planar projected area $0.10\,\mathrm{m^2}$. Calculate that surface's force contribution. Explain why the net force on the complete closed surface is zero and why neither result alone gives a $500\,\mathrm N$ reduction in lumbar compression.
 
-1. **Coupled Acceleration.** At an instant in a two-rotation model, take $M=\left[\begin{smallmatrix}2&1\\1&2\end{smallmatrix}\right]\,\mathrm{kg\,m^2}$, zero other generalized loads, and applied torque $\bm\tau=(1,0)^T\,\mathrm{N\,m}$. Find both accelerations. Explain why a zero second torque does not imply zero second acceleration, and state how fixed contact constraints would alter the calculation.
+1. **Coupled Acceleration.** At an instant in a two-rotation model, take $M=\left[\begin{smallmatrix}2&1\\1&2\end{smallmatrix}\right]\,\mathrm{kg\,m^2}$, zero other generalized loads, and applied torque $\bm u=(1,0)^T\,\mathrm{N\,m}$. Find both accelerations. Explain why a zero second torque does not imply zero second acceleration, and state how fixed contact constraints would alter the calculation.
 
 1. **Peak Definitions and Injury Claims.** Two normalized compression histories at three common times are $(2,6,2)$ and $(2,2,6)$ body weights. Compare the peak of their mean history with the mean of their individual peaks. Explain what additional evidence would be required to turn either number into a claim about an injurious phase.
 
