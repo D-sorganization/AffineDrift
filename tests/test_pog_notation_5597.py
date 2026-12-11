@@ -68,7 +68,7 @@ def test_ch25_reserves_uppercase_g_for_input_map(path: Path) -> None:
 
 def test_notation_documents_pog_part_i_table() -> None:
     text = NOTATION.read_text(encoding="utf-8")
-    assert "Physics of Golf Part I Multibody Symbols" in text
+    assert "Physics of Golf Multibody Symbols" in text
     rows = (
         [cell.strip() for cell in line.split("|")]
         for line in text.splitlines()
