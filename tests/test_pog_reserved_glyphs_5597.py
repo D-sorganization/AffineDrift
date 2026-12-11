@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from scripts.check_notation import BANNED, scan
+from src.core.constants import GRAVITY_M_S2
+from src.tools.code_quality.pattern_checker import check_magic_numbers
 from src.tools.notation_symbol_registry import SYMBOL_REGISTRY_PATH, load_symbol_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +51,7 @@ def test_gravity_acceleration_is_g_0_not_bare_g(path: Path) -> None:
     """NOTATION.md reserves lowercase g for the gravity generalized force."""
     text = path.read_text(encoding="utf-8")
     assert r"\bm{g}_0" in text
-    assert r"g_0=9.81" in text
+    assert f"g_0={GRAVITY_M_S2}" in text
     assert BARE_GRAVITY_ACCELERATION.search(text) is None
 
 
@@ -79,6 +81,17 @@ def test_gate_flags_com_distance_written_as_c_i(tmp_path: Path) -> None:
     findings = scan(tmp_path)
     assert len(findings) == 1
     assert "COM distance" in str(findings[0]["rule"])
+
+
+def test_this_file_passes_the_magic_number_gate() -> None:
+    """Static checks (code_quality_check) must pass on this file.
+
+    Regression for PR #6037: a raw gravity literal inside a document-text
+    assertion was flagged as a magic number.
+    """
+    path = Path(__file__)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert check_magic_numbers(lines, path) == []
 
 
 def test_notation_documents_the_glyph_rules() -> None:
