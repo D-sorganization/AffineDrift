@@ -144,6 +144,14 @@ def test_volume2_print_intro_carries_the_control_affine_notation_note() -> None:
     input-column, diffusion and bias symbols, so neither edition hides a reuse.
     """
     note = _note(_read(VOLUME_II_INTRO))
-    for canonical in (r"G_j=G(x)e_j", r"\sigma_j", r"h_{\mathrm{dyn}}", "b_y", r"g(q)"):
+    for canonical in (
+        r"G_j=G(x)e_j",
+        r"\sigma_j",
+        r"h_{\mathrm{dyn}}",
+        "b_y",
+        r"g(q)",
+        r"h(q,v)=c(q,v)+g(q)",
+        "Christoffel",
+    ):
         assert canonical in note
     assert "Notation reference" in note
