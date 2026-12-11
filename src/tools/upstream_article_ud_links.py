@@ -11,25 +11,29 @@ from typing import Any
 
 from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
 
-SCHEMA = "affinedrift/upstream-article-link-pins/v1"
-FLOATING_MAIN = re.compile(
-    r"github\.com/D-sorganization/UpstreamDrift/(?:tree|blob)/main\b", re.IGNORECASE
-)
+SCHEMA = "affinedrift/upstream-article-link-pins/v2"
 LINK_PATTERN = re.compile(
-    r"github\.com/D-sorganization/UpstreamDrift/(?:tree|blob|commit)/([0-9a-fA-F]{7,40})\b"
+    r"github\.com/D-sorganization/UpstreamDrift/(?:tree|blob|commit)/([^/\s\)\]\}\"'<>`]+)"
 )
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+ABBREVIATED_SHA = re.compile(r"^[0-9a-f]{7,39}$")
 SCAN_SUFFIXES = (".qmd", ".md")
+DEFAULT_SCAN_ROOTS = ("articles",)
+_REF_TERMINATORS = re.compile(r"[#?]")
+_TRAILING_PUNCTUATION = ".,;:"
 
 
 def load_contract(path: Path) -> dict[str, Any]:
     """Load and validate the article link pin contract."""
-    document = json.loads(path.read_text(encoding="utf-8"))
+    document: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     if document.get("schema_version") != SCHEMA:
         raise ValueError(f"unexpected schema_version: {document.get('schema_version')}")
     governed = document.get("governed_sources")
     if not isinstance(governed, list) or not governed:
         raise ValueError("governed_sources must be a non-empty list")
+    scan_roots = document.get("unpinned_scan_roots")
+    if not isinstance(scan_roots, list) or not scan_roots:
+        raise ValueError("unpinned_scan_roots must be a non-empty list")
     return document
 
 
@@ -49,45 +53,54 @@ def _line_number(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
 
-def find_floating_main_links(root: Path, scan_roots: Sequence[str]) -> list[str]:
-    """Return violations for UpstreamDrift links that use the moving ``main`` ref."""
+def _ref_of(match: re.Match[str]) -> str:
+    """Return the commit ref of a matched UpstreamDrift link without fragment or punctuation."""
+    ref = _REF_TERMINATORS.split(match.group(1), maxsplit=1)[0]
+    return ref.rstrip(_TRAILING_PUNCTUATION)
+
+
+def _permalink_findings(text: str, label: str) -> list[str]:
+    """Flag every UpstreamDrift tree/blob/commit link that is not a full commit SHA."""
+    findings: list[str] = []
+    for match in LINK_PATTERN.finditer(text):
+        ref = _ref_of(match)
+        line = _line_number(text, match.start())
+        if FULL_SHA.fullmatch(ref.lower()):
+            continue
+        if ABBREVIATED_SHA.fullmatch(ref.lower()):
+            findings.append(f"{label}:{line}: abbreviated UpstreamDrift pin {ref.lower()}")
+        else:
+            findings.append(
+                f"{label}:{line}: unpinned UpstreamDrift ref {ref!r} (use a full commit SHA)"
+            )
+    return findings
+
+
+def find_unpinned_links(root: Path, scan_roots: Sequence[str]) -> list[str]:
+    """Return violations for UpstreamDrift permalinks that use a moving ref."""
     findings: list[str] = []
     for path in _iter_scan_files(root, scan_roots):
-        text = path.read_text(encoding="utf-8")
-        label = str(path.relative_to(root))
-        for match in FLOATING_MAIN.finditer(text):
-            line = _line_number(text, match.start())
-            findings.append(f"{label}:{line}: floating UpstreamDrift/main link")
+        findings.extend(
+            _permalink_findings(path.read_text(encoding="utf-8"), str(path.relative_to(root)))
+        )
     return findings
 
 
 def verify_governed_source(root: Path, entry: dict[str, Any]) -> list[str]:
-    """Check one governed article for floating ``main`` refs and abbreviated SHAs."""
-    findings: list[str] = []
+    """Check one governed source for moving refs and abbreviated SHAs."""
     rel = str(entry["path"])
     path = root / rel
     source_id = str(entry.get("id", rel))
     if not path.is_file():
-        findings.append(f"{source_id}: missing governed source {rel}")
-        return findings
-
-    text = path.read_text(encoding="utf-8")
-    for match in FLOATING_MAIN.finditer(text):
-        line = _line_number(text, match.start())
-        findings.append(f"{rel}:{line}: floating UpstreamDrift/main link")
-    for match in LINK_PATTERN.finditer(text):
-        found = match.group(1).lower()
-        line = _line_number(text, match.start())
-        if len(found) != 40:
-            findings.append(f"{rel}:{line}: abbreviated UpstreamDrift pin {found}")
-    return findings
+        return [f"{source_id}: missing governed source {rel}"]
+    return _permalink_findings(path.read_text(encoding="utf-8"), rel)
 
 
 def verify_contract(document: dict[str, Any], root: Path) -> list[str]:
-    """Verify floating-main scan and every governed source entry."""
+    """Verify the unpinned-ref scan and every governed source entry."""
     findings: list[str] = []
-    scan_roots = list(document.get("floating_main_scan_roots") or ["articles"])
-    findings.extend(find_floating_main_links(root, scan_roots))
+    scan_roots = list(document.get("unpinned_scan_roots") or DEFAULT_SCAN_ROOTS)
+    findings.extend(find_unpinned_links(root, scan_roots))
     for entry in document["governed_sources"]:
         findings.extend(verify_governed_source(root, entry))
     return findings

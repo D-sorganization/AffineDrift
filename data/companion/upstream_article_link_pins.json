@@ -1,7 +1,14 @@
 {
-  "schema_version": "affinedrift/upstream-article-link-pins/v1",
+  "schema_version": "affinedrift/upstream-article-link-pins/v2",
   "provider": "https://github.com/D-sorganization/UpstreamDrift",
-  "floating_main_scan_roots": ["articles"],
+  "unpinned_scan_roots": [
+    "articles",
+    "books",
+    "models",
+    "pages",
+    "repositories",
+    "resources"
+  ],
   "governed_sources": [
     {
       "id": "proximal-distal-energy-transfer",
