@@ -150,10 +150,10 @@ function solve(a, b) {
 }
 
 /** Mirrors GolfModel.drift_acceleration: qdd with zero applied torque. */
-function driftAcceleration(model, q, qd) {
+function driftAcceleration(model, q, qd, gravity = GRAVITY_M_S2) {
   const coriolis = matVec(christoffelCoriolis(p => rigidMassMatrix(model, p), q, qd), qd);
-  const gravity = gravityTorque(model, q);
-  const bias = coriolis.map((value, i) => value + gravity[i]);
+  const gravityLoad = gravityTorque(model, q, gravity);
+  const bias = coriolis.map((value, i) => value + gravityLoad[i]);
   return solve(rigidMassMatrix(model, q), bias).map(value => -value);
 }
 
@@ -216,9 +216,9 @@ function rk4(model, acceleration, q0, qd0, duration, steps) {
   return out;
 }
 
-/** Mirrors GolfModel.ztcf_trajectory. */
-function ztcfTrajectory(model, q0, qd0, duration, steps) {
-  return rk4(model, (q, qd) => driftAcceleration(model, q, qd), q0, qd0, duration, steps);
+/** Mirrors GolfModel.ztcf_trajectory (gravity defaults to the retained load). */
+function ztcfTrajectory(model, q0, qd0, duration, steps, gravity = GRAVITY_M_S2) {
+  return rk4(model, (q, qd) => driftAcceleration(model, q, qd, gravity), q0, qd0, duration, steps);
 }
 
 /** Mirrors ztcf_explorer.py::actual_trajectory. */

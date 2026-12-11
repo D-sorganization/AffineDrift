@@ -104,6 +104,16 @@ describe('ZTCF explorer contracts', () => {
     expect(run.difference.clubheadSpeed).toBe(0);
   });
 
+  test('zero gravity from rest leaves the counterfactual at rest', () => {
+    const q0 = [0.3, -0.7, 1.1];
+    const samples = ZE.ztcfTrajectory(model, q0, [0, 0, 0], 0.2, 50, 0);
+    for (const sample of samples) {
+      expectClose(sample.q, q0, {abs: 1e-15, rel: 0}, 'q');
+      expectClose(sample.qd, [0, 0, 0], {abs: 1e-15, rel: 0}, 'qd');
+      expect(sample.speed).toBe(0);
+    }
+  });
+
   test('the branch starts from the actual state at the intervention', () => {
     const {q0, qd0, torque, horizon, steps} = ZE.DEFAULTS;
     const run = ZE.explore(model, q0, qd0, torque, horizon, steps, 80);
