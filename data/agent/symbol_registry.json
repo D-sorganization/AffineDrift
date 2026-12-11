@@ -157,6 +157,144 @@
       "source_anchor": "/pages/notation.html#drift-and-control",
       "notation_heading": "drift-and-control",
       "notation_witness": "declared frozen parameters"
+    },
+    {
+      "id": "state-x",
+      "symbol": "x",
+      "tex": "x",
+      "shape": "vector",
+      "meaning": "Modeled state of the declared effective plant; for a mechanical model, the generalized coordinates and their velocities.",
+      "frame": "model coordinates",
+      "source_anchor": "/pages/notation.html#equation-symbol-definitions",
+      "notation_witness": "Modeled state of the declared effective plant"
+    },
+    {
+      "id": "generalized-coords-q",
+      "symbol": "q",
+      "tex": "q",
+      "shape": "vector",
+      "meaning": "Joint or body coordinates in the mechanical state.",
+      "unit": "rad or m",
+      "frame": "joint/body",
+      "source_anchor": "/pages/notation.html#term-zvcf",
+      "notation_heading": "term-zvcf",
+      "notation_witness": "Joint or body coordinates in the mechanical state"
+    },
+    {
+      "id": "generalized-velocity-qdot",
+      "symbol": "qdot",
+      "tex": "\\dot q",
+      "shape": "vector",
+      "meaning": "Time derivative of the generalized coordinates.",
+      "unit": "rad/s or m/s",
+      "frame": "joint/body",
+      "source_anchor": "/pages/notation.html#term-zvcf",
+      "notation_heading": "term-zvcf",
+      "notation_witness": "Time derivative of the generalized coordinates"
+    },
+    {
+      "id": "auxiliary-state-z",
+      "symbol": "z",
+      "tex": "z",
+      "shape": "vector",
+      "meaning": "Declared auxiliary coordinates or frozen strategy variables in the effective plant.",
+      "unit": "model-specific",
+      "frame": "model-defined",
+      "source_anchor": "/pages/notation.html#term-zvcf",
+      "notation_heading": "term-zvcf",
+      "notation_witness": "Declared auxiliary coordinates or frozen strategy variables"
+    },
+    {
+      "id": "generalized-control-tau",
+      "symbol": "tau",
+      "tex": "\\tau",
+      "shape": "vector",
+      "meaning": "Applied generalized force or torque in the ZVCF evaluation protocol.",
+      "unit": "N or N·m",
+      "frame": "generalized",
+      "source_anchor": "/pages/notation.html#term-zvcf",
+      "notation_heading": "term-zvcf",
+      "notation_witness": "Applied generalized force or torque in the ZVCF evaluation protocol"
+    },
+    {
+      "id": "drift-accel-ad",
+      "symbol": "ad",
+      "tex": "a_d",
+      "shape": "vector",
+      "meaning": "Drift contribution in the task or acceleration space used in the DCR.",
+      "unit": "m/s² or rad/s²",
+      "frame": "task or state",
+      "source_anchor": "/pages/notation.html#term-dcr",
+      "notation_heading": "term-dcr",
+      "notation_witness": "Drift contribution in the task or acceleration space used in the DCR"
+    },
+    {
+      "id": "actuation-accel-ba",
+      "symbol": "Ba",
+      "tex": "B_a",
+      "shape": "matrix",
+      "meaning": "Control block mapping admissible inputs to acceleration in the DCR.",
+      "unit": "per input",
+      "frame": "task or state",
+      "source_anchor": "/pages/notation.html#term-dcr",
+      "notation_heading": "term-dcr",
+      "notation_witness": "Control block mapping admissible inputs to acceleration in the DCR"
+    },
+    {
+      "id": "dcr-weighting-w",
+      "symbol": "W",
+      "tex": "W",
+      "shape": "matrix",
+      "meaning": "Declared scaling or metric for DCR norms.",
+      "frame": "task",
+      "sign": "PSD",
+      "source_anchor": "/pages/notation.html#term-dcr",
+      "notation_heading": "term-dcr",
+      "notation_witness": "Declared scaling or metric for DCR norms"
+    },
+    {
+      "id": "admissible-control-uset",
+      "symbol": "Uset",
+      "tex": "\\mathcal U(x)",
+      "shape": "set",
+      "meaning": "Set of admissible control vectors at state x for the DCR supremum.",
+      "frame": "control",
+      "source_anchor": "/pages/notation.html#term-dcr",
+      "notation_heading": "term-dcr",
+      "notation_witness": "Set of admissible control vectors at state $x$ for the DCR supremum"
+    },
+    {
+      "id": "dcr-regularizer-eps",
+      "symbol": "eps",
+      "tex": "\\varepsilon",
+      "shape": "scalar",
+      "meaning": "Regularizer preventing division by zero in the DCR denominator.",
+      "unit": "same as denominator",
+      "sign": ">0",
+      "source_anchor": "/pages/notation.html#term-dcr",
+      "notation_heading": "term-dcr",
+      "notation_witness": "Regularizer preventing division by zero in the DCR denominator"
+    },
+    {
+      "id": "velocity-v",
+      "symbol": "v",
+      "tex": "v",
+      "shape": "vector",
+      "meaning": "Linear velocity vector (bold or bar notation in prose tables).",
+      "unit": "m/s",
+      "frame": "stated frame",
+      "source_anchor": "/pages/notation.html#vectors--tensors",
+      "notation_witness": "Linear velocity vector"
+    },
+    {
+      "id": "lambda-lam",
+      "symbol": "lam",
+      "tex": "\\lambda",
+      "shape": "scalar or vector",
+      "meaning": "Eigenvalue or Lagrange multiplier depending on context.",
+      "unit": "context",
+      "source_anchor": "/pages/notation.html#vectors--tensors",
+      "notation_witness": "Eigenvalue or Lagrange multiplier depending on context"
     }
   ]
 }
