@@ -256,13 +256,20 @@ class GolfModel:
         return float(np.linalg.norm(velocity))
 
     def ztcf_trajectory(
-        self, q0: Array, qd0: Array, duration: float, steps: int
+        self,
+        q0: Array,
+        qd0: Array,
+        duration: float,
+        steps: int,
+        gravity: float = GRAVITY_M_S2,
     ) -> list[tuple[float, Array, Array, float]]:
         """Integrate the zero-torque counterfactual: ``u = 0`` from a given state.
 
-        Returns ``(t, q, qdot, clubhead_speed)`` sampled at each step. Fixed-step
-        RK4. Step refinement and energy checks are needed to assess error;
-        smoothness alone does not justify a particular fixed step size.
+        ``gravity`` scales the retained gravitational load, so ``gravity=0`` is
+        the zero-gravity branch of the same intervention. Returns
+        ``(t, q, qdot, clubhead_speed)`` sampled at each step. Fixed-step RK4.
+        Step refinement and energy checks are needed to assess error; smoothness
+        alone does not justify a particular fixed step size.
         """
         q = np.asarray(q0, dtype=float).copy()
         qd = np.asarray(qd0, dtype=float).copy()
@@ -271,7 +278,7 @@ class GolfModel:
         def derivative(state: Array) -> Array:
             """State derivative of the unforced system, ``[qdot, qddot]``."""
             pos, vel = state[:3], state[3:]
-            return np.concatenate([vel, self.drift_acceleration(pos, vel)])
+            return np.concatenate([vel, self.drift_acceleration(pos, vel, gravity)])
 
         state = np.concatenate([q, qd])
         out: list[tuple[float, Array, Array, float]] = [
@@ -302,6 +309,15 @@ class GolfModel:
         _, modal = self.shaft_blocks(np.zeros(3), samples)
         stiffness: Array = np.diag(np.diag(modal) * np.square(self.modal_frequencies))
         return stiffness
+
+    def modal_potential_energy(self, eta: Array, samples: int = 4001) -> float:
+        """Elastic preload stored in the flexible shaft at modal deflections ``eta``.
+
+        Returns ``eta' K eta / 2`` for the modal stiffness ``K``, so the gradient
+        is the modal spring force and zero deflection stores no energy.
+        """
+        eta = np.asarray(eta, dtype=float)
+        return float(0.5 * eta @ self.modal_stiffness(samples) @ eta)
 
 
 SEGMENTS = GolfModel()
