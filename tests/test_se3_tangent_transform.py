@@ -50,12 +50,22 @@ def test_hat_has_the_se3_structure() -> None:
         np.zeros((3, 3)),
         np.eye(4),
         np.full((4, 4), np.nan),
-        np.array([[0.0, -1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]),
+        np.diag([1.0, 0.0, 0.0, 0.0]),
     ],
 )
 def test_vee_rejects_matrices_outside_se3(matrix: np.ndarray) -> None:
     with pytest.raises(ValueError):
         se3_vee(matrix)
+
+
+def test_vee_accepts_conjugated_elements_with_rounding() -> None:
+    rng = np.random.default_rng(5190)
+    transform = _random_se3(rng)
+    twist = rng.normal(size=TWIST_SIZE)
+    conjugated = transform @ se3_hat(twist) @ np.linalg.inv(transform)
+    np.testing.assert_allclose(
+        se3_vee(conjugated), adjoint(transform) @ twist, rtol=0.0, atol=1e-10
+    )
 
 
 def test_ad_matrix_matches_the_matrix_commutator() -> None:

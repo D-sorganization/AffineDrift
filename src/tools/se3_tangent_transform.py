@@ -21,6 +21,8 @@ type Mat6 = NDArray[np.float64]
 
 TWIST_SIZE = 6
 HOMOGENEOUS_SIZE = 4
+# Contract tolerance for "M is in se(3)" at the se3_vee boundary (#5186).
+SE3_ALGEBRA_TOL = 1.0e-10
 
 
 def _finite_twist(twist: Vec6) -> Vec6:
@@ -40,18 +42,18 @@ def se3_hat(twist: Vec6) -> Mat4:
     return matrix
 
 
-def se3_vee(matrix: Mat4) -> Vec6:
+def se3_vee(matrix: Mat4, tol: float = SE3_ALGEBRA_TOL) -> Vec6:
     """Map ``se(3)`` to an angular-first twist ``(omega, v)``.
 
     Pre: ``matrix`` is finite with a zero last row and a skew-symmetric
-    rotational block; otherwise ``ValueError``.
+    rotational block to within ``tol``; otherwise ``ValueError``.
     """
     value = np.asarray(matrix, dtype=np.float64)
     if value.shape != (HOMOGENEOUS_SIZE, HOMOGENEOUS_SIZE) or not np.isfinite(value).all():
         raise ValueError("matrix must be a finite 4 by 4 matrix")
-    if not np.allclose(value[3], 0.0, rtol=0.0, atol=0.0):
+    if not np.allclose(value[3], 0.0, rtol=0.0, atol=tol):
         raise ValueError("se(3) matrix must have a zero last row")
-    if not np.allclose(value[:3, :3] + value[:3, :3].T, 0.0, rtol=0.0, atol=0.0):
+    if not np.allclose(value[:3, :3] + value[:3, :3].T, 0.0, rtol=0.0, atol=tol):
         raise ValueError("rotational block must be skew symmetric")
     return cast(Vec6, np.r_[so3_vee(value[:3, :3]), value[:3, 3]])
 
@@ -59,7 +61,7 @@ def se3_vee(matrix: Mat4) -> Vec6:
 def se3_ad_matrix(twist: Vec6) -> Mat6:
     """Return the Lie bracket matrix ``ad_xi`` for an angular-first twist.
 
-    ``ad_xi`` is block upper triangular for ``(omega, v)``::
+    ``ad_xi`` is block lower triangular for ``(omega, v)``::
 
         ad_xi = [[hat(omega), 0], [hat(v), hat(omega)]]
 
