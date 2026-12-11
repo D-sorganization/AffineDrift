@@ -248,6 +248,18 @@ def test_engine_names_use_the_manifest_name_not_the_id(
 
 
 @pytest.mark.unit
+def test_engines_page_pins_support_tiers_to_the_source_commit(
+    manifest_data: dict[str, object],
+) -> None:
+    """#5601: the support-tier link must name the commit the page was generated from."""
+    page = CatalogGenerator(manifest_data).generate_engines()
+    source = cast(dict[str, str], manifest_data["source"])
+
+    assert f"UpstreamDrift/blob/{source['commit']}/docs/engines/support_tiers.md" in page
+    assert "UpstreamDrift/blob/main/" not in page
+
+
+@pytest.mark.unit
 def test_committed_catalog_matches_source_manifest() -> None:
     """Ensure the committed catalog in models/programming does not drift from source."""
     from scripts.generate_programming_catalog import build_generator, resolve_source

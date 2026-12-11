@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 _PROGRAM_ANCHOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _program_anchor(pid: object) -> str:
@@ -397,6 +398,11 @@ categories:
             "python -m scripts.companion_workflows execute "
             "--workflow-id installation-verification"
         )
+        commit = str(self._source.get("commit", ""))
+        if _COMMIT_SHA_RE.fullmatch(commit) is None:
+            raise CatalogGeneratorError(
+                "manifest source.commit must be a full 40-hex SHA to pin provider links"
+            )
 
         return f"""---
 title: "Engines and Runtime Support"
@@ -436,7 +442,7 @@ listed below, and is `\u2014` where that contract covers no claim for the engine
 ### Support Tier Definitions
 
 Aligned with UpstreamDrift
-[engine support tiers](https://github.com/D-sorganization/UpstreamDrift/blob/main/docs/engines/support_tiers.md):
+[engine support tiers](https://github.com/D-sorganization/UpstreamDrift/blob/{commit}/docs/engines/support_tiers.md):
 
 - **Supported:** MuJoCo. Required pull-request CI in `ci-standard.yml` (Ubuntu runners).
 - **Extended:** Drake and Pinocchio. Nightly cross-engine validation plus targeted local runs.
