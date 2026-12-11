@@ -1,13 +1,10 @@
 name: CI Standard
 # Refreshed to verify path resolution
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
-      - "LICENSE"
-      - ".gitignore"
+  # No push trigger: the merge queue already gates the merge commit through
+  # merge_group, and deploy-website.yml, release.yml and
+  # seed-quarto-e2e-cache.yml keep their own push-to-main triggers
+  # (th_4a45cb84153f, Option A).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     # NOTE: **.md intentionally NOT excluded so quality-gate runs on docs-only
@@ -23,9 +20,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Per-commit group on main so back-to-back merges never cancel each other's
-  # required checks; per-ref elsewhere so a newer PR push still supersedes the
-  # stale run (Repository_Management #1507 main-green campaign).
+  # Per-commit group for manual dispatches on main so back-to-back runs never
+  # cancel each other; per-ref elsewhere so a newer PR push still supersedes
+  # the stale run (Repository_Management #1507 main-green campaign).
   group: ci-standard-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
