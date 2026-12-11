@@ -51,6 +51,21 @@
           "pattern": "g\\(x\\)",
           "rule": "control-affine input map uses lowercase g(x)",
           "fix": "uppercase G(x) -- NOTATION.md reserves lowercase g(q) for gravity and requires uppercase G(x) for the control-affine input map"
+        },
+        {
+          "pattern": "(?<![A-Za-z_\\\\])g\\s*=\\s*9\\.8(?:1|0665)?",
+          "rule": "scalar gravitational acceleration magnitude written as bare g",
+          "fix": "g_0 = 9.81 for scalar gravitational acceleration; bare g is reserved for g(q)"
+        },
+        {
+          "pattern": "(?<![A-Za-z_\\\\])m\\s*(?:\\\\bm|\\\\mathbf)\\s*\\{?g(?!\\}?_0)(?![0-9A-Za-z_])",
+          "rule": "gravitational weight vector written with bare g",
+          "fix": "m \\bm{g}_0 for gravitational weight vectors; bare g is reserved for g(q)"
+        },
+        {
+          "pattern": "(?<![A-Za-z_\\\\])(?:\\$mg\\$|>mg<|<mg\\$)",
+          "rule": "inline scalar weight written with bare g",
+          "fix": "m g_0 for scalar weight; bare g is reserved for g(q)"
         }
       ]
     },
@@ -166,14 +181,24 @@
       "meaning": "COM distance from the proximal hinge of link i.",
       "unit": "m",
       "frame": "body",
-      "source_anchor": "/pages/notation.html#equation-symbol-definitions",
+      "source_anchor": "/pages/notation.html#physics-of-golf-multibody-symbols-all-chapters",
       "notation_witness": "Lowercase $r_i$, not $c_i$",
       "forbidden_roles": ["velocity-bias"],
       "forbidden_patterns": [
         {
-          "pattern": "c_i=L_i/2",
+          "pattern": "(?<![A-Za-z_\\\\])c_[1-9i]\\s*=\\s*(?:\\\\frac\\{L_[1-9i]\\}\\{2\\}|L_[1-9i]/2)",
           "rule": "COM distance written as the velocity-bias symbol c_i",
-          "fix": "r_i (or ell_{c,i}) for the COM distance; c is the velocity-bias vector per NOTATION.md"
+          "fix": "r_i = L_i/2 (or r_1, r_2) for COM distance; c is the velocity-bias vector per NOTATION.md"
+        },
+        {
+          "pattern": "(?<![A-Za-z_\\\\])m_[1-9i]\\s*c_[1-9i](?![0-9A-Za-z_])",
+          "rule": "mass times COM distance written with velocity-bias symbol c_i",
+          "fix": "m_i r_i for mass-COM distance products per NOTATION.md"
+        },
+        {
+          "pattern": "(?<![A-Za-z_\\\\])c_[1-9i]\\^2",
+          "rule": "squared COM distance written with velocity-bias symbol c_i",
+          "fix": "r_i^2 for squared link COM distance per NOTATION.md"
         }
       ]
     },
@@ -184,7 +209,7 @@
       "shape": "vector",
       "meaning": "Velocity-bias (Christoffel) vector of the kinetic model.",
       "frame": "generalized",
-      "source_anchor": "/pages/notation.html#equation-symbol-definitions",
+      "source_anchor": "/pages/notation.html#physics-of-golf-multibody-symbols-all-chapters",
       "notation_witness": "Velocity-bias (Christoffel) vector or component",
       "forbidden_roles": ["com-distance"]
     }

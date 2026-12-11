@@ -21,10 +21,33 @@ from src.tools.notation_symbol_registry import SYMBOL_REGISTRY_PATH, load_symbol
 
 ROOT = Path(__file__).resolve().parents[1]
 POG = ROOT / "articles" / "The_Physics_of_Golf"
+POG_CHAPTERS_DIR = POG / "chapters"
+POG_QUARTO_DIR = POG / "quarto"
 NOTATION = ROOT / "NOTATION.md"
 
-COM_DISTANCE_AS_C = re.compile(r"c_i=L_i/2|m_\dc_\d|c_\d\^2")
-BARE_GRAVITY_ACCELERATION = re.compile(r"m\\bm g(?!_0)|(?<![_a-zA-Z])g=9\.81|\$mg\$|>mg<|<mg\$")
+EXPECTED_POG_ANCHOR = "/pages/notation.html#physics-of-golf-multibody-symbols-all-chapters"
+
+
+def _compile_registry_forbidden_patterns(
+    *entry_ids: str,
+) -> list[tuple[str, re.Pattern[str], str]]:
+    """Compile the registry ``forbidden_patterns`` of ``entry_ids`` as (id, regex, rule)."""
+    registry = load_symbol_registry(SYMBOL_REGISTRY_PATH.read_text(encoding="utf-8"))
+    compiled: list[tuple[str, re.Pattern[str], str]] = []
+    for entry_id in entry_ids:
+        entry = next(s for s in registry.symbols if s.id == entry_id)
+        for rule in entry.forbidden_patterns:
+            compiled.append((entry_id, re.compile(rule.pattern), rule.rule))
+    return compiled
+
+
+COM_DISTANCE_RULES = _compile_registry_forbidden_patterns("com-distance-r")
+GRAVITY_RULES = _compile_registry_forbidden_patterns("gravity-g")
+
+
+def first_match(rules: list[tuple[str, re.Pattern[str], str]], text: str) -> tuple[str, str] | None:
+    """Return the first (entry id, pattern) matching ``text``, or None."""
+    return next(((entry_id, rx.pattern) for entry_id, rx, _ in rules if rx.search(text)), None)
 
 
 def both(stem: str) -> tuple[Path, Path]:
@@ -43,7 +66,7 @@ def test_com_distance_is_r_i_not_the_velocity_bias_c_i(path: Path) -> None:
     """NOTATION.md: "Lowercase $r_i$, not $c_i$" for a COM distance."""
     text = path.read_text(encoding="utf-8")
     assert "r_i=L_i/2" in text
-    assert COM_DISTANCE_AS_C.search(text) is None
+    assert first_match(COM_DISTANCE_RULES, text) is None
 
 
 @pytest.mark.parametrize("path", CH15, ids=lambda p: f"{p.parent.name}/{p.name}")
@@ -52,7 +75,7 @@ def test_gravity_acceleration_is_g_0_not_bare_g(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert r"\bm{g}_0" in text
     assert f"g_0={GRAVITY_M_S2}" in text
-    assert BARE_GRAVITY_ACCELERATION.search(text) is None
+    assert first_match(GRAVITY_RULES, text) is None
 
 
 @pytest.mark.parametrize("path", CH14, ids=lambda p: f"{p.parent.name}/{p.name}")
@@ -65,11 +88,14 @@ def test_ch14_declares_n_is_the_coordinate_rate_map(path: Path) -> None:
 
 def test_registry_enforces_com_distance_not_c_i() -> None:
     registry = load_symbol_registry(SYMBOL_REGISTRY_PATH.read_text(encoding="utf-8"))
-    rules = {rule.pattern: rule for rule in registry.forbidden_patterns()}
-    rule = rules["c_i=L_i/2"]
-    assert "COM distance" in rule.rule
-    assert "r_i" in rule.fix
-    assert "c_i=L_i/2" in {pattern for pattern, _, _ in BANNED}
+    com_rules = [
+        rule for rule in registry.reserved("r").forbidden_patterns if "COM distance" in rule.rule
+    ]
+    assert com_rules
+    assert all("r_i" in rule.fix for rule in com_rules)
+    assert {rule.pattern for rule in registry.forbidden_patterns()} == {
+        pattern for pattern, _, _ in BANNED
+    }
     assert "com-distance" in registry.reserved("c").forbidden_roles
     assert "velocity-bias" in registry.reserved("r").forbidden_roles
 
@@ -96,6 +122,85 @@ def test_this_file_passes_the_magic_number_gate() -> None:
 
 def test_notation_documents_the_glyph_rules() -> None:
     text = NOTATION.read_text(encoding="utf-8")
-    assert "not only Ch. 3" in text
-    assert "In force or momentum equations write $g_0$" in text
+    assert "### Physics of Golf Multibody Symbols (All Chapters)" in text
+    assert "### Physics of Golf Part I Multibody Symbols (Ch. 3–9)" not in text
+    assert "not only Ch. 3–9" in text
+    assert "V = m g_0 y" in text
     assert "coordinate-rate map, not a null-space basis" in text
+
+    registry = load_symbol_registry(SYMBOL_REGISTRY_PATH.read_text(encoding="utf-8"))
+    by_id = {symbol.id: symbol for symbol in registry.symbols}
+    for symbol_id in ("com-distance-r", "velocity-bias-c"):
+        assert by_id[symbol_id].source_anchor == EXPECTED_POG_ANCHOR
+
+
+def test_registry_forbidden_patterns_catch_concrete_c_and_bare_g() -> None:
+    """Fails until symbol_registry.json expands forbidden_patterns beyond c_i=L_i/2 and g(x)."""
+    rules = _compile_registry_forbidden_patterns("com-distance-r", "gravity-g")
+
+    should_match = [
+        "c_1 = L_1/2",
+        r"c_2 = \frac{L_2}{2}",
+        "m_1 c_1 + m_2 c_2",
+        "I_1 + m_1 c_1^2",
+        f"g = {GRAVITY_M_S2}",
+        r"m\bm{g}",
+    ]
+    for sample in should_match:
+        assert any(
+            rx.search(sample) for _, rx, _ in rules
+        ), f"Registry forbidden_patterns failed to flag violation: {sample!r}"
+
+    should_allow = [
+        "r_1 = L_1/2",
+        r"r_2 = \frac{L_2}{2}",
+        "m_1 r_1 + m_2 r_2",
+        "I_1 + m_1 r_1^2",
+        f"g_0 = {GRAVITY_M_S2}",
+        r"m\bm{g}_0",
+        r"c_1 = -m_2 L_1 r_2 \sin q_2 (2\dot{q}_1 + \dot{q}_2)",
+    ]
+    for sample in should_allow:
+        matches = [(entry_id, rx.pattern) for entry_id, rx, _ in rules if rx.search(sample)]
+        assert not matches, f"False positive on valid notation {sample!r}: {matches}"
+
+
+def test_ch10_and_ch23_use_g0_not_bare_g_in_gravity_equations() -> None:
+    """Fails until ch10 generalized torques and ch23 potential energy replace bare g with g_0."""
+    for ext, folder in (("tex", POG_CHAPTERS_DIR), ("qmd", POG_QUARTO_DIR)):
+        ch10 = (folder / f"ch10_energy_transfer.{ext}").read_text(encoding="utf-8")
+        assert r"g\sin q_1" not in ch10
+        assert r"g\sin(q_1+q_2)" not in ch10
+        assert r"g_0\sin q_1" in ch10
+        assert r"g_0\sin(q_1+q_2)" in ch10
+
+        ch23 = (folder / f"ch23_dof_urdf_models.{ext}").read_text(encoding="utf-8")
+        assert "V=g[" not in ch23 and "V = g[" not in ch23
+        assert re.search(r"V\s*=\s*g_0\[", ch23)
+
+
+@pytest.mark.parametrize("chapter", ("ch10_energy_transfer", "ch23_dof_urdf_models"))
+def test_ch10_and_ch23_tex_qmd_symbol_count_parity(chapter: str) -> None:
+    """Exact occurrence-count parity for r_1, r_2, r_i, g_0 and \\bm{g}_0 between .tex and .qmd."""
+    tex_lines = (POG_CHAPTERS_DIR / f"{chapter}.tex").read_text(encoding="utf-8").splitlines()
+    qmd_lines = (POG_QUARTO_DIR / f"{chapter}.qmd").read_text(encoding="utf-8").splitlines()
+
+    tokens = {
+        "r_1": re.compile(r"(?<![A-Za-z_\\])r_1(?![0-9A-Za-z_])"),
+        "r_2": re.compile(r"(?<![A-Za-z_\\])r_2(?![0-9A-Za-z_])"),
+        "r_i": re.compile(r"(?<![A-Za-z_\\])r_i(?![0-9A-Za-z_])"),
+        "g_0": re.compile(r"(?<![A-Za-z_\\])g_0(?![0-9A-Za-z_])"),
+        "bm_g_0": re.compile(r"(?:\\bm|\\mathbf)\{?g\}?_0(?![0-9A-Za-z_])"),
+    }
+
+    counts_tex = {
+        name: sum(len(rx.findall(line)) for line in tex_lines) for name, rx in tokens.items()
+    }
+    counts_qmd = {
+        name: sum(len(rx.findall(line)) for line in qmd_lines) for name, rx in tokens.items()
+    }
+
+    assert (
+        counts_tex == counts_qmd
+    ), f"{chapter} .tex vs .qmd symbol count mismatch: tex={counts_tex}, qmd={counts_qmd}"
+    assert counts_tex["g_0"] >= (2 if chapter == "ch10_energy_transfer" else 1)
