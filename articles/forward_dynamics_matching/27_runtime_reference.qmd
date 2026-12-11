@@ -136,7 +136,7 @@ Typical `--out` run:
 
 ### 4.2 Computed-Torque Controller
 
-From [`pipeline/constants.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/pipeline/constants.py) and [`tracking_controller.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/tracking_controller.py):
+From [`pipeline/constants.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/pipeline/constants.py), [`pipeline/dynamics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/pipeline/dynamics.py) and [`pipeline/cli.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/pipeline/cli.py):
 
 - Natural frequency **`OMEGA_RAD_S = 30` rad/s** (critical-style PD gains from $\omega$ and damping).
 - Balance gains **`BALANCE = (60, 15)`** on horizontal CoM regulation.
@@ -157,7 +157,7 @@ Read `receipt.json` fields under `address`, `ik`, `dynamics`, `contact_audit`, a
 
 ## 5. Shared Contact Law
 
-Engines apply one explicit law in [`contact_law.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/contact_law.py) / [`contact_kernel.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/contact_kernel.py), bypassing stock engine contacts for parity harnesses.
+Engines apply one explicit law in [`contact_law.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/contact_law.py) / [`jax_contact.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/motion_matching/jax_contact.py), bypassing stock engine contacts for parity harnesses.
 
 **Sign convention:** penetration $\delta > 0$ when penetrating; normal velocity $v_n = \hat{n}\cdot v_{\mathrm{rel}} = -\dot{\delta}$ (negative when deepening).
 
