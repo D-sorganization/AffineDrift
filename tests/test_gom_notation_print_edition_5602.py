@@ -131,3 +131,27 @@ def test_volume2_print_twin_uses_the_web_input_map_notation(
         assert item in text
     for item in legacy:
         assert item not in text
+
+
+VOLUME_II_INTRO = VOLUME_II_PRINT / "ch01_throwing_away_the_target.tex"
+
+
+def test_volume2_print_intro_carries_the_control_affine_notation_note() -> None:
+    """gom-e F5/F6: the web Volume II note has a print twin in the intro chapter.
+
+    Precondition: ``gom_volume2_control_affine_notation_note.qmd`` is included
+    from ``volume2.qmd``. Postcondition: the print intro declares the same
+    input-column, diffusion and bias symbols, so neither edition hides a reuse.
+    """
+    note = _note(_read(VOLUME_II_INTRO))
+    for canonical in (
+        r"G_j=G(x)e_j",
+        r"\sigma_j",
+        r"h_{\mathrm{dyn}}",
+        "b_y",
+        r"g(q)",
+        r"h(q,v)=c(q,v)+g(q)",
+        "Christoffel",
+    ):
+        assert canonical in note
+    assert "Notation reference" in note
