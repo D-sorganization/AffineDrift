@@ -666,15 +666,15 @@ The units are kg m$^2$ for $M$ and N m for $h$. Applying $(1,0)$ N m gives initi
 
 ### Independent Mechanics Behind the Check
 
-Let $c_i=L_i/2$ and let $I_i$ be each cylinder's centroidal $zz$ moment. Expanding the Cartesian translational and rotational kinetic energies gives
+Let $r_i=L_i/2$ and let $I_i$ be each cylinder's centroidal $zz$ moment. Expanding the Cartesian translational and rotational kinetic energies gives
 $$
 \begin{aligned}
-M_{11}&=I_1+m_1c_1^2+I_2+m_2(L_1^2+c_2^2+2L_1c_2\cos q_2),\\
-M_{12}&=M_{21}=I_2+m_2(c_2^2+L_1c_2\cos q_2),\\
-M_{22}&=I_2+m_2c_2^2.
+M_{11}&=I_1+m_1r_1^2+I_2+m_2(L_1^2+r_2^2+2L_1r_2\cos q_2),\\
+M_{12}&=M_{21}=I_2+m_2(r_2^2+L_1r_2\cos q_2),\\
+M_{22}&=I_2+m_2r_2^2.
 \end{aligned}
 $$
-With downward global $y$ gravity, potential is $V=g[(m_1c_1+m_2L_1)\sin q_1+m_2c_2\sin(q_1+q_2)]$ and the zero-velocity bias is $\nabla V$. At nonzero velocity the bias also contains velocity-dependent terms. The tests compare $v^TMv/2$ against independently assembled Cartesian kinetic energy and compare $\nabla V$ with finite differences before checking the importer. Agreement between two calls into the same engine would be a weaker verification.
+With downward global $y$ gravity, potential is $V=g[(m_1r_1+m_2L_1)\sin q_1+m_2r_2\sin(q_1+q_2)]$ and the zero-velocity bias is $\nabla V$. At nonzero velocity the bias also contains velocity-dependent terms. The tests compare $v^TMv/2$ against independently assembled Cartesian kinetic energy and compare $\nabla V$ with finite differences before checking the importer. Agreement between two calls into the same engine would be a weaker verification.
 
 ## Sensitivity Analysis --- What Happens When Parameters Are Wrong?
 

@@ -498,19 +498,21 @@ their own target triads in place (see [Launch Monitor Technology](../articles/te
 ### Physics of Golf Part I Multibody Symbols (Ch. 3–9)
 
 These symbols are shared across the planar multibody chapters that build the
-affine club-arm model. Local redefinitions must be bridged at first use.
+affine club-arm model. The rows below apply to every Physics of Golf chapter,
+not only Ch. 3–9: Ch. 10 and Ch. 23 reuse the COM-distance and velocity-bias
+rows. Local redefinitions must be bridged at first use.
 
-| Symbol                 | Meaning                                                         | Rule                                                                  |
-| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------- |
-| **$r_i$**              | COM distance from the proximal hinge of link $i$                | Lowercase $r_i$, not $c_i$                                            |
-| **$c$** or **$c_i$**   | Velocity-bias (Christoffel) vector or component                 | Not a COM distance                                                    |
-| **$g_0$**              | Gravitational acceleration magnitude                            | Scalar; $g$ in $V=mgy$ is the same magnitude in planar models         |
-| **$\bm g$** or **$g$** | Gravity generalized-force vector                                | Lowercase; not the input map $G(x)$                                   |
-| **$J_c$**              | Constraint Jacobian                                             | Not $A$ unless the meaning is stated in a chapter-local note          |
-| **$\bm S$**            | Constraint-space inverse inertia ($J_c M^{-1} J_c^{\mathsf T}$) | Schur complement; not the delivery map                                |
-| **$h$**                | Full bias load in $M\ddot q + h = B u + \cdots$                 | Includes velocity terms and gravity unless a chapter lists exclusions |
+| Symbol                 | Meaning                                                         | Rule                                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **$r_i$**              | COM distance from the proximal hinge of link $i$                | Lowercase $r_i$, not $c_i$                                                                                                           |
+| **$c$** or **$c_i$**   | Velocity-bias (Christoffel) vector or component                 | Not a COM distance                                                                                                                   |
+| **$g_0$**              | Gravitational acceleration magnitude                            | Scalar; $g$ in $V=mgy$ is the same magnitude in planar models. In force or momentum equations write $g_0$ or $\bm g_0$, not bare $g$ |
+| **$\bm g$** or **$g$** | Gravity generalized-force vector                                | Lowercase; not the input map $G(x)$                                                                                                  |
+| **$J_c$**              | Constraint Jacobian                                             | Not $A$ unless the meaning is stated in a chapter-local note                                                                         |
+| **$\bm S$**            | Constraint-space inverse inertia ($J_c M^{-1} J_c^{\mathsf T}$) | Schur complement; not the delivery map                                                                                               |
+| **$h$**                | Full bias load in $M\ddot q + h = B u + \cdots$                 | Includes velocity terms and gravity unless a chapter lists exclusions                                                                |
 
-Second-order equations of motion in this block use $M(q)\ddot q + h(q,\dot q;\,p) = B(q)u + J_c^{\mathsf T}\lambda$ (plus any declared external loads). Gravity belongs in $h$ or in an explicitly named lowercase $\bm g$ vector, never uppercase $G$.
+Second-order equations of motion in this block use $M(q)\ddot q + h(q,\dot q;\,p) = B(q)u + J_c^{\mathsf T}\lambda$ (plus any declared external loads). Gravity belongs in $h$ or in an explicitly named lowercase $\bm g$ vector, never uppercase $G$. A chapter that writes a coordinate-rate map as $N(q)$ must say at first use that it is the coordinate-rate map, not a null-space basis.
 
 ### Motor Control Delay and Activation (Ch. 24–27)
 

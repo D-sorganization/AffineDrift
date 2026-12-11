@@ -157,6 +157,36 @@
       "source_anchor": "/pages/notation.html#drift-and-control",
       "notation_heading": "drift-and-control",
       "notation_witness": "declared frozen parameters"
+    },
+    {
+      "id": "com-distance-r",
+      "symbol": "r",
+      "tex": "r_i",
+      "shape": "scalar",
+      "meaning": "COM distance from the proximal hinge of link i.",
+      "unit": "m",
+      "frame": "body",
+      "source_anchor": "/pages/notation.html#equation-symbol-definitions",
+      "notation_witness": "Lowercase $r_i$, not $c_i$",
+      "forbidden_roles": ["velocity-bias"],
+      "forbidden_patterns": [
+        {
+          "pattern": "c_i=L_i/2",
+          "rule": "COM distance written as the velocity-bias symbol c_i",
+          "fix": "r_i (or ell_{c,i}) for the COM distance; c is the velocity-bias vector per NOTATION.md"
+        }
+      ]
+    },
+    {
+      "id": "velocity-bias-c",
+      "symbol": "c",
+      "tex": "c",
+      "shape": "vector",
+      "meaning": "Velocity-bias (Christoffel) vector of the kinetic model.",
+      "frame": "generalized",
+      "source_anchor": "/pages/notation.html#equation-symbol-definitions",
+      "notation_witness": "Velocity-bias (Christoffel) vector or component",
+      "forbidden_roles": ["com-distance"]
     }
   ]
 }
