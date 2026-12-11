@@ -1,8 +1,11 @@
-![AffineDrift](assets/branding/banner.png)
+<p align="center">
+  <img src="assets/branding/banner.png" alt="AffineDrift: golf mechanics, multibody dynamics, nonlinear control" width="640"/>
+</p>
 
 # AffineDrift
 
 [![CI Standard](https://github.com/D-sorganization/AffineDrift/actions/workflows/ci-standard.yml/badge.svg)](https://github.com/D-sorganization/AffineDrift/actions/workflows/ci-standard.yml)
+[![Latest release](https://img.shields.io/github/v/release/D-sorganization/AffineDrift)](https://github.com/D-sorganization/AffineDrift/releases/latest)
 [![Built with Quarto](https://img.shields.io/badge/built%20with-Quarto-blue.svg)](https://quarto.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -20,6 +23,12 @@ The established material is the underlying mechanics and control literature. The
 contribution here is the application, synthesis, and review workflow around golf
 swing models: assumptions, derivations, references, simulations, and open
 limitations tracked together and visible to a reader.
+
+## Code
+
+The executable models and simulation engines behind these notes live in the
+companion engine [UpstreamDrift](https://github.com/D-sorganization/UpstreamDrift);
+this repository's analysis and figure code lives under [`src/`](src/).
 
 ## Future Validation Planning
 
@@ -39,6 +48,7 @@ does not establish player-specific effects, sound pressure or sweetness.
 | [Golf Modeling Suite](https://affinedrift.com/models/models.html)                         | The executable models behind the exposition                      |
 | [Critiques and responses](https://affinedrift.com/critiques/)                             | Objections, assumptions, and evidence gaps                       |
 | [Bibliography](https://affinedrift.com/resources/bibliography.html)                       | Source provenance for every cited claim                          |
+| [Datasets](https://affinedrift.com/resources/resources-datasets.html)                     | Open datasets for swing analysis and biomechanics                |
 | [Learning paths](https://affinedrift.com/resources/learning-paths.html)                   | Suggested reading orders by background                           |
 
 For readers who want the shortest technical route: **The Physics of Golf** for
