@@ -113,15 +113,15 @@ For a golfer-plus-club system of total mass $m$, before ball impact and after
 neglecting small aerodynamic loads, the linear momentum balance is
 
 $$
-\bm{F}_{\mathrm{GRF}}+m\bm{g}=m\ddot{\bm{r}}_{\mathrm{COM}},
+\bm{F}_{\mathrm{GRF}}+m\bm{g}_0=m\ddot{\bm{r}}_{\mathrm{COM}},
 $$ {#eq-grf-com}
 
-where $\bm{g}$ points downward. With a vertical axis positive upward and
-$g=9.81\ \mathrm{m\,s^{-2}}$,
+where $\bm{g}_0$ points downward. With a vertical axis positive upward and
+$g_0=9.81\ \mathrm{m\,s^{-2}}$,
 
 $$
-F_z-mg=m\ddot z_{\mathrm{COM}}, \qquad
-\ddot z_{\mathrm{COM}}=\frac{F_z}{m}-g.
+F_z-m g_0=m\ddot z_{\mathrm{COM}}, \qquad
+\ddot z_{\mathrm{COM}}=\frac{F_z}{m}-g_0.
 $$
 
 For example, $F_z=1200$ N for a 90 kg system gives
@@ -130,14 +130,14 @@ formula yielding $23.1\ \mathrm{m\,s^{-2}}$ would have added gravity twice.
 If $F_x=200$ N at the same instant, $\ddot x=2.22\ \mathrm{m\,s^{-2}}$.
 These are instantaneous accelerations, not velocities or distances.
 Downward motion can coexist with upward acceleration: braking a descent
-requires $F_z>mg$ under this system boundary. Downward acceleration requires
-$F_z<mg$, irrespective of whether the system is currently moving up or down.
+requires $F_z>m g_0$ under this system boundary. Downward acceleration requires
+$F_z<m g_0$, irrespective of whether the system is currently moving up or down.
 
 Integrating @eq-grf-com over $[t_1,t_2]$ gives
 
 $$
 \int_{t_1}^{t_2}\bm{F}_{\mathrm{GRF}}\,dt
-=m\Delta\dot{\bm{r}}_{\mathrm{COM}}-m\bm{g}(t_2-t_1).
+=m\Delta\dot{\bm{r}}_{\mathrm{COM}}-m\bm{g}_0(t_2-t_1).
 $$
 
 This is a strong data-quality check: the measured resultant impulse should
@@ -217,7 +217,7 @@ Multiplying the COM balance by $\dot{\bm r}_{\mathrm{COM}}$ yields
 
 $$
 \frac{d}{dt}\left(\tfrac12m\|\dot{\bm r}_{\mathrm{COM}}\|^2\right)
-=(\bm F_{\mathrm{GRF}}+m\bm g)\cdot\dot{\bm r}_{\mathrm{COM}}.
+=(\bm F_{\mathrm{GRF}}+m\bm{g}_0)\cdot\dot{\bm r}_{\mathrm{COM}}.
 $$
 
 This is a translational COM kinetic-energy identity. The term
@@ -582,7 +582,7 @@ using the evaluation wrench that the model is supposed to predict.
 
 ## Worked Solutions
 
-1. Static vertical balance gives $F_z=mg=95(9.81)=931.95$ N. If the 95 kg
+1. Static vertical balance gives $F_z=m g_0=95(9.81)=931.95$ N. If the 95 kg
    excluded a held club, its hand load would have to be included instead of
    silently applying the golfer-plus-club equation to golfer mass alone.
 

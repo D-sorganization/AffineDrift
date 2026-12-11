@@ -12,7 +12,7 @@ The purpose of a complete-swing model is to explain these connections and make c
 
 Choose a system boundary before assigning forces. For the golfer and club together, hand--club interactions are internal. Gravity, ground contact, aerodynamic loads and, during impact, ball or turf contact are external. Ground reaction is therefore not the only external force besides gravity. For the club alone, the hand wrench crosses the boundary and can supply substantial power. Both descriptions are useful, but their force and energy accounts differ.
 
-Let $q$ contain the modeled body configuration and shaft deformation coordinates, and let $v$ contain their corresponding generalized velocities. A floating-base orientation may require $\dot q=N(q)v$ rather than $\dot q=v$. Add internal states $z$ when activation, tendon dynamics, viscoelastic history or other memory affects subsequent evolution. A suitable continuous state within a contact mode is
+Let $q$ contain the modeled body configuration and shaft deformation coordinates, and let $v$ contain their corresponding generalized velocities. A floating-base orientation may require $\dot q=N(q)v$ (here $N$ is the coordinate-rate map, not a null-space basis) rather than $\dot q=v$. Add internal states $z$ when activation, tendon dynamics, viscoelastic history or other memory affects subsequent evolution. A suitable continuous state within a contact mode is
 \begin{equation}
 x=(q,v,z),\qquad \dot q=N(q)v.
 \label{eq:complete_state}

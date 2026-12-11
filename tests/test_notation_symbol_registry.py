@@ -184,11 +184,12 @@ def test_loader_rejects_an_uncompilable_pattern() -> None:
         load_symbol_registry(_document([_row(forbidden_patterns=[entry])]))
 
 
-def test_committed_registry_ships_the_three_gate_rules() -> None:
+def test_committed_registry_ships_the_gate_rules() -> None:
     """#5597: the reserved-glyph prohibitions move from the script into the registry."""
     registry = load_symbol_registry(SYMBOL_REGISTRY_PATH.read_text(encoding="utf-8"))
     assert {rule.pattern for rule in registry.forbidden_patterns()} == {
         r"g\(x\)",
         r"M\\ddot\s*q\+h\+G",
         r"N=I-\\bar J J",
+        r"c_i=L_i/2",
     }
