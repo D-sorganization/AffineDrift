@@ -2,11 +2,11 @@
   "counts": {
     "deferred": 0,
     "exempt": 3,
-    "reviewed": 301
+    "reviewed": 302
   },
   "deferred_issue_counts": {},
   "inventory_schema_version": "1.1.0",
-  "route_count": 304,
+  "route_count": 305,
   "routes": [
     {
       "audit_id": "ad-route-8a5edab28263",
@@ -255,6 +255,10 @@
           "title": "Secondary-Axis Stability Bounds Are Sensitive to Declared Torsional and Inertial Parameters Near Impact"
         },
         {
+          "claim_id": "ad-sfd-001",
+          "title": "Speed–Path Linearized Correlation at a Declared Planar Impact Event"
+        },
+        {
           "claim_id": "ad-superpos-001",
           "title": "Linear Superposition Does Not Hold for Coupled Multibody Swing Dynamics"
         },
@@ -279,23 +283,24 @@
       "deferment_issue_url": null,
       "findings": [],
       "review_evidence": {
-        "evidence_file_count": 15,
+        "evidence_file_count": 16,
         "evidence_sha256": {
-          "_includes/generated/claims-ledger/core-theses-registry.qmd": "ed54ec31fc8697f0f1e93c580b64eee18b4e4819ad52a1824cd44d406738e7dc",
-          "articles/_generated/trust/ad-dcr-late-downswing.qmd": "e641dbdedd1e1c3ccb3319bc36c7f25af1ce649ecfe2e184748203cc7797df7e",
-          "articles/_generated/trust/ad-decomp-control-affine.qmd": "709905185101aad7f06d6260e8abb5feb3f7f17726c8b98e03f7a93da6108010",
-          "articles/_generated/trust/ad-humanoid-option-a-comparison.qmd": "451e96da11bd302e56a084f3828a10d30e8eb08bf666e3e14105df87f509fe44",
-          "articles/_generated/trust/ad-impact-interval-conservation.qmd": "31b4caf2709790847120cc25d2f3792c24a3da2502c9928b8ef87f0e83b4ed23",
-          "articles/_generated/trust/ad-intentional-constraint-collapse.qmd": "95d9c549bd3433a3d6d22748c2ac981fb92a7829107b9959b17d71423ade0d47",
-          "articles/_generated/trust/ad-proximal-distal-sequencing.qmd": "3dd24ec87d3cce2b54392d2cf41c4174cc96088f19468e9d03b73f1d83dc1910",
-          "articles/_generated/trust/ad-secondary-axis-stability.qmd": "80ef3af3cba98706fae93f9bd301108e50de9248890e4ae14901c8359bbc36c9",
-          "articles/_generated/trust/ad-superposition-breakdown.qmd": "a00402d40c83e94fbb32fc472bbc9b048710e974d91087a34230257b6a2109b0",
-          "articles/_generated/trust/ad-tangent-space-contraction.qmd": "c7f62da104bde787bbdd634d56bbe05663606f9166cfb22a560a591579a72bf4",
-          "articles/_generated/trust/ad-wrist-universal-joint.qmd": "408e249fb5d0555ce97a01ff5d90c0a8bd4bf805524456df5f048a0df9c768d5",
-          "articles/_generated/trust/ad-ztcf-attribution.qmd": "f3dcac15ab8529337705a318bdbe93174e7d2886268e8acd836d6c2822e5ea45",
-          "articles/_generated/trust/ad-zvcf-baseline.qmd": "8af7ba6dd5d0fad80e9fbab448b10cc07d3a388894893c24711042a5edfb91c0",
-          "articles/core-theses-registry.qmd": "62447993f5f5aa4eaa6195e008693cab5c23ee658d91cb6e1693232572a7daf8",
-          "data/trust/claim_registry.json": "b313109ce71baf70ceb0c585e620e65b8e9577a9f6d4a7f11c90e3e324ec23f6"
+          "_includes/generated/claims-ledger/core-theses-registry.qmd": "125de589e454b9fba87e6341cb78c62efc4bc78d6467c267896595a6711ae50d",
+          "articles/_generated/trust/ad-dcr-late-downswing.qmd": "9361f81f3e2d76531a2b3f72dbc9f49f14bc4ff8b53842e65eeaffb2d0e0177f",
+          "articles/_generated/trust/ad-decomp-control-affine.qmd": "1bbec8c7713b7f20815671d82e6cc296d3f286fc2e5ca38739fe8a44b9bec4ab",
+          "articles/_generated/trust/ad-humanoid-option-a-comparison.qmd": "3d0d95282cad1c6b426c8ea61effa0d80cb9ed2da51d8d84b1f3d53611027339",
+          "articles/_generated/trust/ad-impact-interval-conservation.qmd": "6f69a3718089d11b953864e2dcc87e930cf6409a3b27ef2b5f08da4ed76f9807",
+          "articles/_generated/trust/ad-intentional-constraint-collapse.qmd": "640890f0b0b7fa20723b8bcd90348bf51ff287c8200517855158af0342ff7aea",
+          "articles/_generated/trust/ad-proximal-distal-sequencing.qmd": "e0f7d94a47a3f8fde29cbbfb1123d030513c2e2b0b7b24ce4ac90c9741740a04",
+          "articles/_generated/trust/ad-secondary-axis-stability.qmd": "b75a488e8e383025bd98031214d381a32904521eaa4d73fc784b9763204bea44",
+          "articles/_generated/trust/ad-speed-face-decoupling.qmd": "33ba6ecd36be32ef3ad49a487316810d5925d4f2f57c714bff4e8df72683affb",
+          "articles/_generated/trust/ad-superposition-breakdown.qmd": "d659401c6214ded1f2de71b692af13ae37fcad8397541482d04dc42eda71877f",
+          "articles/_generated/trust/ad-tangent-space-contraction.qmd": "89140c92cec038eb0b20c02f42c1584a25b79553e14f54076321362c101d690d",
+          "articles/_generated/trust/ad-wrist-universal-joint.qmd": "bf57b6fe97ebbc01bc21172b5412b84672c84f2e1cb0060c0691d61d2fb4f9bc",
+          "articles/_generated/trust/ad-ztcf-attribution.qmd": "9b989a7a654d072ac0cd7077907bec59f6cfc1ce72ed9ed8781b6aebea6809a7",
+          "articles/_generated/trust/ad-zvcf-baseline.qmd": "037f77e04c1a2580d33732ef370edc87722aa8bee9c83291fb93fcfa9e58e666",
+          "articles/core-theses-registry.qmd": "8cd8acc5a5d686ddc03178f2831305b964339db5c57807a12734b4360a55d091",
+          "data/trust/claim_registry.json": "86354a5a62282548130e757195ec312c05a7a3c844a15f871eb9b41e69c94db4"
         },
         "source_path": "articles/core-theses-registry.qmd"
       },
@@ -570,8 +575,8 @@
       "review_evidence": {
         "evidence_file_count": 16,
         "evidence_sha256": {
-          "_includes/generated/claims-ledger/drift-control-ratio.qmd": "a5ea6ca07c4011b703eeab1ad7c10076ee7cf23c3975a0a5bfd991abe51e5ed2",
-          "articles/_generated/trust/ad-dcr-reachability.qmd": "2e82f58cd02db060fbb22c53af44caeea489721b45feace0f74ea5961a318946",
+          "_includes/generated/claims-ledger/drift-control-ratio.qmd": "bc5d6c4a0603ac52c3027d43a1626cd0437da9c4a851149d94e284f33484b9df",
+          "articles/_generated/trust/ad-dcr-reachability.qmd": "1b31a24e7e8625040232ffeadb8738992ad123f54c250c9636d9e1f680839e2d",
           "articles/_generated/trust/critique-annotations/drift-control-ratio.qmd": "a84c2a868ca6b275bfbf7edabb7f38eddf4bc7f1eb65b12ce5eb04fb047139e4",
           "articles/drift-control-ratio.qmd": "e043e484713a8ac8ba8b37317e5c9f3a6343e96ee076652aa3d4a147718a9e83",
           "articles/figures/core_theory/fig_dcr_reachability_tubes.svg": "6eac62cd04ad14a9c7eb5234ef369362fa69219a1ffde8975705086ddedd0bf7",
@@ -11217,7 +11222,7 @@
         "evidence_file_count": 33,
         "evidence_sha256": {
           "_includes/generated/research-releases-summary.qmd": "c41fcc248e92c21b787aab23d1f0133d4fdaba9206610ed8cc39caf73e9b5c85",
-          "_quarto.yml": "c085e20398a3f374d1e11462a9c58873b946c6d0c76ad418dca1c1f4eda4e754",
+          "_quarto.yml": "d1258fc21cccf176d0879d72e9d3688bf571c8030ce7cb02b7b0931cefa6ac99",
           "articles/_generated/proximal-distal-falsification-atlas.qmd": "4f85b6c8380a427f772edef51778e44b6bec88602ade29ede68910f7d6324669",
           "articles/proximal-distal-falsification-atlas.qmd": "baa39a33a49a8cb2c847123883507b3304cd043f7e379e028aabb90073092703",
           "articles/proximal_distal_energy_transfer/data/claim_adjudication_summary.json": "42580a084fb00818602eb5a6a1c615734e5091e4cb84be4b3baa0e414d97a62b",
@@ -11225,7 +11230,7 @@
           "css/components/falsification-atlas.css": "4f9c28840c3d389c10d1dd6c00383ec26d66f02de68be8f44b5a60a7dc6184f0",
           "data/research_protocols/library.json": "860f7d75b399149922552e06cb03e26527a68eaf40a4baec7fe9754e1bb1f421",
           "data/trust/claim_critique_ledger.json": "a7672cd9d81453d7a6e174074f1de4f749ba8c6fddae11d59f3c9031364ecd7f",
-          "data/trust/generated/evidence_presentation_registry.json": "816b1bf50765a6da48242c74978c2f3a28b89924ec25e8f1bb047080e5722818",
+          "data/trust/generated/evidence_presentation_registry.json": "3b7637e0bb50b6d75f13addc7d6a6529cc7cc0f049bbf5f3f9c8dc00e2d696ff",
           "data/trust/generated/research_releases_registry.json": "ef9333d9bcc8f84ce48a10f19bdcfa0350ac38112fe2f70061b25f517cae8d47",
           "data/trust/proximal_distal_falsification_atlas.json": "651fd20977c6cf4ee90e4f2582ff4df4beb7b2be5991f376d323e94d0fa251cd",
           "reports/shot-pattern-publication/technical-review.md": "8514391be0adc83ad424be7f00bdfbfc29e2408cae47452e52d1240a3b9abe6c",
@@ -12034,7 +12039,7 @@
       "review_evidence": {
         "evidence_file_count": 15,
         "evidence_sha256": {
-          "_quarto.yml": "c085e20398a3f374d1e11462a9c58873b946c6d0c76ad418dca1c1f4eda4e754",
+          "_quarto.yml": "d1258fc21cccf176d0879d72e9d3688bf571c8030ce7cb02b7b0931cefa6ac99",
           "articles/shot-pattern-analysis.qmd": "7ee3772b39c2507af7240ce08bf177e7bfdea16a21a4d3f12e459f27fd0cc616",
           "articles/shot_pattern_analysis/asset_manifest.json": "a270e3bb693103caa09bac1bfef86d679d69f824c53c528994ba8fe1dfb20f7d",
           "articles/shot_pattern_analysis/data/exclusion_rates.md": "16c21cb8365740d16cdbde76c1746a103f9203400a85d8af68cf214003528d3d",
@@ -12333,6 +12338,22 @@
         "source_path": "articles/superposition.qmd"
       },
       "route": "/articles/superposition.html",
+      "status": "reviewed"
+    },
+    {
+      "audit_id": "ad-route-40038afb9c0b",
+      "claims": [],
+      "critiques": [],
+      "deferment_issue_url": null,
+      "findings": [],
+      "review_evidence": {
+        "evidence_file_count": 1,
+        "evidence_sha256": {
+          "articles/swing-robust-funnels-ucm.qmd": "9f8dea070be6300d473eb2e564019183f854bef02bbb02cb3640ae43727699b6"
+        },
+        "source_path": "articles/swing-robust-funnels-ucm.qmd"
+      },
+      "route": "/articles/swing-robust-funnels-ucm.html",
       "status": "reviewed"
     },
     {
@@ -13042,7 +13063,7 @@
       "review_evidence": {
         "evidence_file_count": 1,
         "evidence_sha256": {
-          "articles/tangent-hyperplanes-series/part-2-dynamics.qmd": "697c03760e0275cba5e61f44a55c6c0e6959f13b76eb09b2449752db58cf7d2a"
+          "articles/tangent-hyperplanes-series/part-2-dynamics.qmd": "b02f34b1d6fd46bed5324ea85c4cd5970ce8cea3640b968bc0732e3b45dcb4b3"
         },
         "source_path": "articles/tangent-hyperplanes-series/part-2-dynamics.qmd"
       },
@@ -20422,7 +20443,7 @@
       "review_evidence": {
         "evidence_file_count": 2,
         "evidence_sha256": {
-          "_includes/generated/claims-ledger.qmd": "f3ee2f127913bb9da172d627ff61dc314bd18ac9fcdbebcd934771028e7fa826",
+          "_includes/generated/claims-ledger.qmd": "74cbe510533a87f52e90fbc71fbcf7b7dbf2ee9573cdf8bf5c7d3f22ac048cea",
           "evidence/claims.qmd": "ed06f0b8cacc05a167f713f88768aa5d189d0845001176f20aa061c5021eca06"
         },
         "source_path": "evidence/claims.qmd"
@@ -20509,7 +20530,7 @@
           "scripts/generate_dataset_explorer_manifest.py": "b6b14d45aa22ab7cc365b93a741eaf1f3d58aa53e088a1214cd79cd756f8607c",
           "tests/dataset-explorer-ui.test.js": "40ec299e4900d13cb0403860ebcfcfb2e2a8dafc2d27ba346dc3a4213c7dfdec",
           "tests/dataset-explorer.test.js": "7c42b8ce1fb8aa66ecb465128c92e28393e6415c1cd9a66ee08ef6c5082a879c",
-          "tests/test_claim_audit_inventory.py": "df0a29339416a0d3ef15f527a1494644b09bb6fbaebb6d83d6e0f04cdb8f8db0",
+          "tests/test_claim_audit_inventory.py": "6600e22b5538a51dad1528e8097f3be75c545cb64f0204d012bcf70f80de08f6",
           "tests/test_generate_dataset_explorer_manifest.py": "93e8a1fc18356ed16474043bbba8d9be71ce4445995663a11a62bbc76127259f"
         },
         "source_path": "models/dataset-explorer.qmd"
@@ -20973,13 +20994,13 @@
         "evidence_file_count": 36,
         "evidence_sha256": {
           "_includes/generated/research-readiness-library.qmd": "b58c86b19ed4b1ae4082b4fd5c3e31fe0483a7a3dbf7d8e41e70e751dd36ed90",
-          "_quarto.yml": "c085e20398a3f374d1e11462a9c58873b946c6d0c76ad418dca1c1f4eda4e754",
+          "_quarto.yml": "d1258fc21cccf176d0879d72e9d3688bf571c8030ce7cb02b7b0931cefa6ac99",
           "data/research_protocols/data_dictionary.json": "a39b4ee56f9ecee321f2d2fe1612b351c201e1c813aaf258f99d6e087d4a1720",
           "data/research_protocols/library.json": "860f7d75b399149922552e06cb03e26527a68eaf40a4baec7fe9754e1bb1f421",
           "data/research_protocols/manufactured_dry_runs.json": "4f23dc9ac93900b364846adeefce69adb35543da0b911943ba9a13fe1edc5f5b",
           "data/research_protocols/protocol-template.json": "fabd5025c75a158676527208f9a0e1125f59bf6bcf0b97c6979820f41712b31b",
           "data/research_protocols/public_summary.json": "f75effd9b5f863268d0a83ebaa5c906c0f413dbf63ab3fe579b61e94e8dd2629",
-          "data/trust/generated/evidence_presentation_registry.json": "816b1bf50765a6da48242c74978c2f3a28b89924ec25e8f1bb047080e5722818",
+          "data/trust/generated/evidence_presentation_registry.json": "3b7637e0bb50b6d75f13addc7d6a6529cc7cc0f049bbf5f3f9c8dc00e2d696ff",
           "data/trust/proximal_distal_falsification_atlas.json": "651fd20977c6cf4ee90e4f2582ff4df4beb7b2be5991f376d323e94d0fa251cd",
           "models/research-protocol-readiness.qmd": "2883a4651ca73ac592cda98540a60fa6b2da8aee64b91052911aace8f776717f",
           "reports/shot-pattern-publication/technical-review.md": "8514391be0adc83ad424be7f00bdfbfc29e2408cae47452e52d1240a3b9abe6c",
@@ -22631,7 +22652,7 @@
       "review_evidence": {
         "evidence_file_count": 7,
         "evidence_sha256": {
-          "data/trust/generated/evidence_presentation_registry.json": "816b1bf50765a6da48242c74978c2f3a28b89924ec25e8f1bb047080e5722818",
+          "data/trust/generated/evidence_presentation_registry.json": "3b7637e0bb50b6d75f13addc7d6a6529cc7cc0f049bbf5f3f9c8dc00e2d696ff",
           "data/trust/proximal_distal_falsification_atlas.json": "651fd20977c6cf4ee90e4f2582ff4df4beb7b2be5991f376d323e94d0fa251cd",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
