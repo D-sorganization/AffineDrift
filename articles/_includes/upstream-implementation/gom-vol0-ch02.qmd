@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-vol0-ch02}
+
+::: {.callout-note appearance="simple"}
+The worked examples in this chapter import AffineDrift's teaching module `src/tools/state_space_examples.py`. The production counterpart in UpstreamDrift is an engine interface, not a textbook example module, verified at commit [`3dff1dde`](https://github.com/D-sorganization/UpstreamDrift/commit/3dff1dde4106eff0014666a513768aaa1b49c901).
+
+- **State stepping interface:** [`_simulation_interface.py`](https://github.com/D-sorganization/UpstreamDrift/blob/3dff1dde4106eff0014666a513768aaa1b49c901/src/shared/python/engine_core/_simulation_interface.py) — the `SimulationInterface` protocol covering model loading, `step`, state query (`get_state`, `get_full_state`, `get_time`), `set_state`, and input application (`set_control`).
+- **Canonical state conversion:** [`canonical_state_io.py`](https://github.com/D-sorganization/UpstreamDrift/blob/3dff1dde4106eff0014666a513768aaa1b49c901/src/shared/python/engine_core/canonical_state_io.py) — converts between engine-native `(q, v, a)` triples and the canonical v2 state via `read_canonical_state` and `apply_canonical_state`.
+
+**Convention note:** this chapter treats acceleration as computed from $(q,v)$ and the applied input, not as an independent state. UpstreamDrift's engine-native triple nevertheless carries $a$ alongside $q$ and $v$, and its canonical conversion rejects states whose convention tag differs from the declared v2 tag. A reader porting the chapter's state definition to an engine must therefore decide explicitly whether the carried acceleration is redundant bookkeeping or part of the declared state.
+:::
