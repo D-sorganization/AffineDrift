@@ -30,6 +30,8 @@ SLICE_EDITS = frozenset(
     {
         "articles/The_Geometry_of_Motion/Volume_0/chapters/ch10_articulated_body_algorithm.tex",
         "articles/The_Geometry_of_Motion/Volume_I/chapters/ch03_superposition.tex",
+        "articles/The_Geometry_of_Motion/Volume_0/chapters/ch02_state_space.tex",
+        "articles/The_Geometry_of_Motion/quarto/vol0_ch02_state_space.qmd",
         "articles/The_Geometry_of_Motion/quarto/vol0_ch10_articulated_body_algorithm.qmd",
         "articles/The_Physics_of_Golf/chapters/ch08_triple_pendulum.tex",
         "articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd",
@@ -157,6 +159,20 @@ def test_ch05_hamiltonian_distinct_from_control_hessian(path: Path) -> None:
     assert "Notation Note." in text
     assert "cross-weight $N_k$" in text
     assert "feedforward $k_k$" in text
+
+
+@pytest.mark.parametrize("path", VOL0_CH02, ids=lambda p: p.suffix)
+def test_vol0_ch02_force_law_is_distinct_from_the_vector_field(path: Path) -> None:
+    """gom-a F3: ``F`` collided as force law and as the state vector field.
+
+    The point-mass example now writes the applied force as ``F_{\\rm ext}``;
+    bare ``F`` is reserved for ``\\dot x=F(x,u,t)`` in both editions.
+    """
+    text = _read(path)
+    assert r"F_{\rm ext}(q,v,u,t)/m" in text
+    assert r"F(q,v,u,t)" not in text
+    note = text[text.index("Notation Note.") :][:1200]
+    assert r"$F_{\rm ext}$" in note
 
 
 @pytest.mark.parametrize(
