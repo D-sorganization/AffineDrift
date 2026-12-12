@@ -495,7 +495,7 @@ their own target triads in place (see [Launch Monitor Technology](../articles/te
 
 ---
 
-### Physics of Golf Multibody Symbols (All Chapters)
+### Physics of Golf Multibody Symbols (All Chapters) {#pog-multibody-symbols}
 
 These symbols are shared across the planar multibody chapters that build the
 affine club-arm model. The rows below apply to every Physics of Golf chapter,
