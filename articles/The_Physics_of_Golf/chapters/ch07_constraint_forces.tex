@@ -225,7 +225,7 @@ For reproducibility, put $a=I_1+m_1r_1^2+m_2l_1^2$, $d=I_2+m_2r_2^2$, $b=m_2l_1r
 \[
 V=-g[h_1\cos q_1+h_2\cos(q_1+q_2)],\qquad \bm g=\nabla V.
 \]
-The companion calculation reuses that chapter's operator implementation, which is checked against independent recursive Newton--Euler dynamics.
+The companion calculation reuses that chapter's operator implementation, which is checked against independent recursive Newton--Euler dynamics in \texttt{tests/test\_affine\_structure\_rigor.py} (\texttt{test\_complete\_dynamics\_against\_independent\_newton\_euler}). Guide multipliers and body balances on this page are covered separately in \texttt{tests/test\_constraint\_forces\_rigor.py}.
 
 Add the world-orientation guide $q_1+q_2=115^\circ$. Start at $\bm q=(45^\circ,70^\circ)$ with $\dot{\bm q}=(8,-8)$ rad/s. Both position and velocity are compatible, and
 \begin{equation}
