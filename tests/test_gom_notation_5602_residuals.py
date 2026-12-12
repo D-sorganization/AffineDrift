@@ -173,6 +173,8 @@ def test_ch09_constrained_acceleration_uses_ch07_symbols(path: Path) -> None:
         r"\bar G=",
         "effective acceleration map $G$",
         r"J_cf=-\gamma",
+        "(0,G_i(q))",
+        "(v,f)",
     ):
         assert legacy not in text
 
