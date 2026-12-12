@@ -340,15 +340,15 @@ In this subsection $c_i$ is a scalar center-of-mass distance, not the spatial bi
 The resulting decomposition, in newton metres, is
 \begin{equation}
  \begin{aligned}
- G&=(11.411202,\ 1.218713,\ 0.304678)^T,\\
- C\dot q&=(-0.162853,\ 0.084819,\ 0.021205)^T,\\
+ h_g&=(11.411202,\ 1.218713,\ 0.304678)^T,\\
+ h_v&=(-0.162853,\ 0.084819,\ 0.021205)^T,\\
  M\ddot q&=(2.655655,\ 1.104846,\ 0.344087)^T,\\
  \tau&=(13.904004,\ 2.408379,\ 0.669970)^T.
  \end{aligned}
  \label{eq:rnea_three_link_values}
 \end{equation}
 
-The recursive and finite-difference Lagrangian torques agree within $10^{-8}\,\mathrm{N\,m}$ for these inputs. That is a checked numerical tolerance, not a symbolic proof or a physiological validation. Gravity is the largest contribution at the proximal joint in this particular pose, while acceleration contributes slightly more than gravity at the third joint. Those ratios change with pose and prescribed acceleration; the example cannot establish a general proximal-to-distal energy-transfer strategy.
+Here $h=h_v+h_g$ splits the joint-space bias into its velocity-product part $h_v$ and its gravitational part $h_g$, matching the notation note above. The recursive and finite-difference Lagrangian torques agree within $10^{-8}\,\mathrm{N\,m}$ for these inputs. That is a checked numerical tolerance, not a symbolic proof or a physiological validation. Gravity is the largest contribution at the proximal joint in this particular pose, while acceleration contributes slightly more than gravity at the third joint. Those ratios change with pose and prescribed acceleration; the example cannot establish a general proximal-to-distal energy-transfer strategy.
 
 \clearpage
 \begin{figure}[H]
@@ -373,15 +373,15 @@ Use two rods of unit length and unit mass, with centers halfway along each rod a
 The potential is $U=g[\tfrac32\sin q_1+\tfrac12\sin(q_1+q_2)]$ in SI units. The velocity-product and gravitational generalized forces are
 \begin{equation}
  \begin{aligned}
- b_v&=\tfrac12\sin q_2
+ h_v&=\tfrac12\sin q_2
  \begin{bmatrix}-2\dot q_1\dot q_2-\dot q_2^2\\\dot q_1^2\end{bmatrix},\\
- G&=g\begin{bmatrix}\tfrac32\cos q_1+\tfrac12\cos(q_1+q_2)\\
+ h_g&=g\begin{bmatrix}\tfrac32\cos q_1+\tfrac12\cos(q_1+q_2)\\
  \tfrac12\cos(q_1+q_2)\end{bmatrix}.
  \end{aligned}
  \label{eq:rnea_two_rod_bias}
 \end{equation}
 
-The numerical coefficients in $b_v$ carry the unit-rod inertia factors, and those in $G$ carry mass times length. For other dimensions, restore the physical $m,L,c,I_C$ factors before using the formulas. The two-link mass matrix is not obtained by treating each rod as a point mass or omitting its central inertia.
+The numerical coefficients in $h_v$ carry the unit-rod inertia factors, and those in $h_g$ carry mass times length. For other dimensions, restore the physical $m,L,c,I_C$ factors before using the formulas. The two-link mass matrix is not obtained by treating each rod as a point mass or omitting its central inertia.
 
 At $q=(0,0)$, $\dot q=(1,0.5)\,\mathrm{s^{-1}}$ and $\ddot q=(0.5,0.2)\,\mathrm{s^{-2}}$, the velocity-product generalized force happens to vanish. The gravity torques are $(19.62,4.905)\,\mathrm{N\,m}$, the acceleration torques are $(1.5,0.483333)\,\mathrm{N\,m}$, and the required torques are $(21.12,5.388333)\,\mathrm{N\,m}$. Vanishing net generalized velocity-product force at this pose does not imply that every local centripetal or spatial-bias term vanishes. Tests at nonzero relative angles are necessary to expose those terms.
 
