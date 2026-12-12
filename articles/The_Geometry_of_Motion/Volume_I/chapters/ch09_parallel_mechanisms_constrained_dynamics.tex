@@ -122,11 +122,11 @@ These projectors act on different spaces. They satisfy $P_v^2=P_v$, $J_cP_v=0$, 
 
 The reduced acceleration equation is
 \begin{align}
- \dot v&=f(q,v)+G(q)u,\\
- f&=-P_vM^{-1}h-M^{-1}J_c^\top K_c^{-1}\gamma,\label{eq:ch9:drift}\\
- G&=P_vM^{-1}B.\label{eq:ch9:input-field}
+ \dot v&=a_0^c(q,v)+B_a^c(q)u,\\
+ a_0^c&=-P_vM^{-1}h-M^{-1}J_c^\top K_c^{-1}\gamma,\label{eq:ch9:drift}\\
+ B_a^c&=P_vM^{-1}B.\label{eq:ch9:input-field}
 \end{align}
-Here $f$ is an acceleration function in a coordinate chart. The first-order vector fields on $TQ_c$ are $F_0(q,v)=(v,f)$ and $F_i(q,v)=(0,G_i)$. This distinction matters for Lie brackets and state dimension. All columns of $G$ are tangent, while $J_cf=-\gamma$ supplies the normal acceleration required by the changing tangent plane.
+Here $a_0^c$ is an acceleration function in a coordinate chart, the same constrained acceleration field $a_0^c$ as in Section~\ref{sec:ch7:mechanics}. The first-order vector fields on $TQ_c$ are $F_0(q,v)=(v,a_0^c)$ and $F_i(q,v)=(0,B_{a,i}^c)$. This distinction matters for Lie brackets and state dimension. All columns of $B_a^c$ are tangent, while $J_ca_0^c=-\gamma$ supplies the normal acceleration required by the changing tangent plane.
 
 For $\Phi(q)=\tfrac12(q^\top q-R^2)$ on a circle with $M=I$, $J_c=q^\top$ and $\gamma=v^\top v$. The admissible acceleration for an unconstrained candidate $a_0$ is
 \begin{equation}
@@ -141,21 +141,21 @@ A zero-input counterfactual evaluates $u=0$ with the chosen constitutive model a
 
 \subsection{Constraint Freedom, Task Freedom, and Input Freedom}
 
-Constraint-compatible velocity freedom is $\ker J_c$. For a task map $y=\psi(q)$ with Jacobian $J_t$, task-preserving velocity freedom is $\ker J_c\cap\ker J_t$. Neither is automatically an unactuated direction. Input redundancy is the kernel of the effective acceleration map $G$; its elements change input without changing instantaneous acceleration in this ideal model, though reactions can change.
+Constraint-compatible velocity freedom is $\ker J_c$. For a task map $y=\psi(q)$ with Jacobian $J_t$, task-preserving velocity freedom is $\ker J_c\cap\ker J_t$. Neither is automatically an unactuated direction. Input redundancy is the kernel of the effective acceleration map $B_a^c$; its elements change input without changing instantaneous acceleration in this ideal model, though reactions can change.
 
-For desired acceleration $a_d$, let $b=a_d-f$. Exact instantaneous tracking requires $b\in\operatorname{range}G$ and some feasible $u\in\mathcal U$ with $Gu=b$. At rank $r$, the unconstrained algebraic solution family is
+For desired acceleration $a_d$, let $b=a_d-a_0^c$. Exact instantaneous tracking requires $b\in\operatorname{range}B_a^c$ and some feasible $u\in\mathcal U$ with $B_a^cu=b$. At rank $r$, the unconstrained algebraic solution family is
 \begin{equation}
- u=G^+b+(I-G^+G)z,\qquad z\in\mathbb R^m,
+ u=(B_a^c)^+b+(I-(B_a^c)^+B_a^c)z,\qquad z\in\mathbb R^m,
  \label{eq:ch9:general-control}
 \end{equation}
-provided the range condition holds. Its input redundancy dimension is $m-r$. If $m<d$ and $G$ has full column rank, the system is instantaneously underactuated and each feasible $b$ has a unique input. Fewer inputs do not create an infinite family of solutions. Bounds, force signs, actuator rates, and friction restrictions can eliminate an otherwise algebraically feasible solution.
+provided the range condition holds. Its input redundancy dimension is $m-r$. If $m<d$ and $B_a^c$ has full column rank, the system is instantaneously underactuated and each feasible $b$ has a unique input. Fewer inputs do not create an infinite family of solutions. Bounds, force signs, actuator rates, and friction restrictions can eliminate an otherwise algebraically feasible solution.
 
-If reduced coordinates give a full-row-rank acceleration map $\bar G\in\mathbb R^{d\times m}$ and the objective is $\tfrac12u^\top Wu$, $W\succ0$, Lagrange multipliers give
+If reduced coordinates give a full-row-rank acceleration map $\bar B_a^c\in\mathbb R^{d\times m}$ and the objective is $\tfrac12u^\top Wu$, $W\succ0$, Lagrange multipliers give
 \begin{equation}
- u_W=W^{-1}\bar G^\top(\bar G W^{-1}\bar G^\top)^{-1}\bar b.
+ u_W=W^{-1}\bar B_a^{c\top}(\bar B_a^c W^{-1}\bar B_a^{c\top})^{-1}\bar b.
  \label{eq:ch9:optimal-null-space}
 \end{equation}
-For $\bar G=(1,1)$, $\bar b=1$, and $W=\operatorname{diag}(1,4)$, this is $(0.8,0.2)$, not the Euclidean minimum-norm allocation $(0.5,0.5)$. Differentiating $W$ with respect to posture is not a substitute for solving this fixed-state allocation problem. State planning and instantaneous input allocation are distinct optimizations.
+For $\bar B_a^c=(1,1)$, $\bar b=1$, and $W=\operatorname{diag}(1,4)$, this is $(0.8,0.2)$, not the Euclidean minimum-norm allocation $(0.5,0.5)$. Differentiating $W$ with respect to posture is not a substitute for solving this fixed-state allocation problem. State planning and instantaneous input allocation are distinct optimizations.
 
 \subsection{Minimum-Energy Velocity and Muscle Allocation}
 
@@ -297,7 +297,7 @@ For a discrete full-state transition $z_{k+1}=F_k(z_k,u_k)$, iLQR uses $\delta z
 \section{What Measurements Can Identify}
 \label{sec:ch9:observability}
 
-With known parameters and an explicit zero-input contact model, $f(q,v)$ is computable from an estimated state. That is model evaluation, not a theorem that kinematics alone identify the physical drift. The acceleration constraint supplies $c$ equations for $n$ accelerations and generally leaves $d$ tangent directions undetermined. Actual reactions additionally depend on applied inputs. Unknown inertias, tendon state, compliance, and loads cannot be made known by writing them as functions of $q$.
+With known parameters and an explicit zero-input contact model, $a_0^c(q,v)$ is computable from an estimated state. That is model evaluation, not a theorem that kinematics alone identify the physical drift. The acceleration constraint supplies $c$ equations for $n$ accelerations and generally leaves $d$ tangent directions undetermined. Actual reactions additionally depend on applied inputs. Unknown inertias, tendon state, compliance, and loads cannot be made known by writing them as functions of $q$.
 
 Observability asks whether different initial states can yield distinguishable output histories under specified inputs. For an autonomous smooth system, full rank of differentials of sufficiently many output Lie derivatives is a sufficient local condition under appropriate hypotheses. Controlled systems require the relevant input fields or a specified known-input trajectory. A local rank condition does not prove global uniqueness, numerical conditioning, or parameter identifiability. Parameters may be augmented as constant states, but adequate excitation and sensitivity remain necessary.
 
