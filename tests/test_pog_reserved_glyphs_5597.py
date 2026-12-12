@@ -25,7 +25,7 @@ POG_CHAPTERS_DIR = POG / "chapters"
 POG_QUARTO_DIR = POG / "quarto"
 NOTATION = ROOT / "NOTATION.md"
 
-EXPECTED_POG_ANCHOR = "/pages/notation.html#physics-of-golf-multibody-symbols-all-chapters"
+EXPECTED_POG_ANCHOR = "/pages/notation.html#pog-multibody-symbols"
 
 
 def _compile_registry_forbidden_patterns(
@@ -132,6 +132,7 @@ def test_notation_documents_the_glyph_rules() -> None:
     by_id = {symbol.id: symbol for symbol in registry.symbols}
     for symbol_id in ("com-distance-r", "velocity-bias-c"):
         assert by_id[symbol_id].source_anchor == EXPECTED_POG_ANCHOR
+        assert by_id[symbol_id].notation_heading == "pog-multibody-symbols"
 
 
 def test_registry_forbidden_patterns_catch_concrete_c_and_bare_g() -> None:
