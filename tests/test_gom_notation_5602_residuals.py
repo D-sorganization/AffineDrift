@@ -1,6 +1,7 @@
 """Residual Geometry of Motion notation checks for #5602.
 
-Covers the constrained-dynamics symbols (gom-c F2, gom-d F6), the Chapter 3b
+Covers the constrained-dynamics symbols (gom-c F2, gom-d F6) in Chapters 3, 7
+and 9, the Chapter 3b
 inverse-inertia label, and the chapter-local notes for Volume 0 Chapters 1-2
 (gom-a F3) and Volume I Chapter 5 (gom-d F7). Each check reads the web
 (Quarto) and print (LaTeX) sources together so they cannot drift apart.
@@ -49,6 +50,10 @@ CH03B = _paired(
     "Volume_I/chapters/ch03b_induced_acceleration_biomechanics.tex",
 )
 CH07 = _paired("ch07_counterfactuals.qmd", "Volume_I/chapters/ch07_counterfactuals.tex")
+CH09 = _paired(
+    "ch09_parallel_mechanisms_constrained_dynamics.qmd",
+    "Volume_I/chapters/ch09_parallel_mechanisms_constrained_dynamics.tex",
+)
 CH04 = _paired("ch04_contraction.qmd", "Volume_I/chapters/ch04_contraction.tex")
 CH05 = _paired("ch05_optimal_control.qmd", "Volume_I/chapters/ch05_optimal_control.tex")
 VOL0_CH01 = _paired("vol0_ch01_linear_algebra.qmd", "Volume_0/chapters/ch01_linear_algebra.tex")
@@ -136,6 +141,43 @@ def test_ch07_constrained_fields_use_canonical_symbols(path: Path) -> None:
     assert r"B_a^c&=P_vM^{-1}B" in text
     assert r"\lambda=-K_c^{-1}\{\gamma+J_cM^{-1}(Bu-h)\}" in text
     for legacy in (r"\Lambda&=(AM^{-1}A^T)^{-1}", r"$A\dot v=-b$", r"$Av+\varphi_t=0$"):
+        assert legacy not in text
+
+
+@pytest.mark.parametrize("path", CH09, ids=lambda p: p.suffix)
+def test_ch09_constrained_acceleration_uses_ch07_symbols(path: Path) -> None:
+    """gom-d F6: Chapter 9 names the constrained acceleration fields as Chapter 7 does.
+
+    $a_0^c$ is the constrained acceleration and $B_a^c$ its input map; the bare
+    $f$ and $G$ are reserved for the first-order state field and input map.
+    """
+    text = _read(path)
+    for canonical in (
+        r"a_0^c(q,v)+B_a^c(q)u",
+        r"P_vM^{-1}h-M^{-1}J_c^\top K_c^{-1}\gamma",
+        r"B_a^c",
+        r"P_vM^{-1}B",
+        r"b=a_d-a_0^c",
+        r"\operatorname{range}B_a^c",
+        r"(B_a^c)^+b+(I-(B_a^c)^+B_a^c)z",
+        r"\bar B_a^c=(1,1)",
+    ):
+        assert canonical in text
+    for legacy in (
+        "f(q,v)+G(q)u",
+        "f=-P_vM^{-1}h",
+        "f&=-P_vM^{-1}h",
+        "G=P_vM^{-1}B",
+        "G&=P_vM^{-1}B",
+        "a_d-f",
+        r"\operatorname{range}G",
+        "G^+b",
+        r"\bar G=",
+        "effective acceleration map $G$",
+        r"J_cf=-\gamma",
+        "(0,G_i(q))",
+        "(v,f)",
+    ):
         assert legacy not in text
 
 
