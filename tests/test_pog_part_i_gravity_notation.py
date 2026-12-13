@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 POG = ROOT / "articles" / "The_Physics_of_Golf"
 BASELINE = ROOT / "config" / "notation-baseline.json"
 
+# The gravitational acceleration literal written in the Part I chapters (m/s^2).
+GRAVITY_M_S2 = 9.81
+
 CH01 = (
     POG / "quarto" / "ch01_why_physics.qmd",
     POG / "chapters" / "ch01_why_physics.tex",
@@ -45,7 +48,7 @@ def test_ch01_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert SCALAR_GRAVITY.search(text) is None
     for expression in (
-        r"g_0=9.81",
+        rf"g_0={GRAVITY_M_S2}",
         r"130.48g_0",
         r"T-mg_0=m\frac{v^2}{L}",
         r"m g_0 h",
@@ -67,7 +70,7 @@ def test_ch03_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert SCALAR_GRAVITY.search(text) is None
     for expression in (
-        r"g_0=9.81",
+        rf"g_0={GRAVITY_M_S2}",
         r"M_1 g_0 h_1",
         r"M_2 g_0 h_2",
         r"M_2 g_0 L_{2,\text{cm}}",
@@ -85,7 +88,7 @@ def test_ch04_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert SCALAR_GRAVITY.search(text) is None
     assert r"\bm g(\bm q)=g_0\begin{bmatrix}" in text
-    assert r"\bm g_0=(0,-9.81)" in text
+    assert rf"\bm g_0=(0,-{GRAVITY_M_S2})" in text
     assert r"\bm g=\nabla V" in text
 
 
