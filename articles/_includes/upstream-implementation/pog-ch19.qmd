@@ -1,0 +1,12 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch19}
+
+::: {.callout-note appearance="simple"}
+The aerodynamic derivations in this chapter are analytic. UpstreamDrift's shared aerodynamics and flight stack, used for swing and ball-flight simulation, is pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Force models:** [`_models.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/aerodynamics/_models.py) — `DragModel`, `LiftModel` and `MagnusModel` each compute one orthogonal force from ball velocity and spin; the drag coefficient carries a Reynolds-number correction.
+- **Atmosphere:** [`atmosphere.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/atmosphere.py) — `air_density` implements the ISA standard atmosphere and `cd_dimpled_sphere` models the drag crisis of a dimpled sphere.
+- **Environment uncertainty:** [`_environment.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/aerodynamics/_environment.py) — `EnvironmentSnapshot` and `EnvironmentRandomizer` sample air density, temperature and wind for the sensitivity comparison this chapter recommends.
+- **Model selection:** [`flight_models.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/flight_models.py) — `FlightModelRegistry`, `compare_models`, `WaterlooPennerModel`, `MacDonaldHanzelyModel` and `ConstantCoefficientModel` make alternative coefficient sets explicit rather than implicit.
+
+**Convention note:** production coefficients are Reynolds- and spin-dependent, whereas the estimates here use fixed coefficients at stated conditions. Record which lift form is active (spin-ratio versus constant coefficient) before comparing ranges; a matching range does not identify the coefficient curve that produced it.
+:::

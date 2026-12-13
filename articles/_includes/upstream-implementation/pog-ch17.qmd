@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch17}
+
+::: {.callout-note appearance="simple"}
+The muscle force-generation derivations in this chapter are analytic. UpstreamDrift's shared musculotendon stack, used for simulation and batched force evaluation, is pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Activation dynamics:** [`activation_dynamics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/activation_dynamics.py) — `ActivationDynamics` integrates excitation $u$ to activation $a$ with activation-dependent time constants, $\tau_{\mathrm{act}}(0.5+1.5a)$ on rise and $\tau_{\mathrm{deact}}/(0.5+1.5a)$ on fall, and enforces a minimum activation.
+- **Hill-type muscle:** [`hill_muscle.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/hill_muscle.py) — `HillMuscleModel` exposes active and passive force–length curves, the force–velocity curve, tendon force and `compute_force` for a `MuscleState`; `MuscleParameters` declares $F_{\max}$, $l_{\mathrm{opt}}$, $l_{\mathrm{slack}}$, $v_{\max}$, pennation and damping.
+- **Rust-backed kernels:** [`rust_muscle.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/rust_muscle.py) — `f_l`, `f_p`, `f_v`, `f_t`, `activation_step`, `muscle_force_batch` and `joint_torques_batch` forward to the `upstream_muscle` Rust crate with pure-Python fallbacks.
+
+**Convention note:** this chapter's activation example uses a fixed time constant, while the production `ActivationDynamics` law makes rise and fall depend on the current activation. Compare simulations only after matching the activation law, the minimum activation and the tendon force law; agreement at one operating point does not establish the same parameters elsewhere.
+:::

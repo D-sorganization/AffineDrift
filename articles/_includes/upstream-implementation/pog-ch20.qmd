@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch20}
+
+::: {.callout-note appearance="simple"}
+The pliable-system derivations in this chapter are analytic. UpstreamDrift has no dedicated wobbling-mass or intra-abdominal-pressure model at this pin; the adjacent implemented pieces are pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Dynamic centre of mass:** [`dynamic_com.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/dynamic_com.py) — `BiomechanicalModel.add_segment` and `compute_dynamic_com` propagate marker trajectories through anthropometric segment masses, so internal segment motion shifts the reported COM instead of being frozen into a rigid body.
+- **Compliant impact:** [`impact_model/models.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/impact_model/models.py) — `SpringDamperImpactModel` integrates a Kelvin–Voigt (spring–damper) contact law, the viscoelastic element that stands in for soft-tissue compliance during impact; `create_impact_model` selects it from an `ImpactModelType`.
+- **Soft-constraint contact:** [`physics_engine.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/physics_engine.py) — `MuJoCoPhysicsEngine` reports a velocity-stabilised soft-constraint contact solver (`contact_model: soft_constraint_pgs`), which is how compliance enters the simulated equations of motion.
+
+**Convention note:** a Kelvin–Voigt contact and a soft-constraint solver model compliance at a contact, not distributed wobbling mass, time-varying inertia or intra-abdominal pressure. Reproducing this chapter's pliable-system equations requires an explicit internal coordinate and its force law, supplied by the reader's model rather than by the production engine.
+:::
