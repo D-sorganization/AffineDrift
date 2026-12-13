@@ -1,0 +1,12 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch21}
+
+::: {.callout-note appearance="simple"}
+The spine-modeling derivations in this chapter are analytic. UpstreamDrift's shared multibody and musculotendon stack, used for whole-body simulation, is pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Mass matrix:** [`crba.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/crba.py) --- `crba` implements Featherstone's composite rigid-body algorithm and returns the symmetric joint-space mass matrix $H(\bm q)$ of a kinematic tree, the $M(\bm q)$ in this chapter's coupled equation of motion.
+- **Inverse dynamics:** [`rnea.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py) --- `rnea` runs the recursive Newton--Euler algorithm on positions, velocities, accelerations and optional external forces, returning the generalized joint forces $\bm\tau$ required for a prescribed motion.
+- **Internal load sharing:** [`multi_muscle.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/multi_muscle.py) --- `MuscleGroup` sums muscle torques through moment arms and `AntagonistPair` adds agonist and antagonist contributions, the mechanism behind this chapter's example in which equal increases in both tensions leave the net moment unchanged while compression rises.
+- **Spine joints in the model:** [`models_advanced.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/models_advanced.py) --- `ADVANCED_BIOMECHANICAL_GOLF_SWING_XML` carries a three-joint spine (`spine_lateral`, `spine_sagittal`, `spine_rotation`), a three-coordinate trunk idealization rather than one joint per intervertebral level.
+
+**Convention note:** the production trunk is a three-hinge chain with one rotational coordinate per joint, while this chapter's motion segment is a six-component relative pose. The generalized reactions returned by `rnea` are resultant joint loads, not disc stresses or individual muscle forces; those require a model with explicit internal structures and independent evidence.
+:::
