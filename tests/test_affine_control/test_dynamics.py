@@ -21,6 +21,7 @@ from src.affine_control.dynamics import (
     skew,
     spatial_inertia,
     spatial_newton_euler,
+    validate_spatial_inertia,
 )
 
 RNG = np.random.default_rng(20260731)
@@ -80,6 +81,65 @@ class TestSpatialInertia:
     def test_rejects_non_positive_mass(self):
         with pytest.raises(ValueError, match="mass must be positive"):
             spatial_inertia(0.0, np.zeros(3), np.eye(3))
+
+    def test_accepts_a_point_mass_with_singular_central_inertia(self):
+        """Idealized point masses are physically realizable with a zero tensor."""
+        inertia = spatial_inertia(2.0, np.array([0.3, -0.2, 0.1]), np.zeros((3, 3)))
+        assert np.linalg.matrix_rank(inertia) == 3
+
+    def test_rejects_a_triangle_inequality_violation(self):
+        """diag([1, 1, 3]) is positive definite but no rigid body can have it."""
+        with pytest.raises(ValueError, match="triangle inequality"):
+            spatial_inertia(1.0, np.zeros(3), np.diag([1.0, 1.0, 3.0]))
+
+    def test_rejects_a_negative_principal_moment(self):
+        with pytest.raises(ValueError, match="positive semidefinite"):
+            spatial_inertia(1.0, np.zeros(3), np.diag([0.1, -0.2, 0.3]))
+
+
+class TestSpatialInertiaSteinerStructure:
+    """The Steiner parallel-axis invariants of a constructed spatial inertia."""
+
+    def test_steiner_parallel_axis_invariants_hold(self):
+        mass = 2.3
+        com = np.array([0.4, -0.15, 0.2])
+        inertia_com = np.diag([0.05, 0.06, 0.08])
+        inertia = spatial_inertia(mass, com, inertia_com)
+
+        assert inertia[3:, 3:] == pytest.approx(mass * np.eye(3))
+        assert inertia[:3, 3:] == pytest.approx(mass * skew(com))
+        parallel_axis = mass * (com @ com * np.eye(3) - np.outer(com, com))
+        assert inertia[:3, :3] == pytest.approx(inertia_com + parallel_axis)
+        assert validate_spatial_inertia(inertia) == pytest.approx(inertia)
+
+    def test_rejects_a_mass_block_that_is_not_m_identity(self):
+        inertia = spatial_inertia(2.0, np.zeros(3), np.eye(3) * 0.1)
+        inertia[3:, 3:] = np.diag([2.0, 2.0, 3.0])
+        with pytest.raises(ValueError, match="Steiner"):
+            validate_spatial_inertia(inertia)
+
+    def test_rejects_a_cross_block_that_is_not_m_skew_com(self):
+        inertia = spatial_inertia(2.0, np.array([0.1, 0.0, 0.0]), np.eye(3) * 0.1)
+        inertia[0, 3] += 0.1
+        inertia[3, 0] += 0.1
+        with pytest.raises(ValueError, match="Steiner"):
+            validate_spatial_inertia(inertia)
+
+    def test_rejects_a_non_realizable_central_block(self):
+        inertia = np.block(
+            [
+                [np.diag([1.0, 1.0, 3.0]), np.zeros((3, 3))],
+                [np.zeros((3, 3)), np.eye(3)],
+            ]
+        )
+        with pytest.raises(ValueError, match="triangle inequality"):
+            validate_spatial_inertia(inertia)
+
+    def test_rejects_an_asymmetric_spatial_inertia(self):
+        inertia = spatial_inertia(1.0, np.zeros(3), np.eye(3) * 0.1)
+        inertia[0, 5] += 0.2
+        with pytest.raises(ValueError, match="symmetric"):
+            validate_spatial_inertia(inertia)
 
 
 class TestSpatialCrossProducts:
