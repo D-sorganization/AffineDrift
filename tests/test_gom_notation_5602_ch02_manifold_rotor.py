@@ -9,6 +9,7 @@ so the two editions cannot drift apart.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,28 @@ MIGRATED_ROTOR_ENERGY = r"\frac12J_m\omega^2"
 # needs it.
 STALE_NOTATION_BINDING = r"$J$ is the task Jacobian"
 
+# Generic sweeps, so a bare form the enumerated pairs above never listed (a
+# spaced ``T Q`` or ``T_q Q``, a stray ``$Q$`` manifold, a ``J\omega`` energy
+# term without the ``\frac12`` prefix) still fails instead of passing because
+# no listed string matched it. ``\mathcal Q`` never matches: the glyph after
+# ``T`` is a backslash, not ``Q`` and not whitespace. The legitimate bare
+# ``$Q$`` (the Lyapunov weight, named only in the Notation Note) and the
+# subscripted tank flows ``Q_{\rm in}`` / ``Q_{12}`` / ``Q_o`` are outside the
+# swept remainder / carry a subscript. ``J(q)`` stays legal: every rotor
+# pattern requires ``J`` not followed by ``(`` or ``_``.
+BARE_MANIFOLD_PATTERNS = [
+    re.compile(r"\$Q\$"),
+    re.compile(r"\$\s*Q\s*="),
+    re.compile(r"(?<![A-Za-z])T\s*Q(?![A-Za-z_])"),
+    re.compile(r"T_\{?q\}?\s*Q(?![A-Za-z_])"),
+    re.compile(r"T_\{\(q,v\)\}\s*T\s*Q(?![A-Za-z_])"),
+]
+BARE_ROTOR_PATTERNS = [
+    re.compile(r"\$J\$"),
+    re.compile(r"(?<![A-Za-z_])J\s*(?:\\omega|\\dot)"),
+    re.compile(r"/J(?![\w(])"),
+]
+
 
 def _read(path: Path) -> str:
     assert path.is_file(), f"missing source {path}"
@@ -56,6 +79,18 @@ def _read(path: Path) -> str:
 def _note(text: str) -> str:
     assert "Notation Note." in text, "chapter has no Notation Note"
     return text[text.index("Notation Note.") :][:NOTE_WINDOW]
+
+
+def _after_note(text: str) -> str:
+    assert "Notation Note." in text, "chapter has no Notation Note"
+    start = text.index("Notation Note.")
+    return text[start + NOTE_WINDOW :]
+
+
+def _assert_no_bare(text: str, patterns: list[re.Pattern[str]], path: Path, what: str) -> None:
+    for pattern in patterns:
+        match = pattern.search(text)
+        assert match is None, f"{path.name} still binds {what} with bare form {match!r}"
 
 
 @pytest.mark.parametrize("path", PAIR, ids=lambda p: p.suffix)
@@ -100,3 +135,26 @@ def test_rotor_inertia_is_not_the_task_jacobian(path: Path) -> None:
     assert "rotor inertia" in note
     assert r"$J_m$" in note
     assert STALE_NOTATION_BINDING not in note
+
+
+@pytest.mark.parametrize("path", PAIR, ids=lambda p: p.suffix)
+def test_no_bare_manifold_form_beyond_the_enumerated_pairs(path: Path) -> None:
+    r"""Generic sweep: no bare ``Q`` manifold form anywhere after the note.
+
+    The enumerated pairs pass while a spaced ``T_q Q`` or a stray ``$Q$``
+    manifold sentence slips through, because neither listed string occurs.
+    The Notation Note itself is excluded: it legitimately names the bare
+    ``$Q$`` Lyapunov weight alongside ``\mathcal Q``.
+    """
+    _assert_no_bare(_after_note(_read(path)), BARE_MANIFOLD_PATTERNS, path, "the manifold")
+
+
+@pytest.mark.parametrize("path", PAIR, ids=lambda p: p.suffix)
+def test_no_bare_rotor_inertia_form_beyond_the_enumerated_pairs(path: Path) -> None:
+    r"""Generic sweep: ``J`` may appear only as ``J_m`` or as ``J(q)``.
+
+    The enumerated assertions cover the ODE, matrix and ``\frac12`` energy
+    strings; a bare ``J\omega`` energy or ``$J$`` inertia elsewhere in the
+    motor example would rebind the rotor inertia to the task Jacobian letter.
+    """
+    _assert_no_bare(_read(path), BARE_ROTOR_PATTERNS, path, "the rotor inertia")
