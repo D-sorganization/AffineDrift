@@ -59,14 +59,14 @@ This distinction matters when discussing a wrist release. A freely moving wrist,
 \subsection{Mathematical Definition and Frames}
 \label{subsec:articulated_inertia_math}
 
-Use angular-first spatial motion $v_i=(\omega_i,v_{O_i})$ and moment-first spatial force $f_i=(n_{O_i},F_i)$, expressed in body frame $i$. Their pairing $f_i^T v_i$ is power. Let $X_i$ map motion coordinates from parent $p(i)$ into child $i$ for the same physical motion. Consequently a child wrench contributes $X_i^T f_i$ to its parent, and a child inertia contributes $X_i^T I_i X_i$. The transpose direction follows power invariance, not a visual resemblance between matrices.
+Use angular-first spatial motion $\mathcal V_i=(\omega_i,v_{O_i})$ and moment-first spatial force $\mathcal F_i=(n_{O_i},F_i)$, expressed in body frame $i$. Their pairing $\mathcal F_i^T \mathcal V_i$ is power. Let $X_i$ map motion coordinates from parent $\lambda(i)$ into child $i$ for the same physical motion. Consequently a child wrench contributes $X_i^T \mathcal F_i$ to its parent, and a child inertia contributes $X_i^T \mathcal I_i X_i$. The transpose direction follows power invariance, not a visual resemblance between matrices.
 
 After eliminating all joints strictly below body $i$, its subtree obeys
 \begin{equation}
- f_i^A=I_i^A a_i+p_i^A.
+ \mathcal F_i^A=\mathcal I_i^A a_i+p_i^A.
  \label{eq:articulated_inertia}
 \end{equation}
-The unknown wrench $f_i^A$ is the wrench applied to that subtree through its proximal connection. The subtree bias $p_i^A$ includes known velocity terms, external loads and the effects of specified descendant torques. It is not merely friction or a force ``dragging'' the link. $I_i^A$ depends on geometry and inertias, and on any included ideal armature terms; it is generally not the spatial inertia of one rigid body.
+The unknown wrench $\mathcal F_i^A$ is the wrench applied to that subtree through its proximal connection. The subtree bias $p_i^A$ includes known velocity terms, external loads and the effects of specified descendant torques. It is not merely friction or a force ``dragging'' the link. $\mathcal I_i^A$ depends on geometry and inertias, and on any included ideal armature terms; it is generally not the spatial inertia of one rigid body.
 
 The scalar joint direction $S_i$ maps $\dot q_i$ to relative spatial motion. It is a six-component motion vector, not an adjoint transformation. The derivation below assumes a constant subspace in the chosen joint/body frame, as for a standard one-degree-of-freedom revolute, prismatic or helical joint. General joint models need their own kinematic bias terms.
 
@@ -78,18 +78,18 @@ The scalar joint direction $S_i$ maps $\dot q_i$ to relative spatial motion. It 
 
 At a fixed state, the kinematic acceleration relation is
 \begin{equation}
- a_i=X_i a_{p(i)}+c_i+S_i\ddot q_i.
+ a_i=X_i a_{\lambda(i)}+c_i+S_i\ddot q_i.
 \end{equation}
-Write $\bar a_i=X_i a_{p(i)}+c_i$. The unknown parent acceleration is kept separate from the known bias $c_i$. An ideal scalar joint satisfies $\tau_i=S_i^T f_i^A$. Substitute the subtree wrench relation to obtain
+Write $\bar a_i=X_i a_{\lambda(i)}+c_i$. The unknown parent acceleration is kept separate from the known bias $c_i$. An ideal scalar joint satisfies $\tau_i=S_i^T \mathcal F_i^A$. Substitute the subtree wrench relation to obtain
 \begin{equation}
- \tau_i=S_i^T I_i^A\bar a_i+S_i^T I_i^A S_i\ddot q_i+S_i^T p_i^A.
+ \tau_i=S_i^T \mathcal I_i^A\bar a_i+S_i^T \mathcal I_i^A S_i\ddot q_i+S_i^T p_i^A.
 \end{equation}
 Define
 \begin{equation}
- U_i=I_i^A S_i,\qquad d_i=S_i^T U_i,\qquad
+ U_i=\mathcal I_i^A S_i,\qquad d_i=S_i^T U_i,\qquad
  u_i=\tau_i-S_i^T p_i^A.
 \end{equation}
-Symmetry of $I_i^A$ then gives
+Symmetry of $\mathcal I_i^A$ then gives
 \begin{equation}
  \ddot q_i=\frac{u_i-U_i^T\bar a_i}{d_i}.
 \end{equation}
@@ -97,19 +97,19 @@ The scalar $u_i$ is a residual joint effort, not a six-dimensional wrench. For a
 
 Substituting this acceleration back into the wrench relation gives
 \begin{equation}
- f_i^A=I_i^a X_i a_{p(i)}+p_i^a,
- \qquad I_i^a=I_i^A-\frac{U_iU_i^T}{d_i},
+ \mathcal F_i^A=\mathcal I_i^a X_i a_{\lambda(i)}+p_i^a,
+ \qquad \mathcal I_i^a=\mathcal I_i^A-\frac{U_iU_i^T}{d_i},
 \end{equation}
 \begin{equation}
- p_i^a=p_i^A+I_i^a c_i+\frac{U_i u_i}{d_i}.
+ p_i^a=p_i^A+\mathcal I_i^a c_i+\frac{U_i u_i}{d_i}.
 \end{equation}
-Both terms are essential. The remainder $I_i^a$ represents the load transmitted after joint $i$ is allowed to accelerate under its specified torque. The transmitted bias includes the joint's torque effect even when velocities vanish. Dropping that term would prevent a distal applied torque from correctly influencing the proximal acceleration.
+Both terms are essential. The remainder $\mathcal I_i^a$ represents the load transmitted after joint $i$ is allowed to accelerate under its specified torque. The transmitted bias includes the joint's torque effect even when velocities vanish. Dropping that term would prevent a distal applied torque from correctly influencing the proximal acceleration.
 
-For positive-definite $I_i^A$, set $z=(I_i^A)^{1/2}S_i$. Then
+For positive-definite $\mathcal I_i^A$, set $z=(\mathcal I_i^A)^{1/2}S_i$. Then
 \begin{equation}
- I_i^a=(I_i^A)^{1/2}
- \left(I-\frac{zz^T}{z^Tz}\right)(I_i^A)^{1/2}\succeq0,
- \qquad I_i^aS_i=0.
+ \mathcal I_i^a=(\mathcal I_i^A)^{1/2}
+ \left(I-\frac{zz^T}{z^Tz}\right)(\mathcal I_i^A)^{1/2}\succeq0,
+ \qquad \mathcal I_i^aS_i=0.
 \end{equation}
 The projection occurs in these inertia-weighted coordinates. It is not a Euclidean projection that says only motion along the joint contributes to the parent load. Rather, one freely accelerating direction has been eliminated. This is a Schur complement, the same algebraic operation used in block Gaussian elimination.
 
@@ -124,25 +124,25 @@ Number bodies so that parents precede children. The base is body $0$, and each n
 \subsubsection{Spatial Velocity Propagation}
 \label{subsubsec:velocity_propagation}
 
-Start with $v_0=0$ for a fixed base. For each body in outward order,
+Start with $\mathcal V_0=0$ for a fixed base. For each body in outward order,
 \begin{equation}
- v_i^J=S_i\dot q_i,\qquad v_i=X_i v_{p(i)}+v_i^J.
+ \mathcal V_i^J=S_i\dot q_i,\qquad \mathcal V_i=X_i \mathcal V_{\lambda(i)}+\mathcal V_i^J.
 \end{equation}
 The transformed parent velocity already carries the effect of the parent origin's offset. Adding untransformed six-vectors would mix different physical reference points as well as orientations.
 
 \subsubsection{Coriolis Acceleration and Bias Wrench}
 \label{subsubsec:bias_force}
 
-For angular-first $v=(\omega,v_O)$, define
+For angular-first $\mathcal V=(\omega,v_O)$, define
 \begin{equation}
- v\times=
+ \mathcal V\times=
  \begin{bmatrix}[\omega]_\times&0\\{[v_O]}_\times&[\omega]_\times\end{bmatrix},
- \qquad v\times^*=-(v\times)^T.
+ \qquad \mathcal V\times^*=-(\mathcal V\times)^T.
 \end{equation}
 The cross operator acting on motion differs from its dual acting on momentum or force. Initialize
 \begin{equation}
- c_i=v_i\times v_i^J,\qquad I_i^A=I_i,\qquad
- p_i^A=v_i\times^*(I_i v_i)-f_i^{\mathrm{ext}}.
+ c_i=\mathcal V_i\times \mathcal V_i^J,\qquad \mathcal I_i^A=\mathcal I_i,\qquad
+ p_i^A=\mathcal V_i\times^*(\mathcal I_i \mathcal V_i)-\mathcal F_i^{\mathrm{ext}}.
 \end{equation}
 For a more general joint, add its joint-specific acceleration bias to $c_i$. The Newton--Euler velocity wrench contains gyroscopic and centrifugal effects; it cannot be replaced by an arbitrary scalar multiple of angular speed. The external wrench is subtracted here because the unknown proximal wrench supplies only the part not already supplied externally.
 
@@ -157,9 +157,9 @@ A leaf starts with its own rigid inertia and the bias just calculated. It has no
 \subsubsection{Recursive Inertia Update}
 \label{subsubsec:inertia_recursion}
 
-Compute $U_i,d_i,u_i,I_i^a,p_i^a$ from the one-joint derivation and accumulate
+Compute $U_i,d_i,u_i,\mathcal I_i^a,p_i^a$ from the one-joint derivation and accumulate
 \begin{equation}
- I_{p(i)}^A\mathrel{+}=X_i^T I_i^a X_i.
+ \mathcal I_{\lambda(i)}^A\mathrel{+}=X_i^T \mathcal I_i^a X_i.
  \label{eq:aba_inertia_recursion}
 \end{equation}
 The update adds every child's contribution. A branching tree is handled by summation, not by assuming one child or by overwriting an earlier contribution. Preserve $U_i,d_i,u_i$ for the final outward pass.
@@ -169,8 +169,8 @@ The update adds every child's contribution. A branching tree is handled by summa
 
 The matching update is
 \begin{equation}
- p_{p(i)}^A\mathrel{+}=X_i^T
- \left(p_i^A+I_i^a c_i+U_i u_i/d_i\right).
+ p_{\lambda(i)}^A\mathrel{+}=X_i^T
+ \left(p_i^A+\mathcal I_i^a c_i+U_i u_i/d_i\right).
 \end{equation}
 This update is part of ABA, not an optional refinement. Inertia alone cannot describe a subtree's reaction at nonzero velocity or under a nonzero descendant torque. A static distal torque already changes the force balance transmitted proximally.
 
@@ -189,7 +189,7 @@ Spatial acceleration is also not simply a stack of ordinary angular and origin l
 
 For each body in outward order, compute
 \begin{equation}
- \bar a_i=X_i a_{p(i)}+c_i,\qquad
+ \bar a_i=X_i a_{\lambda(i)}+c_i,\qquad
  \ddot q_i=(u_i-U_i^T\bar a_i)/d_i,\qquad
  a_i=\bar a_i+S_i\ddot q_i.
  \label{eq:aba_joint_acceleration}
@@ -199,7 +199,7 @@ No trigonometric approximation has been introduced by this elimination. It solve
 \section{Why the Tree Calculation Is Linear-Time}
 \label{sec:aba_complexity}
 
-Each body requires a bounded number of operations on six-vectors and $6\times6$ matrices. Each edge transmits one inertia and one bias contribution. The three traversals therefore use $O(N)$ arithmetic and $O(N)$ storage for scalar joints. A joint with several degrees of freedom replaces $d_i$ by the block $S_i^T I_i^A S_i$ and requires a small linear solve. The linear-in-body-count statement assumes that block size is bounded.
+Each body requires a bounded number of operations on six-vectors and $6\times6$ matrices. Each edge transmits one inertia and one bias contribution. The three traversals therefore use $O(N)$ arithmetic and $O(N)$ storage for scalar joints. A joint with several degrees of freedom replaces $d_i$ by the block $S_i^T \mathcal I_i^A S_i$ and requires a small linear solve. The linear-in-body-count statement assumes that block size is bounded.
 
 Allocation and data structures also matter. Preallocated arrays or append-only lists followed by reverse traversal preserve the intended scaling. Repeated insertion at the front of a growing list can add quadratic data movement. Computing a complete dense derivative matrix, detecting contacts or solving a large contact system is not covered by the three-pass count.
 
@@ -212,7 +212,7 @@ Allocation and data structures also matter. Preallocated arrays or append-only l
 
 For a freely moving base, its acceleration is unknown. Initialize the base's own inertia and bias, include its known external wrench, and accumulate all child contributions. With the same fictitious-gravity convention and no unknown root constraint wrench,
 \begin{equation}
- I_0^A a_0+p_0^A=0,\qquad a_0=-(I_0^A)^{-1}p_0^A.
+ \mathcal I_0^A a_0+p_0^A=0,\qquad a_0=-(\mathcal I_0^A)^{-1}p_0^A.
 \end{equation}
 Implement this expression as a $6\times6$ solve. The matrix is the entire articulated subtree's inertia at the current configuration, not the isolated base's constant rigid inertia. Its factorization can be reused only while the quantities on which it depends remain unchanged. The remaining outward acceleration recovery is the same as before.
 
@@ -237,7 +237,7 @@ A humanoid model may use a position and unit quaternion for the pelvis, together
 
 If a known additional root wrench $w_0$ is kept outside the bias convention, the root relation is
 \begin{equation}
- I_0^A a_0=w_0-p_0^A.
+ \mathcal I_0^A a_0=w_0-p_0^A.
  \label{eq:floating_base_accel}
 \end{equation}
 Count a wrench exactly once. An unknown ground reaction belongs to the constraint calculation, while a measured ground wrench can be supplied as known data within its measurement uncertainty. These choices answer different forward or inverse questions.
@@ -273,7 +273,7 @@ For an ideal viscous coefficient $b_i\ge0$, use $\tau_i^{\mathrm{eff}}=\tau_i^{\
 
 If a transmission is modeled by an independent rotor kinetic energy $J_i(r_i\dot q_i)^2/2$, its reflected armature is $a_i^{\mathrm{rot}}=r_i^2J_i$. Under precisely that idealization, the joint equation includes $a_i^{\mathrm{rot}}\ddot q_i$, and the pivot becomes
 \begin{equation}
- d_i=S_i^T I_i^A S_i+a_i^{\mathrm{rot}}.
+ d_i=S_i^T \mathcal I_i^A S_i+a_i^{\mathrm{rot}}.
 \end{equation}
 Use this pivot in the remainder, transmitted bias and acceleration recovery. The remainder no longer generally annihilates $S_i$. General rotor/body coupling, flexible transmissions and configuration-dependent gearing require a fuller kinetic model. Muscles are not rotary motors with a freely chosen reflected rotor inertia; their activation and force-generation dynamics must be modeled on their own terms.
 
@@ -334,7 +334,7 @@ For each cylinder, $c_i=(L_i/2,0,0)$ and
  \frac{m_i(L_i^2+3r^2)}{12}\right),
 \end{equation}
 \begin{equation}
- I_i=\begin{bmatrix}
+ \mathcal I_i=\begin{bmatrix}
  I_{C_i}+m_i[c_i]_\times[c_i]_\times^T&m_i[c_i]_\times\\
  m_i[c_i]_\times^T&m_i I_3
  \end{bmatrix}.
@@ -364,24 +364,24 @@ All out-of-plane components vanish. Listing each spatial velocity as the planar 
  v_3&=(1.4,-0.135535933,0.369032412).
  \end{aligned}
 \end{equation}
-The angular components sum relative rates, while the linear components also require rotations and joint-origin offsets. Form $c_i=v_i\times S_i\dot q_i$ and the initial $p_i^A=v_i\times^*I_i v_i$ from these complete velocities. There is no arbitrary bias-force estimate.
+The angular components sum relative rates, while the linear components also require rotations and joint-origin offsets. Form $c_i=\mathcal V_i\times S_i\dot q_i$ and the initial $p_i^A=\mathcal V_i\times^*\mathcal I_i \mathcal V_i$ from these complete velocities. There is no arbitrary bias-force estimate.
 
 \subsection{Pass 2: Articulated Inertias and Residual Efforts}
 \label{subsec:pass2_example}
 
 The planar subblocks of the articulated inertias, before eliminating each body's own joint, are approximately
 \begin{equation}
- I_3^A\big|_{zxy}=
+ \mathcal I_3^A\big|_{zxy}=
  \begin{bmatrix}0.012593750&0&0.075000000\\0&0.600000000&0\\0.075000000&0&0.600000000\end{bmatrix},
 \end{equation}
 \begin{equation}
- I_2^A\big|_{zxy}=
+ \mathcal I_2^A\big|_{zxy}=
  \begin{bmatrix}0.051575604&0.026090063&0.231293680\\
  0.026090063&1.782370942&0.086966875\\
  0.231293680&0.086966875&1.370978934\end{bmatrix},
 \end{equation}
 \begin{equation}
- I_1^A\big|_{zxy}=
+ \mathcal I_1^A\big|_{zxy}=
  \begin{bmatrix}0.260428859&-0.284953502&0.783624232\\
  -0.284953502&3.143841922&-0.712383755\\
  0.783624232&-0.712383755&2.959060579\end{bmatrix}.
@@ -586,7 +586,7 @@ Featherstone's original formulation and later treatment provide the recursive dy
 \item \textbf{Floating Base:} Describe the extra root quantities and solve for a thirty-joint floating-base mechanism. Separate its additional bounded-size root work from the effects of adding contact constraints. Do not infer an exact runtime ratio from the degree-of-freedom count.
 \item \textbf{Repeated Right-Hand Sides:} At fixed $q$ and $\dot q$, compare reuse of a dense mass factorization and an articulated factorization for one hundred torque vectors. State preparation, per-solve and storage costs separately. Explain which quantities must be refreshed if $\dot q$ or $q$ changes.
 \item \textbf{Bias Verification:} Restrict the worked model to its first two links at $q=(0.4,-0.7)$ and $\dot q=(0.8,-0.5)$. Calculate velocity forces from the spatial recursion and from Christoffel terms of the Cartesian kinetic-energy mass matrix. Compare gravity separately to avoid confusing force conventions.
-\item \textbf{Singular Pivots:} Prove $d_i>0$ for a nonzero $S_i$ and positive-definite $I_i^A$ without armature. Explain how massless idealizations, degenerate coordinates or nonphysical parameters can defeat this condition. Why is replacing a zero pivot by zero acceleration not a valid solution?
+\item \textbf{Singular Pivots:} Prove $d_i>0$ for a nonzero $S_i$ and positive-definite $\mathcal I_i^A$ without armature. Explain how massless idealizations, degenerate coordinates or nonphysical parameters can defeat this condition. Why is replacing a zero pivot by zero acceleration not a valid solution?
 \item \textbf{Joint Damping:} Add coefficients $(0.2,0.1,0.03)$ N m s/rad to the worked example. Verify $\tau^{\mathrm{eff}}=\tau-B\dot q$ before the solve and that the damping power is nonpositive. Compare against the incorrect post-solve acceleration subtraction.
 \item \textbf{Gravity Simulation:} Construct four identical cylinders of length $0.3$ m, mass $1$ kg and radius $0.025$ m, initially at $q=(0.4,-0.2,0.3,-0.1)$ with zero rates. Simulate gravity-only motion with a fixed proximal base. State the integrator, refine the timestep, and monitor total mechanical energy; a fixed-base pendulum chain is not whole-body ballistic free fall.
 \item \textbf{Contact Impulse:} For the first two worked links at $q=(0.4,-0.7)$, define a horizontal surface through the distal endpoint and use $\dot q=(-0.8,-0.5)$. Form the endpoint's upward normal Jacobian. Compute the single frictionless impulse for $e=0$ and verify the post-impact normal velocity and nonnegative impulse. Distinguish this velocity jump from subsequent sustained-contact acceleration.
