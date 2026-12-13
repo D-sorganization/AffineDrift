@@ -86,6 +86,7 @@ class MoradCfCpFacts:
 
 
 def _pin_text(value: object, label: str) -> str:
+    """Return a non-empty pin string, or refuse the malformed field."""
     if not isinstance(value, str) or not value:
         raise PinValidationError(f"pin field '{label}' must be a non-empty string")
     return value
@@ -138,6 +139,7 @@ def _declared_result(entry: Any) -> DeclaredResult:
 
 
 def _require_pinned(label: str, declared: str, approved: str) -> None:
+    """Refuse a verified bundle whose declared identity differs from the approval."""
     if declared != approved:
         raise ProvenanceMismatchError(f"bundle {label} {declared!r} != approved {approved!r}")
 
