@@ -5,6 +5,14 @@ The article source is intentionally not imported or written.
 """
 
 from scripts.grf_observability.artifacts import write_artifacts
+from scripts.grf_observability.contacts import (
+    CONTACT_MODELS,
+    contact_account,
+    contact_basis,
+    contact_table,
+    squeeze_is_along_line,
+    stacked_contact_map,
+)
 from scripts.grf_observability.counts import (
     newton_euler_matrix,
     nullspace_table,
@@ -21,14 +29,24 @@ from scripts.grf_observability.leak import (
     residual_vector,
     true_wrench,
 )
-from scripts.grf_observability.models import ClosureProblem, DecouplingReport, PlateCount
+from scripts.grf_observability.models import (
+    ClosureProblem,
+    ContactCount,
+    DecouplingReport,
+    PlateCount,
+)
 from scripts.grf_observability.schematic import schematic_svg
 
 __all__ = [
+    "CONTACT_MODELS",
     "ClosureProblem",
+    "ContactCount",
     "DecouplingReport",
     "PlateCount",
     "closure_problem",
+    "contact_account",
+    "contact_basis",
+    "contact_table",
     "decoupling_report",
     "foot_position",
     "infer_unmeasured",
@@ -40,6 +58,8 @@ __all__ = [
     "residual_vector",
     "schematic_svg",
     "single_plate_left_equivalent",
+    "squeeze_is_along_line",
+    "stacked_contact_map",
     "true_wrench",
     "write_artifacts",
 ]
