@@ -5,6 +5,9 @@ differential wrench: 6 in 3D (6+6 unknowns) and 3 in the plane (3+3).
 A single plate under both feet is only a frame change of that net wrench, so
 it removes none of the differential. A plate under one foot, or a plate under
 each foot, removes all of it. Only the dual plate leaves redundant checks.
+
+Article: @sec-counts and @eq-grf_channel_accounting in
+``articles/grf-observability-and-loop-decoupling.qmd``.
 """
 
 from __future__ import annotations
