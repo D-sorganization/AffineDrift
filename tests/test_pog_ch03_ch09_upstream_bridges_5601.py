@@ -88,6 +88,16 @@ def test_bridge_includes_pin_every_blob_link() -> None:
 
 
 @pytest.mark.unit
+def test_bridge_pages_pass_the_site_gate_path_style_check() -> None:
+    """Bridge includes render into chapter pages, so their links obey the path-style gate."""
+    from src.tools.site_link_gate import check_path_style
+
+    for _, (chapter, include, _) in BRIDGES.items():
+        errors = check_path_style(ROOT, [ROOT / chapter])
+        assert not errors, f"{include}: {errors}"
+
+
+@pytest.mark.unit
 def test_bridges_name_verified_entry_points() -> None:
     for bridge, symbols in ENTRY_POINTS.items():
         text = (ROOT / f"articles/_includes/upstream-implementation/{bridge}.qmd").read_text(
