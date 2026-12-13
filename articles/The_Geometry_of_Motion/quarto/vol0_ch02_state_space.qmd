@@ -15,11 +15,11 @@ A photograph of a golfer tells us where the visible segments are. It does not te
 This is a way to organize physics, not to leave physical space behind. Joint coordinates describe configuration; forward kinematics gives the clubhead pose; equations of motion describe how forces change the state; measurement equations describe what cameras or sensors reveal. These maps must agree. A useful swing model connects them before making claims about passive motion, control effort or impact accuracy.
 
 **Notation Note.** In this chapter $F_{\rm ext}$ names the applied force in the first point-mass example,
-whereas $F$ alone names the full state vector field $\dot x=F(x,u,t)$ thereafter. $Q$ is the configuration manifold (written
-$\mathcal Q$ in Chapter 3), whereas subscripted $Q_{\rm in}$, $Q_{12}$ and $Q_o$ are
+whereas $F$ alone names the full state vector field $\dot x=F(x,u,t)$ thereafter. $\mathcal Q$ is the configuration manifold (as in
+Chapter 3), whereas subscripted $Q_{\rm in}$, $Q_{12}$ and $Q_o$ are
 volumetric flows in the tank example, and $Q$ is also the positive-definite weight in
 the Lyapunov equation $A^TP+PA=-Q$. $J$ is the task Jacobian $J(q)$ in the kinematics
-example and the rotor inertia in the motor example. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
+example and the rotor inertia $J_m$ in the motor example. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
 
 ## State, Input, and Output
 
@@ -76,7 +76,7 @@ For golf, distinguish the modeled state, the available measurements, the uncerta
 
 A configuration is a point of $Q$. A velocity is a vector in $T_qQ$, attached to that configuration. Two velocities at the same point can be added; vectors at different points require a specified identification or transport. General manifolds have no canonical addition of points. In a chosen Euclidean vector-space model, however, addition of position coordinates is legitimate, and solutions of a linear position equation can superpose. The validity of dynamical superposition depends on the equations, not simply on naming a variable position or velocity.
 
-For a pendulum, $Q=S^1$ and $TQ$ is a cylinder. A real-valued angle is a local coordinate or an unwrapped lift; $\theta$ and $\theta+2\pi$ denote the same configuration. The state curve $t\mapsto x(t)$ is parameterized by one time variable, but its image may be a single equilibrium point, a periodic curve, or a nonperiodic path. Under a prescribed time-dependent input, the state alone need not define an autonomous phase portrait.
+For a pendulum, $\mathcal Q=S^1$ and $T\mathcal Q$ is a cylinder. A real-valued angle is a local coordinate or an unwrapped lift; $\theta$ and $\theta+2\pi$ denote the same configuration. The state curve $t\mapsto x(t)$ is parameterized by one time variable, but its image may be a single equilibrium point, a periodic curve, or a nonperiodic path. Under a prescribed time-dependent input, the state alone need not define an autonomous phase portrait.
 
 ### Coordinate Acceleration Is Not a Vector Under General Changes
 
@@ -131,20 +131,20 @@ For an ideal voltage-driven motor without load torque,
 
 $$
 L\dot i=V_{\rm in}-Ri-K_e\omega,\qquad
- J\dot\omega=K_t i-b\omega,\qquad \dot\theta=\omega.
+ J_m\dot\omega=K_t i-b\omega,\qquad \dot\theta=\omega.
 $$
 []{#eq-motor_torque}
-Inductance $L$ and inertia $J$ are positive; $R$ and $b$ are nonnegative losses. The state order $(i,\theta,\omega)$ gives
+Inductance $L$ and inertia $J_m$ are positive; $R$ and $b$ are nonnegative losses. The state order $(i,\theta,\omega)$ gives
 []{#eq-motor_matrices}
 
 $$
-A=\begin{bmatrix}-R/L&0&-K_e/L\\0&0&1\\K_t/J&0&-b/J\end{bmatrix},
+A=\begin{bmatrix}-R/L&0&-K_e/L\\0&0&1\\K_t/J_m&0&-b/J_m\end{bmatrix},
  \qquad B=\begin{bmatrix}1/L\\0\\0\end{bmatrix}.
 $$
 
 For speed and current predictions alone, $\theta$ can be omitted because it does not feed back into those equations. To predict absolute angle, it must be retained. A state variable does not need a derivative directly containing the input: $\dot\theta=\omega$ is enough to make angle part of that prediction.
 
-With $L=.01$ H, $R=1\,\Omega$, $K_e=K_t=.02$ in coherent SI units, $J=.001$ kg m$^2$ and $b=.001$ N m s/rad,
+With $L=.01$ H, $R=1\,\Omega$, $K_e=K_t=.02$ in coherent SI units, $J_m=.001$ kg m$^2$ and $b=.001$ N m s/rad,
 []{#eq-motor_numeric}
 
 $$
