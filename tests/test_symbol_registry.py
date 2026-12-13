@@ -5,39 +5,22 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).parent.parent
+from src.tools.symbol_references import parse_symbol_table
 
-NOTATION_KEYS = {
-    "x",
-    "f",
-    "G",
-    "u",
-    "M",
-    "q",
-    "qdot",
-    "h",
-    "z",
-    "p",
-    "tau",
-    "C",
-    "g",
-    "B",
-    "ad",
-    "Ba",
-    "W",
-    "Uset",
-    "eps",
-    "J",
-    "v",
-    "lam",
-}
+REPO_ROOT = Path(__file__).parent.parent
+NOTATION_PATH = REPO_ROOT / "NOTATION.md"
+
+
+def _notation_keys() -> set[str]:
+    """Reserved keys as NOTATION.md declares them, not a hardcoded copy."""
+    return {ref.key for ref in parse_symbol_table(NOTATION_PATH.read_text(encoding="utf-8"))}
 
 
 def test_registry_covers_all_notation_keys() -> None:
     registry_path = REPO_ROOT / "data" / "agent" / "symbol_registry.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     covered = {entry["symbol"] for entry in registry["symbols"]}
-    missing = NOTATION_KEYS - covered
+    missing = _notation_keys() - covered
     assert not missing, f"symbol_registry.json is missing NOTATION.md keys: {sorted(missing)}"
 
 
