@@ -42,7 +42,7 @@ Here \(C\) is its COM. For a rigid body in planar motion, moments about its COM 
 The corresponding spatial equation in body axes is \(\sum\bm n_C=\bm I_C\dot{\bm\omega}+\bm\omega\times(\bm I_C\bm\omega)\). A scalar \(I\alpha\) formula is therefore a planar or fixed-axis specialization, not a universal three-dimensional joint equation. Choosing a moving point instead of the COM requires the appropriate moment-transport terms.
 
 \begin{example}{Specified Acceleration and Required Moments}{ch04_inertia_shoulder}
-Use Chapter 3's manufactured parameters, not a measured golfer: masses \((2.5,0.4)\) kg, proximal length 0.35 m, distal endpoint length 1 m, COM distances \((0.175,0.5)\) m, centroidal inertias \((0.025,0.03)\) kg m\(^2\), and \(g=9.81\) m/s\(^2\).
+Use Chapter 3's manufactured parameters, not a measured golfer: masses \((2.5,0.4)\) kg, proximal length 0.35 m, distal endpoint length 1 m, COM distances \((0.175,0.5)\) m, centroidal inertias \((0.025,0.03)\) kg m\(^2\), and \(g_0=9.81\) m/s\(^2\).
 
 At \(\bm q=(0,-5^\circ)\), with both rates zero, prescribe \(\ddot{\bm q}=(1000\pi/180,0)\) rad/s\(^2\). Full inverse dynamics gives
 \[
@@ -127,7 +127,7 @@ The kinetic-energy identity is \(\dot T=\dot{\bm q}^{T}(\bm M\ddot{\bm q}+\bm c)
 
 In a uniform field, each body experiences \(m\bm g_0\), where \(\bm g_0=(0,-9.81)\) m/s\(^2\) in this inertial plane. Its magnitude does not depend on joint configuration; its generalized moments do. With COM distances \(r_1,r_2\),
 \begin{equation}
-\bm g(\bm q)=g\begin{bmatrix}
+\bm g(\bm q)=g_0\begin{bmatrix}
 (m_1r_1+m_2L_1)\sin q_1+m_2r_2\sin(q_1+q_2)\\
 m_2r_2\sin(q_1+q_2)
 \end{bmatrix},\qquad \bm Q_g=-\bm g.

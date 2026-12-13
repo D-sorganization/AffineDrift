@@ -55,12 +55,12 @@ A rigid club adds rotation. Its kinetic energy includes COM translation and rota
 
 \begin{laymansbox}{Why Attribution Matters}{box:ch01_attribution}
 
-Consider a manufactured point mass of \(m=0.20\) kg on a massless tether of fixed length \(L=1.25\) m, attached to a fixed pivot. Gravity is \(g=9.81\) m/s\(^2\); there is no drag or hinge friction. At the bottom, the mass moves horizontally at \(v=40\) m/s. These values are chosen to expose a mechanical distinction, not to represent a measured golfer.
+Consider a manufactured point mass of \(m=0.20\) kg on a massless tether of fixed length \(L=1.25\) m, attached to a fixed pivot. Gravity is \(g_0=9.81\) m/s\(^2\); there is no drag or hinge friction. At the bottom, the mass moves horizontally at \(v=40\) m/s. These values are chosen to expose a mechanical distinction, not to represent a measured golfer.
 
-The required upward normal acceleration is \(v^2/L=1280\) m/s\(^2\), about \(130.48g\). Upward tension \(T\) and downward gravity give
+The required upward normal acceleration is \(v^2/L=1280\) m/s\(^2\), about \(130.48g_0\). Upward tension \(T\) and downward gravity give
 
 \[
-T-mg=m\frac{v^2}{L},\qquad T=257.962\ \mathrm N.
+T-mg_0=m\frac{v^2}{L},\qquad T=257.962\ \mathrm N.
 \]
 
 Both forces are perpendicular to the velocity at that instant, so their instantaneous powers are zero. The mass nevertheless has \(K=160\) J of kinetic energy supplied before this instant. Large tension does not establish that the support is currently adding energy, nor does it tell us what a human hand would expend to sustain the load.
@@ -85,7 +85,7 @@ Antagonist muscles can exert opposing moments with a small or zero net joint mom
 
 \begin{principle}{Drift vs. Control in a Simple Fall}{ch01_fall}
 
-A freely falling point mass, released from rest through a height \(h\) in uniform gravity without air resistance, gains \(mgh\) in kinetic energy. At \(h=1\) m and \(m=0.20\) kg, this is \(1.962\) J and the final speed is \(\sqrt{2gh}=4.429\) m/s. To reach \(40\) m/s from rest using only gravity in this model would require a drop of \(81.55\) m.
+A freely falling point mass, released from rest through a height \(h\) in uniform gravity without air resistance, gains \(m g_0 h\) in kinetic energy. At \(h=1\) m and \(m=0.20\) kg, this is \(1.962\) J and the final speed is \(\sqrt{2g_0h}=4.429\) m/s. To reach \(40\) m/s from rest using only gravity in this model would require a drop of \(81.55\) m.
 
 This comparison is an energy check for the specified mass, not a percentage of a golfer's energy budget. A golfer's segments have different height changes, initial velocities, muscular work and elastic storage. A quantitative attribution must identify the system boundary and time interval and balance all relevant energy flows. There is no general rule here that passive dynamics supplies most downswing work or that muscles mainly steer.
 
@@ -187,14 +187,14 @@ Three interventions must be kept separate. Setting an ideal hinge's drive torque
 Return to the manufactured tethered point mass. Choose an inertial plane with horizontal coordinate \(X\) and upward \(Y\), with the pivot at the origin. Let \(\theta\) increase from downward vertical toward positive \(X\). Retaining the hinge with zero drive torque gives
 
 \[
-\ddot\theta=-\frac{g}{L}\sin\theta,\qquad
+\ddot\theta=-\frac{g_0}{L}\sin\theta,\qquad
 (X,Y)=(L\sin\theta,-L\cos\theta).
 \]
 
 Start at \(\theta(0)=0\) and \(\dot\theta(0)=32\) rad/s. Removing the tether without an impulse instead preserves initial position and velocity but gives
 
 \[
-(X,Y)=(40t,-1.25-\tfrac12gt^2).
+(X,Y)=(40t,-1.25-\tfrac12g_0t^2).
 \]
 
 The first trajectory curves upward initially because the retained tether supplies tension; the second falls below the horizontal tangent. Both have zero drive torque. Their different accelerations demonstrate why ``zero torque'' does not specify a trajectory without the retained constraints and initial state.
@@ -202,7 +202,7 @@ The first trajectory curves upward initially because the retained tether supplie
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{figures/why_physics_release.pdf}
-\caption[Same Initial State, Different Constraints]{Same Initial State, Different Constraints. Manufactured Point-Mass Example With $L=1.25$ m, Initial Speed $40$ m/s and $g=9.81$ m/s$^2$. Markers Are 10 ms Apart Through 60 ms. The Retained Hinge Has Zero Drive Torque; the Released Mass Has No Tether Force. Neither Trajectory Is a Measured Golf Swing.}
+\caption[Same Initial State, Different Constraints]{Same Initial State, Different Constraints. Manufactured Point-Mass Example With $L=1.25$ m, Initial Speed $40$ m/s and $g_0=9.81$ m/s$^2$. Markers Are 10 ms Apart Through 60 ms. The Retained Hinge Has Zero Drive Torque; the Released Mass Has No Tether Force. Neither Trajectory Is a Measured Golf Swing.}
 \label{fig:ch01_drift_control_schematic}
 \end{figure}
 
@@ -257,7 +257,7 @@ Chapter~\ref{ch:04_forces_and_torques} examines applied loads, generalized momen
 \def\labelenumi{\arabic{enumi}.}
 
 \item
-  \textbf{Free Fall.} A point mass is released from rest 1 m above a horizontal floor. Ignore air resistance and use \(g=9.81\) m/s\(^2\). Find flight time and speed immediately before contact. Does doubling mass change them?
+  \textbf{Free Fall.} A point mass is released from rest 1 m above a horizontal floor. Ignore air resistance and use \(g_0=9.81\) m/s\(^2\). Find flight time and speed immediately before contact. Does doubling mass change them?
 \item
   \textbf{The Spinning Ball.} Contrast a sphere spinning about a vertical axis at an ideal point contact with a sphere initially backspinning about a horizontal axis while its center is stationary. What does tangential contact friction do in each idealization? Why can real balls eventually stop?
 \item
@@ -274,7 +274,7 @@ Chapter~\ref{ch:04_forces_and_torques} examines applied loads, generalized momen
 
 \subsection*{1. Free Fall}\label{ch01:free-fall}
 
-The displacement is \(h=gt^2/2\), so \(t=\sqrt{2h/g}=0.4515\) s and the final speed is \(gt=4.429\) m/s. Both are independent of mass in this model: doubling gravitational force also doubles inertia. Contact deceleration at the floor is outside this calculation.
+The displacement is \(h=g_0t^2/2\), so \(t=\sqrt{2h/g_0}=0.4515\) s and the final speed is \(g_0t=4.429\) m/s. Both are independent of mass in this model: doubling gravitational force also doubles inertia. Contact deceleration at the floor is outside this calculation.
 
 \subsection*{2. The Spinning Ball}\label{ch01:the-spinning-ball}
 
