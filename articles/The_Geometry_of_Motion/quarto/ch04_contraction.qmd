@@ -665,7 +665,7 @@ $$
 :::
 
 
-To prove it, map an entire connecting curve: $c_{k+1}(s)=\psi_k(c_k(s))$. Its tangent obeys $\partial_sc_{k+1}=J_k(c_k)\partial_sc_k$. The metric length shrinks by at least $\varrho$; take infima and iterate. An arbitrary finite difference does not equal one endpoint Jacobian times the previous difference. Even $\Phi(x)=\tfrac12\tanh x$ illustrates this distinction while remaining globally contractive in the identity metric.
+To prove it, map an entire connecting curve: $c_{k+1}(s)=\psi_k(c_k(s))$. Its tangent obeys $\partial_sc_{k+1}=J_k(c_k)\partial_sc_k$. The metric length shrinks by at least $\varrho$; take infima and iterate. An arbitrary finite difference does not equal one endpoint Jacobian times the previous difference. Even $\psi(x)=\tfrac12\tanh x$ illustrates this distinction while remaining globally contractive in the identity metric.
 
 For sample period $\Delta t$, the equivalent length-decay rate is $-\log\varrho/\Delta t$. An exact flow map of a continuously contracting system inherits the corresponding factor, but a numerical integrator need not. For $\dot x=-ax$, explicit Euler gives $1-a\Delta t$, which contracts only when $0<a\Delta t<2$. A digital controller must be checked as its actual sampled map, including held inputs and computation delays.
 

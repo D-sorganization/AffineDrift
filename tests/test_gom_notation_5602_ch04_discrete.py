@@ -45,6 +45,15 @@ def test_discrete_section_uses_psi_k_and_varrho(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", EDITIONS, ids=lambda p: p.suffix)
+def test_discrete_section_is_free_of_phi(path: Path) -> None:
+    """``\\Phi`` is reserved for the state-transition matrix, so the discrete
+    certificate must not use it for its map even without a step index."""
+    section = _discrete_section(_read(path))
+    assert r"\Phi" not in section
+    assert r"\psi(x)=\tfrac12\tanh x" in section
+
+
+@pytest.mark.parametrize("path", EDITIONS, ids=lambda p: p.suffix)
 def test_note_separates_discrete_symbols_from_ccm_and_transition(path: Path) -> None:
     text = _read(path)
     assert r"$\varrho$ is the discrete contraction factor" in text
