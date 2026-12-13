@@ -22,19 +22,19 @@ automatically evidence of reduced muscle activity.
 ## Constraints, Impedance, and Activation
 
 
-For ideal stationary loop constraints $\phi(q)=0$, let $A=\partial\phi/\partial q$.
+For ideal stationary loop constraints $\phi(q)=0$, let $J_c=\partial\phi/\partial q$ be the constraint Jacobian.
 The equations are
 $$
 \begin{aligned}
-M(q)\ddot q+h(q,\dot q)&=Bu+A^T\lambda,\\
-A\dot q&=0,\\
-A\ddot q+\dot A\dot q&=0.
+M(q)\ddot q+h(q,\dot q)&=Bu+J_c^T\lambda,\\
+J_c\dot q&=0,\\
+J_c\ddot q+\dot J_c\dot q&=0.
 \end{aligned}
 $$
-The generalized reaction $A^T\lambda$ is determined jointly by geometry,
+The generalized reaction $J_c^T\lambda$ is determined jointly by geometry,
 motion, applied forces, and the closure conditions. It depends on actuation
 even though it is not an independently commanded input. For these ideal
-stationary constraints, $\dot q^TA^T\lambda=0$. Reactions can transfer energy
+stationary constraints, $\dot q^TJ_c^T\lambda=0$. Reactions can transfer energy
 between connected bodies while doing zero net work on the complete system.
 Real ground contacts also require friction, unilateral contact, and possible
 slip or separation. Pelvis--thorax separation is a measured kinematic relation,
@@ -119,9 +119,9 @@ without being the same mathematical object.
 To compute the preload contribution, consider a smooth conservative static
 equilibrium $q_*$ with fixed activation and fixed spring parameters. Include
 all conservative applied loads in $U(q)$ and use regular stationary constraints
-$\phi(q)=0$, with $A$ of full row rank. With the reaction sign used above,
-$\nabla U(q_*)=A(q_*)^T\lambda_*$. Let the columns of $N$ form a basis of
-$\ker A(q_*)$, so that $\delta q=N\delta\eta$ to first order. Then
+$\phi(q)=0$, with $J_c$ of full row rank. With the reaction sign used above,
+$\nabla U(q_*)=J_c(q_*)^T\lambda_*$. Let the columns of $N$ form a basis of
+$\ker J_c(q_*)$, so that $\delta q=N\delta\eta$ to first order. Then
 $$
 \begin{aligned}
 K_r&=N^TH_LN,\\
@@ -137,8 +137,8 @@ reaction convention; changing the multiplier convention changes both signs.
 
 The constraint-curvature term is essential. For any feasible curve $q(s)$,
 differentiating $\phi(q(s))=0$ twice gives
-$Aq''+\{q'^T\phi_{i,qq}q'\}_i=0$. Substitution of
-$\nabla U=A^T\lambda_*$ into the second derivative of $U(q(s))$ produces
+$J_cq''+\{q'^T\phi_{i,qq}q'\}_i=0$. Substitution of
+$\nabla U=J_c^T\lambda_*$ into the second derivative of $U(q(s))$ produces
 the displayed $K_r$. Merely projecting $U_{qq}$ omits the work of the applied
 preload along the curved feasible path. Ideal reactions still do zero net
 work; this geometric effect creates no energy.

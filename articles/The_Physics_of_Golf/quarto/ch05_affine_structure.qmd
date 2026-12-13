@@ -119,13 +119,13 @@ Define two rigid links joined by ideal planar hinges, with the proximal pivot fi
 Set
 
 $$
-A=I_1+m_1r_1^2+m_2l_1^2,\qquad D=I_2+m_2r_2^2,\qquad b=m_2l_1r_2.
+a=I_1+m_1r_1^2+m_2l_1^2,\qquad d=I_2+m_2r_2^2,\qquad b=m_2l_1r_2.
 $$
 
 The COM positions are $p_1=r_1(\sin q_1,-\cos q_1)^T$ and $p_2=l_1(\sin q_1,-\cos q_1)^T+r_2(\sin(q_1+q_2),-\cos(q_1+q_2))^T$. Their translational energies and the absolute angular rates $v_1,v_1+v_2$ give
 
 $$
-M=\begin{bmatrix}A+D+2b\cos q_2&D+b\cos q_2\\D+b\cos q_2&D\end{bmatrix},
+M=\begin{bmatrix}a+d+2b\cos q_2&d+b\cos q_2\\d+b\cos q_2&d\end{bmatrix},
  \qquad T=\tfrac12 v^TMv.
 $$
 
@@ -213,7 +213,7 @@ A state vector field assigns a tangent vector to each state. Its integral curves
 A two-dimensional slice of a double-pendulum state space is not generally invariant: the trajectory can leave it immediately. To obtain a genuine two-state example, impose the ideal stationary constraint $q_2=0$, $v_2=0$. Its reaction maintains the lock and performs zero work. With zero proximal torque, the reduced equation is
 
 $$
-(A+D+2b)\ddot q_1+g_0(m_1r_1+m_2l_1+m_2r_2)\sin q_1=0.
+(a+d+2b)\ddot q_1+g_0(m_1r_1+m_2l_1+m_2r_2)\sin q_1=0.
 $$
 
 The figure integrates this equation from $(q_1,v_1)=(0.9,0)$. This is drift of a different, constrained effective plant; it is not the free two-joint system with both torques set to zero. Arrow lengths are normalized for visibility after the displayed coordinate scaling; the computed curve retains the dynamics.

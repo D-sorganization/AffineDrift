@@ -140,11 +140,11 @@ This report records route-level audit state. Claim text and critique adjudicatio
 | `/articles/The_Physics_of_Golf/quarto/ch05_affine_structure.html` | `articles/The_Physics_of_Golf/quarto/ch05_affine_structure.qmd` | 1 |
 | `/articles/The_Physics_of_Golf/quarto/ch06_zero_torque_counterfactual.html` | `articles/The_Physics_of_Golf/quarto/ch06_zero_torque_counterfactual.qmd` | 12 |
 | `/articles/The_Physics_of_Golf/quarto/ch07_constraint_forces.html` | `articles/The_Physics_of_Golf/quarto/ch07_constraint_forces.qmd` | 2 |
-| `/articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.html` | `articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd` | 1 |
+| `/articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.html` | `articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd` | 2 |
 | `/articles/The_Physics_of_Golf/quarto/ch09_parallel_mechanisms.html` | `articles/The_Physics_of_Golf/quarto/ch09_parallel_mechanisms.qmd` | 1 |
 | `/articles/The_Physics_of_Golf/quarto/ch09b_passive_stabilization.html` | `articles/The_Physics_of_Golf/quarto/ch09b_passive_stabilization.qmd` | 11 |
-| `/articles/The_Physics_of_Golf/quarto/ch10_energy_transfer.html` | `articles/The_Physics_of_Golf/quarto/ch10_energy_transfer.qmd` | 1 |
-| `/articles/The_Physics_of_Golf/quarto/ch11_flexible_shaft.html` | `articles/The_Physics_of_Golf/quarto/ch11_flexible_shaft.qmd` | 1 |
+| `/articles/The_Physics_of_Golf/quarto/ch10_energy_transfer.html` | `articles/The_Physics_of_Golf/quarto/ch10_energy_transfer.qmd` | 2 |
+| `/articles/The_Physics_of_Golf/quarto/ch11_flexible_shaft.html` | `articles/The_Physics_of_Golf/quarto/ch11_flexible_shaft.qmd` | 2 |
 | `/articles/The_Physics_of_Golf/quarto/ch12_fascia.html` | `articles/The_Physics_of_Golf/quarto/ch12_fascia.qmd` | 1 |
 | `/articles/The_Physics_of_Golf/quarto/ch13_interdisciplinary.html` | `articles/The_Physics_of_Golf/quarto/ch13_interdisciplinary.qmd` | 1 |
 | `/articles/The_Physics_of_Golf/quarto/ch14_complete_swing.html` | `articles/The_Physics_of_Golf/quarto/ch14_complete_swing.qmd` | 1 |
