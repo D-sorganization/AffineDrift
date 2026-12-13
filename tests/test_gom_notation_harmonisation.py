@@ -263,3 +263,40 @@ def test_notation_md_records_volume2_bias_aliases() -> None:
     )
     assert r"h_{\mathrm{dyn}}" in note
     assert r"b_y" in note
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "articles/The_Geometry_of_Motion/quarto/vol0_ch09_product_of_exponentials.qmd",
+        "articles/The_Geometry_of_Motion/Volume_0/chapters/ch09_product_of_exponentials.tex",
+    ],
+)
+def test_ch09_poe_space_screws_use_xi_not_the_joint_subspace(rel: str) -> None:
+    """gom-b F2: NOTATION.md reserves ``S_i`` for the joint motion subspace.
+
+    The space screws of the product-of-exponentials chapter are the same object
+    Chapter 7 writes as ``xi_j``, so Chapter 9 names them ``xi_i`` in both
+    editions instead of reusing the joint-subspace glyph.
+    """
+    text = _read(rel)
+    for canonical in (
+        r"\xi_i=\begin{bmatrix}\omega_i\\v_i\end{bmatrix}",
+        r"[\xi_i]=\begin{bmatrix}[\omega_i]_\times&v_i\\0^T&0\end{bmatrix}",
+        r"\operatorname{Ad}_{P_{i-1}}\xi_i",
+        r"B_i=\operatorname{Ad}_{M^{-1}}\xi_i",
+        r"\xi_i=\operatorname{Ad}_M B_i",
+        r"M^{-1}[\xi_i]M",
+        r"J_{s,i}=\operatorname{Ad}_{P_{i-1}}\xi_i",
+    ):
+        assert canonical in text
+    for legacy in (
+        r"S_i=\begin{bmatrix}\omega_i\\v_i\end{bmatrix}",
+        r"[S_i]",
+        r"\operatorname{Ad}_{P_{i-1}}S_i",
+        r"B_i=\operatorname{Ad}_{M^{-1}}S_i",
+        r"S_i=\operatorname{Ad}_M B_i",
+        r"M^{-1}[S_i]M",
+        r"J_{s,i}=\operatorname{Ad}_{P_{i-1}}S_i",
+    ):
+        assert legacy not in text
