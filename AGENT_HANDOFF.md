@@ -19,6 +19,12 @@
 - AD-1 through AD-4 are on `main` (merged PRs #5100, #5101, #5107; superseded AD-3 branch #5105 closed after #5141 restored the pending #5095 change fragment). Article: `articles/after-one-solution-null-space-exploration.qmd` with contract tests in `tests/test_after_one_solution_article.py`; content correction #5137 is merged.
 - UpstreamDrift companion code is merged in PRs #13475, #13470, #13467, and #13493; `data/companion/pins.json` records their reviewed merge commits as `pinned` for the article. The next article gate is comparison on a measured dataset with recorded provenance. `_quarto.yml` menu entry for the article remains an owner decision, not automated.
 
+## UpstreamDrift Link Verification (#5601)
+
+- `scripts/check_upstream_pinned_links.py` now runs, without `--skip-remote`, from the weekly Link Checker schedule (`.github/workflows/link-checker.yml`, `upstream-pinned-links` job, scheduled and manual dispatch only). It verifies 652 pinned UpstreamDrift permalinks against `raw.githubusercontent.com`.
+- `data/companion/upstream_pinned_links.json` also scans `repositories/`, the last reader surface that carried pinned links unverified. A regression test asserts that every Markdown/Quarto source containing a pinned UpstreamDrift link is inside the scan contract.
+- Follow-up: `tree` links are structurally checked but not existence-checked, because `raw.githubusercontent.com` only serves files.
+
 ## Other Current Boundaries
 
 - The accepted final technical-review evidence for epic #4009 is in `docs/development/technical-review/final-delivery/closing-review.md` and its public receipt. This handoff does not renew those acceptance claims.
