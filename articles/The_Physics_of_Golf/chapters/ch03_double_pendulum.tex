@@ -48,7 +48,7 @@ The hinge moment acts oppositely on the two bodies. Its total power is $\tau_2(\
 \end{laymansbox}
 
 \subsection*{Numerical Parameters for Illustration}
-The following manufactured parameters match the later affine and constraint-force examples, so their results can be compared directly. This is not a measured golfer or a fitted arm--club model. Link 2 has endpoint length 1.0 m; its COM is at 0.5 m. We use $g=9.81$ m/s$^2$.
+The following manufactured parameters match the later affine and constraint-force examples, so their results can be compared directly. This is not a measured golfer or a fitted arm--club model. Link 2 has endpoint length 1.0 m; its COM is at 0.5 m. We use $g_0=9.81$ m/s$^2$.
 \[
 \begin{array}{c|cc}
  &\text{Link 1}&\text{Link 2}\\\hline
@@ -165,7 +165,7 @@ The conservative variational statement is stationary action, $\delta\int(T-V)\,d
 The work of a uniform gravitational field is represented by gravitational potential energy for the two bodies.
 
 \begin{definition}{Gravitational Potential Energy}{ch03_potential}
-The potential energy of a mass at height $h$ is $V = Mgh$ (relative to some reference).
+The potential energy of a mass at height $h$ is $V = M g_0 h$ (relative to some reference).
 \end{definition}
 
 For link 1, the center of mass is at height:
@@ -184,8 +184,8 @@ h_2 = -L_1 \cos \theta_1 - L_{2,\text{cm}} \cos(\theta_1 + \theta_2)
 
 Total potential energy:
 \begin{align}
-V &= M_1 g h_1 + M_2 g h_2 \\
-&= -M_1 g L_{1,\text{cm}} \cos \theta_1 - M_2 g \big[ L_1 \cos \theta_1 + L_{2,\text{cm}} \cos(\theta_1 + \theta_2) \big]
+V &= M_1 g_0 h_1 + M_2 g_0 h_2 \\
+&= -M_1 g_0 L_{1,\text{cm}} \cos \theta_1 - M_2 g_0 \big[ L_1 \cos \theta_1 + L_{2,\text{cm}} \cos(\theta_1 + \theta_2) \big]
 \label{eq:ch03_V_total}
 \end{align}
 
@@ -259,8 +259,8 @@ The kinetic energy depends on both rates and the relative angle, but not on an o
 
 The partial of $V$ with respect to $\theta_1$:
 \begin{align}
-\frac{\partial V}{\partial \theta_1} &= M_1 g L_{1,\text{cm}} \sin \theta_1 + M_2 g L_1 \sin \theta_1 + M_2 g L_{2,\text{cm}} \sin(\theta_1 + \theta_2) \\
-&= (M_1 L_{1,\text{cm}} + M_2 L_1) g \sin \theta_1 + M_2 g L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+\frac{\partial V}{\partial \theta_1} &= M_1 g_0 L_{1,\text{cm}} \sin \theta_1 + M_2 g_0 L_1 \sin \theta_1 + M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2) \\
+&= (M_1 L_{1,\text{cm}} + M_2 L_1) g_0 \sin \theta_1 + M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
 \end{align}
 
 So:
@@ -273,7 +273,7 @@ The Euler-Lagrange equation becomes:
 &(K_1 + M_2 L_1^2) \ddot{\theta}_1 + (M_2 L_{2,\text{cm}}^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) \\
 &+ M_2 L_1 L_{2,\text{cm}} (2 \ddot{\theta}_1 + \ddot{\theta}_2) \cos \theta_2 \\
 &- M_2 L_1 L_{2,\text{cm}} (2 \dot{\theta}_1 + \dot{\theta}_2) \dot{\theta}_2 \sin \theta_2 \\
-&= \tau_1-(M_1 L_{1,\text{cm}} + M_2 L_1) g \sin \theta_1 - M_2 g L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+&= \tau_1-(M_1 L_{1,\text{cm}} + M_2 L_1) g_0 \sin \theta_1 - M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
 \label{eq:ch03_eq1_raw}
 \end{align}
 
@@ -282,7 +282,7 @@ Similarly, for $\theta_2$:
 \begin{align}
 &(M_2 L_{2,\text{cm}}^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) + M_2 L_1 L_{2,\text{cm}} \ddot{\theta}_1 \cos \theta_2 \\
 &+ M_2 L_1 L_{2,\text{cm}} \dot{\theta}_1^2 \sin \theta_2 \\
-&= \tau_2-M_2 g L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+&= \tau_2-M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
 \label{eq:ch03_eq2_raw}
 \end{align}
 
@@ -367,8 +367,8 @@ This is an independent sign and factor check. It shows why velocity-dependent te
 
 \begin{equation}
 \bm{g}(\bm{q}) = \begin{bmatrix}
-(M_1 L_{1,\text{cm}} + M_2 L_1) g \sin \theta_1 + M_2 g L_{2,\text{cm}} \sin(\theta_1 + \theta_2) \\
-M_2 g L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+(M_1 L_{1,\text{cm}} + M_2 L_1) g_0 \sin \theta_1 + M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2) \\
+M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
 \end{bmatrix}
 \label{eq:ch03_gravity_vector}
 \end{equation}
@@ -439,7 +439,7 @@ Sensitive finite-time response alone does not diagnose chaos. A chaos claim need
 Experiments and simulations on a mechanical double pendulum have demonstrated chaotic motion in specified conditions. That evidence concerns the studied pendulum and initial states, not a controlled human swing. \citep{Shinbrot1992DoublePendulum} The unforced double pendulum can have regular and chaotic regimes. Nonlinearity does not make every initial condition chaotic. Near the stable downward equilibrium, the conservative linearization is
 \[
 \bm M_0\delta\ddot{\bm q}+\bm K_g\delta\bm q=0,\qquad
-\bm K_g=g\begin{bmatrix}M_1r_1+M_2L_1+M_2r_2&M_2r_2\\M_2r_2&M_2r_2\end{bmatrix}.
+\bm K_g=g_0\begin{bmatrix}M_1r_1+M_2L_1+M_2r_2&M_2r_2\\M_2r_2&M_2r_2\end{bmatrix}.
 \]
 The declared model has small-oscillation angular frequencies approximately 3.644068205 and 7.552873204 rad/s, obtained from $\det(\bm K_g-\omega^2\bm M_0)=0$. Both are real and positive. This local oscillatory approximation supplies a counterexample to inevitable exponential error growth, without proving global regularity at larger amplitudes.
 
@@ -477,7 +477,7 @@ For a separate uniform-rod example with $M=1.5$ kg and $L=1$ m, calculate both i
 Using the chapter parameters, compare $(150^\circ,-70^\circ)$ with $(0,0)$. Substitution into $V$ gives a potential drop of 12.192849345 J, so gravity does that positive amount of work from the first configuration to the second. It is a total-system energy contribution, not necessarily club kinetic energy; actuator work and initial kinetic energy must also be included.
 
 \subsection*{3. Identify the Rigid-Rotation Assumption}
-If the links are aligned, relative angular rate is zero and the pair rotates at 10.47 rad/s, the endpoint's inward normal acceleration is $\omega^2(L_1+L_2)=147.988215$ m/s$^2$, or 15.085444954 $g$. This is centripetal inertial acceleration. An outward centrifugal term belongs to a rotating-frame balance. If the relative rate is nonzero, use the full two-link expression instead.
+If the links are aligned, relative angular rate is zero and the pair rotates at 10.47 rad/s, the endpoint's inward normal acceleration is $\omega^2(L_1+L_2)=147.988215$ m/s$^2$, or 15.085444954 $g_0$. This is centripetal inertial acceleration. An outward centrifugal term belongs to a rotating-frame balance. If the relative rate is nonzero, use the full two-link expression instead.
 
 \subsection*{4. Solve an Underdetermined Task Request}
 At $(0,0)$, request 50 m/s$^2$ horizontal tangential endpoint acceleration. The condition is $1.35\ddot\theta_1+\ddot\theta_2=50$: there is a family, not a unique pair. Examples are $(0,50)$, $(20,23)$ and $(37.037037037,0)$ rad/s$^2$. With rates $(10,9)$ rad/s, all have upward normal acceleration $0.35(10)^2+1(19)^2=396$ m/s$^2$. Additional torque limits or a declared optimization objective can select among feasible pairs. This smooth pre-contact model cannot infer ball-impact accelerations without a collision model.
