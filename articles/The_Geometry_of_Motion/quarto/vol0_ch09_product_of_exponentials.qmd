@@ -47,8 +47,8 @@ Use angular-first six-vectors throughout:
 
 
 $$
-S_i=\begin{bmatrix}\omega_i\\v_i\end{bmatrix},\qquad
- [S_i]=\begin{bmatrix}[\omega_i]_\times&v_i\\0^T&0\end{bmatrix},
+\xi_i=\begin{bmatrix}\omega_i\\v_i\end{bmatrix},\qquad
+ [\xi_i]=\begin{bmatrix}[\omega_i]_\times&v_i\\0^T&0\end{bmatrix},
  \qquad [\omega]_\times x=\omega\times x.
 $$
 
@@ -63,7 +63,7 @@ $$
 
 Adding a multiple of $\omega_i$ to $r_i$ leaves the same axis. A helical joint with signed pitch $h_i$ instead has $v_i=-\omega_i\times r_i+h_i\omega_i$. For a prismatic joint, $\omega_i=0$ and $v_i$ is the unit translation direction. These normalization conventions assign the physical displacement scale to $q_i$.
 
-The exponential $E_i(q_i)=\exp([S_i]q_i)$ is a rigid displacement. For a revolute joint its rotation is $R_i=\exp([\omega_i]_\times q_i)$ and its translation is $(I-R_i)r_i$. A rotation about an offset line can therefore have a nonzero translation column without being a screw of nonzero pitch. An axis through the origin has zero translation column for pure rotation.
+The exponential $E_i(q_i)=\exp([\xi_i]q_i)$ is a rigid displacement. For a revolute joint its rotation is $R_i=\exp([\omega_i]_\times q_i)$ and its translation is $(I-R_i)r_i$. A rotation about an offset line can therefore have a nonzero translation column without being a screw of nonzero pitch. An axis through the origin has zero translation column for pure rotation.
 
 ## The Forward Kinematics Equation: Space-Frame PoE
 
@@ -75,21 +75,21 @@ $$
 T(q)=E_1(q_1)E_2(q_2)\cdots E_n(q_n)M.
 $$
 
-The stored $S_i$ are all expressed in the base frame at home. They are constant model parameters. The current base-frame axis of joint $i$ is generally different: upstream joints carry it through space.
+The stored $\xi_i$ are all expressed in the base frame at home. They are constant model parameters. The current base-frame axis of joint $i$ is generally different: upstream joints carry it through space.
 
 ### Derivation From First Principles
 []{#subsec-poe_derivation}
 
 One derivation sets the most distal joint first, then works toward the base. Joint $n$ moves the tool to $E_nM$. Moving joint $n-1$ next carries that entire downstream assembly, giving $E_{n-1}E_nM$. Continuing toward joint 1 gives [the space-frame formula](#eq-poe_space_frame). This is a construction of a configuration, not a requirement that a golfer activate joints in that temporal order.
 
-An equally useful derivation starts proximally. After moving joint 1, joint 2's current generator is $E_1[S_2]E_1^{-1}$. Its displacement about that moved axis is
+An equally useful derivation starts proximally. After moving joint 1, joint 2's current generator is $E_1[\xi_2]E_1^{-1}$. Its displacement about that moved axis is
 
 
 $$
-\exp(E_1[S_2]E_1^{-1}q_2)=E_1E_2E_1^{-1}.
+\exp(E_1[\xi_2]E_1^{-1}q_2)=E_1E_2E_1^{-1}.
 $$
 
-Applying it to $E_1M$ gives $E_1E_2M$, not $E_2E_1M$. The conjugations account for the transported axis. More generally, with prefix $P_{i-1}=E_1\cdots E_{i-1}$, the current spatial screw is $\operatorname{Ad}_{P_{i-1}}S_i$.
+Applying it to $E_1M$ gives $E_1E_2M$, not $E_2E_1M$. The conjugations account for the transported axis. More generally, with prefix $P_{i-1}=E_1\cdots E_{i-1}$, the current spatial screw is $\operatorname{Ad}_{P_{i-1}}\xi_i$.
 
 Matrix action on a column vector proceeds from right to left. Joint numbering in a written product and the order of a hypothetical sequence of isolated moves are different descriptions. The formula must be checked algebraically rather than justified by saying simply that a joint “acts first.”
 
@@ -111,8 +111,8 @@ Define constant home axes in the home tool frame by
 []{#eq-adjoint_conversion}
 
 $$
-B_i=\operatorname{Ad}_{M^{-1}}S_i,\qquad
- S_i=\operatorname{Ad}_M B_i.
+B_i=\operatorname{Ad}_{M^{-1}}\xi_i,\qquad
+ \xi_i=\operatorname{Ad}_M B_i.
 $$
 
 For an angular-first twist and $T=(R,p)$,
@@ -124,7 +124,7 @@ $$
  [\operatorname{Ad}_T V]=T[V]T^{-1}.
 $$
 
-Because $[B_i]=M^{-1}[S_i]M$, each $E_i=M\exp([B_i]q_i)M^{-1}$. Substituting these factors causes adjacent $M^{-1}M$ pairs to cancel:
+Because $[B_i]=M^{-1}[\xi_i]M$, each $E_i=M\exp([B_i]q_i)M^{-1}$. Substituting these factors causes adjacent $M^{-1}M$ pairs to cancel:
 []{#eq-poe_body_frame}
 
 $$
@@ -159,14 +159,14 @@ For a constant generator $A$, $d\exp(Aq(t))/dt=A\exp(Aq)\dot q$. The factor is $
 
 
 $$
-\dot T=\sum_{i=1}^n P_{i-1}[S_i]E_i\cdots E_nM\,\dot q_i.
+\dot T=\sum_{i=1}^n P_{i-1}[\xi_i]E_i\cdots E_nM\,\dot q_i.
 $$
 
-Right-multiplication by $T^{-1}$ cancels every factor after $[S_i]$, yielding
+Right-multiplication by $T^{-1}$ cancels every factor after $[\xi_i]$, yielding
 
 
 $$
-[V_s]=\sum_{i=1}^n P_{i-1}[S_i]P_{i-1}^{-1}\dot q_i.
+[V_s]=\sum_{i=1}^n P_{i-1}[\xi_i]P_{i-1}^{-1}\dot q_i.
 $$
 
 Taking six-vector coordinates gives
@@ -174,7 +174,7 @@ Taking six-vector coordinates gives
 
 $$
 V_s=J_s(q)\dot q,\qquad
- J_{s,i}=\operatorname{Ad}_{P_{i-1}}S_i,\quad P_0=I.
+ J_{s,i}=\operatorname{Ad}_{P_{i-1}}\xi_i,\quad P_0=I.
 $$
 
 The adjoint is $6\times6$. Multiplying a homogeneous $4\times4$ transform directly by a six-vector is undefined. Column $i$ depends only on joints preceding $i$; a prefix recursion computes the full Jacobian without finite differences.
@@ -194,7 +194,7 @@ $$
 J_{b,i}=\operatorname{Ad}_{H_n^{-1}\cdots H_{i+1}^{-1}}B_i.
 $$
 
-This expression depends on the joints after $i$. At home, $J_s(0)$ has columns $S_i$ and $J_b(0)$ has columns $B_i$; these are useful convention checks.
+This expression depends on the joints after $i$. At home, $J_s(0)$ has columns $\xi_i$ and $J_b(0)$ has columns $B_i$; these are useful convention checks.
 
 ### Point Velocity and Numerical Verification
 []{#subsec-jacobian_numerical}
@@ -252,9 +252,9 @@ Here $M$ is identity orientation with $p_0=(2.4,0,0)^T$, and
 
 
 $$
-S_1=(0,0,1,0,0,0)^T,\quad
- S_2=(0,0,1,0,-1,0)^T,\quad
- S_3=(0,0,1,0,-1.8,0)^T.
+\xi_1=(0,0,1,0,0,0)^T,\quad
+ \xi_2=(0,0,1,0,-1,0)^T,\quad
+ \xi_3=(0,0,1,0,-1.8,0)^T.
 $$
 
 PoE and the declared D-H product both give orientation $R_z(q_1+q_2+q_3)$ and
@@ -279,8 +279,8 @@ For unit direction $d$ and translation coordinate $s$,
 
 
 $$
-S=(0,d)^T,\qquad
- \exp([S]s)=\begin{bmatrix}I&sd\\0^T&1\end{bmatrix}.
+\xi=(0,d)^T,\qquad
+ \exp([\xi]s)=\begin{bmatrix}I&sd\\0^T&1\end{bmatrix}.
 $$
 
 The same ordered PoE formula handles a revolute-prismatic chain. An upstream rotation carries a downstream prismatic direction, so its current direction cannot generally be kept fixed in world coordinates.
@@ -288,7 +288,7 @@ The same ordered PoE formula handles a revolute-prismatic chain. An upstream rot
 ### Example: Cartesian Translation
 []{#subsec-cartesian_example}
 
-For three mutually orthogonal prismatic axes, $S_x=(0,e_x)^T$, $S_y=(0,e_y)^T$, $S_z=(0,e_z)^T$ and $M=I$, the product has $R=I$ and $p=(s_x,s_y,s_z)^T$. Pure translations commute, so reversing these particular factors does not reveal an ordering bug. A rotation/translation or nonparallel-rotation example is essential in a test suite. The spatial Jacobian is $[0;I]$, with rank three; this mechanism is not singular everywhere merely because it cannot control all six pose directions.
+For three mutually orthogonal prismatic axes, $\xi_x=(0,e_x)^T$, $\xi_y=(0,e_y)^T$, $\xi_z=(0,e_z)^T$ and $M=I$, the product has $R=I$ and $p=(s_x,s_y,s_z)^T$. Pure translations commute, so reversing these particular factors does not reveal an ordering bug. A rotation/translation or nonparallel-rotation example is essential in a test suite. The spatial Jacobian is $[0;I]$, with rank three; this mechanism is not singular everywhere merely because it cannot control all six pose directions.
 
 ## Worked Example: A Spatial 3R Robot
 []{#sec-worked_example_3r}
@@ -303,9 +303,9 @@ Use a $z$-axis joint at the origin, a $y$-axis joint through $(0.5,0,0)$ m at ho
 $$
 M=\begin{bmatrix}I&(1,0,0)^T\\0^T&1\end{bmatrix},\qquad
  \begin{aligned}
- S_1&=(0,0,1,0,0,0)^T,\\
- S_2&=(0,1,0,0,0,0.5)^T,\\
- S_3&=(1,0,0,0,0,0)^T.
+ \xi_1&=(0,0,1,0,0,0)^T,\\
+ \xi_2&=(0,1,0,0,0,0.5)^T,\\
+ \xi_3&=(1,0,0,0,0,0)^T.
  \end{aligned}
 $$
 
@@ -689,7 +689,7 @@ Unless stated otherwise, use a planar 2R arm with positive link lengths $L_1=1.5
  1. **Two Different Jacobians.** At $(45,0)$ degrees, compute $J_s$ and $J_p$. Show that their ranks differ. Repeat with a position-plus-yaw task.
  1. **Manipulability.** With $q_1=0$, plot position manipulability as $q_2$ ranges from zero to $\pi$. Show why rotating $q_1$ with $q_2=0$ leaves it zero.
  1. **Singular Directions.** At full extension, identify the infeasible first-order radial velocity and a finite joint change that produces inward displacement at second order.
- 1. **Body PoE.** Compute both $B_i=\operatorname{Ad}_{M^{-1}}S_i$ and verify the body product at a nonzero configuration. Deliberately reverse the factors and quantify the error.
+ 1. **Body PoE.** Compute both $B_i=\operatorname{Ad}_{M^{-1}}\xi_i$ and verify the body product at a nonzero configuration. Deliberately reverse the factors and quantify the error.
  1. **Position IK.** Solve the target $(2,0.5)$ m on both elbow branches. Compare the analytic solutions with a damped Cartesian iteration from several initial guesses; report failure reasons as well as successes.
  1. **Velocity.** At $(30,60)$ degrees with rates $(1,-0.5)$ rad/s, verify endpoint velocity $(-1.25,1.299038)$ m/s and angular velocity $0.5$ rad/s. Reconstruct the point velocity from $V_s$.
  1. **Mixed Chain.** Construct a prismatic $z$ joint followed by a revolute $y$ joint, stating the home location of the second axis and the tool offset. Explain why joint types alone do not determine $M$ or all screw coordinates.
