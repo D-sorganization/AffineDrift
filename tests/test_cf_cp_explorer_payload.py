@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_cf_cp_explorer_payload import (
+from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION
+from src.tools.build_cf_cp_explorer_payload import (
     EXPLORER_SCHEMA,
     ExplorerPayloadError,
     build_explorer_payload,
     write_explorer_payload,
 )
-from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION
 
 
 def _bundle(

@@ -1,7 +1,7 @@
 /** Pure view-model helpers for the self-hosted CF/CP explorer (#5917, WP-6). */
 const EXPLORER_SCHEMA = 'affinedrift/cf-cp-explorer/v1';
 
-/** Reject anything but the payload from scripts/build_cf_cp_explorer_payload.py. */
+/** Reject anything but the payload from src/tools/build_cf_cp_explorer_payload.py. */
 function assertExplorerPayload(payload) {
   if (!payload || payload.schema !== EXPLORER_SCHEMA) {
     throw new Error(`expected schema ${EXPLORER_SCHEMA}`);
