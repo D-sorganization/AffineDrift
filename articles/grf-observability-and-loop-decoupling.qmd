@@ -349,7 +349,13 @@ On evidence, table by table:
 
 The package also draws the four layouts and the two loop null spaces ([`schematic.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/schematic.py)):
 
-![Four Plate Layouts and the Two Loop Null Spaces](../docs/development/grf-observability/plate-schematic.svg){#fig-grf-schematic fig-alt="Four cards for no plate, one plate under both feet, two plates and one plate under one foot. Each card lists the 3D and planar lower-loop nullity, redundant checks and measured channels. The footer shows the lower and upper null spaces as a direct sum under disjoint Jacobian columns, not as Euclidean orthogonality."}
+![Four Plate Layouts and the Two Loop Null Spaces](../docs/development/grf-observability/plate-schematic.svg){#fig-grf-schematic fig-alt="Four cards for no plate, one plate under both feet, two plates and one plate under one foot. Each card lists the 3D and planar lower-loop nullity, redundant checks and measured channels. The footer shows the lower and upper null spaces as a direct sum under disjoint Jacobian columns, not as Euclidean orthogonality." aria-describedby="grf-schematic-long"}
+
+<div id="grf-schematic-long" class="figure-long-description">
+
+**Long description.** The schematic has four cards, one per force-plate layout: no plate, one plate under both feet, two plates (one per foot), and one plate under a single foot. Each card lists the lower-loop nullity in 3D and in the planar case, the number of redundant checks, and the measured channels that layout provides. A footer below the cards shows the lower and upper null spaces meeting only at the trivial motion: their sum is a direct sum because the Jacobian columns of the two regions are disjoint, which is a statement about independent coordinates and not about Euclidean orthogonality of the resulting motions.
+
+</div>
 
 This article reports no measured ground-reaction magnitudes.
 Empirical GRF claims in the series are governed by UpstreamDrift's [`grf_source_reconciliation.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/scripts/research/proximal_distal_energy/grf_source_reconciliation.py) register.
