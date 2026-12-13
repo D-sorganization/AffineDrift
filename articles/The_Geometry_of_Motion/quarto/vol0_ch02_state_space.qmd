@@ -18,8 +18,8 @@ This is a way to organize physics, not to leave physical space behind. Joint coo
 whereas $F$ alone names the full state vector field $\dot x=F(x,u,t)$ thereafter. $\mathcal Q$ is the configuration manifold (as in
 Chapter 3), whereas subscripted $Q_{\rm in}$, $Q_{12}$ and $Q_o$ are
 volumetric flows in the tank example, and $Q$ is also the positive-definite weight in
-the Lyapunov equation $A^TP+PA=-Q$. $J$ is the task Jacobian $J(q)$ in the kinematics
-example and the rotor inertia $J_m$ in the motor example. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
+the Lyapunov equation $A^TP+PA=-Q$. The task Jacobian is $J(q)$ in the kinematics
+example, and the rotor inertia is $J_m$ in the motor example. See [NOTATION.md](../../../NOTATION.md) for the canonical bindings.
 
 ## State, Input, and Output
 
@@ -157,7 +157,7 @@ The zero mode is the retained angle offset. The zero-voltage full state is stabl
 []{#eq-motor_power}
 
 $$
-\frac{d}{dt}\left(\frac12Li^2+\frac12J\omega^2\right)
+\frac{d}{dt}\left(\frac12Li^2+\frac12J_m\omega^2\right)
  =V_{\rm in}i-Ri^2-b\omega^2.
 $$
 

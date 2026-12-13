@@ -35,6 +35,16 @@ MANIFOLD_OCCURRENCES = [
     (r"T_{(q,v)}TQ", r"T_{(q,v)}T\mathcal Q"),
 ]
 
+# The motor energy balance (eq:motor_power) kept the bare glyph after the ODE,
+# the A matrix and the numeric values had moved to ``J_m``, so one example bound
+# ``J`` to both the task Jacobian and the rotor inertia.
+STALE_ROTOR_ENERGY = r"\frac12J\omega^2"
+MIGRATED_ROTOR_ENERGY = r"\frac12J_m\omega^2"
+
+# Same collision restated as a disambiguation rule once the example no longer
+# needs it.
+STALE_NOTATION_BINDING = r"$J$ is the task Jacobian"
+
 
 def _read(path: Path) -> str:
     assert path.is_file(), f"missing source {path}"
@@ -82,6 +92,9 @@ def test_rotor_inertia_is_not_the_task_jacobian(path: Path) -> None:
     assert r"J\dot\omega" not in text
     assert r"K_t/J&" not in text
     assert r"-b/J\end{bmatrix}" not in text
+    assert STALE_ROTOR_ENERGY not in text
+    assert MIGRATED_ROTOR_ENERGY in text
     note = _note(text)
     assert "rotor inertia" in note
     assert r"$J_m$" in note
+    assert STALE_NOTATION_BINDING not in note
