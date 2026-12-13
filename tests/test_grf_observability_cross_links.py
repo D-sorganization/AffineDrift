@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from scripts.grf_observability import (
+    contact_table,
     decoupling_report,
     nullspace_table,
     write_artifacts,
@@ -26,8 +27,8 @@ ARTIFACT_DIR = REPO_ROOT / "docs" / "development" / "grf-observability"
 BLOB = "https://github.com/D-sorganization/AffineDrift/blob/main/"
 ANCHOR = re.compile(r"@((?:sec|eq|tbl)-[\w-]+)")
 DEFINITION = re.compile(r"\{#((?:sec|eq|tbl)-[\w-]+)\}")
-LINKED_MODULES = ("counts.py", "decoupling.py", "leak.py", "schematic.py")
-CITING_MODULES = ("counts.py", "decoupling.py", "leak.py")
+LINKED_MODULES = ("contacts.py", "counts.py", "decoupling.py", "leak.py", "schematic.py")
+CITING_MODULES = ("contacts.py", "counts.py", "decoupling.py", "leak.py")
 ARTIFACTS = ("nullspace-counts.json", "plate-schematic.svg")
 # Article headline-table row label -> verification configuration.
 HEADLINE_ROWS = {
@@ -35,6 +36,14 @@ HEADLINE_ROWS = {
     "One plate under both feet (6D total)": "single_plate",
     "One plate under one foot (6D)": "one_foot_plate",
     "Two plates, one per foot (12D)": "dual_plate",
+}
+# Article foot-model row label -> verification (frame, model).
+FOOT_MODEL_ROWS = {
+    "Full wrench per foot, 3D": ("3d", "full_wrench"),
+    "Two contact points per foot, 3D": ("3d", "two_point"),
+    "One contact point per foot, 3D": ("3d", "one_point"),
+    "Full wrench per foot, planar": ("planar", "full_wrench"),
+    "One contact point per foot, planar": ("planar", "one_point"),
 }
 
 
@@ -93,6 +102,16 @@ def test_headline_table_rows_match_the_module_table(article: str, label: str) ->
     planar = rows[("planar", HEADLINE_ROWS[label])]
     assert _paired(cells[1]) == (three_d.nullity, planar.nullity)
     assert _paired(cells[3]) == (three_d.redundant_checks, planar.redundant_checks)
+
+
+@pytest.mark.parametrize("label", tuple(FOOT_MODEL_ROWS))
+def test_foot_model_rows_match_the_module_table(article: str, label: str) -> None:
+    rows = {(row.frame, row.model): row for row in contact_table()}
+    row = rows[FOOT_MODEL_ROWS[label]]
+    cells = _row(article, label)
+    assert int(cells[1]) == row.lead_components + row.trail_components
+    assert int(cells[2]) == row.balance_rank
+    assert int(cells[3]) == row.nullity
 
 
 def test_committed_artifacts_match_the_generator(tmp_path: Path) -> None:

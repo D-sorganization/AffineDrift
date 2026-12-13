@@ -43,6 +43,22 @@ class DecouplingReport:
 
 
 @dataclass(frozen=True)
+class ContactCount:
+    """Rank account for one foot contact model in one spatial frame.
+
+    ``balance_rank`` is the rank of the stacked contact map and ``nullity``
+    is the lower-loop family it leaves unknown.
+    """
+
+    frame: str
+    model: str
+    lead_components: int
+    trail_components: int
+    balance_rank: int
+    nullity: int
+
+
+@dataclass(frozen=True)
 class ClosureProblem:
     """One perturbed one-foot inference, with the closure residual it absorbs."""
 
