@@ -16,7 +16,7 @@ bibliography: ../geometry_of_motion.bib
 
 **Notation Note.** Here $M(x,t)$ is the contraction metric, not the mechanical mass matrix $M(q)$. It plays the role denoted by $P$ in [Variational Dynamics, Chapter 2](ch02_variational.html) and [Superposition, Chapter 3](ch03_superposition.html); their rates $\alpha$ and $\lambda$ both denote a positive contraction rate in the corresponding inequality. The inverse metric $W=M^{-1}$ here is unrelated to the constraint inverse inertia $K_c$ in [Superposition, Chapter 3](ch03_superposition.html).
 
-Local aliases are scoped by section: $\rho(x)$ is the CCM multiplier, whereas $0<\rho<1$ in the discrete certificate is a discrete contraction factor. $\Phi_k$ denotes the nonlinear discrete map, whereas $\Phi(t,s)$ denotes the linear state-transition matrix. $D$ is a coordinate-scaling matrix in the scaling example and a disturbance bound in the robustness discussion; $\mathcal D$ is the domain. Likewise $d(t)$ denotes a disturbance signal, a scalar $d$ later bounds metric-unit forcing, and $d_{M,t}$ is metric distance. The rate $\lambda$ is distinct from the generalized eigenvalue $\lambda_{\max}(H,M)$. Carry the defining section and arguments when comparing these symbols across chapters.
+Local aliases are scoped by section: $\rho(x)$ is the CCM multiplier, whereas $\varrho$ is the discrete contraction factor in the discrete certificate. $\psi_k$ denotes the nonlinear discrete map, whereas $\Phi(t,s)$ denotes the linear state-transition matrix. $D$ is a coordinate-scaling matrix in the scaling example and a disturbance bound in the robustness discussion; $\mathcal D$ is the domain. Likewise $d(t)$ denotes a disturbance signal, a scalar $d$ later bounds metric-unit forcing, and $d_{M,t}$ is metric distance. The rate $\lambda$ is distinct from the generalized eigenvalue $\lambda_{\max}(H,M)$. Carry the defining section and arguments when comparing these symbols across chapters.
 
 Contraction asks how differences between solutions evolve under the same specified dynamics. In a golf model, that question is incomplete until we identify the state, the feedback policy, the perturbation, the comparison clock and the delivery outcome. Two swings can approach the same geometric path while arriving at different times; two clubheads can arrive similarly while internal joint states differ. Full-state, same-time contraction is one precise and demanding property among these possibilities.
 
@@ -610,7 +610,7 @@ Consider the actual implemented map
 
 
 $$
-x_{k+1}=\Phi_k(x_k),\qquad J_k=D_x\Phi_k.
+x_{k+1}=\psi_k(x_k),\qquad J_k=D_x\psi_k.
 $$
 
 
@@ -630,7 +630,7 @@ and
 
 
 $$
-J_k(x)^TM_{k+1}(\Phi_k(x))J_k(x)\preceq\rho^2M_k(x),\qquad0<\rho<1,
+J_k(x)^TM_{k+1}(\psi_k(x))J_k(x)\preceq\varrho^2M_k(x),\qquad0<\varrho<1,
 $$
 
 
@@ -646,7 +646,7 @@ Under these domain and differential inequalities,
 
 
 $$
-d_{M_k}(x_k^{(1)},x_k^{(2)})\leq\rho^k d_{M_0}(x_0^{(1)},x_0^{(2)}).
+d_{M_k}(x_k^{(1)},x_k^{(2)})\leq\varrho^k d_{M_0}(x_0^{(1)},x_0^{(2)}).
 $$
 
 
@@ -657,7 +657,7 @@ With a Euclidean-convex initial domain, the physical bound is
 
 $$
 \|x_k^{(1)}-x_k^{(2)}\|\leq\sqrt{\overline m/\underline m}\,
-\rho^k\|x_0^{(1)}-x_0^{(2)}\|.
+\varrho^k\|x_0^{(1)}-x_0^{(2)}\|.
 $$
 
 
@@ -665,15 +665,15 @@ $$
 :::
 
 
-To prove it, map an entire connecting curve: $c_{k+1}(s)=\Phi_k(c_k(s))$. Its tangent obeys $\partial_sc_{k+1}=J_k(c_k)\partial_sc_k$. The metric length shrinks by at least $\rho$; take infima and iterate. An arbitrary finite difference does not equal one endpoint Jacobian times the previous difference. Even $\Phi(x)=\tfrac12\tanh x$ illustrates this distinction while remaining globally contractive in the identity metric.
+To prove it, map an entire connecting curve: $c_{k+1}(s)=\psi_k(c_k(s))$. Its tangent obeys $\partial_sc_{k+1}=J_k(c_k)\partial_sc_k$. The metric length shrinks by at least $\varrho$; take infima and iterate. An arbitrary finite difference does not equal one endpoint Jacobian times the previous difference. Even $\Phi(x)=\tfrac12\tanh x$ illustrates this distinction while remaining globally contractive in the identity metric.
 
-For sample period $\Delta t$, the equivalent length-decay rate is $-\log\rho/\Delta t$. An exact flow map of a continuously contracting system inherits the corresponding factor, but a numerical integrator need not. For $\dot x=-ax$, explicit Euler gives $1-a\Delta t$, which contracts only when $0<a\Delta t<2$. A digital controller must be checked as its actual sampled map, including held inputs and computation delays.
+For sample period $\Delta t$, the equivalent length-decay rate is $-\log\varrho/\Delta t$. An exact flow map of a continuously contracting system inherits the corresponding factor, but a numerical integrator need not. For $\dot x=-ax$, explicit Euler gives $1-a\Delta t$, which contracts only when $0<a\Delta t<2$. A digital controller must be checked as its actual sampled map, including held inputs and computation delays.
 
 ### Connection to Riccati Analysis
 
 For a stabilizing discrete LQR design, substitution into the Riccati equation gives
 $A_c^TPA_c=P-Q-K^TRK$.
-If $P\succ0$ and $Q+K^TRK\succeq(1-\rho^2)P$, this is a contraction certificate for the implemented closed loop. A semidefinite dissipation may require a multi-step argument instead of strict one-step decay. There is no universal theorem that contraction gives tighter guarantees than Riccati analysis; the latter can supply a particular metric, and both must be interpreted with their hypotheses and measured quantity.
+If $P\succ0$ and $Q+K^TRK\succeq(1-\varrho^2)P$, this is a contraction certificate for the implemented closed loop. A semidefinite dissipation may require a multi-step argument instead of strict one-step decay. There is no universal theorem that contraction gives tighter guarantees than Riccati analysis; the latter can supply a particular metric, and both must be interpreted with their hypotheses and measured quantity.
 
 ## Numerical Example: Van der Pol Oscillator
 []{#sec-ch4:vdp}
