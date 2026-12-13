@@ -69,14 +69,23 @@ def load_declared_results(manifest: dict[str, Any]) -> list[DeclaredResult]:
     return sorted(results, key=lambda result: result["name"])
 
 
+def _declared_summary(result: DeclaredResult) -> dict[str, Any]:
+    """Keep only the declared fields the explorer displays."""
+    return {
+        "name": result["name"],
+        "value": result["value"],
+        "absolute_tolerance": result["absolute_tolerance"],
+    }
+
+
 def _comparison(metric: str, cf: DeclaredResult, cp: DeclaredResult) -> dict[str, Any]:
     if cf["unit"] != cp["unit"]:
         raise ExplorerPayloadError(f"metric '{metric}' pairs different units")
     difference = cf["value"] - cp["value"]
     return {
         "metric": metric,
-        "cf": {key: cf[key] for key in ("name", "value", "absolute_tolerance")},
-        "cp": {key: cp[key] for key in ("name", "value", "absolute_tolerance")},
+        "cf": _declared_summary(cf),
+        "cp": _declared_summary(cp),
         "unit": cf["unit"],
         "difference": difference,
         "relative_difference": None if cp["value"] == 0 else difference / abs(cp["value"]),
