@@ -150,10 +150,10 @@ This report records route-level audit state. Claim text and critique adjudicatio
 | `/articles/The_Physics_of_Golf/quarto/ch14_complete_swing.html` | `articles/The_Physics_of_Golf/quarto/ch14_complete_swing.qmd` | 1 |
 | `/articles/The_Physics_of_Golf/quarto/ch15_ground_reaction_forces.html` | `articles/The_Physics_of_Golf/quarto/ch15_ground_reaction_forces.qmd` | 10 |
 | `/articles/The_Physics_of_Golf/quarto/ch16_muscle_to_joint_torques.html` | `articles/The_Physics_of_Golf/quarto/ch16_muscle_to_joint_torques.qmd` | 10 |
-| `/articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.html` | `articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.qmd` | 1 |
+| `/articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.html` | `articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.qmd` | 2 |
 | `/articles/The_Physics_of_Golf/quarto/ch18_inverse_dynamics_parallel.html` | `articles/The_Physics_of_Golf/quarto/ch18_inverse_dynamics_parallel.qmd` | 2 |
-| `/articles/The_Physics_of_Golf/quarto/ch19_aerodynamic_drag.html` | `articles/The_Physics_of_Golf/quarto/ch19_aerodynamic_drag.qmd` | 1 |
-| `/articles/The_Physics_of_Golf/quarto/ch20_soft_tissue_pliable.html` | `articles/The_Physics_of_Golf/quarto/ch20_soft_tissue_pliable.qmd` | 1 |
+| `/articles/The_Physics_of_Golf/quarto/ch19_aerodynamic_drag.html` | `articles/The_Physics_of_Golf/quarto/ch19_aerodynamic_drag.qmd` | 2 |
+| `/articles/The_Physics_of_Golf/quarto/ch20_soft_tissue_pliable.html` | `articles/The_Physics_of_Golf/quarto/ch20_soft_tissue_pliable.qmd` | 2 |
 | `/articles/The_Physics_of_Golf/quarto/ch21_spine_modeling.html` | `articles/The_Physics_of_Golf/quarto/ch21_spine_modeling.qmd` | 1 |
 | `/articles/The_Physics_of_Golf/quarto/ch22_anatomy_joint_modeling.html` | `articles/The_Physics_of_Golf/quarto/ch22_anatomy_joint_modeling.qmd` | 6 |
 | `/articles/The_Physics_of_Golf/quarto/ch23_dof_urdf_models.html` | `articles/The_Physics_of_Golf/quarto/ch23_dof_urdf_models.qmd` | 2 |

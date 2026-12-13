@@ -273,6 +273,40 @@
         "scripts/research/proximal_distal_energy/shaft_beam_reference.py",
         "scripts/research/proximal_distal_energy/articulated_shaft.py"
       ]
+    },
+    {
+      "id": "pog-ch17-muscle-force",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch17.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/biomechanics/activation_dynamics.py",
+        "src/shared/python/biomechanics/hill_muscle.py",
+        "src/shared/python/biomechanics/rust_muscle.py"
+      ]
+    },
+    {
+      "id": "pog-ch19-aerodynamics",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch19_aerodynamic_drag.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch19.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/physics/aerodynamics/_models.py",
+        "src/shared/python/physics/aerodynamics/_environment.py",
+        "src/shared/python/physics/atmosphere.py",
+        "src/shared/python/physics/flight_models.py"
+      ]
+    },
+    {
+      "id": "pog-ch20-soft-tissue",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch20_soft_tissue_pliable.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch20.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/biomechanics/dynamic_com.py",
+        "src/shared/python/physics/impact_model/models.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/physics_engine.py"
+      ]
     }
   ]
 }
