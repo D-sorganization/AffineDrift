@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 
-from scripts.ingest_morad_cf_cp_bundle import (
+from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION, BundleVerificationError
+from src.tools.morad_cf_cp_bundle import (
     PIN_SCHEMA_VERSION,
     ApprovedBundlePin,
     BundleNotIngestedError,
@@ -26,7 +27,6 @@ from scripts.ingest_morad_cf_cp_bundle import (
     load_pin,
     main,
 )
-from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION, BundleVerificationError
 
 pytestmark = [pytest.mark.unit, pytest.mark.headless_safe]
 
@@ -170,6 +170,12 @@ def test_load_pin_returns_the_typed_approval(tmp_path: Path) -> None:
     assert load_pin(_pin(tmp_path, bundle_id="b-2")) == ApprovedBundlePin(
         "b-2", "morad-cf-cp", "D-sorganization/UpstreamDrift", PIN_COMMIT
     )
+
+
+def test_cli_wrapper_delegates_to_the_gate_main() -> None:
+    from scripts.ingest_morad_cf_cp_bundle import main as wrapper_main
+
+    assert wrapper_main is main
 
 
 def test_cli_reports_facts_and_distinguishes_refusal_from_absence(
