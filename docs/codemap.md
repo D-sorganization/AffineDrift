@@ -19,30 +19,63 @@ capability-to-code table.
 
 ## Directory Map
 
+Every tracked top-level directory appears in exactly one row below;
+`tests/test_codemap_directory_coverage.py` fails when a new one is added
+without a row, or a row names a directory that no longer exists.
+
+### Reader-Facing Content
+
 | Path | What's there |
 | --- | --- |
-| `src/affine_control/` | Core trajectory optimization (iLQR/DDP), dynamics, drift-control ratio analysis, falsification atlas, evidence presentation |
-| `src/golf_simulation/`, `src/tangent_models/`, `src/core/`, `src/tools/` | Simulation, tangent-model, and shared core/tooling Python packages |
 | `articles/`, `books/` | Quarto (`.qmd`) and LaTeX sources for textbooks, monographs, and articles |
-| `content/`, `pages/`, `models/` | Presentation assets, standalone Quarto pages, and model pages |
+| `content/`, `pages/`, `models/` | Presentation assets, standalone Quarto pages, and model pages (`models/programming/` holds generated companion catalogs) |
+| `repositories/` | Reader pages describing the companion model repositories (2D/3D, Drake, Pinocchio, tools) |
+| `evidence/` | Public claim-evidence page (`evidence/claims.qmd`) rendered from the trust ledgers |
 | `critiques/`, `reports/` | Falsification ledgers, scientific critiques, and claim audit reports |
 | `resources/` | Interactive simulations, bibliography viewer, learning paths |
-| `references/`, `schemas/` | BibTeX bibliography databases; JSON schemas for manifests and atlases |
-| `scripts/` | Content gates, validators, code generators, CI maintenance scripts |
-| `tests/` | pytest, Jest, and Playwright suites (`tests/test_architecture_map_contract.py` covers the map itself) |
-| `css/` / `docs/` | Canonical stylesheets and Quarto-rendered output (`docs/` is a build destination for HTML, not source — except this codemap and the other `docs/` markdown listed in `AGENTS.md`) |
+| `notebooks/` | Executable Jupyter companions (`notebooks/geometry_of_motion/`, one per chapter, with a manifest) |
+| `research/`, `content-development/` | Research workstreams (citation inventories, motion-measurement panel critiques), and the content review protocol, rigor guide, and findings index |
 
-For the full directory listing and CI requirements, see the "Key
-Directories" and "CI Requirements" sections of `CLAUDE.md` / `AGENTS.md` at
+### Site Build Inputs
+
+| Path | What's there |
+| --- | --- |
+| `_includes/` | Shared Quarto/HTML fragments (site head, MathJax loader, reusable mechanics boundaries) — the DRY home for prose reused across chapters |
+| `_extensions/`, `_templates/` | Local Quarto extensions (`status`, `provenance`, `vis-video`) and page templates |
+| `css/`, `js/` | Canonical stylesheets and browser scripts; both are mirrored into `_site/` and checked by `make check` — edit here, never in `_site/` |
+| `assets/`, `logo/`, `pics/`, `fonts/`, `static/` | Branding and social previews, logos, images, self-hosted fonts, and `static/` explainer videos (with captions) and article images |
+| `data/` | Site data: canonical parameters, glossary, bibliography, search maturity, and `data/trust/*.json` claim ledgers (editing a bound path requires `python3 -m scripts.regenerate_claim_audit_evidence`) |
+| `references/` | BibTeX bibliography databases |
+
+### Code, Tooling, and Governance
+
+| Path | What's there |
+| --- | --- |
+| `src/` | Python packages: `affine_control` (iLQR/DDP, dynamics, drift-control ratio, falsification atlas, programming companion consumer), `golf_simulation`, `tangent_models`, `core`, `tools` |
+| `scripts/` | Content gates, validators, code generators, CI maintenance scripts |
+| `shared_scripts/` | Fleet-shared helpers: change fragments, spec changelog, development log and handoff validators, `agent_check` |
+| `tools/` | Developer tooling and MATLAB quality utilities |
+| `tests/` | pytest, Jest, and Playwright suites (`tests/test_architecture_map_contract.py` covers C4, `tests/test_codemap_directory_coverage.py` covers this file) |
+| `benchmarks/` | pytest-benchmark suites for the optimizer, simulation, and cost functions |
+| `schemas/` | JSON schemas for companion manifests, falsification atlases, and research readiness |
+| `config/` | Quality budgets (CSS, module size, tech debt, UI/UX), terminology and notation baselines, learning paths, redirects |
+| `changes/` | Per-PR change fragments (`shared_scripts/changes_fragment.py new`), collated into `SPEC.md`/handoff after merge |
+| `assessments/` | Dated repository assessments (A–O categories) with JSON evidence |
+| `fleet-hooks/` | Fleet hook manifest and sample `pre-push` hook |
+| `docs/` | Internal documentation: ADRs, architecture (`docs/architecture/C4.md`), development guides and handoffs, operations runbooks, this codemap. It is **source**, not build output — Quarto renders to `_site/` (`output-dir` in `_quarto.yml`), which is git-ignored |
+
+For CI requirements and toolchain facts, see `AGENTS.md` and `CLAUDE.md` at
 the repo root — this file does not duplicate them.
 
 ## Refresh Mechanism
 
 - `docs/architecture/C4.md` is enforced by CI on every touching PR (see
   above); it cannot silently go stale on the paths it watches.
-- This file (`docs/codemap.md`) and the directory table above are manual —
-  refresh them when a top-level directory in `CLAUDE.md`'s "Key Directories"
-  list is added, removed, or repurposed.
+- This file (`docs/codemap.md`) is hand-written, but its directory tables are
+  checked by `tests/test_codemap_directory_coverage.py` against the tracked
+  top-level directories (`git ls-files`). Add or remove a row in the same PR
+  that adds or removes a top-level directory; update the description when a
+  directory is repurposed.
 - `.codemap/` (a generated local index cache, if a tool creates one) is
   git-ignored and must never be committed; treat it as disposable.
 
