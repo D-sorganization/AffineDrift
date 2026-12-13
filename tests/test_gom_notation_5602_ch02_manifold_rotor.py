@@ -28,6 +28,8 @@ NOTE_WINDOW = 1200
 # Chapter 2. The pendulum sentence was migrated first, which left the three
 # generic sentences behind still using the bare glyph.
 MANIFOLD_OCCURRENCES = [
+    ("$Q=S^1$", r"\mathcal Q=S^1"),
+    ("$TQ$", r"T\mathcal Q"),
     ("manifold $Q$", r"manifold $\mathcal Q$"),
     (r"\in TQ", r"\in T\mathcal Q"),
     ("point of $Q$", r"point of $\mathcal Q$"),
