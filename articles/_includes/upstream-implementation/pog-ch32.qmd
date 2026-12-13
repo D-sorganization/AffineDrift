@@ -1,0 +1,13 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch32}
+
+::: {.callout-note appearance="simple"}
+The putting model in this chapter is analytic. UpstreamDrift's putting-green engine implements the same stroke, impact and green stages, pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Turf and green speed:** [`turf_properties.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/putting_green/python/turf_properties.py) — `TurfProperties` converts a Stimp rating, grass type, grain and environmental conditions into rolling friction and deceleration.
+- **Roll and slip:** [`ball_roll_physics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/putting_green/python/ball_roll_physics.py) — `BallRollPhysics` tracks a `BallState`, detects the sliding-to-rolling transition, applies sliding, rolling and slope accelerations, and integrates with Euler, RK4 or Verlet steps. It requires an explicit roll-model name (`require_roll_model`) because ADR-0045 preserves two putting roll models.
+- **Putter impact:** [`putter_stroke.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/putting_green/python/putter_stroke.py) — `PutterStroke` and `StrokeParameters` compute launch velocity, initial spin and impact efficiency from clubhead speed, loft, attack angle and off-centre offset.
+- **Green surface:** [`green_surface.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/putting_green/python/green_surface.py) — `GreenSurface` holds slopes, undulations and hole position, and loads heightmaps, CSV, GeoTIFF or JSON contours.
+- **Simulator:** [`_sim_core.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/putting_green/python/_sim_core.py) — `PuttingGreenSimulator` wires turf, surface, putter and ball physics into the engine protocol.
+
+**Convention note:** the chapter's dimensionless inertia factor $\kappa=I/(m_bR^2)$ and its effective rolling-resistance coefficient are reduced parameters. The production model derives friction from turf properties under a named roll model, so reproducing a printed trajectory requires the same ball, turf and roll-model inputs, not only the same slope.
+:::

@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch15}
+
+::: {.callout-note appearance="simple"}
+The constrained-dynamics and attribution derivations in this chapter are analytic. UpstreamDrift's shared ground-reaction-force tooling, used to reduce force-plate and contact data, is pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+
+- **Wrench reduction and impulse metrics:** [`ground_reaction_forces.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/ground_reaction_forces.py) — `GRFAnalyzer` ingests a `GRFTimeSeries`, computes linear and angular impulses, derives the centre of pressure from the wrench (`compute_cop_from_grf`) and its path length, and can extract GRFs from contact elements or C3D force-plate files.
+- **COP summary metrics:** [`grf_metrics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/analysis/grf_metrics.py) — `GRFMetricsMixin.compute_grf_metrics` reports COP path length, maximum velocity and per-axis ranges under a documented non-negativity contract.
+- **Visualization:** [`grf_visualization.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/grf_visualization.py) — plots GRF vectors with centre-of-mass trajectories and COP-to-COM moment arms.
+
+**Convention note:** the production analyzer declares a force-plate origin and axes per data source and reports cross-engine consistency thresholds (GRF magnitude $\pm5\%$, COP $\pm10$ mm, angular impulse $\pm10\%$). Those are agreement tolerances between engines, not accuracy claims for a measured plate; keep this chapter's inertial-frame, $z$-up convention when comparing numbers.
+:::
