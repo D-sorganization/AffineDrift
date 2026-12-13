@@ -163,7 +163,7 @@ The results for full-wrench feet, in 3D with the planar count in parentheses, ar
 
 The two zeros in the lower-loop column are not the same statement.
 The 0 (measured) of two plates is an observation; the 0 (inferred) of one plate is a computation that absorbs the whole-body residual.
-Zero equality checks is also not zero checks: the inferred foot must still satisfy $F_z\ge0$, a center of pressure inside the support area, and a tangential force inside the friction cone, recorded as `fz_nonnegative`, `cop_inside` and `friction_cone`.
+Zero equality checks is also not zero checks: the inferred foot must still satisfy $F_z\ge0$, a center of pressure inside the support area, and a tangential force inside the friction cone, recorded as `fz_nonnegative`, `cop_inside` and `friction_cone` by [`leak.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/leak.py).
 The verification package of #5972 injects three whole-body residuals (vertical, shear, moment) into the one-foot layout: with the plate under the lead foot at least one condition fails in 3 of 3 cases; with the plate under the trail foot the failure count is 0 of 3.
 The asymmetry is a property of the scene, where the trail foot carries the light load: the same residual is a large relative perturbation of an inferred light foot and a small one of an inferred heavy foot.
 One-sided checks therefore survive and are informative, but their power depends on which foot is instrumented.
@@ -278,6 +278,8 @@ $$ {#eq-grf_null_split}
 
 *Line 2.* The lower solutions have $\delta\tau$ supported on leg joints and the upper solutions on arm joints; the two sets of coordinates share no element, so the subspaces meet only at zero and their dimensions add. $\blacksquare$
 
+[`decoupling.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/decoupling.py) checks both lines symbolically and carries a shared-column counterexample in which the direct sum fails.
+
 The trunk torque is the same in every solution.
 The trunk is the determinate bridge between two indeterminate loops.
 Changing how many trunk coordinates the model carries, as UpstreamDrift's [coupled-versus-free lumbar--thoracic decision](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/docs/adr/0059-trunk-lumbar-thoracic-coupled-by-default.md) does, changes how the lumbosacral wrench projects onto trunk torques and leaves $\mathcal N_{\mathrm{lower}}\oplus\mathcal N_{\mathrm{upper}}$ unchanged.
@@ -341,9 +343,20 @@ The following change the structure, not just the numbers:
 
 On evidence, table by table:
 
-- @tbl-grf-headline, lower-loop columns: re-derived exactly by `scripts/grf_observability` (#5972), a sympy model with $\lambda$-only selectors and no leg joints, which writes `docs/development/grf-observability/nullspace-counts.json`. The articulated-leg entries follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and have had a generic-rank numerical check only; the governed golden test that imports the UpstreamDrift modules directly is a separate work item of this epic and has not yet been run.
+- @tbl-grf-headline, lower-loop columns: re-derived exactly by [`counts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/counts.py) in `scripts/grf_observability` (#5972), a sympy model with $\lambda$-only selectors and no leg joints, which writes [`nullspace-counts.json`](https://github.com/D-sorganization/AffineDrift/blob/main/docs/development/grf-observability/nullspace-counts.json). The articulated-leg entries follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and have had a generic-rank numerical check only; the governed golden test that imports the UpstreamDrift modules directly is a separate work item of this epic and has not yet been run.
 - @tbl-grf-fixture and the grip restriction counts: obtained by running the linked UpstreamDrift modules at the pinned commit.
 - @tbl-grf-foot-models: the articulated rows rest on the generic-rank check only, pending the same golden test.
+
+The package also draws the four layouts and the two loop null spaces ([`schematic.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/schematic.py)):
+
+![Four Plate Layouts and the Two Loop Null Spaces](../docs/development/grf-observability/plate-schematic.svg){#fig-grf-schematic fig-alt="Four cards for no plate, one plate under both feet, two plates and one plate under one foot. Each card lists the 3D and planar lower-loop nullity, redundant checks and measured channels. The footer shows the lower and upper null spaces as a direct sum under disjoint Jacobian columns, not as Euclidean orthogonality." aria-describedby="grf-schematic-long"}
+
+<div id="grf-schematic-long" class="figure-long-description">
+
+**Long description.** The schematic has four cards, one per force-plate layout: no plate, one plate under both feet, two plates (one per foot), and one plate under a single foot. Each card lists the lower-loop nullity in 3D and in the planar case, the number of redundant checks, and the measured channels that layout provides. A footer below the cards shows the lower and upper null spaces meeting only at the trivial motion: their sum is a direct sum because the Jacobian columns of the two regions are disjoint, which is a statement about independent coordinates and not about Euclidean orthogonality of the resulting motions.
+
+</div>
+
 This article reports no measured ground-reaction magnitudes.
 Empirical GRF claims in the series are governed by UpstreamDrift's [`grf_source_reconciliation.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/scripts/research/proximal_distal_energy/grf_source_reconciliation.py) register.
 

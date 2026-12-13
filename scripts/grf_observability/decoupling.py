@@ -4,6 +4,9 @@ A torque in the kernel of the stacked constraint Jacobian splits uniquely
 into a lower-loop vector and an upper-loop vector when those Jacobians use
 different joints. That is a direct sum. It is not an orthogonality claim:
 the same vectors have a nonzero inner product under a coupled joint inertia.
+
+Article: @sec-decoupling, @eq-grf_block_support and @eq-grf_null_split in
+``articles/grf-observability-and-loop-decoupling.qmd``.
 """
 
 from __future__ import annotations

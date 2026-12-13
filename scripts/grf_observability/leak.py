@@ -4,6 +4,9 @@ A plate under one foot spends its six channels determining that foot. The
 other foot is whatever whole-body Newton-Euler still requires. Mocap error,
 an inertia residual, and a plate-to-lab registration error therefore land
 entirely on the unmeasured foot. The plate reading itself is not adjusted.
+
+Article: @tbl-grf-headline and @sec-counts in
+``articles/grf-observability-and-loop-decoupling.qmd``.
 """
 
 from __future__ import annotations
