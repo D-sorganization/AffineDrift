@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch10}
+
+::: {.callout-note appearance="simple"}
+UpstreamDrift's engine-agnostic momentum and energy ledger is at commit [`5ac08e9d`](https://github.com/D-sorganization/UpstreamDrift/commit/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9).
+
+- **Ledger contract:** [`energy_ledger_contract.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/src/shared/python/physics/energy_ledger_contract.py) - `EnergyLedgerStep`, `EnergyLedgerSeries`, `audit_energy_ledger` and analytic free-fall and driven-pendulum fixtures; unavailable components use the `UNAVAILABLE` sentinel rather than a zero fill.
+- **Tolerance evaluation:** [`energy_ledger_evaluator.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/src/shared/python/physics/energy_ledger_evaluator.py) - versioned `TolerancePolicy` and `evaluate_segment_and_system_balance` for per-segment and whole-system balance.
+
+**Convention note:** The ledger separates kinetic, potential, actuator work, dissipation and external work, and audits linear and angular momentum with their own tolerances. The `strict_analytic`, `forward_replay` and `inverse_dynamics` presets differ by orders of magnitude; report the policy name and version with any balance result, and never treat `UNAVAILABLE` as zero.
+:::
