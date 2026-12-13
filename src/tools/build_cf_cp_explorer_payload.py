@@ -34,12 +34,14 @@ class DeclaredResult(TypedDict):
 
 
 def _text(value: object, label: str) -> str:
+    """Return a non-empty string field, or raise for a malformed one."""
     if not isinstance(value, str) or not value:
         raise ExplorerPayloadError(f"{label} must be a non-empty string")
     return value
 
 
 def _number(value: object, label: str) -> float:
+    """Return a numeric field as float, rejecting booleans and non-numbers."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ExplorerPayloadError(f"{label} must be a number")
     return float(value)
@@ -79,6 +81,7 @@ def _declared_summary(result: DeclaredResult) -> dict[str, Any]:
 
 
 def _comparison(metric: str, cf: DeclaredResult, cp: DeclaredResult) -> dict[str, Any]:
+    """Build one CF/CP comparison row, rejecting pairs with different units."""
     if cf["unit"] != cp["unit"]:
         raise ExplorerPayloadError(f"metric '{metric}' pairs different units")
     difference = cf["value"] - cp["value"]
