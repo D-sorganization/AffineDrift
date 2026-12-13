@@ -190,8 +190,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pydantic for the src.tools package import
-        run: python3 -m pip install pydantic
+      - name: Install pyyaml and pydantic for the src.tools package import
+        run: python3 -m pip install pyyaml pydantic
 
       - name: Verify pinned UpstreamDrift code links
         run: PYTHONPATH=. python3 scripts/check_upstream_pinned_links.py --jobs 16
