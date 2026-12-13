@@ -359,7 +359,7 @@ To compute a body's mechanical-energy change, integrate all of its nonconservati
 ::: {.callout-tip}
 ## Reaction of a World-Orientation Guide
 
-Use the complete manufactured model from the affine chapter: $m_1=2.5$ kg, $m_2=0.4$ kg, $l_1=0.35$ m, COM distances $r_1=0.175$ m and $r_2=0.5$ m, centroidal inertias $I_1=0.025$ and $I_2=0.03$ kg m$^2$, and $g=9.81$ m/s$^2$. The first pivot is fixed. The two bodies are attached at a frictionless point hinge; there is no applied joint torque, damping or impact during the following interval. These are illustrative rigid links, not fitted human segments.
+Use the complete manufactured model from the affine chapter: $m_1=2.5$ kg, $m_2=0.4$ kg, $l_1=0.35$ m, COM distances $r_1=0.175$ m and $r_2=0.5$ m, centroidal inertias $I_1=0.025$ and $I_2=0.03$ kg m$^2$, and $g_0=9.81$ m/s$^2$. The first pivot is fixed. The two bodies are attached at a frictionless point hinge; there is no applied joint torque, damping or impact during the following interval. These are illustrative rigid links, not fitted human segments.
 
 For reproducibility, put $a=I_1+m_1r_1^2+m_2l_1^2$, $d=I_2+m_2r_2^2$, $b=m_2l_1r_2$, $h_1=m_1r_1+m_2l_1$, and $h_2=m_2r_2$. The operators are
 
@@ -370,7 +370,7 @@ $$
 $$
 
 $$
-V=-g[h_1\cos q_1+h_2\cos(q_1+q_2)],\qquad \bm g=\nabla V.
+V=-g_0[h_1\cos q_1+h_2\cos(q_1+q_2)],\qquad \bm g=\nabla V.
 $$
 
 The companion calculation reuses that chapter's operator implementation, which is checked against independent recursive Newton–Euler dynamics in `tests/test_affine_structure_rigor.py` (`test_complete_dynamics_against_independent_newton_euler`). Guide multipliers and body balances on this page are covered separately in `tests/test_constraint_forces_rigor.py`.
