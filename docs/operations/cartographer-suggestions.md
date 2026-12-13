@@ -49,6 +49,53 @@ the fleet.
 
 **Priority**: Low
 
-**Status**: Logged (not implemented this pass — small in isolation, but
-best done alongside the shared `codemap-refresh-workflow.yml` template so
-AffineDrift doesn't diverge from how other product repos wire it up).
+**Status**: Implemented 2026-12-13 as a pytest contract
+(`tests/test_codemap_directory_coverage.py`) rather than a new workflow: it
+compares the codemap's table rows against `git ls-files` top-level
+directories, runs in the existing pytest lane, and needs no workflow edit.
+Adopting the shared `codemap-refresh-workflow.yml` template remains open if
+the fleet standardises on it.
+
+---
+
+### 2026-12-13 — AffineDrift — Codemap misdescribed `docs/` and omitted 22 directories
+
+**Current state**: `docs/codemap.md` (last touched 2026-09-29) said `docs/`
+was Quarto-rendered HTML output. It is not: `_quarto.yml` sets
+`output-dir: _site`, and `docs/` holds 1,600+ tracked source files (ADRs,
+architecture, development guides, operations runbooks). The table also
+omitted 22 tracked top-level directories, including `_includes/`, `js/`,
+`data/` (with the `data/trust/` ledgers), `config/`, `shared_scripts/`,
+`changes/`, `notebooks/`, and `tools/`.
+
+**Suggested improvement**: Rewrote the directory tables to cover every
+tracked top-level directory in three groups (content, site build inputs,
+code and governance), corrected the `docs/` description, and added the
+coverage test above.
+
+**Rationale**: An agent trusting the old map would treat `docs/` as
+disposable output and could not find the fragment, trust-ledger, or shared
+include directories that `AGENTS.md` rules depend on.
+
+**Priority**: Medium
+
+**Status**: Implemented
+
+---
+
+### 2026-12-13 — AffineDrift — `AGENT_HANDOFF.md` does not point at the codemap
+
+**Current state**: The playbook asks for `AGENT_HANDOFF.md` to mention the
+map location. It does not; it is a curated current-state handoff edited
+through governed lanes.
+
+**Suggested improvement**: When the handoff is next rewritten by its owning
+lane, add one line under "Other Current Boundaries" pointing to
+`docs/codemap.md` and `docs/architecture/C4.md`.
+
+**Rationale**: `AGENTS.md` already links both, so this is low value and not
+worth editing a governed handoff out of lane.
+
+**Priority**: Low
+
+**Status**: Logged
