@@ -170,3 +170,28 @@ jobs:
         run: |
           echo '::error::Link checker found broken Quarto references'
           exit 1
+
+  # #5601: every pinned UpstreamDrift code permalink in prose must resolve.
+  # The checker exists (scripts/check_upstream_pinned_links.py) but its remote
+  # half needs network and 346+ raw.githubusercontent.com fetches, so it runs
+  # from the weekly schedule instead of every pull request.
+  upstream-pinned-links:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    name: Verify pinned UpstreamDrift code links
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pydantic for the src.tools package import
+        run: python3 -m pip install pydantic
+
+      - name: Verify pinned UpstreamDrift code links
+        run: PYTHONPATH=. python3 scripts/check_upstream_pinned_links.py --jobs 16

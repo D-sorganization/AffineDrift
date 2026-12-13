@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,21 @@ def test_zero_workers_is_rejected(tmp_path: Path) -> None:
         links.verify_remote_links(document, tmp_path, max_workers=0)
 
 
+def _prose_sources(root: Path) -> list[Path]:
+    """Return every shipped Markdown/Quarto source, skipping build and tool dirs."""
+    sources: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(
+            name
+            for name in dirnames
+            if not name.startswith(".") and name not in {"_site", "node_modules"}
+        )
+        for name in sorted(filenames):
+            if Path(name).suffix in links.SCAN_SUFFIXES:
+                sources.append(Path(dirpath) / name)
+    return sources
+
+
 @pytest.mark.unit
 def test_repository_links_are_structurally_valid() -> None:
     document = links.load_contract(CONTRACT)
@@ -121,6 +137,25 @@ def test_repository_links_are_structurally_valid() -> None:
     findings = links.verify_links(document, ROOT)
 
     assert findings == [], "\n".join(findings)
+
+
+@pytest.mark.unit
+def test_every_prose_source_with_pinned_links_is_scanned() -> None:
+    """No reader surface may carry pinned links outside the scan contract."""
+    document = links.load_contract(CONTRACT)
+    scanned = {link.source for link in links.scan_links(document, ROOT)}
+    uncovered: list[str] = []
+    for path in _prose_sources(ROOT):
+        rel = path.relative_to(ROOT).as_posix()
+        if rel in scanned:
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if links.extract_links(text, rel):
+            uncovered.append(rel)
+
+    assert uncovered == [], "pinned UpstreamDrift links outside the scan contract: " + ", ".join(
+        uncovered
+    )
 
 
 @pytest.mark.unit
