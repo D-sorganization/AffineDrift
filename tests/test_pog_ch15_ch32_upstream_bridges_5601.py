@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -37,9 +38,10 @@ ENTRY_POINTS = {
 }
 
 
-def _ledger_entries() -> dict[str, dict[str, object]]:
-    document = json.loads(LEDGER.read_text(encoding="utf-8"))
-    return {entry["id"]: entry for entry in document["bridges"]}
+def _ledger_entries() -> dict[str, dict[str, Any]]:
+    document: dict[str, Any] = json.loads(LEDGER.read_text(encoding="utf-8"))
+    bridges: list[dict[str, Any]] = document["bridges"]
+    return {entry["id"]: entry for entry in bridges}
 
 
 @pytest.mark.unit
