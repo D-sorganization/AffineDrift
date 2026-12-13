@@ -275,6 +275,17 @@
       ]
     },
     {
+      "id": "pog-ch15-ground-reaction",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch15_ground_reaction_forces.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch15.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/physics/ground_reaction_forces.py",
+        "src/shared/python/analysis/grf_metrics.py",
+        "src/shared/python/biomechanics/grf_visualization.py"
+      ]
+    },
+    {
       "id": "pog-ch17-muscle-force",
       "chapter": "articles/The_Physics_of_Golf/quarto/ch17_muscle_force_generation.qmd",
       "include": "articles/_includes/upstream-implementation/pog-ch17.qmd",
@@ -352,6 +363,19 @@
         "src/shared/python/pendulum_simulator/golfer_constraints.py",
         "src/shared/python/pendulum_simulator/constraint_solver.py",
         "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/advanced_kinematics.py"
+      ]
+    },
+    {
+      "id": "pog-ch32-putting",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch32_putting.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch32.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/physics_engines/putting_green/python/turf_properties.py",
+        "src/engines/physics_engines/putting_green/python/ball_roll_physics.py",
+        "src/engines/physics_engines/putting_green/python/putter_stroke.py",
+        "src/engines/physics_engines/putting_green/python/green_surface.py",
+        "src/engines/physics_engines/putting_green/python/_sim_core.py"
       ]
     }
   ]
