@@ -307,6 +307,30 @@
         "src/shared/python/physics/impact_model/models.py",
         "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/physics_engine.py"
       ]
+    },
+    {
+      "id": "pog-ch21-spine",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch21_spine_modeling.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch21.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/crba.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py",
+        "src/shared/python/biomechanics/multi_muscle.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/models_advanced.py"
+      ]
+    },
+    {
+      "id": "pog-ch22-joints",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch22_anatomy_joint_modeling.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch22.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/spatial_algebra/joints.py",
+        "src/shared/python/model_generation/core/composite_joints.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/advanced_kinematics.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/manipulability.py"
+      ]
     }
   ]
 }
