@@ -242,6 +242,37 @@
         "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py",
         "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/inverse_dynamics.py"
       ]
+    },
+    {
+      "id": "pog-ch08-triple-pendulum",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch08.qmd",
+      "commit": "5ac08e9d7d7e0338d5b091338e159433ed3cd5c9",
+      "paths": [
+        "src/engines/pendulum_models/python/double_pendulum_model/physics/triple_pendulum.py",
+        "src/engines/pendulum_models/python/double_pendulum_model/physics/_rk4.py"
+      ]
+    },
+    {
+      "id": "pog-ch10-energy-ledger",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch10_energy_transfer.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch10.qmd",
+      "commit": "5ac08e9d7d7e0338d5b091338e159433ed3cd5c9",
+      "paths": [
+        "src/shared/python/physics/energy_ledger_contract.py",
+        "src/shared/python/physics/energy_ledger_evaluator.py"
+      ]
+    },
+    {
+      "id": "pog-ch11-flexible-shaft",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch11_flexible_shaft.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch11.qmd",
+      "commit": "5ac08e9d7d7e0338d5b091338e159433ed3cd5c9",
+      "paths": [
+        "src/shared/python/physics/flexible_shaft.py",
+        "scripts/research/proximal_distal_energy/shaft_beam_reference.py",
+        "scripts/research/proximal_distal_energy/articulated_shaft.py"
+      ]
     }
   ]
 }

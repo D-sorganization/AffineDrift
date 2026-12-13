@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch08}
+
+::: {.callout-note appearance="simple"}
+UpstreamDrift's triple-pendulum model is at commit [`5ac08e9d`](https://github.com/D-sorganization/UpstreamDrift/commit/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9).
+
+- **Dynamics entry point:** [`triple_pendulum.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/src/engines/pendulum_models/python/double_pendulum_model/physics/triple_pendulum.py) - `TriplePendulumDynamics` exposes `mass_matrix`, `bias_vector`, `forward_dynamics` and `inverse_dynamics` for the three relative joint angles.
+- **Shared integrator:** [`_rk4.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/src/engines/pendulum_models/python/double_pendulum_model/physics/_rk4.py) - `rk4_step`, the fixed-step classical Runge-Kutta update shared with the double-pendulum model.
+
+**Convention note:** `bias_vector` bundles Coriolis, gravity and damping terms, so it should not be compared term by term with a pure Coriolis vector. Segment inertia about the proximal joint is recovered with the parallel-axis theorem (`TripleSegmentProperties.inertia_about_proximal_joint`), and the state is three relative angles plus their rates.
+:::

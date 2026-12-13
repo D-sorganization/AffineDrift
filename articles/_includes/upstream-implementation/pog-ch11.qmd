@@ -1,0 +1,11 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch11}
+
+::: {.callout-note appearance="simple"}
+UpstreamDrift's shaft models are at commit [`5ac08e9d`](https://github.com/D-sorganization/UpstreamDrift/commit/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9).
+
+- **Shaft model package:** [`flexible_shaft.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/src/shared/python/physics/flexible_shaft.py) - re-exports `RigidShaftModel`, `ModalShaftModel`, `FiniteElementShaftModel`, `create_standard_shaft` and the EI and mass profile helpers.
+- **Beam reference study:** [`shaft_beam_reference.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/scripts/research/proximal_distal_energy/shaft_beam_reference.py) - `BeamReferenceConfig` compares a one-mode reduction with the converged Euler-Bernoulli finite-element model under declared loads.
+- **Articulated shaft states:** [`articulated_shaft.py`](https://github.com/D-sorganization/UpstreamDrift/blob/5ac08e9d7d7e0338d5b091338e159433ed3cd5c9/scripts/research/proximal_distal_energy/articulated_shaft.py) - `ArticulatedShaftConfig` adds linearized bending and torsion coordinates with declared deflection and twist limits.
+
+**Convention note:** The finite-element model is Euler-Bernoulli bending; its module documentation states that torsional twisting is not yet implemented there, while the articulated study linearizes torsion separately. Both are synthetic comparators, not calibrated production shafts, so identified frequencies or damping must not be read as equipment measurements.
+:::
