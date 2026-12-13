@@ -77,11 +77,8 @@ def test_payload_reports_provenance_and_sorted_results(tmp_path: Path) -> None:
     assert payload["bundle_id"] == "cf-cp-test"
     assert payload["protocol_id"] == "morad-release-regime"
     assert payload["source"] == {"repository": "D-sorganization/UpstreamDrift", "commit": "a" * 40}
-    assert [result["name"] for result in payload["results"]] == [
-        "cf_release_angle",
-        "cp_release_angle",
-        "margin",
-    ]
+    names = [result["name"] for result in payload["results"]]
+    assert names == ["cf_release_angle", "cp_release_angle", "margin"]
 
 
 def test_matching_prefixes_form_one_comparison_and_unpaired_stay_out(tmp_path: Path) -> None:
@@ -105,8 +102,7 @@ def test_a_zero_cp_value_has_no_relative_difference(tmp_path: Path) -> None:
     )
 
     comparison = build_explorer_payload(bundle)["comparisons"][0]
-    assert comparison["difference"] == 1.0
-    assert comparison["relative_difference"] is None
+    assert (comparison["difference"], comparison["relative_difference"]) == (1.0, None)
 
 
 def test_duplicate_result_names_are_rejected(tmp_path: Path) -> None:
@@ -137,7 +133,6 @@ def test_drifted_bundle_fails_closed_without_writing(tmp_path: Path) -> None:
 def test_written_payload_is_byte_deterministic(tmp_path: Path) -> None:
     bundle = _paired_bundle(tmp_path / "bundle")
     first, second = tmp_path / "first.json", tmp_path / "second.json"
-
     write_explorer_payload(bundle, first)
     write_explorer_payload(bundle, second)
 
