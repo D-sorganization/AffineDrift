@@ -17,7 +17,7 @@ summary-plain: "A golfer on two feet holding a club with two hands forms two clo
 abstract: "With exact kinematics and inertia, floating-base inverse dynamics leaves two families of undetermined loads: the differential wrench between the feet and the internal wrench between the hands. We count each family for full-wrench and point feet in three dimensions and in the plane, show which force-plate layouts remove which unknowns, and reconcile the counts with exact rank computations in UpstreamDrift. A two-line argument from disjoint Jacobian column support shows that the two families form a direct sum, so ground reactions carry no algebraic information about the grip."
 key-takeaways:
   - "Whole-body Newton-Euler balance already fixes the total ground wrench; the lower-loop unknown is the differential wrench between the feet: up to 6 components in 3D and 3 in the plane."
-  - "One plate under both feet removes none of those unknowns and adds six residual checks; a plate under one foot removes all of them and adds no check; two plates do both."
+  - "One plate under both feet removes none of those unknowns and adds six residual checks; a plate under one foot removes all of them and leaves no equality check, though the inferred foot keeps its one-sided contact checks; two plates do both."
   - "The hand-to-hand internal wrench, up to 6 components, is invisible to every ground-reaction measurement; only grip instrumentation observes it."
   - "The lower and upper null spaces form a direct sum because the two closure Jacobians have disjoint column support; friction, center-of-pressure and unilateral limits bound each family without reducing its dimension."
 format:
@@ -57,8 +57,7 @@ The two closure Jacobians have disjoint column support, so the undetermined join
 Internal loads in one loop give no algebraic information about the other.
 GRF helps the upper body only indirectly, through better whole-body kinematics and inertia.
 
-The counts and the decoupling statement were agreed by the fleet expert panel `th_a48f2b9c13c0`.
-One cell of the panel's table is corrected here: a plate under one foot leaves no redundant equations (@sec-channel-accounting).
+The counts are derived in @sec-counts and the decoupling in @sec-decoupling; @sec-verification records the evidence behind each table.
 
 ## Force Convention and What Inverse Dynamics Returns
 
@@ -149,18 +148,26 @@ A row combination that varies along the null family removes an unknown.
 One that is constant along it was already predicted by the model, so it becomes a residual check.
 The results for full-wrench feet, in 3D with the planar count in parentheses, are:
 
-| Force-Plate Layout | Lower-Loop Unknowns Left | Upper-Loop Unknowns Left | Redundant Equations |
+| Force-Plate Layout | Lower-Loop Unknowns Left | Upper-Loop Unknowns Left | Redundant Equality Checks |
 |---|---|---|---|
 | No force plate | 6 (3) | 6 (3) | 0 |
 | One plate under both feet (6D total) | 6 (3) | 6 (3) | 6 (3) |
-| One plate under one foot (6D) | 0 | 6 (3) | 0 |
-| Two plates, one per foot (12D) | 0 | 6 (3) | 6 (3) |
+| One plate under one foot (6D) | 0 (inferred) | 6 (3) | 0 |
+| Two plates, one per foot (12D) | 0 (measured) | 6 (3) | 6 (3) |
 
 : Unknown Load Components After Each Force-Plate Layout {#tbl-grf-headline}
 
 - **One plate under both feet** measures $w_1+w_2$, which the base rows already determine. It removes 0 of 6 unknowns and supplies 6 residual equations.
-- **One plate under one foot** measures $w_1$. Whole-body balance then gives $w_2$, and the lower loop closes: 6 of 6 removed (3 of 3 planar). All six channels were spent on unknowns, so no check remains. Any error in the measured motion or segment inertia passes straight into the inferred $w_2$.
+- **One plate under one foot** measures $w_1$. Whole-body balance then gives $w_2$, and the lower loop closes: 6 of 6 removed (3 of 3 planar). All six channels were spent on unknowns, so no equality check remains. The inferred $w_2$ still faces the one-sided feasibility checks of contact (below), and any error in the measured motion or segment inertia passes straight into it.
 - **Two plates** measure $w_1$ and $w_2$: 6 unknowns removed and 6 residual equations, out of 12 channels.
+
+The two zeros in the lower-loop column are not the same statement.
+The 0 (measured) of two plates is an observation; the 0 (inferred) of one plate is a computation that absorbs the whole-body residual.
+Zero equality checks is also not zero checks: the inferred foot must still satisfy $F_z\ge0$, a center of pressure inside the support area, and a tangential force inside the friction cone, recorded as `fz_nonnegative`, `cop_inside` and `friction_cone`.
+The verification package of #5972 injects three whole-body residuals (vertical, shear, moment) into the one-foot layout: with the plate under the lead foot at least one condition fails in 3 of 3 cases; with the plate under the trail foot the failure count is 0 of 3.
+The asymmetry is a property of the scene, where the trail foot carries the light load: the same residual is a large relative perturbation of an inferred light foot and a small one of an inferred heavy foot.
+One-sided checks therefore survive and are informative, but their power depends on which foot is instrumented.
+Dual plates remain the only layout that both closes the lower loop and checks it with equality residuals.
 
 The upper-loop column never changes.
 That is the content of Questions 2 and 3.
@@ -207,7 +214,7 @@ Three readings reconcile this table with @tbl-grf-headline.
 
 The fixture freezes the legs, so its contact family is a multiplier gauge that changes no joint torque (`gauge_total_fg_free` is 1 or 6, while the attainable torque variation stays 6).
 Articulated legs convert the same family into undetermined leg torques through @eq-grf_differential_family.
-A sufficient condition for all six to appear as torques is six or more joints per leg; with fewer leg joints part of the family stays a pure reaction gauge.
+A sufficient condition for all six to appear as torques is six or more joints per leg away from leg singularities; with fewer leg joints part of the family stays a pure reaction gauge.
 The vertical-cell rows carry a practical warning: a plate that senses only vertical load sees none of the point-foot squeeze when its sensing plane passes through the contacts, and sees it through a shear lever when the plane lies below them.
 
 The same restriction logic applies to the grip.
@@ -315,19 +322,28 @@ GRF acts on the first term only.
 
 None of these reduces $\dim\mathcal N_{\mathrm{upper}}$.
 
-## Assumptions and Verification Status
+## Assumptions and Verification Status {#sec-verification}
 
 The counts hold for a rigid multibody model at a regular configuration with exactly known motion, inertia and declared external loads.
 The headline values of 6 and 3 are upper bounds under three assumptions: enough leg joints for the foot family to appear as torques, a rigid two-hand grasp, and both feet in bilateral contact.
+These are phase-local counts.
+They hold at one instant of a regular configuration, and a swing passes through many.
+At address and at the top both feet are planted and @tbl-grf-headline applies as written.
+Through the downswing the trail heel lifts and the trail foot passes to toe or line contact, so the contact row of @tbl-grf-foot-models changes with it, and the lead knee approaches full extension.
+The heel lift changes the lower-loop count; the knee extension drives $J_{LL}$ toward a singularity, where the exact dimension of @eq-grf_loop_dimension survives but the conditioning does not, and a leg-torque range or pseudoinverse solution near impact is noise-dominated.
+Report the smallest singular value of $J_{LL}$ alongside any leg-torque range, and read the headline 6 (3D) and 3 (planar) as counts at a regular configuration rather than as swing averages.
 The following change the structure, not just the numbers:
 
 - **A third closure across the trunk**, such as a hand on the thigh or the club grounded at address, adds a Jacobian whose columns span both regions; the support is no longer disjoint.
 - **Muscles that span both regions.** The decoupling concerns joint torques. Muscle-level redundancy is a separate null space, discussed in [the inverse-methods chapter](forward_dynamics_matching/05_inverse_methods.html), and a muscle crossing from pelvis to arm couples the regions at that level.
-- **Compliance** in the grip, shaft or soft tissue makes internal loads change deformation. That can create a kinematic signature of grip squeeze, but still no ground-reaction signature.
+- **Compliance** in the grip, shaft or soft tissue makes internal loads change deformation. That can create a kinematic signature of grip squeeze. Conditional on the measured kinematics $(q,v,\dot v)$, it adds no further ground-reaction information: any ground-reaction effect passes through the motion that is already measured.
 - **Noise.** Structural counts describe the limit of vanishing measurement error; practical identifiability depends on conditioning, synchronization and filtering.
 
-On evidence: @tbl-grf-fixture and the grip restriction counts were obtained by running the linked UpstreamDrift modules at the pinned commit.
-The articulated-leg entries of @tbl-grf-headline and @tbl-grf-foot-models follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and were confirmed for this draft by a generic-rank numerical check; the governed golden test that imports the UpstreamDrift modules directly is a separate work item of this article's epic and has not yet been run.
+On evidence, table by table:
+
+- @tbl-grf-headline, lower-loop columns: re-derived exactly by `scripts/grf_observability` (#5972), a sympy model with $\lambda$-only selectors and no leg joints, which writes `docs/development/grf-observability/nullspace-counts.json`. The articulated-leg entries follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and have had a generic-rank numerical check only; the governed golden test that imports the UpstreamDrift modules directly is a separate work item of this epic and has not yet been run.
+- @tbl-grf-fixture and the grip restriction counts: obtained by running the linked UpstreamDrift modules at the pinned commit.
+- @tbl-grf-foot-models: the articulated rows rest on the generic-rank check only, pending the same golden test.
 This article reports no measured ground-reaction magnitudes.
 Empirical GRF claims in the series are governed by UpstreamDrift's [`grf_source_reconciliation.py`](https://github.com/D-sorganization/UpstreamDrift/blob/9d781853e5a6f5b8e9f3c52b31019e263e6059f9/scripts/research/proximal_distal_energy/grf_source_reconciliation.py) register.
 
