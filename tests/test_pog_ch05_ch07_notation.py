@@ -33,7 +33,9 @@ CH07 = (
     POG / "chapters" / "ch07_constraint_forces.tex",
 )
 
-SCALAR_GRAVITY = re.compile(r"(?<![A-Za-z_\\])g\s*=\s*9\.81")
+GRAVITY_M_S2 = 9.81  # standard gravitational acceleration, m/s^2
+
+SCALAR_GRAVITY = re.compile(rf"(?<![A-Za-z_\\])g\s*=\s*{re.escape(str(GRAVITY_M_S2))}")
 GRAVITY_IN_POTENTIAL = re.compile(r"V\s*=\s*-?g(?!_0)\s*[\[(]")
 COM_INERTIA_J = re.compile(r"(?<![A-Za-z_\\])J_i(?![0-9A-Za-z_])")
 
@@ -51,7 +53,7 @@ def test_ch06_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     """Potential energy, gravity bias and the rod exercise use g_0."""
     text = path.read_text(encoding="utf-8")
     for expression in (
-        r"g_0=9.81",
+        f"g_0={GRAVITY_M_S2}",
         r"V=g_0[",
         r"h_g&=g_0\begin{bmatrix}",
         r"-3g_0\sin\theta",
@@ -64,7 +66,7 @@ def test_ch07_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     """The manufactured-model potential uses g_0 while g(q) stays the vector."""
     text = path.read_text(encoding="utf-8")
     for expression in (
-        r"g_0=9.81",
+        f"g_0={GRAVITY_M_S2}",
         r"V=-g_0[h_1\cos q_1+h_2\cos(q_1+q_2)]",
         r"\bm g=\nabla V",
     ):
