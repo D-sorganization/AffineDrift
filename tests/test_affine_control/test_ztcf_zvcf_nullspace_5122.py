@@ -17,6 +17,8 @@ from src.affine_control.ztcf_zvcf_nullspace import (
     zvcf,
 )
 
+GRAVITY_M_S2 = 9.81
+
 
 @pytest.fixture
 def planar_two_link_constrained_system() -> dict[str, np.ndarray]:
@@ -39,7 +41,7 @@ def planar_two_link_constrained_system() -> dict[str, np.ndarray]:
         "J": J,
         "J_dot_v": f([-0.42]),
         "C_v": f([-0.55, 0.38]),
-        "g": f([9.81 * 1.4, 9.81 * 0.45]),
+        "g": f([GRAVITY_M_S2 * 1.4, GRAVITY_M_S2 * 0.45]),
         "k": f([1.25, -0.60]),
         "D_v": f([0.32, -0.18]),
         "p": f([2.10, 0.85]),

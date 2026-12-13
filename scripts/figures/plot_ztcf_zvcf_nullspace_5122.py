@@ -19,6 +19,8 @@ from src.affine_control.ztcf_zvcf_nullspace import (  # noqa: E402 -- sys.path b
     ztcf,
 )
 
+GRAVITY_M_S2 = 9.81
+
 
 def _fixture() -> DynamicsStateInputs:
     q = np.array([0.45, -0.85], dtype=np.float64)
@@ -33,7 +35,7 @@ def _fixture() -> DynamicsStateInputs:
         J=f([[1.20 * np.cos(q[0]), 0.65 * np.cos(q[0] + q[1])]]),
         J_dot_v=f([-0.42]),
         C_v=f([-0.55, 0.38]),
-        g=f([9.81 * 1.4, 9.81 * 0.45]),
+        g=f([GRAVITY_M_S2 * 1.4, GRAVITY_M_S2 * 0.45]),
         k=f([1.25, -0.60]),
         D_v=f([0.32, -0.18]),
         p=f([2.10, 0.85]),

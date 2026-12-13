@@ -12,6 +12,7 @@ SYM_TOL = RANK_TOL = ORTHO_TOL = 1e-12
 
 
 def _checked(name: str, value: object) -> np.ndarray:
+    """Coerce *value* to a finite float64 ndarray or raise ValueError."""
     arr = np.asarray(value)
     if arr.dtype.kind not in "fiu":
         raise ValueError(f"{name} must be a real finite float64 array")
@@ -22,6 +23,7 @@ def _checked(name: str, value: object) -> np.ndarray:
 
 
 def _eps(eps: float) -> float:
+    """Validate finite regularization parameter in [0.0, 1.0]."""
     value = float(eps)
     if not np.isfinite(value) or not 0.0 <= value <= 1.0:
         raise ValueError("eps must be finite with 0.0 <= eps <= 1.0")
@@ -29,6 +31,7 @@ def _eps(eps: float) -> float:
 
 
 def _spd(name: str, matrix: np.ndarray) -> tuple[np.ndarray, bool]:
+    """Validate symmetry and positive definiteness via Cholesky factorization."""
     if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
         raise ValueError(f"{name} must be square SPD")
     if np.linalg.norm(matrix - matrix.T) > SYM_TOL:
@@ -101,6 +104,7 @@ class DynamicsStateInputs:
 
     @property
     def projector(self) -> np.ndarray:
+        """Return the dynamically consistent null-space projector P_N(q)."""
         return compute_nullspace_projector(M=self.M, J=self.J, eps=self.eps)
 
     def solve_M(self, rhs: np.ndarray) -> np.ndarray:
