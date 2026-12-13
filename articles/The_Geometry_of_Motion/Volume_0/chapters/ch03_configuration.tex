@@ -8,6 +8,8 @@ A golfer can place the clubhead at the same point using different elbow, shoulde
 
 This chapter develops local coordinates, constraint counts, tangent vectors, forward and inverse kinematics, workspace and non-holonomic motion. The examples are specified mechanisms, not measurements of an anatomical golfer. Keeping that boundary explicit lets us transfer the mathematics without transferring unjustified performance claims.
 
+\noindent\textbf{Notation Note.} This chapter uses $\mathcal Q$ for the configuration manifold and $q$ for its coordinates. Here $f:\mathcal Q\to\mathcal Y$ is the forward-kinematics map and $J=Df$ its task Jacobian, so $f$ is not the control-affine drift; $J_c$ holds the rows of a constraint in the Pfaffian sections. Chapter-local glyphs keep their geometric meaning: $p$ is a position map or point (not a model parameter), $\Delta$ is a smooth distribution (not a difference), $\phi(q)=0$ is a holonomic constraint (not an Euler angle), $P$ is a contact point (not the metric projector $P_W$), $C$ is a ball center (not a Coriolis matrix), $\varphi$ is a chart map, and $\lambda$ is the mobility dimension $3$ or $6$ in Grübler's formula. The upright wheel uses the rolling angle $\vartheta$ to keep it distinct from its heading $\theta$ and from the chart $\varphi$. See the Notation reference for the canonical bindings.
+
 \section{Historical Context: From Lagrange to Riemann}
 \label{sec:history}
 
@@ -301,10 +303,10 @@ For an invertible square Jacobian, solve the linear system rather than explicitl
 
 The pseudoinverse minimizes the linearized residual, and among tied solutions chooses the smallest Euclidean coordinate step. Both choices depend on scaling and metrics. A regularized alternative solves
 \begin{equation}
- \min_{\delta q}\ \|W^{1/2}(J\delta q-e)\|^2
-             +\lambda^2\|R^{1/2}\delta q\|^2,
+ \min_{\delta q}\ \|W_y^{1/2}(J\delta q-e)\|^2
+             +\mu^2\|W_q^{1/2}\delta q\|^2,
 \end{equation}
-with declared positive-definite task and joint weights. It trades residual against step size; it does not make an unreachable target reachable. Use meaningful stopping tolerances, step limits and admissibility checks. On an orientation manifold, use a consistent local error or retraction rather than subtracting arbitrary wrapped angles across a cut.
+with declared positive-definite task weight $W_y$, joint weight $W_q$ and damping $\mu>0$. It trades residual against step size; it does not make an unreachable target reachable. Use meaningful stopping tolerances, step limits and admissibility checks. On an orientation manifold, use a consistent local error or retraction rather than subtracting arbitrary wrapped angles across a cut.
 
 \section{Reachable and Dexterous Workspace}
 \label{sec:workspace}
@@ -401,10 +403,10 @@ A genuinely non-holonomic velocity restriction cannot locally be replaced by a f
 
 \subsection{Upright Rolling Wheel}
 
-For an ideal upright wheel of radius $r>0$, use configuration $(x,y,\theta,\varphi)$, with heading $\theta$ and signed rolling angle $\varphi$. Choose the sign of $\varphi$ so positive rolling advances along heading. No slip then requires
+For an ideal upright wheel of radius $r>0$, use configuration $(x,y,\theta,\vartheta)$, with heading $\theta$ and signed rolling angle $\vartheta$. Choose the sign of $\vartheta$ so positive rolling advances along heading. No slip then requires
 \begin{equation}
- \dot x=r\dot\varphi\cos\theta,\qquad
- \dot y=r\dot\varphi\sin\theta.
+ \dot x=r\dot\vartheta\cos\theta,\qquad
+ \dot y=r\dot\vartheta\sin\theta.
 \end{equation}
 These are two independent velocity constraints on a four-dimensional configuration. The factors have units of speed. Replacing the signed rolling relation by an unspecified length ratio times speed gives the wrong units and loses the direction of rotation. An actual coin that can lean needs additional configuration and contact dynamics; this is the upright-wheel idealization.
 
@@ -428,9 +430,9 @@ Maintained sphere-plane contact leaves two center-position coordinates plus thre
 
 \subsection{Pfaffian Constraints}
 
-A homogeneous Pfaffian constraint is $A(q)\dot q=0$. Its independent rows are covectors that annihilate allowed velocities. If the rank is $r$ on an $n$-dimensional manifold, $\ker A$ has dimension $n-r$. Calling velocities ``orthogonal to the rows'' uses the Euclidean metric of a chosen coordinate representation; the intrinsic statement is covector-vector pairing equal to zero.
+A homogeneous Pfaffian constraint is $J_c(q)\dot q=0$. Its independent rows are covectors that annihilate allowed velocities. If the rank is $r$ on an $n$-dimensional manifold, $\ker J_c$ has dimension $n-r$. Calling velocities ``orthogonal to the rows'' uses the Euclidean metric of a chosen coordinate representation; the intrinsic statement is covector-vector pairing equal to zero.
 
-For the unicycle, $A=(-\sin\theta,\cos\theta,0)$ has one independent row and a two-dimensional kernel. A holonomic constraint's differentiated equation can also be written in Pfaffian form. Thus the appearance of $A\dot q=0$ alone does not prove non-holonomy; integrability is the additional question.
+For the unicycle, $J_c=(-\sin\theta,\cos\theta,0)$ has one independent row and a two-dimensional kernel. A holonomic constraint's differentiated equation can also be written in Pfaffian form. Thus the appearance of $J_c\dot q=0$ alone does not prove non-holonomy; integrability is the additional question.
 
 \section{Python Example: Kinematics and Workspace}
 \label{sec:python_example}
