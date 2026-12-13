@@ -47,7 +47,7 @@ $$
 
 Acceleration is computed from this model. It need not be an independent state here. But a model with commanded jerk, $\dot a=u$, has state $(q,v,a)$; an actuator with current, pressure, activation or hysteresis needs its own memory variables unless a justified reduction removes them. An accelerometer measures an output related to acceleration and gravity; using that measurement does not by itself make acceleration an independent state.
 
-An unconstrained natural mechanical system with an $n$-dimensional configuration manifold $Q$ has state $(q,v)\in TQ$, of intrinsic dimension $2n$. Constraints, additional electrical or elastic states, delay, distributed deformation and hybrid modes change this description. Quaternion coordinates can contain more scalar entries than the intrinsic dimension. Finite-dimensional ordinary differential equations are a valuable model class, not a universal representation of every physical system.
+An unconstrained natural mechanical system with an $n$-dimensional configuration manifold $\mathcal Q$ has state $(q,v)\in T\mathcal Q$, of intrinsic dimension $2n$. Constraints, additional electrical or elastic states, delay, distributed deformation and hybrid modes change this description. Quaternion coordinates can contain more scalar entries than the intrinsic dimension. Finite-dimensional ordinary differential equations are a valuable model class, not a universal representation of every physical system.
 
 Prediction also requires the future force or command history. A known instantaneous torque determines an instantaneous acceleration, not an entire future swing. Local Lipschitz continuity of the vector field in state is a standard sufficient condition for local uniqueness; continuity alone is insufficient. Even a smooth field can escape in finite time. Stochastic models specify conditional distributions rather than exact future realizations.
 
@@ -74,7 +74,7 @@ For golf, distinguish the modeled state, the available measurements, the uncerta
 
 ### Configuration Points and Tangent Vectors
 
-A configuration is a point of $Q$. A velocity is a vector in $T_qQ$, attached to that configuration. Two velocities at the same point can be added; vectors at different points require a specified identification or transport. General manifolds have no canonical addition of points. In a chosen Euclidean vector-space model, however, addition of position coordinates is legitimate, and solutions of a linear position equation can superpose. The validity of dynamical superposition depends on the equations, not simply on naming a variable position or velocity.
+A configuration is a point of $\mathcal Q$. A velocity is a vector in $T_q\mathcal Q$, attached to that configuration. Two velocities at the same point can be added; vectors at different points require a specified identification or transport. General manifolds have no canonical addition of points. In a chosen Euclidean vector-space model, however, addition of position coordinates is legitimate, and solutions of a linear position equation can superpose. The validity of dynamical superposition depends on the equations, not simply on naming a variable position or velocity.
 
 For a pendulum, $\mathcal Q=S^1$ and $T\mathcal Q$ is a cylinder. A real-valued angle is a local coordinate or an unwrapped lift; $\theta$ and $\theta+2\pi$ denote the same configuration. The state curve $t\mapsto x(t)$ is parameterized by one time variable, but its image may be a single equilibrium point, a periodic curve, or a nonperiodic path. Under a prescribed time-dependent input, the state alone need not define an autonomous phase portrait.
 
@@ -88,7 +88,7 @@ $$
  \ddot z=D\phi(q)\ddot q+D^2\phi(q)[v,v].
 $$
 
-The Hessian term prevents bare coordinate acceleration from transforming like a tangent vector. For example, $q(t)=1+2t$ has $\ddot q=0$, while $z=q^2$ has $\ddot z=8$ near $q=1$. With a chosen connection, covariant acceleration $\nabla_vv$ is a tangent vector; the lifted state derivative $(v,\ddot q)$ is a vector in $T_{(q,v)}TQ$. These are related objects, not interchangeable names for the same coordinate array.
+The Hessian term prevents bare coordinate acceleration from transforming like a tangent vector. For example, $q(t)=1+2t$ has $\ddot q=0$, while $z=q^2$ has $\ddot z=8$ near $q=1$. With a chosen connection, covariant acceleration $\nabla_vv$ is a tangent vector; the lifted state derivative $(v,\ddot q)$ is a vector in $T_{(q,v)}T\mathcal Q$. These are related objects, not interchangeable names for the same coordinate array.
 
 For natural mechanics the kinetic metric supplies the Levi-Civita connection, so the coordinate equation contains its Christoffel velocity products. Generalized forces are covectors paired with virtual displacement or velocity; the inverse mass metric converts them into acceleration contributions. At a fixed $(q,v)$, differences between accelerations produced by different inputs transform linearly because the common Hessian term cancels. Adding two entire nonlinear trajectories has no such guarantee.
 

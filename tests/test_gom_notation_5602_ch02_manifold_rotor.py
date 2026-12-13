@@ -24,6 +24,17 @@ PAIR = [
 
 NOTE_WINDOW = 1200
 
+# (stale binding, migrated binding) for every configuration-manifold reference in
+# Chapter 2. The pendulum sentence was migrated first, which left the three
+# generic sentences behind still using the bare glyph.
+MANIFOLD_OCCURRENCES = [
+    ("manifold $Q$", r"manifold $\mathcal Q$"),
+    (r"\in TQ", r"\in T\mathcal Q"),
+    ("point of $Q$", r"point of $\mathcal Q$"),
+    ("T_qQ", r"T_q\mathcal Q"),
+    (r"T_{(q,v)}TQ", r"T_{(q,v)}T\mathcal Q"),
+]
+
 
 def _read(path: Path) -> str:
     assert path.is_file(), f"missing source {path}"
@@ -44,6 +55,20 @@ def test_configuration_manifold_uses_the_chapter_three_symbol(path: Path) -> Non
     assert "$Q=S^1$" not in text
     assert "$TQ$" not in text
     assert r"\mathcal Q" in _note(text)
+
+
+@pytest.mark.parametrize("path", PAIR, ids=lambda p: p.suffix)
+def test_configuration_manifold_glyph_covers_every_occurrence(path: Path) -> None:
+    """No Chapter 2 sentence may bind the manifold with the bare glyph.
+
+    Checking only the pendulum sentence let the generic tangent-bundle sentences
+    keep ``$Q$``, ``TQ`` and ``T_qQ``, so the chapter contradicted its own
+    Notation Note.
+    """
+    text = _read(path)
+    for stale, migrated in MANIFOLD_OCCURRENCES:
+        assert migrated in text, f"{path.name} never binds the manifold as {migrated!r}"
+        assert stale not in text, f"{path.name} still uses the stale manifold form {stale!r}"
 
 
 @pytest.mark.parametrize("path", PAIR, ids=lambda p: p.suffix)
