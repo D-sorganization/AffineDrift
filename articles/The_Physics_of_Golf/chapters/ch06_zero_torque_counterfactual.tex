@@ -140,7 +140,7 @@ The canonical ZVCF operand \eqref{eq:zvcf_eom} (\texttt{zvcf/2}) is distinct fro
 
 Use two planar uniform rods with a fixed base, no contact, no damping and uniform gravity. These are manufactured mechanics parameters, not anthropometry or a fitted golf swing. The inertial frame has $x$ right and $y$ up. Angle $q_1$ is counterclockwise from $+x$; $q_2$ is relative to rod 1, so rod 2 has absolute angle $q_1+q_2$. This example measures $q_1$ from the horizontal $x$-axis, not from the downward vertical used in Chapters 3--5 and 8, so its gravity gradient contains cosines. Positive inputs do positive work against positive coordinate velocities.
 
-Take masses $(m_1,m_2)=(2,0.2)$ kg and lengths $(L_1,L_2)=(0.4,0.3)$ m. The COM distances are $r_i=L_i/2$, and COM inertias are $J_i=m_iL_i^2/12$. A pivot inertia would instead be $J_i+m_ir_i^2$; do not add the parallel-axis term twice. Set $g=9.81$ m/s$^2$ and $k=m_2L_1r_2=0.012$ kg\,m$^2$.
+Take masses $(m_1,m_2)=(2,0.2)$ kg and lengths $(L_1,L_2)=(0.4,0.3)$ m. The COM distances are $r_i=L_i/2$, and COM inertias are $I_i=m_iL_i^2/12$. A pivot inertia would instead be $I_i+m_ir_i^2$; do not add the parallel-axis term twice. Set $g_0=9.81$ m/s$^2$ and $k=m_2L_1r_2=0.012$ kg\,m$^2$.
 
 The COM positions are
 \begin{equation}
@@ -152,25 +152,25 @@ c_2&=L_1(\cos q_1,\sin q_1)^T\\
 \end{equation}
 Sum translational COM and rotational kinetic energies:
 \begin{equation}
-T=\tfrac12\sum_i m_i\|\dot c_i\|^2+\tfrac12J_1v_1^2+\tfrac12J_2(v_1+v_2)^2.
+T=\tfrac12\sum_i m_i\|\dot c_i\|^2+\tfrac12I_1v_1^2+\tfrac12I_2(v_1+v_2)^2.
 \end{equation}
 Collecting the coefficients in $T=\tfrac12v^TMv$ gives
 \begin{equation}
 \begin{aligned}
-M_{11}&=J_1+m_1r_1^2+J_2+m_2(L_1^2+r_2^2)+2k\cos q_2,\\
-M_{12}=M_{21}&=J_2+m_2r_2^2+k\cos q_2,\\
-M_{22}&=J_2+m_2r_2^2.
+M_{11}&=I_1+m_1r_1^2+I_2+m_2(L_1^2+r_2^2)+2k\cos q_2,\\
+M_{12}=M_{21}&=I_2+m_2r_2^2+k\cos q_2,\\
+M_{22}&=I_2+m_2r_2^2.
 \end{aligned}
 \label{eq:double_pend_mass_matrix}
 \end{equation}
 The potential energy is
 \begin{equation}
-V=g[(m_1r_1+m_2L_1)\sin q_1+m_2r_2\sin(q_1+q_2)].
+V=g_0[(m_1r_1+m_2L_1)\sin q_1+m_2r_2\sin(q_1+q_2)].
 \end{equation} With $T=\tfrac12v^TMv$, the Euler--Lagrange equations give $M a+h_v+h_g=u$, where
 \begin{equation}
 \begin{aligned}
 h_v&=k\sin q_2\begin{bmatrix}-(2v_1v_2+v_2^2)\\v_1^2\end{bmatrix},\\
-h_g&=g\begin{bmatrix}(m_1r_1+m_2L_1)\cos q_1+m_2r_2\cos(q_1+q_2)\\m_2r_2\cos(q_1+q_2)\end{bmatrix}.
+h_g&=g_0\begin{bmatrix}(m_1r_1+m_2L_1)\cos q_1+m_2r_2\cos(q_1+q_2)\\m_2r_2\cos(q_1+q_2)\end{bmatrix}.
 \end{aligned}
 \label{eq:coriolis_1}
 \end{equation}
@@ -285,7 +285,7 @@ The next chapter studies constraint forces. Those forces are essential to a feas
 \begin{enumerate}
 \item Starting from the two COM positions above, recover all entries of $M$ using the displayed sum of translational and rotational kinetic energies. Explain why a COM inertia and a pivot inertia cannot be interchanged without a parallel-axis correction.
 \item Derive $h_v$ from the Euler--Lagrange equations and $h_g$ from $\nabla V$. Verify $v^Th_v=\tfrac12v^T\dot Mv$, and recover both components of the stated reference input. Explain why zero applied input does not imply constant velocity.
-\item For a uniform rod with mass $2$ kg and length $0.7$ m, let $\theta$ measure displacement from vertically downward. At $\theta=45^\circ$, the pivot inertia is $mL^2/3=0.326667$ kg\,m$^2$ and gravity acceleration is $-3g\sin\theta/(2L)=-14.864395$ rad/s$^2$. Verify these values. An illustrative $+10$ N\,m input adds $30.612245$ rad/s$^2$; it is not a measured muscle capacity.
+\item For a uniform rod with mass $2$ kg and length $0.7$ m, let $\theta$ measure displacement from vertically downward. At $\theta=45^\circ$, the pivot inertia is $mL^2/3=0.326667$ kg\,m$^2$ and gravity acceleration is $-3g_0\sin\theta/(2L)=-14.864395$ rad/s$^2$. Verify these values. An illustrative $+10$ N\,m input adds $30.612245$ rad/s$^2$; it is not a measured muscle capacity.
 \item Replay the registered three-link Python golden fixture without changing its parameters or source authority. Report its terminal state and units, then assess step refinement separately. Explain why matching the fixture cannot establish a second engine, flexible-shaft validity or an individual golfer's muscle state.
 \item Define a fixed-time and an impact-event branch comparison. State what happens if a branch never reaches impact. For the double-integrator example, derive the displacement bound and explain why adding a final-velocity constraint can change the attainable endpoint.
 \end{enumerate}
