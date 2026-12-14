@@ -43,6 +43,7 @@ class CoPCheckResult:
 def _as_float64(
     value: object, name: str, exc: type[GRFContractError] = GRFContractError
 ) -> np.ndarray:
+    """Coerce ``value`` to a finite float64 array or raise ``exc``."""
     try:
         arr = np.array(value, dtype=np.float64, copy=True)
     except (TypeError, ValueError, OverflowError) as err:
@@ -53,6 +54,7 @@ def _as_float64(
 
 
 def _validate_positive(name: str, value: float) -> float:
+    """Return ``value`` as a float, requiring it to be finite and > 0."""
     val = float(value)
     if not np.isfinite(val) or val <= 0.0:
         raise GRFContractError(f"{name} must be finite and > 0, got {value!r}")
@@ -60,6 +62,7 @@ def _validate_positive(name: str, value: float) -> float:
 
 
 def _validated_polygon_ccw(polygon_xy: object) -> np.ndarray:
+    """Validate a convex support polygon and return its vertices counter-clockwise."""
     poly = _as_float64(polygon_xy, "polygon_xy", InvalidSupportPolygonError)
     if poly.ndim != 2 or poly.shape[1] != 2 or poly.shape[0] < 3:
         raise InvalidSupportPolygonError(
