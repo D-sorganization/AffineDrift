@@ -108,6 +108,31 @@ def test_integrated_rollout_non_additivity_guard(
     assert np.linalg.norm(a_ctrl_t1 - a_ctrl_t0, ord=np.inf) > 1e-3
 
 
+def test_state_arguments_must_match_inputs_fail_closed(
+    planar_two_link_constrained_system: dict[str, np.ndarray],
+) -> None:
+    """Refs #5122 follow-up (#6078): x/q inconsistent with inputs must raise ValueError."""
+    sys = planar_two_link_constrained_system
+    inputs = DynamicsStateInputs(**sys, eps=0.0)
+    x = np.concatenate([sys["q"], sys["v"]])
+    bad_q = sys["q"] + np.array([0.01, 0.0], dtype=np.float64)
+    bad_v = sys["v"] + np.array([0.0, 0.01], dtype=np.float64)
+    with pytest.raises(ValueError, match="mismatch"):
+        ztcf(np.concatenate([bad_q, sys["v"]]), inputs)
+    with pytest.raises(ValueError, match="mismatch"):
+        ztcf(np.concatenate([sys["q"], bad_v]), inputs)
+    with pytest.raises(ValueError, match="mismatch"):
+        zvcf(bad_q, sys["u"], inputs)
+    with pytest.raises(ValueError, match="mismatch"):
+        zvcf(sys["q"], sys["u"] + np.array([0.01, 0.0], dtype=np.float64), inputs)
+    with pytest.raises(ValueError, match="mismatch"):
+        zvbl(bad_q, inputs)
+    # Positive controls: consistent arguments (and a counterfactual u) still work.
+    assert np.all(np.isfinite(ztcf(x, inputs)))
+    assert np.all(np.isfinite(zvcf(sys["q"], np.zeros_like(sys["u"]), inputs)))
+    assert np.all(np.isfinite(zvbl(sys["q"], inputs)))
+
+
 def test_dbc_preconditions_reject_non_finite_non_spd_and_rank_deficient_inputs(
     planar_two_link_constrained_system: dict[str, np.ndarray],
 ) -> None:
