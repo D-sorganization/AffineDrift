@@ -28,10 +28,10 @@ The model is planar, rigid and supported at a fixed pivot. It omits a moving han
 
 ### The System {#the-system}
 
-Let $O$ be the fixed pivot and $H$ the connecting hinge. Link lengths are $L_1,L_2$, masses $M_1,M_2$, and COM distances from each proximal hinge are $r_1,r_2$. The centroidal planar moments of inertia are $I_1,I_2$. They have units kg m$^2$ and exclude the parallel-axis contribution. Define
+Let $O$ be the fixed pivot and $H$ the connecting hinge. Link lengths are $L_1,L_2$, masses $m_1,m_2$, and COM distances from each proximal hinge are $r_1,r_2$. The centroidal planar moments of inertia are $I_1,I_2$. They have units kg m$^2$ and exclude the parallel-axis contribution. Define
 
 $$
-K_1=I_1+M_1r_1^2,\qquad K_2=I_2+M_2r_2^2.
+K_1=I_1+m_1r_1^2,\qquad K_2=I_2+m_2r_2^2.
 $$
 
 Thus $K_i$ is the inertia about the body's own proximal hinge, whereas $I_i$ is about its COM. For a moving hinge, $\tfrac12K_i\omega_i^2$ alone is not the body's full kinetic energy: COM translation must still be accounted for correctly. A point mass at the COM has $I_i=0$ but generally $K_i>0$.
@@ -84,7 +84,7 @@ $$
 \begin{array}{c|cc}
  &\text{Link 1}&\text{Link 2}\\\hline
 L\ (\mathrm m)&0.35&1.0\\
-M\ (\mathrm{kg})&2.5&0.4\\
+m\ (\mathrm{kg})&2.5&0.4\\
 r\ (\mathrm m)&0.175&0.5\\
 I_{\rm COM}\ (\mathrm{kg\,m^2})&0.025&0.03\\
 K_{\rm hinge}\ (\mathrm{kg\,m^2})&0.1015625&0.13
@@ -116,7 +116,7 @@ $$
 
 []{#eq-ch03_T1}
 
-Here $K_1=I_1+M_1L_{1,\mathrm{cm}}^2$. The centroidal inertia is retained; the point-mass limit is obtained by setting $I_1=0$, not $K_1=0$.
+Here $K_1=I_1+m_1r_1^2$. The centroidal inertia is retained; the point-mass limit is obtained by setting $I_1=0$, not $K_1=0$.
 
 ### Kinetic Energy of Link 2 {#kinetic-energy-of-link-2}
 
@@ -138,10 +138,10 @@ $$
 
 []{#eq-ch03_elbow_vel}
 
-The center of mass of link 2 is at distance $L_{2,\text{cm}}$ from the connecting hinge, at angle $\theta_1 + \theta_2$:
+The center of mass of link 2 is at distance $r_2$ from the connecting hinge, at angle $\theta_1 + \theta_2$:
 
 $$
-\bm{r}_{\text{cm},2} = L_1 (\sin \theta_1, -\cos \theta_1) + L_{2,\text{cm}} (\sin(\theta_1 + \theta_2), -\cos(\theta_1 + \theta_2))
+\bm{r}_{\text{cm},2} = L_1 (\sin \theta_1, -\cos \theta_1) + r_2 (\sin(\theta_1 + \theta_2), -\cos(\theta_1 + \theta_2))
 $$
 
 []{#eq-ch03_cm2_pos}
@@ -151,7 +151,7 @@ Its velocity is:
 $$
 \begin{aligned}
 \dot{\bm{r}}_{\text{cm},2} &= L_1 \dot{\theta}_1 (\cos \theta_1, \sin \theta_1) \\
-&\quad + L_{2,\text{cm}} (\dot{\theta}_1 + \dot{\theta}_2) (\cos(\theta_1 + \theta_2), \sin(\theta_1 + \theta_2))
+&\quad + r_2 (\dot{\theta}_1 + \dot{\theta}_2) (\cos(\theta_1 + \theta_2), \sin(\theta_1 + \theta_2))
 \end{aligned}
 $$
 
@@ -160,7 +160,7 @@ $$
 The kinetic energy of link 2 is the sum of COM translation and centroidal rotation:
 
 $$
-T_2 = \frac{1}{2} M_2 |\dot{\bm{r}}_{\text{cm},2}|^2 + \frac12 I_2(\dot\theta_1+\dot\theta_2)^2
+T_2 = \frac{1}{2} m_2 |\dot{\bm{r}}_{\text{cm},2}|^2 + \frac12 I_2(\dot\theta_1+\dot\theta_2)^2
 $$
 
 []{#eq-ch03_T2_general}
@@ -169,8 +169,8 @@ Expanding $|\dot{\bm{r}}_{\text{cm},2}|^2$:
 
 $$
 \begin{aligned}
-|\dot{\bm{r}}_{\text{cm},2}|^2 &= \big[ L_1 \dot{\theta}_1 \cos \theta_1 + L_{2,\text{cm}} (\dot{\theta}_1 + \dot{\theta}_2) \cos(\theta_1 + \theta_2) \big]^2 \\
-&\quad + \big[ L_1 \dot{\theta}_1 \sin \theta_1 + L_{2,\text{cm}} (\dot{\theta}_1 + \dot{\theta}_2) \sin(\theta_1 + \theta_2) \big]^2
+|\dot{\bm{r}}_{\text{cm},2}|^2 &= \big[ L_1 \dot{\theta}_1 \cos \theta_1 + r_2 (\dot{\theta}_1 + \dot{\theta}_2) \cos(\theta_1 + \theta_2) \big]^2 \\
+&\quad + \big[ L_1 \dot{\theta}_1 \sin \theta_1 + r_2 (\dot{\theta}_1 + \dot{\theta}_2) \sin(\theta_1 + \theta_2) \big]^2
 \end{aligned}
 $$
 
@@ -178,8 +178,8 @@ After expanding and simplifying (using $\cos^2 + \sin^2 = 1$ and $\cos \alpha \c
 
 $$
 \begin{aligned}
-|\dot{\bm{r}}_{\text{cm},2}|^2 &= L_1^2 \dot{\theta}_1^2 + L_{2,\text{cm}}^2 (\dot{\theta}_1 + \dot{\theta}_2)^2 \\
-&\quad + 2 L_1 L_{2,\text{cm}} \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2
+|\dot{\bm{r}}_{\text{cm},2}|^2 &= L_1^2 \dot{\theta}_1^2 + r_2^2 (\dot{\theta}_1 + \dot{\theta}_2)^2 \\
+&\quad + 2 L_1 r_2 \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2
 \end{aligned}
 $$
 
@@ -189,7 +189,7 @@ So:
 
 $$
 \begin{aligned}
-T_2 &= \frac{1}{2} M_2 \big[ L_1^2 \dot{\theta}_1^2 + L_{2,\text{cm}}^2 (\dot{\theta}_1 + \dot{\theta}_2)^2 + 2 L_1 L_{2,\text{cm}} \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2 \big] \\
+T_2 &= \frac{1}{2} m_2 \big[ L_1^2 \dot{\theta}_1^2 + r_2^2 (\dot{\theta}_1 + \dot{\theta}_2)^2 + 2 L_1 r_2 \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2 \big] \\
 &\quad + \frac{1}{2} I_2 (\dot{\theta}_1 + \dot{\theta}_2)^2
 \end{aligned}
 $$
@@ -201,8 +201,8 @@ $$
 $$
 \begin{aligned}
 T &= T_1 + T_2 \\
-&= \frac{1}{2} K_1 \dot{\theta}_1^2 + \frac{1}{2} M_2 \Big[ L_1^2 \dot{\theta}_1^2 + L_{2,\text{cm}}^2 (\dot{\theta}_1 + \dot{\theta}_2)^2 \\
-&\quad + 2 L_1 L_{2,\text{cm}} \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2 \Big] + \frac{1}{2} I_2 (\dot{\theta}_1 + \dot{\theta}_2)^2
+&= \frac{1}{2} K_1 \dot{\theta}_1^2 + \frac{1}{2} m_2 \Big[ L_1^2 \dot{\theta}_1^2 + r_2^2 (\dot{\theta}_1 + \dot{\theta}_2)^2 \\
+&\quad + 2 L_1 r_2 \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2 \Big] + \frac{1}{2} I_2 (\dot{\theta}_1 + \dot{\theta}_2)^2
 \end{aligned}
 $$
 
@@ -212,9 +212,9 @@ Collecting terms:
 
 $$
 \begin{aligned}
-T &= \frac{1}{2} (K_1 + M_2 L_1^2) \dot{\theta}_1^2 \\
-&\quad + \frac{1}{2} (M_2 L_{2,\text{cm}}^2 + I_2) (\dot{\theta}_1 + \dot{\theta}_2)^2 \\
-&\quad + M_2 L_1 L_{2,\text{cm}} \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2
+T &= \frac{1}{2} (K_1 + m_2 L_1^2) \dot{\theta}_1^2 \\
+&\quad + \frac{1}{2} (m_2 r_2^2 + I_2) (\dot{\theta}_1 + \dot{\theta}_2)^2 \\
+&\quad + m_2 L_1 r_2 \dot{\theta}_1 (\dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2
 \end{aligned}
 $$
 
@@ -240,14 +240,14 @@ The work of a uniform gravitational field is represented by gravitational potent
 ::: {.callout-note}
 ## Gravitational Potential Energy
 
-The potential energy of a mass at height $h$ is $V = M g_0 h$ (relative to some reference).
+The potential energy of a mass at height $h$ is $V = m g_0 h$ (relative to some reference).
 
 :::
 
 For link 1, the center of mass is at height:
 
 $$
-h_1 = -L_{1,\text{cm}} \cos \theta_1
+h_1 = -r_1 \cos \theta_1
 $$
 
 []{#eq-ch03_h1}
@@ -257,7 +257,7 @@ The pivot is the zero-height reference; downward COM positions have negative hei
 For link 2, the center of mass is at height:
 
 $$
-h_2 = -L_1 \cos \theta_1 - L_{2,\text{cm}} \cos(\theta_1 + \theta_2)
+h_2 = -L_1 \cos \theta_1 - r_2 \cos(\theta_1 + \theta_2)
 $$
 
 []{#eq-ch03_h2}
@@ -266,8 +266,8 @@ Total potential energy:
 
 $$
 \begin{aligned}
-V &= M_1 g_0 h_1 + M_2 g_0 h_2 \\
-&= -M_1 g_0 L_{1,\text{cm}} \cos \theta_1 - M_2 g_0 \big[ L_1 \cos \theta_1 + L_{2,\text{cm}} \cos(\theta_1 + \theta_2) \big]
+V &= m_1 g_0 h_1 + m_2 g_0 h_2 \\
+&= -m_1 g_0 r_1 \cos \theta_1 - m_2 g_0 \big[ L_1 \cos \theta_1 + r_2 \cos(\theta_1 + \theta_2) \big]
 \end{aligned}
 $$
 
@@ -337,10 +337,10 @@ From $T$ (The [collected kinetic energy](#eq-ch03_T_rearranged)), the terms invo
 
 $$
 \begin{aligned}
-\frac{\partial T}{\partial \dot{\theta}_1} &= (K_1 + M_2 L_1^2) \dot{\theta}_1 + (M_2 L_{2,\text{cm}}^2 + I_2) (\dot{\theta}_1 + \dot{\theta}_2) \\
-&\quad + M_2 L_1 L_{2,\text{cm}} [(\dot{\theta}_1 + \dot{\theta}_2) + \dot{\theta}_1] \cos \theta_2 \\
-&= (K_1 + M_2 L_1^2) \dot{\theta}_1 + (M_2 L_{2,\text{cm}}^2 + I_2) (\dot{\theta}_1 + \dot{\theta}_2) \\
-&\quad + M_2 L_1 L_{2,\text{cm}} (2 \dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2
+\frac{\partial T}{\partial \dot{\theta}_1} &= (K_1 + m_2 L_1^2) \dot{\theta}_1 + (m_2 r_2^2 + I_2) (\dot{\theta}_1 + \dot{\theta}_2) \\
+&\quad + m_2 L_1 r_2 [(\dot{\theta}_1 + \dot{\theta}_2) + \dot{\theta}_1] \cos \theta_2 \\
+&= (K_1 + m_2 L_1^2) \dot{\theta}_1 + (m_2 r_2^2 + I_2) (\dot{\theta}_1 + \dot{\theta}_2) \\
+&\quad + m_2 L_1 r_2 (2 \dot{\theta}_1 + \dot{\theta}_2) \cos \theta_2
 \end{aligned}
 $$
 
@@ -348,9 +348,9 @@ Taking the time derivative:
 
 $$
 \begin{aligned}
-\frac{d}{dt} \left( \frac{\partial T}{\partial \dot{\theta}_1} \right) &= (K_1 + M_2 L_1^2) \ddot{\theta}_1 + (M_2 L_{2,\text{cm}}^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) \\
-&\quad + M_2 L_1 L_{2,\text{cm}} (2 \ddot{\theta}_1 + \ddot{\theta}_2) \cos \theta_2 \\
-&\quad - M_2 L_1 L_{2,\text{cm}} (2 \dot{\theta}_1 + \dot{\theta}_2) \dot{\theta}_2 \sin \theta_2
+\frac{d}{dt} \left( \frac{\partial T}{\partial \dot{\theta}_1} \right) &= (K_1 + m_2 L_1^2) \ddot{\theta}_1 + (m_2 r_2^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) \\
+&\quad + m_2 L_1 r_2 (2 \ddot{\theta}_1 + \ddot{\theta}_2) \cos \theta_2 \\
+&\quad - m_2 L_1 r_2 (2 \dot{\theta}_1 + \dot{\theta}_2) \dot{\theta}_2 \sin \theta_2
 \end{aligned}
 $$
 
@@ -368,8 +368,8 @@ The partial of $V$ with respect to $\theta_1$:
 
 $$
 \begin{aligned}
-\frac{\partial V}{\partial \theta_1} &= M_1 g_0 L_{1,\text{cm}} \sin \theta_1 + M_2 g_0 L_1 \sin \theta_1 + M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2) \\
-&= (M_1 L_{1,\text{cm}} + M_2 L_1) g_0 \sin \theta_1 + M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+\frac{\partial V}{\partial \theta_1} &= m_1 g_0 r_1 \sin \theta_1 + m_2 g_0 L_1 \sin \theta_1 + m_2 g_0 r_2 \sin(\theta_1 + \theta_2) \\
+&= (m_1 r_1 + m_2 L_1) g_0 \sin \theta_1 + m_2 g_0 r_2 \sin(\theta_1 + \theta_2)
 \end{aligned}
 $$
 
@@ -385,10 +385,10 @@ The Euler-Lagrange equation becomes:
 
 $$
 \begin{aligned}
-&(K_1 + M_2 L_1^2) \ddot{\theta}_1 + (M_2 L_{2,\text{cm}}^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) \\
-&+ M_2 L_1 L_{2,\text{cm}} (2 \ddot{\theta}_1 + \ddot{\theta}_2) \cos \theta_2 \\
-&- M_2 L_1 L_{2,\text{cm}} (2 \dot{\theta}_1 + \dot{\theta}_2) \dot{\theta}_2 \sin \theta_2 \\
-&= \tau_1-(M_1 L_{1,\text{cm}} + M_2 L_1) g_0 \sin \theta_1 - M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+&(K_1 + m_2 L_1^2) \ddot{\theta}_1 + (m_2 r_2^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) \\
+&+ m_2 L_1 r_2 (2 \ddot{\theta}_1 + \ddot{\theta}_2) \cos \theta_2 \\
+&- m_2 L_1 r_2 (2 \dot{\theta}_1 + \dot{\theta}_2) \dot{\theta}_2 \sin \theta_2 \\
+&= \tau_1-(m_1 r_1 + m_2 L_1) g_0 \sin \theta_1 - m_2 g_0 r_2 \sin(\theta_1 + \theta_2)
 \end{aligned}
 $$
 
@@ -398,9 +398,9 @@ Similarly, for $\theta_2$:
 
 $$
 \begin{aligned}
-&(M_2 L_{2,\text{cm}}^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) + M_2 L_1 L_{2,\text{cm}} \ddot{\theta}_1 \cos \theta_2 \\
-&+ M_2 L_1 L_{2,\text{cm}} \dot{\theta}_1^2 \sin \theta_2 \\
-&= \tau_2-M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+&(m_2 r_2^2 + I_2) (\ddot{\theta}_1 + \ddot{\theta}_2) + m_2 L_1 r_2 \ddot{\theta}_1 \cos \theta_2 \\
+&+ m_2 L_1 r_2 \dot{\theta}_1^2 \sin \theta_2 \\
+&= \tau_2-m_2 g_0 r_2 \sin(\theta_1 + \theta_2)
 \end{aligned}
 $$
 
@@ -451,9 +451,9 @@ where:
 
 $$
 \begin{aligned}
-M_{11}(\theta_2) &= K_1 + M_2 L_1^2 + M_2 L_{2,\text{cm}}^2 + I_2 + 2 M_2 L_1 L_{2,\text{cm}} \cos \theta_2 \\
-M_{12}(\theta_2) &= M_{21}(\theta_2) = M_2 L_{2,\text{cm}}^2 + I_2 + M_2 L_1 L_{2,\text{cm}} \cos \theta_2 \\
-M_{22} &= M_2 L_{2,\text{cm}}^2 + I_2
+M_{11}(\theta_2) &= K_1 + m_2 L_1^2 + m_2 r_2^2 + I_2 + 2 m_2 L_1 r_2 \cos \theta_2 \\
+M_{12}(\theta_2) &= M_{21}(\theta_2) = m_2 r_2^2 + I_2 + m_2 L_1 r_2 \cos \theta_2 \\
+M_{22} &= m_2 r_2^2 + I_2
 \end{aligned}
 $$
 
@@ -469,7 +469,7 @@ The positive denominator is the Schur effective inertia. The affine and constrai
 
 ### The Coriolis/Centrifugal Matrix {#the-corioliscentrifugal-matrix}
 
-Define $b=M_2L_1r_2$. The full velocity-bias vector is unambiguous once the coordinates are specified:
+Define $b=m_2L_1r_2$. The full velocity-bias vector is unambiguous once the coordinates are specified:
 
 $$
 \bm c(\bm q,\dot{\bm q})=
@@ -503,8 +503,8 @@ This is an independent sign and factor check. It shows why velocity-dependent te
 
 $$
 \bm{g}(\bm{q}) = \begin{bmatrix}
-(M_1 L_{1,\text{cm}} + M_2 L_1) g_0 \sin \theta_1 + M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2) \\
-M_2 g_0 L_{2,\text{cm}} \sin(\theta_1 + \theta_2)
+(m_1 r_1 + m_2 L_1) g_0 \sin \theta_1 + m_2 g_0 r_2 \sin(\theta_1 + \theta_2) \\
+m_2 g_0 r_2 \sin(\theta_1 + \theta_2)
 \end{bmatrix}
 $$
 
@@ -613,7 +613,7 @@ Experiments and simulations on a mechanical double pendulum have demonstrated ch
 
 $$
 \bm M_0\delta\ddot{\bm q}+\bm K_g\delta\bm q=0,\qquad
-\bm K_g=g_0\begin{bmatrix}M_1r_1+M_2L_1+M_2r_2&M_2r_2\\M_2r_2&M_2r_2\end{bmatrix}.
+\bm K_g=g_0\begin{bmatrix}m_1r_1+m_2L_1+m_2r_2&m_2r_2\\m_2r_2&m_2r_2\end{bmatrix}.
 $$
 
 The declared model has small-oscillation angular frequencies approximately 3.644068205 and 7.552873204 rad/s, obtained from $\det(\bm K_g-\omega^2\bm M_0)=0$. Both are real and positive. This local oscillatory approximation supplies a counterexample to inevitable exponential error growth, without proving global regularity at larger amplitudes.
@@ -673,7 +673,7 @@ Use one coordinate convention and distinguish COM from hinge inertia. Derive $M$
 
 ### 1. Distinguish Centroidal and Hinge Inertia
 
-For a separate uniform-rod example with $M=1.5$ kg and $L=1$ m, calculate both inertias. The answer is $I_{\rm COM}=ML^2/12=0.125$ kg m$^2$ and $K_{\rm end}=I_{\rm COM}+M(L/2)^2=0.5$ kg m$^2$. These are not the numerical link-2 parameters used above. Adding $K_{\rm end}$ to COM translation would double count the parallel-axis term.
+For a separate uniform-rod example with $m=1.5$ kg and $L=1$ m, calculate both inertias. The answer is $I_{\rm COM}=mL^2/12=0.125$ kg m$^2$ and $K_{\rm end}=I_{\rm COM}+m(L/2)^2=0.5$ kg m$^2$. These are not the numerical link-2 parameters used above. Adding $K_{\rm end}$ to COM translation would double count the parallel-axis term.
 
 ### 2. Compute Gravitational Work
 
