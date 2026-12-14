@@ -10,6 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
+
+FloatArray = NDArray[np.float64]
 
 _MIN_AREA_M2 = 1e-12
 _CROSS_TOL = 1e-15
@@ -35,14 +38,14 @@ class InvalidSupportPolygonError(GRFContractError):
 class CoPCheckResult:
     """Result of a passing CoP containment check."""
 
-    cop_xy: np.ndarray
+    cop_xy: FloatArray
     fz_n: float
     margin_m: float
 
 
 def _as_float64(
     value: object, name: str, exc: type[GRFContractError] = GRFContractError
-) -> np.ndarray:
+) -> FloatArray:
     """Coerce ``value`` to a finite float64 array or raise ``exc``."""
     try:
         arr = np.array(value, dtype=np.float64, copy=True)
@@ -61,7 +64,7 @@ def _validate_positive(name: str, value: float) -> float:
     return val
 
 
-def _validated_polygon_ccw(polygon_xy: object) -> np.ndarray:
+def _validated_polygon_ccw(polygon_xy: object) -> FloatArray:
     """Validate a convex support polygon and return its vertices counter-clockwise."""
     poly = _as_float64(polygon_xy, "polygon_xy", InvalidSupportPolygonError)
     if poly.ndim != 2 or poly.shape[1] != 2 or poly.shape[0] < 3:
@@ -87,7 +90,7 @@ def _validated_polygon_ccw(polygon_xy: object) -> np.ndarray:
     return poly[::-1].copy() if twice_area < 0.0 else poly
 
 
-def compute_cop(wrench: np.ndarray, *, min_fz_n: float = 1e-6) -> np.ndarray:
+def compute_cop(wrench: FloatArray, *, min_fz_n: float = 1e-6) -> FloatArray:
     """Project a 6D ground wrench onto the z=0 plane under Fz positivity.
 
     Raises VerticalGRFPositivityError if Fz < min_fz_n (incl. adhesive Fz < 0).
@@ -107,7 +110,7 @@ def compute_cop(wrench: np.ndarray, *, min_fz_n: float = 1e-6) -> np.ndarray:
     return cop
 
 
-def signed_distance_to_convex_polygon(point_xy: np.ndarray, polygon_xy: np.ndarray) -> float:
+def signed_distance_to_convex_polygon(point_xy: FloatArray, polygon_xy: FloatArray) -> float:
     """Signed metric distance (m) to a strictly convex polygon; >0 inside."""
     pt = _as_float64(point_xy, "point_xy")
     if pt.shape != (2,):
@@ -123,8 +126,8 @@ def signed_distance_to_convex_polygon(point_xy: np.ndarray, polygon_xy: np.ndarr
 
 
 def assert_cop_in_support_polygon(
-    wrench: np.ndarray,
-    polygon_xy: np.ndarray,
+    wrench: FloatArray,
+    polygon_xy: FloatArray,
     *,
     min_fz_n: float = 1e-6,
     tol_m: float = 1e-9,
@@ -145,8 +148,8 @@ def assert_cop_in_support_polygon(
 
 
 def assert_grf_trajectory_valid(
-    wrenches: np.ndarray,
-    polygon_xy: np.ndarray,
+    wrenches: FloatArray,
+    polygon_xy: FloatArray,
     *,
     min_fz_n: float = 1e-6,
     tol_m: float = 1e-9,
