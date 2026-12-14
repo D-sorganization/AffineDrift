@@ -29,6 +29,7 @@ COMPANION_FIGURES = (
     "fig_ztcf_golf_comparison.png",
 )
 
+GRAVITY_M_S2 = 9.81  # standard gravitational acceleration, m/s^2
 # data/agent/symbol_registry.json rule gravity-g: bare g is reserved for g(q).
 SCALAR_GRAVITY = re.compile(r"(?<![A-Za-z_\\])g\s*=\s*9\.8(?:1|0665)?")
 
@@ -102,7 +103,9 @@ def test_companion_states_scalar_gravity_as_g0() -> None:
         if SCALAR_GRAVITY.search(line)
     ]
     assert not offenders, f"bare g used for scalar gravitational acceleration: {offenders}"
-    assert "g_0 = 9.81" in text, "the scalar gravitational acceleration must appear as g_0"
+    assert (
+        f"g_0 = {GRAVITY_M_S2}" in text
+    ), "the scalar gravitational acceleration must appear as g_0"
 
 
 @pytest.mark.content_lint
