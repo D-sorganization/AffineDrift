@@ -314,6 +314,20 @@ The family collapses only at the boundary: when one foot is unloaded its entire 
 The bounds also factor.
 Foot inequalities involve only $\lambda_L$ and grip limits only $\lambda_U$, so the feasible set is a product of a lower and an upper set, and the decoupling survives.
 
+#### Executable CoP and Vertical GRF Bounds {#sec-grf-cop-bounds}
+
+The foot inequalities above are enforced by `src/affinedrift/grf/cop_bounds.py` (#5968).
+Unilateral contact requires $F_z \ge F_{z,\min} > 0$, so adhesive $F_z < 0$ and singular $F_z = 0$ are rejected.
+In a right-handed Z-up frame at the ground plane $z = 0$, a wrench $\mathbf{w} = [F_x, F_y, F_z, M_x, M_y, M_z]^T$ projects to
+
+$$
+p_x = -\frac{M_y}{F_z}, \qquad p_y = \frac{M_x}{F_z}.
+$$
+
+`assert_cop_in_support_polygon` requires $\mathbf{p}_{\mathrm{CoP}}$ inside the convex support polygon $\mathcal{P}$, measured by the signed metric edge distance in meters.
+`assert_grf_trajectory_valid` applies the same fail-closed gate to every frame of a $(T, 6)$ wrench trajectory.
+Non-finite inputs, degenerate or non-convex polygons, and $F_z$ at or below threshold raise structured `GRFContractError` subclasses rather than returning a margin.
+
 ### How GRF Helps the Upper Body Indirectly
 
 Every solution is a particular solution plus a null vector.
