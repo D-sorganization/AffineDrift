@@ -280,7 +280,11 @@ If a proximal motion is externally prescribed, its driving actuator can supply
 energy to the modeled subsystem. For a moving constraint, the reduced subsystem
 reaction power need not vanish. Muscle work, tissue energy storage, dissipation,
 gravity and external contact power must be included in the appropriate system
-boundary. A large transmitted torque alone measures none of those efficiencies.
+boundary. Measured work-and-power accounting of the swing inherits the same
+bookkeeping requirement: its numbers depend on which segments, gravitational
+terms and external contacts the declared system includes
+[Nesbit and Serrano, 2005](https://www.jssm.org/hfabst.php?id=jssm-04-520.xml).
+A large transmitted torque alone measures none of those efficiencies.
 
 ### Inertia, Wrench Transport and a Moving Wrist
 
@@ -577,8 +581,14 @@ passive forces, external loads, contact mode and compatible initial conditions.
 Supply the recovered actuator inputs at their correct ports and allow reactions
 to be solved again. Remove prescribed-motion drivers that would otherwise
 overconstrain the replay. Compare motion, actuator work, joint loads and
-constraint residuals under tighter solver tolerances. The distinction is
-developed further in the [inverse-dynamics article](inverse-dynamics.html).
+constraint residuals under tighter solver tolerances. Report the dimension of
+the model and of the measurement separately: a three-dimensional
+forward-dynamics model of the swing
+[MacKenzie and Sprigings, 2009](https://doi.org/10.1007/s12283-009-0020-9)
+does not by itself validate a three-dimensional observation process, and
+agreement with a lower-dimensional measurement remains bounded evidence. The
+distinction is developed further in the
+[inverse-dynamics article](inverse-dynamics.html).
 
 ### Physical Demonstration of Constraint Torque Generation
 

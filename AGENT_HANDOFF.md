@@ -25,6 +25,11 @@
 - `data/companion/upstream_pinned_links.json` also scans `repositories/`, the last reader surface that carried pinned links unverified. A regression test asserts that every Markdown/Quarto source containing a pinned UpstreamDrift link is inside the scan contract.
 - Follow-up: `tree` links are structurally checked but not existence-checked, because `raw.githubusercontent.com` only serves files.
 
+## Wrist Universal-Joint Primary Citations
+
+- `articles/wrist-universal-joint.qmd` now cites both remaining annotated-bibliography sources at their points of use: MacKenzie and Sprigings (2009) in the forward/inverse-dynamics distinction (model dimension is not measurement dimension), and Nesbit and Serrano (2005) for work-and-power system-boundary bookkeeping. The claim-audit evidence digests for the article were regenerated with `python -m scripts.regenerate_claim_audit_evidence`.
+- The two governed critiques on this route (`crit-hard-constraint-fallacy`, `crit-validation-dimensionality-gap`) remain open; closing them needs task-specific empirical evidence and protected adjudication, not an algebraic repair.
+
 ## Other Current Boundaries
 
 - The accepted final technical-review evidence for epic #4009 is in `docs/development/technical-review/final-delivery/closing-review.md` and its public receipt. This handoff does not renew those acceptance claims.
