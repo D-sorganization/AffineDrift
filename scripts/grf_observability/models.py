@@ -59,6 +59,31 @@ class ContactCount:
 
 
 @dataclass(frozen=True)
+class GripCount:
+    """Rank account for a two-hand grip model; ``internal_nullity`` is the
+    hand-to-hand family the net club wrench leaves unknown."""
+
+    frame: str
+    model: str
+    lead_components: int
+    trail_components: int
+    net_rank: int
+    internal_nullity: int
+
+
+@dataclass(frozen=True)
+class RankDeficientSplit:
+    """Torque-family dimensions when the grip closure drops Jacobian rows."""
+
+    kept_rows: tuple[int, ...]
+    lower_family: int
+    upper_family: int
+    intersection: int
+    combined_nullity: int
+    spans_combined_nullity: bool
+
+
+@dataclass(frozen=True)
 class ClosureProblem:
     """One perturbed one-foot inference, with the closure residual it absorbs."""
 

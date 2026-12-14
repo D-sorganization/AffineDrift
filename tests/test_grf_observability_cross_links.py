@@ -16,7 +16,9 @@ import pytest
 from scripts.grf_observability import (
     contact_table,
     decoupling_report,
+    grip_table,
     nullspace_table,
+    published_closure_families,
     write_artifacts,
 )
 
@@ -27,8 +29,8 @@ ARTIFACT_DIR = REPO_ROOT / "docs" / "development" / "grf-observability"
 BLOB = "https://github.com/D-sorganization/AffineDrift/blob/main/"
 ANCHOR = re.compile(r"@((?:sec|eq|tbl)-[\w-]+)")
 DEFINITION = re.compile(r"\{#((?:sec|eq|tbl)-[\w-]+)\}")
-LINKED_MODULES = ("contacts.py", "counts.py", "decoupling.py", "leak.py", "schematic.py")
-CITING_MODULES = ("contacts.py", "counts.py", "decoupling.py", "leak.py")
+LINKED_MODULES = ("contacts.py", "counts.py", "decoupling.py", "grip.py", "leak.py", "schematic.py")
+CITING_MODULES = ("contacts.py", "counts.py", "decoupling.py", "grip.py", "leak.py")
 ARTIFACTS = ("nullspace-counts.json", "plate-schematic.svg")
 # Article headline-table row label -> verification configuration.
 HEADLINE_ROWS = {
@@ -112,6 +114,18 @@ def test_foot_model_rows_match_the_module_table(article: str, label: str) -> Non
     assert int(cells[1]) == row.lead_components + row.trail_components
     assert int(cells[2]) == row.balance_rank
     assert int(cells[3]) == row.nullity
+
+
+def test_article_names_the_grip_ladder_and_families_built_by_the_module(article: str) -> None:
+    assert published_closure_families() == {"weld": 6, "shaft_free": 5, "ball": 3}
+    assert [(r.frame, r.model, r.internal_nullity) for r in grip_table()] == [
+        ("3d", "full_wrench", 6),
+        ("3d", "one_point", 1),
+        ("planar", "full_wrench", 3),
+        ("planar", "one_point", 1),
+    ]
+    assert "internal families of 6 and 1 in space and 3 and 1 in the plane" in article
+    assert "6 (weld), 5 (shaft-free twist) then 3 (ball)" in article
 
 
 def test_committed_artifacts_match_the_generator(tmp_path: Path) -> None:
