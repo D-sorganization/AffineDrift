@@ -5,7 +5,7 @@
  *   #cfcp-status[role=status]        fail-closed state, `data-state` closed|open|error
  *   #cfcp-provenance                bundle identity, only after a valid payload
  *   #cfcp-rows (tbody)              one row per paired comparison
- *   #cfcp-payload                   `<script type="application/json">` explorer payload
+ *   #cfcp-payload                   script[type="application/json"] explorer payload
  *
  * Every displayed number comes from the payload built by
  * src/tools/build_cf_cp_explorer_payload.py; labels come from the shared
