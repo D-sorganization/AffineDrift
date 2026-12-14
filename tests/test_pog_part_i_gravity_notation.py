@@ -71,9 +71,9 @@ def test_ch03_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     assert SCALAR_GRAVITY.search(text) is None
     for expression in (
         rf"g_0={GRAVITY_M_S2}",
-        r"M_1 g_0 h_1",
-        r"M_2 g_0 h_2",
-        r"M_2 g_0 L_{2,\text{cm}}",
+        r"m_1 g_0 h_1",
+        r"m_2 g_0 h_2",
+        r"m_2 g_0 r_2",
         r"\bm K_g=g_0\begin{bmatrix}",
         r"15.085444954 $g_0$",
     ):
