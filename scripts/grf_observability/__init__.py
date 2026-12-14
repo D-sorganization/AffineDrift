@@ -28,6 +28,7 @@ from scripts.grf_observability.grip import (
     grip_table,
     hand_squeeze_is_along_line,
     published_closure_families,
+    stacked_grip_map,
 )
 from scripts.grf_observability.leak import (
     closure_problem,

@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import sympy as sp
 
+import scripts.grf_observability as grf_package
 from scripts.grf_observability import (
     GRIP_MODELS,
     RESTRICTIONS,
@@ -150,6 +151,11 @@ def test_rank_deficient_grip_splits_keep_the_loops_disjoint() -> None:
     assert rank_deficient_split((0, 1)).spans_combined_nullity is True
     assert rank_deficient_split((0,)).spans_combined_nullity is False
     assert rank_deficient_split((0,)).combined_nullity == 3
+
+
+def test_every_published_export_resolves() -> None:
+    missing = [name for name in grf_package.__all__ if not hasattr(grf_package, name)]
+    assert missing == []
 
 
 @pytest.mark.parametrize(
