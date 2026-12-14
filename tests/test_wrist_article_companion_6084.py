@@ -29,6 +29,9 @@ COMPANION_FIGURES = (
     "fig_ztcf_golf_comparison.png",
 )
 
+# data/agent/symbol_registry.json rule gravity-g: bare g is reserved for g(q).
+SCALAR_GRAVITY = re.compile(r"(?<![A-Za-z_\\])g\s*=\s*9\.8(?:1|0665)?")
+
 
 def _article_text() -> str:
     return ARTICLE.read_text(encoding="utf-8")
@@ -87,6 +90,19 @@ def test_ztcf_regime_bounds_subsection_present() -> None:
     assert "projected grip moment" in companion
     assert "model sensitivity" in companion, "ZTCF numbers must be framed as regime bounds"
     assert "(zero-torque-counterfactual.html)" in companion
+
+
+@pytest.mark.content_lint
+def test_companion_states_scalar_gravity_as_g0() -> None:
+    """NOTATION.md reserves bare g for g(q), so the sweep parameter is g_0."""
+    text = _article_text()
+    offenders = [
+        f"line {index}: {line.strip()}"
+        for index, line in enumerate(text.splitlines(), start=1)
+        if SCALAR_GRAVITY.search(line)
+    ]
+    assert not offenders, f"bare g used for scalar gravitational acceleration: {offenders}"
+    assert "g_0 = 9.81" in text, "the scalar gravitational acceleration must appear as g_0"
 
 
 @pytest.mark.content_lint
