@@ -52,6 +52,48 @@ can also influence the task later through the dynamics.
 Publication dates follow the cited journal records. No numerical example in
 the wrist article is presented as a measured result from an abstract-only review.
 
+### Numerical Companion and Axis-Qualification Sources (#6084)
+
+- Nesbit (2005), [_A Three Dimensional Kinematic and Kinetic Study of the Golf
+  Swing_](https://pubmed.ncbi.nlm.nih.gov/24627665/), _Journal of Sports Science
+  and Medicine_ 4(4), 499–519; PMID 24627665, PMCID PMC3899667, no Crossref DOI.
+  Supports: the fifteen-segment model actuates each wrist with two DOFs. Boundary:
+  those DOFs are bending plus yawing, not anatomical flexion–extension and
+  radial–ulnar deviation; computed loads, not in-vivo measurements. The PMID
+  24453479 seen in an earlier drafting prompt belongs to an unrelated 2014
+  acromegaly paper and must not be used. Do not conflate this paper with the
+  companion Nesbit and Serrano (2005) work/power analysis (pp. 520–533).
+- Sweeney, Mills, Mankad, Elliott and Alderson (2012), [_Wrist kinematics during
+  the golf drive from a bilaterally anatomical
+  perspective_](https://ojs.ub.uni-konstanz.de/cpa/article/view/5195/4770),
+  _Proceedings of the 30th Annual Conference of Biomechanics in Sports (ISBS 2012)_, Melbourne, pp. 92–95; no Crossref DOI; proceedings editors and ISBN
+  unverified. Supports: both flexion and ulnar deviation occur at both wrists
+  during the downswing of skilled golfers. Boundary: the paper states eight
+  participants in its abstract and ten in its methods, so no unqualified cohort
+  size is cited. The 2013 _Sports Biomechanics_ paper by Sweeney et al.
+  (DOI 10.1080/14763141.2013.772225, without Mankad) is about club-head
+  kinematics and early ball flight, **not** wrist kinematics, and is not cited
+  for the two-axis claim.
+- Sommer and Miller (1980), [_A technique for kinematic modeling of anatomical
+  joints_](https://pubmed.ncbi.nlm.nih.gov/6965194/), _Journal of Biomechanical
+  Engineering_ 102(4), 311–317; DOI 10.1115/1.3138228. Supports: a universal
+  joint with skewed, offset axes fits in-vivo right-wrist data (n = 5) better
+  than an ideal intersecting orthogonal joint. Boundary: qualifies the ideal
+  pin geometry as a mechanical teaching idealization, not an anatomical
+  identification; equation locators unverified.
+- Andrews and Youm (1979), [_A biomechanical investigation of wrist
+  kinematics_](https://pubmed.ncbi.nlm.nih.gov/762184/), _Journal of
+  Biomechanics_ 12(1), 83–93; DOI 10.1016/0021-9290(79)90012-5. Supports: two
+  primary rotational wrist DOFs with axial rotation occurring at the forearm
+  radioulnar joints. Boundary: not used for golf torque magnitudes or face
+  control.
+- Marsden and Ratiu, _Introduction to Mechanics and Symmetry_ (2nd ed., 1999),
+  Magnus, _Kreisel_ (1971), and Hannay (1985, DOI 10.1088/0305-4470/18/2/011)
+  are cited in the numerical companion by title and year only, without
+  page-level locators. Hannay's adiabatic angle-variable holonomy is named
+  solely to be excluded: the unforced pendulum executes no adiabatic parameter
+  cycle, so no geometric-phase claim is made.
+
 ### Reading Sequence
 
 1. Define independent joint coordinates and allowed relative velocities. Two
