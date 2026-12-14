@@ -278,7 +278,7 @@ $$ {#eq-grf_null_split}
 
 *Line 2.* The lower solutions have $\delta\tau$ supported on leg joints and the upper solutions on arm joints; the two sets of coordinates share no element, so the subspaces meet only at zero and their dimensions add. $\blacksquare$
 
-[`decoupling.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/decoupling.py) checks both lines symbolically and carries a shared-column counterexample in which the direct sum fails.
+[`decoupling.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/decoupling.py) checks both lines symbolically and carries a shared-column counterexample in which the direct sum fails. [`lower_loop.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/lower_loop.py) checks the same split on the articulated model, where rational revolute chains make @eq-grf_loop_dimension exact for every joint count and every null vector leaves the trunk torques unchanged.
 
 The trunk torque is the same in every solution.
 The trunk is the determinate bridge between two indeterminate loops.
@@ -343,7 +343,7 @@ The following change the structure, not just the numbers:
 
 On evidence, table by table:
 
-- @tbl-grf-headline, lower-loop columns: re-derived exactly by [`counts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/counts.py) in `scripts/grf_observability` (#5972), a sympy model with $\lambda$-only selectors and no leg joints, which writes [`nullspace-counts.json`](https://github.com/D-sorganization/AffineDrift/blob/main/docs/development/grf-observability/nullspace-counts.json). The articulated-leg entries follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and have had a generic-rank numerical check only; the governed golden test that imports the UpstreamDrift modules directly is a separate work item of this epic and has not yet been run.
+- @tbl-grf-headline, lower-loop columns: re-derived exactly by [`counts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/counts.py) in `scripts/grf_observability` (#5972), a sympy model with $\lambda$-only selectors and no leg joints, which writes [`nullspace-counts.json`](https://github.com/D-sorganization/AffineDrift/blob/main/docs/development/grf-observability/nullspace-counts.json). The articulated-leg entries follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and had only a generic-rank numerical check until [`lower_loop.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/lower_loop.py) re-derived the articulated family exactly at rational joint axes; the governed golden test that imports the UpstreamDrift modules directly remains a separate work item of this epic and has not yet been run.
 - @tbl-grf-fixture and the grip restriction counts: obtained by running the linked UpstreamDrift modules at the pinned commit.
 - @tbl-grf-foot-models: the contact-wrench ranks are re-derived exactly by [`contacts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/contacts.py), which builds each foot's point-force or full-wrench space and computes $c_1+c_2-r_b$ in space and in the plane. The articulated-leg consequence that turns these contact unknowns into leg torques still rests on the generic-rank check, pending the same golden test.
 
