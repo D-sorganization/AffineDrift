@@ -125,7 +125,10 @@
         "generator": { "type": "string", "minLength": 1 },
         "generated_at": { "type": "string", "minLength": 1 },
         "issue": { "type": "string", "pattern": "^#[0-9]+$" },
-        "upstreamdrift_revision": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "upstreamdrift_revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
         "command": { "type": "string", "minLength": 1 }
       }
     }
