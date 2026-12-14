@@ -80,6 +80,39 @@ def test_check_mode_passes_when_manifest_is_current(monkeypatch) -> None:
     assert render(check_only=True) == 0
 
 
+def test_manifest_picks_the_schema_matching_the_declared_versions(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """With several schemas published, report the one the fixtures declare."""
+    import scripts.generate_dataset_explorer_manifest as module
+
+    family_dir = tmp_path / "data" / "ztcf"
+    family_dir.mkdir(parents=True)
+    (family_dir / "fixture.json").write_text(
+        json.dumps({"schema_version": "affinedrift.ztcf-intervention/v1"}), encoding="utf-8"
+    )
+    (family_dir / "a_intervention_v1.schema.json").write_text(
+        json.dumps(
+            {"properties": {"schema_version": {"const": "affinedrift.ztcf-intervention/v1"}}}
+        ),
+        encoding="utf-8",
+    )
+    (family_dir / "b_bundle_v2.schema.json").write_text(
+        json.dumps(
+            {"properties": {"schema_version": {"const": "affinedrift.counterfactual-bundle/v2"}}}
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        module, "FAMILIES", (("ztcf", "data/ztcf", "ZTCF Counterfactual Fixtures"),)
+    )
+
+    manifest = module.build_manifest()
+
+    assert manifest["families"][0]["schema_path"] == "data/ztcf/a_intervention_v1.schema.json"
+
+
 @pytest.mark.parametrize(
     "family_id,expected_min_count",
     [

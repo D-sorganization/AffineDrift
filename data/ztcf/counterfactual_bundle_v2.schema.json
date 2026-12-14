@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affinedrift.com/data/ztcf/counterfactual_bundle_v2.schema.json",
+  "title": "AffineDrift Counterfactual Bundle v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_kind",
+    "contact_convention",
+    "operator_signatures",
+    "additive_stacking_allowed",
+    "switch_time_s",
+    "initial_preload_J",
+    "provenance",
+    "t",
+    "q",
+    "v",
+    "a_total",
+    "a_zv_full",
+    "ledger_components",
+    "E_mech",
+    "E_dot",
+    "P_joint",
+    "P_diss",
+    "P_ext",
+    "u_ref",
+    "u_rollout",
+    "x_ref_0",
+    "x_rollout_0",
+    "lossless"
+  ],
+  "properties": {
+    "schema_version": { "const": "affinedrift.counterfactual-bundle/v2" },
+    "source_kind": { "enum": ["teaching", "upstreamdrift"] },
+    "contact_convention": { "enum": ["frozen_reaction", "resolved_contact"] },
+    "operator_signatures": { "$ref": "#/$defs/operator_signatures" },
+    "additive_stacking_allowed": { "const": false },
+    "switch_time_s": { "type": "number", "minimum": 0 },
+    "initial_preload_J": { "type": "number", "minimum": 0 },
+    "provenance": { "$ref": "#/$defs/provenance" },
+    "t": { "type": "array", "minItems": 2, "items": { "type": "number" } },
+    "q": { "$ref": "#/$defs/number_matrix" },
+    "v": { "$ref": "#/$defs/number_matrix" },
+    "a_total": { "$ref": "#/$defs/number_matrix" },
+    "a_zv_full": { "$ref": "#/$defs/number_matrix" },
+    "ledger_components": { "$ref": "#/$defs/ledger_components" },
+    "E_mech": { "$ref": "#/$defs/number_vector" },
+    "E_dot": { "$ref": "#/$defs/number_vector" },
+    "P_joint": { "$ref": "#/$defs/number_vector" },
+    "P_diss": { "$ref": "#/$defs/number_vector" },
+    "P_ext": { "$ref": "#/$defs/number_vector" },
+    "u_ref": { "$ref": "#/$defs/number_matrix" },
+    "u_rollout": { "$ref": "#/$defs/number_matrix" },
+    "x_ref_0": { "$ref": "#/$defs/number_vector" },
+    "x_rollout_0": { "$ref": "#/$defs/number_vector" },
+    "lossless": { "type": "boolean" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "source_kind": { "const": "upstreamdrift" } },
+        "required": ["source_kind"]
+      },
+      "then": {
+        "properties": {
+          "provenance": { "required": ["upstreamdrift_revision", "command"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "source_kind": { "const": "teaching" } },
+        "required": ["source_kind"]
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "properties": {
+              "upstreamdrift_revision": { "not": {} },
+              "command": { "not": {} }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "number_vector": {
+      "type": "array",
+      "items": { "type": "number" }
+    },
+    "number_matrix": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "$ref": "#/$defs/number_vector" }
+    },
+    "operator_signatures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ztcf", "zvcf", "zvbl", "zvcp"],
+      "properties": {
+        "ztcf": { "const": "ztcf/1" },
+        "zvcf": { "const": "zvcf/2" },
+        "zvbl": { "const": "zvbl/1" },
+        "zvcp": { "const": "zvcp/1" }
+      }
+    },
+    "ledger_components": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ztcf", "zvcf", "zvbl", "zvcp"],
+      "properties": {
+        "ztcf": { "$ref": "#/$defs/number_matrix" },
+        "zvcf": { "$ref": "#/$defs/number_matrix" },
+        "zvbl": { "$ref": "#/$defs/number_matrix" },
+        "zvcp": { "$ref": "#/$defs/number_matrix" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generator", "generated_at", "issue"],
+      "properties": {
+        "generator": { "type": "string", "minLength": 1 },
+        "generated_at": { "type": "string", "minLength": 1 },
+        "issue": { "type": "string", "pattern": "^#[0-9]+$" },
+        "upstreamdrift_revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "command": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

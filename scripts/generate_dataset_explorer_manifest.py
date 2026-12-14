@@ -37,21 +37,46 @@ FAMILIES: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def _schema_path_for(fixture: Path, family_dir: Path) -> str | None:
-    """Return the repo-relative schema path for ``fixture`` if one is published.
+def _declared_schema_versions(family_dir: Path) -> set[str]:
+    """Return the schema versions declared by the fixtures in ``family_dir``."""
+    versions: set[str] = set()
+    for fixture in sorted(family_dir.glob("*.json")):
+        if fixture.name.endswith(".schema.json"):
+            continue
+        declared = json.loads(fixture.read_text(encoding="utf-8")).get("schema_version")
+        if isinstance(declared, str):
+            versions.add(declared)
+    return versions
+
+
+def _schema_version_const(schema: Path) -> str | None:
+    """Return the ``schema_version`` const a schema file validates, if declared."""
+    properties = json.loads(schema.read_text(encoding="utf-8")).get("properties", {})
+    const = properties.get("schema_version", {}).get("const")
+    return const if isinstance(const, str) else None
+
+
+def _schema_path_for(family_dir: Path) -> str | None:
+    """Return the repo-relative schema path for ``family_dir`` if unambiguous.
 
     A schema is only reported when a ``*.schema.json`` file actually exists in
     the same family directory; a fixture's ``schema_version`` field is a claim,
-    not proof that a schema was published.
+    not proof that a schema was published. When several schemas are published,
+    the one validating the version the fixtures declare is reported; with no
+    unique match the explorer must not guess.
     """
     candidates = sorted(family_dir.glob("*.schema.json"))
     if not candidates:
         return None
-    # A family directory may host more than one schema in the future; a single
-    # schema file today is unambiguous, so only report it when unambiguous.
-    if len(candidates) != 1:
+    if len(candidates) == 1:
+        return candidates[0].relative_to(ROOT).as_posix()
+    declared = _declared_schema_versions(family_dir)
+    matching = [
+        candidate for candidate in candidates if _schema_version_const(candidate) in declared
+    ]
+    if len(matching) != 1:
         return None
-    return candidates[0].relative_to(ROOT).as_posix()
+    return matching[0].relative_to(ROOT).as_posix()
 
 
 def build_manifest() -> dict[str, Any]:
@@ -61,7 +86,7 @@ def build_manifest() -> dict[str, Any]:
         family_dir = ROOT / family_rel_dir
         if not family_dir.is_dir():
             raise FileNotFoundError(f"dataset family directory missing: {family_rel_dir}")
-        schema_path = _schema_path_for(family_dir, family_dir)
+        schema_path = _schema_path_for(family_dir)
         fixtures = []
         for fixture in sorted(family_dir.glob("*.json")):
             if fixture.name.endswith(".schema.json"):
