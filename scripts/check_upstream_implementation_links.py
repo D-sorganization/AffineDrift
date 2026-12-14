@@ -15,6 +15,7 @@ from src.tools.upstream_implementation_bridge import (
     load_ledger,
     verify_document,
     verify_remote_paths,
+    verify_unregistered_includes,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     findings = verify_document(document, args.root)
+    findings.extend(verify_unregistered_includes(document, args.root))
     if not args.skip_remote:
         findings.extend(verify_remote_paths(document))
     if findings:
