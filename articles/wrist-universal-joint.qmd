@@ -4,7 +4,7 @@ description: "Derive how wrist constraints, grip geometry, inertia, actuation an
 author: "Dieter Olson"
 date: "2025-11-28"
 date-source: "initial-publication-record"
-date-modified: "2026-09-08"
+date-modified: "2026-12-13"
 css:
   - ../styles.css
   - ../css/search-metrics.css
@@ -101,6 +101,19 @@ axes in a six-cadaver-wrist study; their separate in-vivo study examined carpal
 kinematics during dart-throwing motions. Neither study validates the present
 golf model. [Crisco et al., 2011](https://pubmed.ncbi.nlm.nih.gov/21248214/),
 [Crisco et al., 2005](https://pubmed.ncbi.nlm.nih.gov/16322624/).
+
+The two-axis joint used here is a **kinematic reduction** of the carpal
+ensemble, not an identified anatomical hinge. Measured wrist axes are migrating
+during motion and are slightly skew and non-intersecting rather than fixed,
+perpendicular and concurrent: a universal-joint fit with skewed offset axes
+matches in-vivo right-wrist data better than an ideal Hooke joint
+[Sommer and Miller, 1980](https://pubmed.ncbi.nlm.nih.gov/6965194/), and two
+primary rotational DOFs with negligible radiocarpal axial rotation are a
+long-standing measurement
+[Andrews and Youm, 1979](https://pubmed.ncbi.nlm.nih.gov/762184/). The
+dart-thrower's arc — radial extension to ulnar flexion, roughly 30–45° off the
+sagittal plane — is the same two-DOF mechanism with its pin axes rotated in the
+frame; it refutes naive axis identification, not the reduction.
 
 []{#note-on-3d-validation-scope}
 []{#limitations-of-the-analysis}
@@ -603,6 +616,252 @@ but it does not isolate a passive constraint torque. Voluntary co-activation,
 forearm action, external restraint and tissue deformation are all involved.
 The sensation is not an identification experiment or evidence that muscular
 effort about another axis is absent.
+
+[]{#sec-zero-work-joint-torque}
+
+### Can a Zero-Work Joint Torque Turn the Swing Plane?
+
+::: {.callout-note}
+## Maturity & Scope: Experimental Numerical Companion
+
+This subsection is a **numerical companion to the instrumented jig** described
+above, not a physical demonstration or a claim about human wrist anatomy. No
+six-component load cell data are reported here; all results come from converged
+rigid-body integrations of an ideal two-axis universal-joint pendulum against a
+singularity-free three-axis spherical/gimbal control. The evidence sits at the
+`manufactured-fixture` rung. Anatomical golf claims remain gated by
+[`crit-hard-constraint-fallacy`](../critiques/hard_constraint_fallacy.html).
+:::
+
+**Thesis.** An ideal universal joint ($\mathbf{a}\cdot\mathbf{b}=0$) transmits a
+zero-work Lagrange-multiplier reaction torque
+$\boldsymbol{\tau}_c = \lambda\,\mathbf{n}_c$
+($\mathbf{n}_c = \mathbf{a}\times\mathbf{b}$,
+$\mathbf{n}_c^T\boldsymbol{\omega}=0$) required to maintain its holonomic
+orientation constraint along the motion. Whenever the rod carries nonzero axial
+inertia $I_3/I_1 > 0$ or an off-axis center of mass, the vertical component
+$\tau_{c,Z} = \lambda\cos\phi$ breaks azimuthal symmetry and redirects vertical
+angular momentum $L_Z$, so the swing plane precesses relative to a free
+three-axis gimbal. The defensible structural claim is
+zero work, not control-independence: $\lambda$ remains state- and
+actuator-input-dependent, as the $\lambda = u/4$ counterexample in the
+theoretical formulation above already shows.
+
+#### Glossary and Kinematics Clarifications
+
+To keep the mechanism distinct from both a Cardan driveshaft and an
+unconstrained ball joint, we fix the following terms:
+
+- **Three-DOF Cardan suspension (gimbal) vs. two-DOF Cardan (universal) joint.**
+  A Cardan suspension (Magnus, *Kreisel*, 1971) uses three gimbal rings so the
+  supported body rotates freely in $SO(3)$ with zero joint reaction torque
+  ($\tau_{c,Z} = 0$, $L_Z$ conserved). A universal joint removes one rotational
+  degree of freedom via the holonomic pin orthogonality constraint
+  $\mathbf{a}\cdot\mathbf{b} = \mathbf{e}_x^T R\,\mathbf{e}_y = 0$.
+- **Moving blocked axis $\mathbf{n}_c = \mathbf{a}\times\mathbf{b}$.** Saying
+  the universal joint "blocks spin about the rod's own axis" is exact only at
+  $\psi = 0$. With $R = R_x(\phi)R_y(\psi)$, $\mathbf{a} = \hat{X}$ and
+  $\mathbf{b} = R_x(\phi)\hat{y}$, the blocked axis is
+  $\mathbf{n}_c = (0, -\sin\phi, \cos\phi)^T$ in the world frame and
+  ${}^H\mathbf{n}_c = (-\sin\psi, 0, \cos\psi)^T$ in the body frame, while the
+  allowed kinematics force an axial spin
+  $\omega_{\text{body},z} = \dot\phi\sin\psi$.
+- **Zero-work reaction vs. "torque created by motion."** Following
+  Lagrange–d'Alembert constrained dynamics with symmetry breaking (Marsden and
+  Ratiu, *Introduction to Mechanics and Symmetry*, 2nd ed., 1999),
+  $\boldsymbol{\tau}_c = \lambda\,\mathbf{n}_c$ is the constraint reaction
+  required to keep $\mathbf{a}\cdot\mathbf{b}=0$ satisfied along the trajectory.
+  Because $\mathbf{n}_c^T\boldsymbol{\omega} = 0$, it does zero mechanical work
+  ($\boldsymbol{\tau}_c\cdot\boldsymbol{\omega} = 0$). Yet because
+  $\mathbf{n}_c$ is not vertical ($\tau_{c,Z} = \lambda\cos\phi$), it changes
+  $L_Z$ according to
+  $\Delta L_Z(t) = \int_0^t \lambda(s)\cos\phi(s)\,ds$.
+- **No Hannay-angle / geometric-phase framing.** Hannay (1985) treats slow
+  adiabatic parameter cycles; an unforced pendulum swinging under gravity
+  executes no adiabatic parameter cycle, so geometric-phase terminology is
+  explicitly dropped.
+
+![Universal-joint moving triad $(\mathbf{a}, \mathbf{b}, \mathbf{n}_c)$ and
+deflected rod $\hat{d}$ at $\phi = 35^\circ$, $\psi = 28^\circ$.](../content/wrist-as-universal-joint/fig_pin_triad.png){fig-alt="3D diagram of the universal-joint moving triad showing fixed outer pin a along X, inner pin b rotated by phi, blocked axis n_c perpendicular to both, and the deflected rod."}
+
+#### Pre-Registered Benchmark and Kill Condition (Passed)
+
+Before running the parameter sweeps, we pre-registered a falsification test
+against a singularity-free control (reduced $S^2$ spherical pendulum at
+$I_3 = 0$; unit-quaternion $SO(3)$ rigid body for $I_3 > 0$ or off-axis mass,
+avoiding Euler gimbal lock):
+
+1. **Slender-rod limit ($I_3 = 0$, on-axis CoM):** Both models share the same
+   Lagrangian on $S^2$ and must agree to numerical tolerance. If tip separation
+   survived at $I_3 = 0$, the divergence would be retracted as a setup or
+   integrator artifact (**KILL**).
+2. **Convergence under tolerance refinement:** At finite
+   $I_3/I_1 = 0.1$, tip separation over $T = 60\text{ s}$ must converge as
+   `DOP853` tolerances tighten across three levels (`L1_coarse`:
+   `rtol=1e-6, atol=1e-9`; `L2_medium`: `1e-8, 1e-11`; `L3_fine`:
+   `1e-10, 1e-13`).
+
+**Result: PASS.** Over $T = 60\text{ s}$ ($L = 1.0\text{ m}$,
+$m = 0.35\text{ kg}$, $g_0 = 9.81\text{ m/s}^2$,
+$I_1 = \frac{1}{3}mL^2 = 0.116667\text{ kg}\cdot\text{m}^2$), the $I_3 = 0$
+control converged to `3.150e-09 m` (`aligned_rest`), `3.933e-08 m`
+(`oblique_rest`) and `7.189e-09 m` (`oblique_spin`) max 3D tip separation
+(`L3_fine`, well below the `1.0e-06 m` kill threshold). At $I_3/I_1 = 0.1$
+(`oblique_rest`), max tip separation converged to `1.421176 m` (`L1`),
+`1.421217 m` (`L2`) and `1.421217 m` (`L3`), with `|L3 - L2| = 2.120e-07 m`
+(below `1.0e-05 m`). The forced-spin identity
+$\omega_{\text{body},z} = \dot\phi\sin\psi$ and the slender-rod limit are
+derivations without independent published sourcing in exactly this form; the
+agreement above is the project's own numerical corroboration, not external
+validation.
+
+#### Converged Scaling Laws ($T = 60\text{ s}$)
+
+In the small-inertia-ratio regime
+($10^{-4} \le I_3/I_1 \le 10^{-2}$), tip separation, peak reaction torque
+$\max\lvert\lambda\rvert$ and vertical angular-momentum exchange
+$\max\lvert\Delta L_Z\rvert$ all scale **linearly** with $I_3/I_1$ before
+saturating at $O(1\text{ m})$ separation for $I_3/I_1 \ge 0.1$. Introducing an
+off-axis clubhead mass ($m_s = 0.15\text{ kg}$, $m_h = 0.20\text{ kg}$ at
+perpendicular offset $d_\perp$ from the shaft axis) drives separation even when
+$I_3/I_1$ is small (`0.00052`–`0.00220`), with $\max\lvert\lambda\rvert$
+scaling linearly in $d_\perp$:
+
+| Sweep / Case | Parameter | Max Tip Sep (m) | Max $\lvert\lambda\rvert$ (N·m) | Max $\lvert\Delta L_Z\rvert$ (N·m·s) |
+| :--- | :---: | :---: | :---: | :---: |
+| `oblique_spin` ($I_3/I_1$) | `0` | `7.19e-09` | `0.0000` | `0.000000` |
+| `oblique_spin` ($I_3/I_1$) | `1e-4` | `0.001548` | `0.0002` | `0.000022` |
+| `oblique_spin` ($I_3/I_1$) | `1e-3` | `0.015462` | `0.0019` | `0.000218` |
+| `oblique_spin` ($I_3/I_1$) | `1e-2` | `0.152865` | `0.0191` | `0.002157` |
+| `oblique_spin` ($I_3/I_1$) | `0.10` | `1.203984` | `0.1675` | `0.019198` |
+| `oblique_rest` ($d_\perp$, mm) | `0` (`I3/I1=2e-4`) | `0.020305` | `0.0003` | `0.000531` |
+| `oblique_rest` ($d_\perp$, mm) | `20` (`I3/I1=5.2e-4`) | `0.132330` | `0.0038` | `0.003348` |
+| `oblique_rest` ($d_\perp$, mm) | `50` (`I3/I1=2.2e-3`) | `0.550845` | `0.0092` | `0.012402` |
+| `oblique_spin` ($d_\perp$, mm) | `20` (`I3/I1=5.2e-4`) | `0.075194` | `0.0041` | `0.001061` |
+| `oblique_spin` ($d_\perp$, mm) | `50` (`I3/I1=2.2e-3`) | `0.195266` | `0.0099` | `0.002754` |
+
+![Scaling of 60-second max 3D tip separation with axial inertia ratio $I_3/I_1$
+(left) and off-axis clubhead offset $d_\perp$ (right).](../content/wrist-as-universal-joint/fig_scaling_laws.png){fig-alt="Two-panel plot showing log-log growth of tip separation with I3/I1 from 1e-4 to 1e-2 for the oblique_rest and oblique_spin cases on the left, and monotonic growth of tip separation with clubhead offset d_perp up to 120 mm on the right."}
+
+![Top-down tip trails, 3D separation, exact $L_Z$ ledger ($\Delta L_Z$ vs.
+$\int_0^t \lambda\cos\phi\,ds$) and $\lambda(t)$ for `oblique_rest` at
+$I_3/I_1 = 0.1$.](../content/wrist-as-universal-joint/fig_dynamics_and_ledger.png){fig-alt="Four-panel diagnostic comparing universal-joint and spherical-pendulum top-down tip trails, 3D tip separation over 60 seconds, the vertical angular-momentum ledger against the integrated lambda cos phi balance, and the constraint reaction torque lambda over the first 20 seconds."}
+
+#### Audit Ledger
+
+- **Matched state & parameters:** Identical
+  $R_0 = R_x(\phi_0)R_y(\psi_0)$,
+  $\boldsymbol{\omega}_{\text{body},0} =
+  (\dot\phi_0\cos\psi_0, \dot\psi_0, \dot\phi_0\sin\psi_0)^T$ (including axial
+  spin), $m = 0.35\text{ kg}$, $L = 1.0\text{ m}$ and
+  $g_0 = 9.81\text{ m/s}^2$ across both branches.
+- **Constraint & kinematic identities (`oblique_spin`, $I_3/I_1 = 0.1$,
+  `L3_fine`):** $\max\lvert\mathbf{a}\cdot\mathbf{b}\rvert = 0.0$,
+  $\max\lvert\mathbf{n}_c\cdot\boldsymbol{\omega}\rvert =
+  4.44\times 10^{-16}\text{ rad/s}$,
+  $\max\lvert\omega_{\text{body},z} - \dot\phi\sin\psi\rvert = 0.0$.
+- **Discriminating $L_Z$ ledger:** The spherical control conserves $L_Z$
+  ($\max\lvert\Delta L_Z\rvert = 5.00\times 10^{-11}\text{ N}\cdot\text{m}\cdot\text{s}$).
+  Universal-joint $\Delta L_Z$ (max `0.0192 N·m·s`) closes against
+  $\int_0^t \lambda\cos\phi\,ds$ to `1.73e-05 N·m·s` on the 10 ms output
+  quadrature grid.
+- **Integrator check ($\Delta E$):** Relative energy drift at `L3_fine` is
+  `2.28e-10` (universal joint) and `7.44e-10` (quaternion control). Energy
+  conservation validates numerical integration only; it does not distinguish
+  the two models, as both are workless.
+- **Singularity margin:** $\min(90^\circ - \max\lvert\psi\rvert) \ge 32.21^\circ$
+  across all sweeps (`34.50°` at $I_3/I_1=0.1$ `oblique_spin`,
+  `44.86°`–`55.00°` in `oblique_rest`), keeping the shaft-direction map well
+  away from $\psi = \pm 90^\circ$.
+
+#### Zero-Torque Counterfactual Regime Bounds
+
+The pendulum above is unforced. To ask what the same DOF reduction does under
+a swing-like drive, both branches of the
+[zero-torque counterfactual protocol](zero-torque-counterfactual.html) were
+re-run in MuJoCo 3.3.4 (`RK4`, Newton solver) over $T = 0.28\text{ s}$: a
+two-hinge universal wrist (`wrist_pin_1` perpendicular to `wrist_pin_2`,
+rotated by a pin-alignment angle $\alpha_{\text{pin}}$ in the forearm YZ plane)
+against a singularity-free ball joint, each with an identical independent
+forearm pronation–supination hinge proximal to the wrist, identical
+`shoulder_motor` drive (45.0 N·m), gravity, passive damping and club inertias,
+and **zeroed applied wrist and pronation torques in both branches**. Two
+outputs are reported: the signed clubface twist angle, and the **projected
+grip moment** $M_{\text{grip},\alpha}$ — the internal wrist wrench shifted
+from the club center of mass to the common wrist site and projected onto the
+declared $\alpha$-axis. It is deliberately *not* called "alpha torque": the
+applied torque about that axis is zero by construction, so any nonzero value
+is a constraint-and-inertia effect, not an actuator input.
+
+Timestep refinement ($\alpha_{\text{pin}} = 22.5^\circ$, $I_3/I_1 = 0.01$,
+$d_\perp = 20\text{ mm}$) moves max $\lvert$face delta$\rvert$ by
+`0.00010 deg` between `dt = 5.0e-4 s` and `dt = 1.25e-4 s`
+(`44.40349` vs. `44.40359 deg`), and the grip-moment delta by `0.0005 N·m`;
+the initial-state match between branches is `9.57e-10 m` / `1.49e-09` in
+rotation. Representative converged rows (`dt = 5e-4 s`):
+
+| $\alpha_{\text{pin}}$ (deg) | $I_3/I_1$ | $d_\perp$ (mm) | Max face delta (deg) | Final face delta (deg) | Max grip-moment delta (N·m) | Singularity margin (deg) |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 0.0 | 0.001 | 20 | 13.807 | +0.806 | 1.375 | 49.31 |
+| 0.0 | 0.010 | 20 | 11.836 | +0.010 | 0.299 | 49.33 |
+| 0.0 | 0.050 | 20 | 26.125 | -9.545 | 13.614 | 40.71 |
+| 0.0 | 0.100 | 20 | 44.689 | -34.535 | 36.906 | 22.04 |
+| 22.5 | 0.001 | 20 | 47.237 | +3.774 | 0.759 | 48.93 |
+| 22.5 | 0.010 | 0 | 51.723 | +16.732 | 0.851 | 48.97 |
+| 22.5 | 0.010 | 20 | 44.403 | +6.242 | 0.758 | 48.96 |
+| 22.5 | 0.010 | 50 | 35.336 | -3.478 | 1.102 | 48.95 |
+| 22.5 | 0.050 | 20 | 29.817 | +5.568 | 1.645 | 49.05 |
+| 22.5 | 0.100 | 20 | 16.009 | -2.312 | 1.524 | 49.10 |
+| 45.0 | 0.001 | 20 | 17.347 | -13.559 | 20.948 | 15.54 |
+| 45.0 | 0.010 | 20 | 33.923 | -33.923 | 13.436 | 12.55 |
+
+At $\alpha_{\text{pin}} = 45^\circ$ with $I_3/I_1 \ge 0.05$ the unactuated
+second pin crosses $\pm 90^\circ$ within the rollout (no joint stop is
+modeled), so those sweep points are excluded as outside the charted regime.
+
+![Forward ZTCF clubface and projected grip-moment sensitivity: max face delta versus
+$I_3/I_1$ at $d_\perp = 20\text{ mm}$ (left) and max grip-moment delta versus
+$d_\perp$ at $I_3/I_1 = 0.01$ (right), per pin alignment.](../content/wrist-as-universal-joint/fig_ztcf_golf_comparison.png){fig-alt="Two-panel line plot. Left: maximum clubface angle difference between universal-joint and spherical branches versus axial inertia ratio for pin alignments of 0, 22.5 and 45 degrees. Right: maximum projected grip moment difference versus clubhead offset for the same three pin alignments, with the 45-degree alignment rising steeply to about 20 N-m."}
+
+**Regime bounds, not human behavior.** Removing the third wrist DOF shifts the
+clubface by `11.8–47.2 deg` peak (`0.01–6.24 deg` at the final horizon) for
+$0$–$22.5^\circ$ pin alignment, and shifts the projected grip moment by
+`0.30–1.38 N·m` at $I_3/I_1 \le 0.01$ — rising to `13.6–36.9 N·m` at
+$0^\circ$ alignment with large $I_3/I_1$ and `13.4–20.9 N·m` at $45^\circ$.
+Because both branches share zeroed wrist and pronation torques and no
+soft-tissue compliance, these numbers bound **model sensitivity** between the
+ideal 2-DOF and 3-DOF wrist constructions; they are not measurements of human
+wrists and not coaching prescriptions.
+
+Two-axis wrist motion in real swings is measured, not hypothetical. Sweeney
+and colleagues recorded both flexion and ulnar deviation at both wrists of
+skilled golfers near 45 m/s clubhead speed — about 46° of flexion with 44° of
+ulnar deviation at the lead wrist (the paper's cohort is stated as eight in
+the abstract and ten in the methods)
+[Sweeney et al., 2012](https://ojs.ub.uni-konstanz.de/cpa/article/view/5195/4770).
+Nesbit's fifteen-segment model likewise actuates each wrist with two DOFs,
+though as bending plus yawing rather than anatomical flexion–extension and
+radial–ulnar deviation, and its reported joint loads are computed, not
+measured in vivo [Nesbit, 2005](https://pubmed.ncbi.nlm.nih.gov/24627665/).
+Neither paper validates the ideal pin geometry used here; both show that a
+two-axis wrist reduction is inside mainstream modeling practice.
+
+::: {.callout-caution}
+## Adversarial Critique & Qualification Limits
+
+1. **Initial-state and axial-spin mismatch:** Any comparison that fails to
+   match $\omega_{\text{body},z}(0) = \dot\phi_0\sin\psi_0$ introduces spurious
+   separation even at tiny $I_3/I_1$.
+2. **Rigid-pin idealization (`crit-hard-constraint-fallacy`):** A real human
+   wrist has soft-tissue compliance, ligamentous laxity and forearm
+   pronation–supination rather than an infinitely stiff orthogonal pin pair.
+   The universal-joint model bounds an ideal rigid limit; it does not prove
+   that the anatomical wrist enforces $\mathbf{a}\cdot\mathbf{b} = 0$.
+3. **Pendulum vs. golf swing:** Gravity-driven precession over 60 s
+   demonstrates the constrained-dynamics mechanism in principle. Relevance to
+   a ~0.25 s downswing with active musculature and forearm pronation–supination
+   requires the separate zero-torque counterfactual comparison reported above.
+:::
 
 ## The Cardan Driveshaft Analogy
 
