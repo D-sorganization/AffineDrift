@@ -38,6 +38,12 @@ from collections.abc import Callable
 import numpy as np
 from numpy.typing import NDArray
 
+from src.affine_control.inertia_validation import (
+    INERTIA_ATOL,
+    _scaled_tolerance,
+    validate_inertia_com,
+)
+
 __all__ = [
     "christoffel_coriolis",
     "constrained_affine_fields",
@@ -49,6 +55,8 @@ __all__ = [
     "skew",
     "spatial_inertia",
     "spatial_newton_euler",
+    "validate_inertia_com",
+    "validate_spatial_inertia",
 ]
 
 
@@ -62,6 +70,61 @@ def skew(vector: Array) -> Array:
         [[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]],
         dtype=float,
     )
+
+
+def validate_spatial_inertia(inertia: Array, *, atol: float = INERTIA_ATOL) -> Array:
+    """Check the Steiner structure of a 6x6 spatial inertia.
+
+    A rigid body's spatial inertia, angular-first, is::
+
+        [[ I_c + m [c][c]^T , m [c] ],
+         [ m [c]^T          , m 1   ]]
+
+    so the lower-right block fixes the mass, the upper-right block fixes the
+    centre of mass, and subtracting the parallel-axis term from the upper-left
+    block must recover a realizable ``I_c``. Checking the blocks independently
+    catches a matrix that is symmetric positive semidefinite but is no body's
+    inertia.
+
+    Args:
+        inertia: Candidate 6x6 spatial inertia.
+        atol: Absolute tolerance, scaled by the matrix's magnitude.
+
+    Returns:
+        The matrix as a float array.
+
+    Raises:
+        ValueError: If it is the wrong shape, non-finite, asymmetric, has a
+            non-positive mass, or violates a Steiner parallel-axis invariant.
+    """
+    matrix = np.asarray(inertia, dtype=float)
+    if matrix.shape != (6, 6):
+        raise ValueError(f"spatial inertia must be a 6 by 6 matrix, got shape {matrix.shape}")
+    if not np.isfinite(matrix).all():
+        raise ValueError("spatial inertia must be finite")
+    tolerance = _scaled_tolerance(matrix, atol)
+    if not np.allclose(matrix, matrix.T, atol=tolerance):
+        raise ValueError("spatial inertia must be symmetric")
+
+    mass_block = matrix[3:, 3:]
+    mass = float(np.trace(mass_block) / 3.0)
+    if mass <= 0.0:
+        raise ValueError(f"spatial inertia must have a positive mass, got {mass}")
+    if not np.allclose(mass_block, mass * np.eye(3), atol=tolerance):
+        raise ValueError("Steiner parallel-axis invariant violated: lower-right block must be m I")
+
+    com_block = matrix[:3, 3:]
+    com = np.array([com_block[2, 1], com_block[0, 2], com_block[1, 0]]) / mass
+    if not np.allclose(com_block, mass * skew(com), atol=tolerance):
+        raise ValueError(
+            "Steiner parallel-axis invariant violated: upper-right block must be m [c]"
+        )
+
+    central = matrix[:3, :3] - mass * (com @ com * np.eye(3) - np.outer(com, com))
+    validate_inertia_com(central, atol=tolerance)
+    if np.linalg.eigvalsh(matrix)[0] < -tolerance:
+        raise ValueError("spatial inertia must be positive semidefinite")
+    return matrix
 
 
 def spatial_inertia(mass: float, com: Array, inertia_com: Array) -> Array:
@@ -83,24 +146,28 @@ def spatial_inertia(mass: float, com: Array, inertia_com: Array) -> Array:
         com: Centre of mass expressed in the frame whose origin the inertia is
             taken about.
         inertia_com: Physically realizable 3x3 rotational inertia about the
-            centre of mass. Symmetry, nonnegative principal moments and their
-            triangle inequalities are caller preconditions, not checked here.
+            centre of mass; checked by :func:`validate_inertia_com`.
 
     Returns:
         The 6x6 spatial inertia. It is symmetric positive semidefinite for
         physical inputs and positive definite exactly when inertia_com is.
+
+    Raises:
+        ValueError: If the mass is not positive or the central inertia is not
+            physically realizable.
     """
     if mass <= 0.0:
         raise ValueError(f"mass must be positive, got {mass}")
     c = skew(com)
-    inertia_com = np.asarray(inertia_com, dtype=float).reshape(3, 3)
+    inertia_com = validate_inertia_com(np.asarray(inertia_com, dtype=float).reshape(3, 3))
     upper_left = inertia_com + mass * (c @ c.T)
-    return np.block(
+    spatial = np.block(
         [
             [upper_left, mass * c],
             [mass * c.T, mass * np.eye(3)],
         ]
     )
+    return validate_spatial_inertia(spatial)
 
 
 def motion_cross(velocity: Array) -> Array:
