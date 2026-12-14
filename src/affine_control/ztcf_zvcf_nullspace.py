@@ -130,22 +130,47 @@ def _vec(name: str, arr: np.ndarray, want: tuple[int, ...]) -> np.ndarray:
     return checked
 
 
+def _require_consistent(name: str, actual: np.ndarray, expected: np.ndarray) -> np.ndarray:
+    """Fail closed unless *actual* exactly equals the state held in ``inputs``.
+
+    Precondition (DbC): state arguments select where ``inputs`` was evaluated,
+    so a value mismatch means the precomputed arrays describe another state.
+    """
+    if not np.array_equal(actual, expected):
+        raise ValueError(f"state mismatch: {name} must equal inputs state")
+    return actual
+
+
 def ztcf(x: np.ndarray, inputs: DynamicsStateInputs) -> np.ndarray:
-    """Zero-torque counterfactual acceleration ztcf(x)_v, x = [q; v]."""
-    _vec("x", x, (inputs.q.shape[0] + inputs.v.shape[0],))
+    """Zero-torque counterfactual acceleration ztcf(x)_v, x = [q; v].
+
+    Raises ValueError if *x* does not exactly equal ``[inputs.q; inputs.v]``.
+    """
+    x_arr = _vec("x", x, (inputs.q.shape[0] + inputs.v.shape[0],))
+    _require_consistent("x", x_arr, np.concatenate([inputs.q, inputs.v]))
     return inputs.solve_M(inputs.drift_rhs())
 
 
 def zvcf(q: np.ndarray, u: np.ndarray, inputs: DynamicsStateInputs) -> np.ndarray:
-    """Zero-velocity control leverage zvcf(q, u)_v; excludes preload p."""
-    _vec("q", q, inputs.q.shape)
+    """Zero-velocity control leverage zvcf(q, u)_v; excludes preload p.
+
+    *q* must exactly equal ``inputs.q`` and *u* must equal ``inputs.u``,
+    except the canonical zero control of the decomposition identity
+    ``zvcf(q, u) - zvcf(q, 0)``, which is always accepted.
+    """
+    _require_consistent("q", _vec("q", q, inputs.q.shape), inputs.q)
     u_arr = _vec("u", u, inputs.u.shape)
+    if not np.array_equal(u_arr, inputs.u) and np.any(u_arr != 0.0):
+        raise ValueError("state mismatch: u must equal inputs.u or the zero control")
     return inputs.solve_M(inputs.projector.T @ (inputs.B @ u_arr - inputs.g - inputs.k))
 
 
 def zvbl(q: np.ndarray, inputs: DynamicsStateInputs) -> np.ndarray:
-    """Zero-velocity zero-torque baseline zvbl(q)_v; includes preload p."""
-    _vec("q", q, inputs.q.shape)
+    """Zero-velocity zero-torque baseline zvbl(q)_v; includes preload p.
+
+    Raises ValueError if *q* does not exactly equal ``inputs.q``.
+    """
+    _require_consistent("q", _vec("q", q, inputs.q.shape), inputs.q)
     return inputs.solve_M(-(inputs.projector.T @ (inputs.g + inputs.k - inputs.p)))
 
 
