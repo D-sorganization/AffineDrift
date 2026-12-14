@@ -90,14 +90,10 @@ def _build_forced_damped_rollout() -> dict[str, object]:
     i1, i2, k_s, d_s = 2.0, 0.5, 100.0, 1.5
     g_vec = np.array([4.0, 2.0], dtype=np.float64)
     t = np.linspace(0.0, 0.25, 10001, dtype=np.float64)
-    q1 = 0.2 * t**2
-    q2 = 0.1 + 0.3 * t**2
-    v1 = 0.4 * t
-    v2 = 0.6 * t
-    a1 = np.full_like(t, 0.4)
-    a2 = np.full_like(t, 0.6)
-    phi = q2 - q1
-    phi_dot = v2 - v1
+    q1, q2 = 0.2 * t**2, 0.1 + 0.3 * t**2
+    v1, v2 = 0.4 * t, 0.6 * t
+    a1, a2 = np.full_like(t, 0.4), np.full_like(t, 0.6)
+    phi, phi_dot = q2 - q1, v2 - v1
     q = np.column_stack([q1, q2])
     v = np.column_stack([v1, v2])
     a_total = np.column_stack([a1, a2])
@@ -108,12 +104,8 @@ def _build_forced_damped_rollout() -> dict[str, object]:
     # ZVCF v2 single-gravity-count decomposition:
     # ztcf = M^{-1}(-g - k(q) - D v), zvbl = M^{-1}(-g - k(q)), zvcf = M^{-1} tau
     a_zvbl = np.column_stack([(-g_vec[0] + k_s * phi) / i1, (-g_vec[1] - k_s * phi) / i2])
-    a_ztcf = np.column_stack(
-        [
-            (-g_vec[0] + k_s * phi + d_s * phi_dot) / i1,
-            (-g_vec[1] - k_s * phi - d_s * phi_dot) / i2,
-        ]
-    )
+    spring_damp = k_s * phi + d_s * phi_dot
+    a_ztcf = np.column_stack([(-g_vec[0] + spring_damp) / i1, (-g_vec[1] - spring_damp) / i2])
     a_zvcf = np.column_stack([tau1 / i1, tau2 / i2])
     a_zv_full = a_zvcf + a_zvbl
     e_mech = 0.5 * (i1 * v1**2 + i2 * v2**2) + 0.5 * k_s * phi**2 + g_vec[0] * q1 + g_vec[1] * q2

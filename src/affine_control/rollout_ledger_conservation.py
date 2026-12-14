@@ -68,9 +68,6 @@ class RolloutEnergyReport:
     """Immutable residuals of a verified rollout ledger (ENS-5911-E1).
 
     ``ok`` is ``True`` only when every contract closed; violations raise instead.
-    The acceleration residual is the worst of the additive-ledger closure and the
-    single-gravity-count parity; drift is reported always but bounded only when the
-    bundle declares itself lossless.
     """
 
     ok: bool
@@ -82,32 +79,14 @@ class RolloutEnergyReport:
 
 
 def _require(payload: Mapping[str, object], name: str) -> object:
-    """Return ``payload[name]``, failing closed when a REQ-5911 precondition omits it.
-
-    Args:
-        payload: the rollout bundle under verification.
-        name: the required top-level channel name.
-    Returns:
-        object: the raw declared value, unvalidated.
-    Raises:
-        RolloutContractError: if *name* is absent from *payload*.
-    """
+    """Return ``payload[name]``, failing closed when a REQ-5911 precondition omits it."""
     if name not in payload:
         raise RolloutContractError(f"{name} is required by the v2 rollout ledger")
     return payload[name]
 
 
 def _flag(payload: Mapping[str, object], name: str) -> bool:
-    """Return a declared boolean flag, rejecting non-bool values.
-
-    Args:
-        payload: the rollout bundle under verification.
-        name: the required boolean channel name.
-    Returns:
-        bool: the validated flag value.
-    Raises:
-        RolloutContractError: if the channel is missing or is not a bool.
-    """
+    """Return a declared boolean flag, rejecting non-bool values."""
     declared = _require(payload, name)
     if not isinstance(declared, (bool, np.bool_)):
         raise RolloutContractError(f"{name} must be a bool")
@@ -129,13 +108,7 @@ def _float_array(name: str, value: object) -> NDArray[np.float64]:
 
 
 def _peak(array: NDArray[np.float64]) -> float:
-    """Return the largest absolute residual in *array* as an infinity norm.
-
-    Args:
-        array: a non-empty finite float64 residual array.
-    Returns:
-        float: ``max(abs(array))``.
-    """
+    """Return the largest absolute residual in *array* as an infinity norm."""
     return float(np.max(np.abs(array)))
 
 
