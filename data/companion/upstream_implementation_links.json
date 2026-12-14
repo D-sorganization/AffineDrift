@@ -377,6 +377,29 @@
         "src/engines/physics_engines/putting_green/python/green_surface.py",
         "src/engines/physics_engines/putting_green/python/_sim_core.py"
       ]
+    },
+    {
+      "id": "pog-ch04-forces",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch04_forces_and_torques.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch04.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/spatial_algebra/spatial_vectors.py",
+        "src/shared/python/engine_core/capabilities.py",
+        "src/shared/python/spatial_algebra/inertia.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py",
+        "src/shared/python/pendulum_simulator/constraint_solver.py"
+      ]
+    },
+    {
+      "id": "pog-ch05-affine",
+      "chapter": "articles/The_Physics_of_Golf/quarto/ch05_affine_structure.qmd",
+      "include": "articles/_includes/upstream-implementation/pog-ch05.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/pendulum_models/python/double_pendulum_model/physics/double_pendulum.py",
+        "src/tools/drift_control/analyzer.py"
+      ]
     }
   ]
 }
