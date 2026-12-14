@@ -30,6 +30,15 @@ TRAIL_POSITION = (sp.Rational(-1, 5), sp.Rational(-2, 25), sp.Integer(0))
 NEWTON_EULER_ORIGIN = (sp.Integer(0), sp.Integer(0), sp.Integer(0))
 PLATE_ORIGIN = (sp.Integer(0), sp.Integer(0), sp.Rational(-1, 50))
 
+# Club-centred grip scene: shaft axis is +x, the grip reference sits at the
+# lead hand, and the trail hand sits a quarter-metre down the shaft.
+LEAD_HAND = "lead"
+TRAIL_HAND = "trail"
+HANDS = (LEAD_HAND, TRAIL_HAND)
+GRIP_REFERENCE = (sp.Integer(0), sp.Integer(0), sp.Integer(0))
+LEAD_HAND_POSITION = (sp.Integer(0), sp.Integer(0), sp.Integer(0))
+TRAIL_HAND_POSITION = (sp.Rational(-1, 4), sp.Integer(0), sp.Integer(0))
+
 HALF_LENGTH_M = sp.Rational(13, 100)
 HALF_WIDTH_M = sp.Rational(1, 20)
 FRICTION_MU = sp.Rational(3, 10)
