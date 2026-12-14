@@ -30,6 +30,12 @@
 - `articles/wrist-universal-joint.qmd` now cites both remaining annotated-bibliography sources at their points of use: MacKenzie and Sprigings (2009) in the forward/inverse-dynamics distinction (model dimension is not measurement dimension), and Nesbit and Serrano (2005) for work-and-power system-boundary bookkeeping. The claim-audit evidence digests for the article were regenerated with `python -m scripts.regenerate_claim_audit_evidence`.
 - The two governed critiques on this route (`crit-hard-constraint-fallacy`, `crit-validation-dimensionality-gap`) remain open; closing them needs task-specific empirical evidence and protected adjudication, not an algebraic repair.
 
+## MORAD CF/CP Explorer (Epic #5915, WP-6 #5917)
+
+- Merged on `main`: the bundle schema/verifier (#5921), the pinned-bundle ingest gate (#6066, `src/tools/morad_cf_cp_bundle.py`), and the explorer payload contract (#6065, `src/tools/build_cf_cp_explorer_payload.py`, `js/cf-cp-explorer.js`).
+- This PR adds the DOM binding `js/cf-cp-explorer-ui.js`: it renders only payload values, labels rows with the shared view model, and stays closed (no rows, `data-state="closed"`) until an approved bundle payload is embedded. Registered in `scripts/sync_frontend_assets.py`; Jest contracts in `tests/cf-cp-explorer-ui.test.js`.
+- No approved CF/CP bundle or publication gate is recorded on #5915 yet, so the Quarto article route and its numbers remain unwritten. Do not author scientific values in AffineDrift; they come from UpstreamDrift (UD#16010) through the verified bundle.
+
 ## Other Current Boundaries
 
 - The accepted final technical-review evidence for epic #4009 is in `docs/development/technical-review/final-delivery/closing-review.md` and its public receipt. This handoff does not renew those acceptance claims.
