@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "bridges"],
+  "properties": {
+    "schema_version": {
+      "const": "affinedrift/upstream-implementation-links/v1"
+    },
+    "provider": { "const": "https://github.com/D-sorganization/UpstreamDrift" },
+    "default_commit": { "$ref": "#/$defs/sha40" },
+    "bridges": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/bridge" }
+    }
+  },
+  "$defs": {
+    "sha40": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "strings": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "bridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "chapter": { "type": "string", "minLength": 1 },
+        "include": { "type": "string", "minLength": 1 },
+        "commit": { "$ref": "#/$defs/sha40" },
+        "paths": { "$ref": "#/$defs/strings" },
+        "scope": { "enum": ["upstream_bridged", "ad_only_pedagogical"] },
+        "chapter_id": { "type": "string", "minLength": 1 },
+        "ud_commit_sha": { "$ref": "#/$defs/sha40" },
+        "module_paths": { "$ref": "#/$defs/strings" },
+        "entry_points": { "$ref": "#/$defs/strings" },
+        "spatial_ordering": { "enum": ["ANGULAR_FIRST_6D", "LINEAR_FIRST_6D"] },
+        "gravity_convention": {
+          "enum": ["Z_UP_NEGATED_BASE_ACCEL", "Z_UP_EXPLICIT_GRAVITY_TORQUE"]
+        },
+        "verified_at": { "type": "string", "format": "date-time" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["scope"],
+            "properties": { "scope": { "const": "upstream_bridged" } }
+          },
+          "then": {
+            "required": [
+              "chapter_id",
+              "ud_commit_sha",
+              "module_paths",
+              "entry_points",
+              "spatial_ordering",
+              "gravity_convention",
+              "verified_at"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

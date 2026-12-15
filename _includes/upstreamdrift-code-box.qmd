@@ -1,0 +1,6 @@
+::: {.callout-note appearance="simple"}
+**UpstreamDrift code bridge conventions.** Implementation bridges are registered in `data/companion/upstream_implementation_links.json` and validated against `schemas/upstream-implementation-links.schema.json`. Each bridged chapter names its implementing UpstreamDrift module path(s), entry point(s), and a 40-character lowercase commit-SHA permalink.
+
+- **Spatial ordering.** UpstreamDrift's Featherstone/MuJoCo 6-D vectors are angular-first $[\omega^\top, v^\top]^\top$ (`ANGULAR_FIRST_6D`); Pinocchio-style vectors are linear-first $[v^\top, \omega^\top]^\top$ (`LINEAR_FIRST_6D`). Remap with the block permutation $P_6 = \begin{bmatrix} 0 & I_3 \\ I_3 & 0 \end{bmatrix}$, which preserves mechanical power: $\mathcal{F}_{\mathrm{UD}}^\top \mathcal{V}_{\mathrm{UD}} = (P_6 \mathcal{F}_{\mathrm{UD}})^\top (P_6 \mathcal{V}_{\mathrm{UD}})$.
+- **Gravity convention.** Rigid-body solvers that encode gravity as a negated base acceleration use `Z_UP_NEGATED_BASE_ACCEL`; chapters that apply explicit gravity wrenches or torques use `Z_UP_EXPLICIT_GRAVITY_TORQUE`.
+:::

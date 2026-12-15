@@ -14,24 +14,24 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
 from src.tools.dbc_contracts import require
 
 SCHEMA = "affinedrift/upstream-pinned-links/v1"
+EXPECTED_PROVIDER = "https://github.com/D-sorganization/UpstreamDrift"
 REPO_NAMES = {"upstreamdrift": "UpstreamDrift", "tools": "Tools"}
 PINNED_LINK = re.compile(
-    r"(?P<scheme>https?)://github\.com/d-sorganization/(?P<repo>upstreamdrift|tools)/"
-    r"(?P<ref>blob|tree|commit|raw)/"
-    r"(?P<commit>[^/\s)\"'<>`]+)(?P<path>/[^\s)\"'<>\]]*)?",
-    re.IGNORECASE,
+    r"(?P<scheme>https?)://(?i:github\.com/d-sorganization/(?P<repo>upstreamdrift|tools)/"
+    r"(?P<ref>blob|tree|commit|raw)/)"
+    r"(?P<commit>[^/\s)\"'<>`]+)(?P<path>/[^\s)\"'<>\]]*)?"
 )
 RAW_LINK = re.compile(
-    r"(?P<scheme>https?)://raw\.githubusercontent\.com/d-sorganization/"
-    r"(?P<repo>upstreamdrift|tools)/(?P<commit>[^/\s)\"'<>`]+)"
-    r"(?P<path>/[^\s)\"'<>\]]+)",
-    re.IGNORECASE,
+    r"(?P<scheme>https?)://(?i:raw\.githubusercontent\.com/d-sorganization/"
+    r"(?P<repo>upstreamdrift|tools)/)(?P<commit>[^/\s)\"'<>`]+)"
+    r"(?P<path>/[^\s)\"'<>\]]+)"
 )
 SCAN_SUFFIXES = (".qmd", ".md")
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
@@ -55,13 +55,38 @@ class PinnedLink:
 def load_contract(path: Path) -> dict[str, Any]:
     """Load and validate the pinned-link scan contract."""
     document: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    require(
-        document.get("schema_version") == SCHEMA,
-        f"unexpected schema_version: {document.get('schema_version')}",
-    )
+    require(isinstance(document, dict), "contract must be a JSON object")
+    schema = document.get("schema_version")
+    require(schema == SCHEMA, f"unexpected schema_version: {schema}")
+    provider = document.get("provider")
+    require(provider == EXPECTED_PROVIDER, f"invalid provider: {provider!r}")
     roots = document.get("scan_roots")
-    require(isinstance(roots, list) and bool(roots), "scan_roots must be a non-empty list")
+    roots_list: list[Any] = roots if isinstance(roots, list) else []
+    ok_roots = bool(roots_list) and all(isinstance(i, str) and i.strip() for i in roots_list)
+    require(ok_roots, "scan_roots must be a non-empty list of non-empty strings")
+    excludes = document.get("exclude_paths")
+    excludes_list: list[Any] = excludes if isinstance(excludes, list) else []
+    ok_excludes = isinstance(excludes, list) and all(isinstance(i, str) for i in excludes_list)
+    require(ok_excludes, "exclude_paths must be a list of strings")
     return document
+
+
+def _validated_scan_roots(document: dict[str, Any], root: Path) -> list[str]:
+    require(root.is_dir(), f"repo root is not a directory: {root}")
+    raw_roots = document.get("scan_roots")
+    roots: list[Any] = raw_roots if isinstance(raw_roots, list) else []
+    require(bool(roots), "scan_roots must be a non-empty list")
+    resolved_root = root.resolve()
+    validated: list[str] = []
+    for entry in roots:
+        ok = isinstance(entry, str) and bool(entry.strip())
+        require(ok, "scan_roots entries must be non-empty strings")
+        require(not Path(entry).is_absolute(), f"scan_root must be relative: {entry}")
+        target = (root / entry).resolve()
+        inside = target == resolved_root or resolved_root in target.parents
+        require(inside and target.exists(), f"scan_root missing or outside root: {entry}")
+        validated.append(entry)
+    return validated
 
 
 def _line_number(text: str, index: int) -> int:
@@ -117,8 +142,8 @@ def iter_sources(document: dict[str, Any], root: Path) -> Iterable[tuple[str, st
         str(item).replace("\\", "/").strip("/") for item in document.get("exclude_paths") or []
     )
     seen: set[str] = set()
-    for entry in document["scan_roots"]:
-        base = root / str(entry)
+    for entry in _validated_scan_roots(document, root):
+        base = root / entry
         candidates = [base] if base.is_file() else sorted(base.rglob("*")) if base.is_dir() else []
         for path in candidates:
             if not path.is_file() or path.suffix not in SCAN_SUFFIXES:
@@ -157,14 +182,22 @@ def _commit_finding(rel: str, link: PinnedLink) -> str | None:
     )
 
 
-def verify_links(document: dict[str, Any], root: Path) -> list[str]:
-    """Return structural findings on pinned UpstreamDrift/Tools links.
+def _document_and_root(
+    first: dict[str, Any] | Path, second: dict[str, Any] | Path
+) -> tuple[dict[str, Any], Path]:
+    if isinstance(first, dict) and not isinstance(second, dict):
+        return first, Path(second)
+    if isinstance(second, dict) and not isinstance(first, dict):
+        return second, Path(first)
+    require(False, "expected one contract mapping and one repository root path")
+    raise AssertionError("unreachable")
 
-    Every link must be HTTPS with a lowercase 40-hex commit; blob and raw
-    links must name a path.
-    """
+
+def verify_links(document: dict[str, Any] | Path, root: Path | dict[str, Any]) -> list[str]:
+    """Return structural findings on pinned UpstreamDrift/Tools links."""
+    doc, repo_root = _document_and_root(document, root)
     findings: list[str] = []
-    for rel, text in iter_sources(document, root):
+    for rel, text in iter_sources(doc, repo_root):
         for link in extract_links(text, rel):
             if not link.secure:
                 findings.append(
@@ -193,17 +226,17 @@ def _default_fetch(commit: str, path: str) -> None:
     read_pinned_https(_raw_url(commit, path), host=GITHUB_RAW_HOST)
 
 
-def _remote_targets(document: dict[str, Any], root: Path) -> list[PinnedLink]:
-    """Return the first link for each unique blob/raw target, in source order."""
-    targets: dict[tuple[str, str], PinnedLink] = {}
+def _remote_targets(
+    document: dict[str, Any], root: Path, *, include_tree: bool = False
+) -> list[PinnedLink]:
+    """Return the first link per unique pinned target, in source order."""
+    targets: dict[tuple[str, str, str, str], PinnedLink] = {}
     for link in scan_links(document, root):
-        if link.repo != "UpstreamDrift" or not link.secure:
+        if not link.secure or not FULL_SHA.fullmatch(link.commit) or not link.path:
             continue
-        if link.ref in {"tree", "commit"} or not link.path:
+        if not include_tree and (link.repo != "UpstreamDrift" or link.ref in {"tree", "commit"}):
             continue
-        if not FULL_SHA.fullmatch(link.commit):
-            continue
-        targets.setdefault((link.commit.lower(), link.path), link)
+        targets.setdefault((link.repo, link.ref, link.commit.lower(), link.path), link)
     return list(targets.values())
 
 
@@ -220,19 +253,58 @@ def _check_target(link: PinnedLink, fetch: FetchPath) -> str | None:
     return None
 
 
+Probe = Callable[[str], tuple[int, str]]
+
+
+def _probe_target(link: PinnedLink, probe: Probe) -> SimpleNamespace | None:
+    """Probe one target URL and classify missing targets separately from transient errors."""
+    path = link.path.lstrip("/")
+    if link.ref == "raw":
+        url = f"https://raw.githubusercontent.com/D-sorganization/{link.repo}/{link.commit}/{path}"
+    else:
+        url = f"https://github.com/D-sorganization/{link.repo}/{link.ref}/{link.commit}/{path}"
+    status, reason = probe(url)
+    if 200 <= status < 400:
+        return None
+    if status in {404, 410}:
+        category = "MISSING_FILE"
+    elif status == 429:
+        category = "RATE_LIMITED"
+    else:
+        category = "UPSTREAM_TRANSIENT" if status >= 500 else "REMOTE_HTTP_ERROR"
+    detail = f"{link.source}:{link.line}: HTTP {status} {reason} for {link.path} at {link.commit}"
+    return SimpleNamespace(
+        source_file=link.source,
+        source_line=link.line,
+        rule_id="INV-LINK-02",
+        category=category,
+        url=url,
+        detail=detail,
+        status=status,
+    )
+
+
 def verify_remote_links(
-    document: dict[str, Any],
-    root: Path,
+    document: dict[str, Any] | Path,
+    root: Path | dict[str, Any],
     fetch_path: FetchPath | None = None,
     max_workers: int = 1,
-) -> list[str]:
-    """Fetch each unique pinned blob/raw target and report missing paths."""
+    probe: Probe | None = None,
+) -> list[str] | list[SimpleNamespace]:
+    """Verify each unique pinned target; ``probe`` checks blob, tree and raw URLs."""
+    doc, repo_root = _document_and_root(document, root)
     require(max_workers >= 1, "max_workers must be at least 1")
-    fetch = fetch_path or _default_fetch
-    targets = _remote_targets(document, root)
-    if max_workers == 1:
-        results = [_check_target(link, fetch) for link in targets]
-    else:
+
+    def run_all(func: Callable[[PinnedLink], Any], links: list[PinnedLink]) -> list[Any]:
+        if max_workers == 1:
+            return [func(link) for link in links]
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            results = list(pool.map(lambda link: _check_target(link, fetch), targets))
-    return [finding for finding in results if finding]
+            return list(pool.map(func, links))
+
+    if probe is not None:
+        targets = _remote_targets(doc, repo_root, include_tree=True)
+        findings = run_all(lambda link: _probe_target(link, probe), targets)
+        return [item for item in findings if item is not None]
+    fetch = fetch_path or _default_fetch
+    findings = run_all(lambda link: _check_target(link, fetch), _remote_targets(doc, repo_root))
+    return [item for item in findings if item]
