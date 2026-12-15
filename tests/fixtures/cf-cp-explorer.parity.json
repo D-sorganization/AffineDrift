@@ -1,0 +1,231 @@
+{
+  "bundle": {
+    "evidence_files": {
+      "results/evidence.json": {
+        "cf_release_angle": 12.5,
+        "cf_smash": 1.45,
+        "cf_spin": 2400.0,
+        "cp_release_angle": 11.0,
+        "cp_smash": 1.48,
+        "cp_spin": 0.0,
+        "margin": 0.5
+      }
+    },
+    "manifest": {
+      "artifacts": [
+        {
+          "byte_size": 138,
+          "kind": "result",
+          "path": "results/evidence.json",
+          "sha256": "6a4c8a89623ac93d69afbbc604311b63e688a1abd27d01ce30bad02bac87eca8"
+        }
+      ],
+      "bundle_id": "cf-cp-parity-fixture",
+      "declared_results": [
+        {
+          "absolute_tolerance": 0.05,
+          "evidence_key": "cf_release_angle",
+          "evidence_path": "results/evidence.json",
+          "name": "cf_release_angle",
+          "unit": "deg",
+          "value": 12.5
+        },
+        {
+          "absolute_tolerance": 0.05,
+          "evidence_key": "cp_release_angle",
+          "evidence_path": "results/evidence.json",
+          "name": "cp_release_angle",
+          "unit": "deg",
+          "value": 11.0
+        },
+        {
+          "absolute_tolerance": 0.01,
+          "evidence_key": "cf_smash",
+          "evidence_path": "results/evidence.json",
+          "name": "cf_smash",
+          "unit": "ratio",
+          "value": 1.45
+        },
+        {
+          "absolute_tolerance": 0.01,
+          "evidence_key": "cp_smash",
+          "evidence_path": "results/evidence.json",
+          "name": "cp_smash",
+          "unit": "ratio",
+          "value": 1.48
+        },
+        {
+          "absolute_tolerance": 10.0,
+          "evidence_key": "cf_spin",
+          "evidence_path": "results/evidence.json",
+          "name": "cf_spin",
+          "unit": "rpm",
+          "value": 2400.0
+        },
+        {
+          "absolute_tolerance": 10.0,
+          "evidence_key": "cp_spin",
+          "evidence_path": "results/evidence.json",
+          "name": "cp_spin",
+          "unit": "rpm",
+          "value": 0.0
+        },
+        {
+          "absolute_tolerance": 0.02,
+          "evidence_key": "margin",
+          "evidence_path": "results/evidence.json",
+          "name": "margin",
+          "unit": "m",
+          "value": 0.5
+        }
+      ],
+      "environment_pins": {
+        "python": "3.12"
+      },
+      "protocol_id": "morad-release-regime",
+      "schema_version": "affinedrift.reproducibility-bundle/v1",
+      "source": {
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository": "D-sorganization/UpstreamDrift"
+      }
+    },
+    "pin": {
+      "bundle_id": "cf-cp-parity-fixture",
+      "protocol_id": "morad-release-regime",
+      "schema_version": "affinedrift.morad-bundle-pin/v1",
+      "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_repository": "D-sorganization/UpstreamDrift"
+    }
+  },
+  "generator": "build_explorer_payload over bundle; comparisonRows from js/cf-cp-explorer.js under node; see tests/test_cf_cp_explorer_parity.py",
+  "payload": {
+    "bundle_id": "cf-cp-parity-fixture",
+    "comparisons": [
+      {
+        "cf": {
+          "absolute_tolerance": 0.05,
+          "name": "cf_release_angle",
+          "value": 12.5
+        },
+        "cp": {
+          "absolute_tolerance": 0.05,
+          "name": "cp_release_angle",
+          "value": 11.0
+        },
+        "difference": 1.5,
+        "metric": "release_angle",
+        "relative_difference": 0.13636363636363635,
+        "unit": "deg"
+      },
+      {
+        "cf": {
+          "absolute_tolerance": 0.01,
+          "name": "cf_smash",
+          "value": 1.45
+        },
+        "cp": {
+          "absolute_tolerance": 0.01,
+          "name": "cp_smash",
+          "value": 1.48
+        },
+        "difference": -0.030000000000000027,
+        "metric": "smash",
+        "relative_difference": -0.02027027027027029,
+        "unit": "ratio"
+      },
+      {
+        "cf": {
+          "absolute_tolerance": 10.0,
+          "name": "cf_spin",
+          "value": 2400.0
+        },
+        "cp": {
+          "absolute_tolerance": 10.0,
+          "name": "cp_spin",
+          "value": 0.0
+        },
+        "difference": 2400.0,
+        "metric": "spin",
+        "relative_difference": null,
+        "unit": "rpm"
+      }
+    ],
+    "protocol_id": "morad-release-regime",
+    "results": [
+      {
+        "absolute_tolerance": 0.05,
+        "name": "cf_release_angle",
+        "unit": "deg",
+        "value": 12.5
+      },
+      {
+        "absolute_tolerance": 0.01,
+        "name": "cf_smash",
+        "unit": "ratio",
+        "value": 1.45
+      },
+      {
+        "absolute_tolerance": 10.0,
+        "name": "cf_spin",
+        "unit": "rpm",
+        "value": 2400.0
+      },
+      {
+        "absolute_tolerance": 0.05,
+        "name": "cp_release_angle",
+        "unit": "deg",
+        "value": 11.0
+      },
+      {
+        "absolute_tolerance": 0.01,
+        "name": "cp_smash",
+        "unit": "ratio",
+        "value": 1.48
+      },
+      {
+        "absolute_tolerance": 10.0,
+        "name": "cp_spin",
+        "unit": "rpm",
+        "value": 0.0
+      },
+      {
+        "absolute_tolerance": 0.02,
+        "name": "margin",
+        "unit": "m",
+        "value": 0.5
+      }
+    ],
+    "schema": "affinedrift/cf-cp-explorer/v1",
+    "source": {
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repository": "D-sorganization/UpstreamDrift"
+    }
+  },
+  "rows": [
+    {
+      "cfLabel": "CF 12.50 deg",
+      "cpLabel": "CP 11.00 deg",
+      "differenceLabel": "+1.50 deg",
+      "metric": "release_angle",
+      "relativeLabel": "+13.6%"
+    },
+    {
+      "cfLabel": "CF 1.45 ratio",
+      "cpLabel": "CP 1.48 ratio",
+      "differenceLabel": "-0.03 ratio",
+      "metric": "smash",
+      "relativeLabel": "-2.0%"
+    },
+    {
+      "cfLabel": "CF 2400.00 rpm",
+      "cpLabel": "CP 0.00 rpm",
+      "differenceLabel": "+2400.00 rpm",
+      "metric": "spin",
+      "relativeLabel": "n/a"
+    }
+  ],
+  "schema": "affinedrift/cf-cp-explorer-parity/v1",
+  "source": "src/tools/build_cf_cp_explorer_payload.py::project_payload",
+  "view_model": "js/cf-cp-explorer.js::comparisonRows",
+  "widget": "cf-cp-explorer"
+}
