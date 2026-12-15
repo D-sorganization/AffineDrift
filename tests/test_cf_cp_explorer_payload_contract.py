@@ -20,6 +20,7 @@ from src.tools.build_cf_cp_explorer_payload import (
     ExplorerPayloadError,
     assert_explorer_payload,
     serialize_payload,
+    write_payload_text,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.headless_safe]
@@ -228,3 +229,42 @@ def test_rejects_a_row_citing_another_metrics_results() -> None:
     foreign = _row(cf=_summary("cf_shaft_lean", 12.5), cp=_summary("cp_shaft_lean", 11.0))
     with pytest.raises(ExplorerPayloadError, match="must cite 'cf_release_angle'"):
         assert_explorer_payload(_payload(results=results, comparisons=[foreign]))
+
+
+def test_rejects_a_document_missing_a_paired_comparison_row() -> None:
+    """Dropping a fully paired metric's row must not silently hide it."""
+    results = [
+        _result("cf_release_angle", 12.5),
+        _result("cp_release_angle", 11.0),
+        _result("cf_shaft_lean", 12.5),
+        _result("cp_shaft_lean", 11.0),
+    ]
+    with pytest.raises(ExplorerPayloadError, match="missing.*shaft_lean"):
+        assert_explorer_payload(_payload(results=results))
+
+
+def test_accepts_unpaired_declared_results_without_a_row() -> None:
+    results = [
+        _result("cf_release_angle", 12.5),
+        _result("cp_release_angle", 11.0),
+        _result("cf_only_metric", 1.0),
+    ]
+
+    assert_explorer_payload(_payload(results=results))
+
+
+def test_a_failed_write_leaves_the_existing_payload_untouched(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "payload.json"
+    target.write_text("previous", encoding="utf-8")
+
+    def fail_replace(source: Any, destination: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("src.tools.build_cf_cp_explorer_payload.os.replace", fail_replace)
+    with pytest.raises(OSError, match="disk full"):
+        write_payload_text(_payload(), target)
+
+    assert target.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.iterdir()) == [target]

@@ -23,8 +23,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -181,6 +183,9 @@ def assert_explorer_payload(payload: object) -> None:
         if metric in metrics:
             raise ExplorerPayloadError(f"duplicate comparison metric: {metric!r}")
         metrics.add(metric)
+    missing = _paired_metric_names(declared) - metrics
+    if missing:
+        raise ExplorerPayloadError(f"comparisons are missing paired metric(s): {sorted(missing)}")
 
 
 def _payload_result(result: DeclaredResult) -> dict[str, Any]:
@@ -219,14 +224,34 @@ def _comparison(metric: str, cf: DeclaredResult, cp: DeclaredResult) -> dict[str
     }
 
 
+def _split_regime_name(name: str) -> tuple[str, str] | None:
+    """Return (regime, metric) for a ``cf_``/``cp_`` prefixed name, else None."""
+    for prefix, regime in ((CF_PREFIX, "cf"), (CP_PREFIX, "cp")):
+        metric = name.removeprefix(prefix)
+        if metric and metric != name:
+            return regime, metric
+    return None
+
+
+def _paired_metric_names(names: Iterable[str]) -> set[str]:
+    """Return the metrics whose ``cf_`` and ``cp_`` results are both declared."""
+    regimes: dict[str, set[str]] = {}
+    for name in names:
+        split = _split_regime_name(name)
+        if split is not None:
+            regime, metric = split
+            regimes.setdefault(metric, set()).add(regime)
+    return {metric for metric, seen in regimes.items() if {"cf", "cp"} <= seen}
+
+
 def build_comparisons(results: Sequence[DeclaredResult]) -> list[dict[str, Any]]:
     """Pair ``cf_<metric>`` with ``cp_<metric>``; unpaired results stay uncompared."""
     paired: dict[str, dict[str, DeclaredResult]] = {}
     for result in results:
-        for prefix, regime in ((CF_PREFIX, "cf"), (CP_PREFIX, "cp")):
-            metric = result.name.removeprefix(prefix)
-            if metric and metric != result.name:
-                paired.setdefault(metric, {})[regime] = result
+        split = _split_regime_name(result.name)
+        if split is not None:
+            regime, metric = split
+            paired.setdefault(metric, {})[regime] = result
     return [
         _comparison(metric, pair["cf"], pair["cp"])
         for metric, pair in sorted(paired.items())
@@ -281,8 +306,19 @@ def serialize_payload(payload: dict[str, Any]) -> str:
 
 def write_payload_text(payload: dict[str, Any], output_path: Path) -> None:
     """Write an already-built payload so a failure can never leave a partial file."""
+    text = serialize_payload(payload)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(serialize_payload(payload), encoding="utf-8")
+    descriptor, temp_name = tempfile.mkstemp(
+        dir=output_path.parent, prefix=f".{output_path.name}.", suffix=".tmp"
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temp_path, output_path)
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
 
 
 def write_explorer_payload(
