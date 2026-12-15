@@ -83,6 +83,7 @@ def _mass_matrices(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array
 
 
 def _mass_matrix(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
+    """Return the symmetric positive-definite ``M(q)`` for one configuration."""
     matrix: Float64Array = _mass_matrices(plant, np.atleast_2d(q))[0]
     return matrix
 
@@ -125,6 +126,7 @@ def _shaft_bias(
 
 
 def _damping_vector(plant: PlanarShaftFlexPlant, v: Float64Array) -> Float64Array:
+    """Return ``D v``: shaft damping only, so the hub joint stays undamped."""
     return np.array([0.0, plant.d_shaft_Nm_s_per_rad * float(v[1])], dtype=np.float64)
 
 
@@ -147,10 +149,12 @@ def _free_acceleration(
 
 
 def _tip_positions(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
+    """Return the club-tip X coordinate ``x_tip(q)`` for each row."""
     return plant.l_hub_m * np.cos(q[:, 0]) + plant.l_club_m * np.cos(q[:, 0] + q[:, 1])
 
 
 def _tip_jacobians(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
+    """Return the ``d x_tip / d q`` rows for the club-tip X coordinate."""
     sine_1, sine_12 = np.sin(q[:, 0]), np.sin(q[:, 0] + q[:, 1])
     return np.column_stack(
         (-plant.l_hub_m * sine_1 - plant.l_club_m * sine_12, -plant.l_club_m * sine_12)
@@ -267,6 +271,7 @@ def _rk4_step(
     """Advance one classical RK4 step with a zero-order-held control."""
 
     def derivative(stage_time: float, stage_state: Float64Array) -> Float64Array:
+        """Return the held-control RK4 stage derivative ``[v, qddot]``."""
         return _stage_derivative(
             plant, stage_state, control, theta_preload, wall_x, convention, frozen
         )
@@ -388,6 +393,7 @@ def _sample_bundle(
 
 
 def _cumulative_trapezoid(times: Float64Array, values: Float64Array) -> Float64Array:
+    """Return the cumulative trapezoidal integral of *values* over *times*."""
     increments = 0.5 * np.diff(times) * (values[1:] + values[:-1])
     return np.concatenate((np.zeros(1, dtype=np.float64), np.cumsum(increments)))
 
