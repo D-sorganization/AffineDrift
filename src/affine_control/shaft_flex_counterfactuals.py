@@ -312,9 +312,11 @@ def _integrate_states(
 ]:
     """Run the fixed-step RK4 loop and return the sampled state channels.
 
-    ``active`` is the per-sample contact branch: the wall exists at that sample
-    and the applied multiplier is strictly positive. Operators evaluated there
-    use the constrained branch; every other sample uses the free branch.
+    ``active`` is the per-sample constrained branch: true only under
+    ``resolved_contact`` where the wall exists and the solved multiplier is
+    strictly positive. Operators evaluated there use the constrained branch.
+    ``frozen_reaction`` samples are never active because the held multiplier is
+    independent of the control; their reaction is carried by the free split.
     """
     steps = max(int(round((stop - start) / dt)), 1)
     step = (stop - start) / steps
@@ -344,7 +346,11 @@ def _integrate_states(
         _, multipliers[index] = _reaction(
             plant, q[index], v[index], control, theta_preload, wall_x, contact_convention, frozen
         )
-        active[index] = wall_x is not None and multipliers[index] > _TOL
+        active[index] = (
+            contact_convention == "resolved_contact"
+            and wall_x is not None
+            and multipliers[index] > _TOL
+        )
     u[-1], multipliers[-1] = u[-2], multipliers[-2]
     active[-1] = active[-2]
     return times, q, v, u, multipliers, active
@@ -391,24 +397,36 @@ def _sample_bundle(
     multipliers: Float64Array,
     active: NDArray[np.bool_],
     theta_preload: float,
+    contact_convention: ContactConvention,
 ) -> dict[str, Float64Array]:
     """Return every instantaneous operator, energy and power channel.
 
     Precondition: ``active`` is a per-sample boolean mask, true only where the
-    wall constraint is engaged. Postcondition (Decision 4, ADR-0062): on every
-    active sample ``zvcf`` is the constrained control acceleration ``H u``,
-    ``zvbl`` is the constrained baseline ``H (-g - k + p)`` and ``ztcf`` is the
-    branch drift ``a(q, v, 0)`` including the constraint-curvature term; on
-    inactive samples the three are the free operators. ``zvcp`` is always
-    ``zvbl + zvcf`` and the assembled ``a_total`` closes against ``ztcf + zvcf``.
+    wall constraint is engaged under ``resolved_contact``. A sample with a
+    positive multiplier outside ``active`` is a ``frozen_reaction`` sample,
+    whose held reaction does not depend on the control.
+
+    Postcondition (Decision 4, ADR-0062): on every active sample ``zvcf`` is the
+    constrained control acceleration ``H u``, ``zvbl`` is the constrained
+    baseline ``H (-g - k + p)`` and ``ztcf`` is the branch drift ``a(q, v, 0)``
+    including the constraint-curvature term. On frozen samples ``zvcf`` stays
+    ``M^-1 u`` and ``ztcf`` carries ``M^-1(f0 - J^T lambda_frozen)``. On inactive
+    samples the three are the free operators. ``zvcp`` is always
+    ``zvbl + zvcf`` and the assembled ``a_total`` closes against
+    ``ztcf + zvcf``.
     """
+    if contact_convention != "resolved_contact" and bool(np.any(active)):
+        raise ValueError("active contact samples require contact_convention='resolved_contact'")
     mass = _mass_matrices(plant, q)
     gravity_force = _gravity_vectors(plant, q)
     bias = np.column_stack((np.zeros(len(q)), plant.k_shaft_Nm_per_rad * (q[:, 1] - theta_preload)))
     damping = np.column_stack((np.zeros(len(q)), plant.d_shaft_Nm_s_per_rad * v[:, 1]))
+    reaction_rows = multipliers > _TOL
     reaction = np.zeros_like(q)
-    if bool(np.any(active)):
-        reaction[active] = -_tip_jacobians(plant, q[active]) * multipliers[active, None]
+    if bool(np.any(reaction_rows)):
+        reaction[reaction_rows] = (
+            -_tip_jacobians(plant, q[reaction_rows]) * multipliers[reaction_rows, None]
+        )
     forcing = -_coriolis_vectors(plant, q, v) - gravity_force - bias - damping
     free = _solve_rows(mass, forcing)
     control = _solve_rows(mass, u)
@@ -427,6 +445,13 @@ def _sample_bundle(
             / denominator[engaged]
         )
         ztcf[active] = free[active] - mass_inverse_jacobian * zero_control[:, None]
+    frozen_rows = reaction_rows & ~active
+    if bool(np.any(frozen_rows)):
+        frozen_jacobian = _tip_jacobians(plant, q[frozen_rows])
+        frozen_mass_inverse_jacobian = _solve_rows(mass[frozen_rows], frozen_jacobian)
+        ztcf[frozen_rows] = (
+            free[frozen_rows] - frozen_mass_inverse_jacobian * multipliers[frozen_rows, None]
+        )
     return {
         "ztcf": ztcf,
         "zvcf": zvcf,
@@ -459,9 +484,12 @@ def _assemble_outputs(
     multipliers: Float64Array,
     active: NDArray[np.bool_],
     theta_preload: float,
+    contact_convention: ContactConvention,
 ) -> dict[str, object]:
     """Assemble the trajectory, energy ledger and v2 bundle channels."""
-    channels = _sample_bundle(plant, q, v, u, multipliers, active, theta_preload)
+    channels = _sample_bundle(
+        plant, q, v, u, multipliers, active, theta_preload, contact_convention
+    )
     mechanical = channels["kinetic"] + channels["gravity"] + channels["elastic"]
     power = channels["p_joint"] - channels["p_diss"] + channels["p_ext"]
     components = {name: channels[name].tolist() for name in ("ztcf", "zvcf", "zvbl", "zvcp")}
@@ -542,6 +570,7 @@ def compute_instantaneous_operators(
         np.zeros(1, dtype=np.float64),
         np.zeros(1, dtype=np.bool_),
         _preload_angle(plant, initial_preload_J),
+        "resolved_contact",
     )
     return {
         "ztcf_1": channels["ztcf"][0],
@@ -599,7 +628,7 @@ def integrate_counterfactual_rollout(
         switch_time_s,
         contact_convention,
     )
-    return _assemble_outputs(plant, *states, theta_preload)
+    return _assemble_outputs(plant, *states, theta_preload, contact_convention)
 
 
 __all__ = [

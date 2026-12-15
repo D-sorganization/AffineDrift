@@ -173,6 +173,11 @@ def test_contact_branch_operators_switch_mid_span() -> None:
     Red-first against the pre-fix kernel: it projected every sample once the
     wall existed (including samples before the switch) and assigned the whole
     reaction to ``ztcf`` while emitting ``zvcf = M^-1 u`` on the active branch.
+
+    The ``frozen_reaction`` half is red against the kernel that applied the
+    constrained split to a held multiplier: with no constraint in the
+    integrated dynamics, ``zvcf`` must stay ``M^-1 u`` and the held reaction
+    must live in ``ztcf``.
     """
     plant = _plant()
     switch = 0.04
@@ -238,6 +243,39 @@ def test_contact_branch_operators_switch_mid_span() -> None:
     ) / denominator
     branch_drift = free - mass_inverse_control - mass_inverse_jacobian * multiplier_zero[:, None]
     np.testing.assert_allclose(ztcf[active], branch_drift[active], rtol=0.0, atol=1e-9)
+
+    frozen = integrate_counterfactual_rollout(
+        plant=plant,
+        q0=np.array([0.2, 0.0]),
+        v0=np.zeros(2),
+        tau_fn=tau_fn,
+        t_span=(0.0, 0.05),
+        dt=5e-4,
+        initial_preload_J=0.0,
+        switch_time_s=switch,
+        contact_convention="frozen_reaction",
+    )
+    frozen_q = np.asarray(frozen["q"], dtype=np.float64)
+    frozen_u = np.asarray(frozen["u_ref"], dtype=np.float64)
+    frozen_a_total = np.asarray(frozen["a_total"], dtype=np.float64)
+    frozen_components = frozen["ledger_components"]
+    assert isinstance(frozen_components, dict)
+    frozen_ztcf = np.asarray(frozen_components["ztcf"], dtype=np.float64)
+    frozen_zvcf = np.asarray(frozen_components["zvcf"], dtype=np.float64)
+    frozen_wall_time = frozen["t"]
+    assert isinstance(frozen_wall_time, list)
+    frozen_mass = shaft_kernel._mass_matrices(plant, frozen_q)
+    frozen_mass_inverse_control = np.linalg.solve(frozen_mass, frozen_u[..., None])[..., 0]
+    free_without_control = np.array(
+        [
+            shaft_kernel._free_acceleration(plant, frozen_q[i], np.zeros(2), np.zeros(2), 0.0)
+            for i in range(len(frozen_q))
+        ]
+    )
+    after = np.asarray(frozen_wall_time, dtype=np.float64) >= switch - 1e-12
+    assert np.max(np.abs(frozen_ztcf[after] - free_without_control[after])) > 1e-6
+    np.testing.assert_allclose(frozen_zvcf, frozen_mass_inverse_control, rtol=0.0, atol=1e-9)
+    np.testing.assert_allclose(frozen_ztcf + frozen_zvcf, frozen_a_total, rtol=0.0, atol=1e-9)
 
 
 def test_rollout_payload_passes_the_v2_schema_and_ledger_verifier() -> None:
