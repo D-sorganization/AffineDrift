@@ -33,7 +33,8 @@ def _energy(**kw):
         interface_work_j=120.0,
         source_energy_change_j=-80.0,
         target_energy_change_j=50.0,
-        external_work_j=-70.0,
+        external_work_on_source_j=40.0,
+        external_work_on_target_j=-70.0,
         method="interface_power_integration",
         closure_tolerance_j=1e-6,
     )
@@ -88,10 +89,88 @@ def test_absolute_norm_bounds_triangle_inequality():
 
 
 def test_energy_valid_ledger_closes():
-    # interface 120 into target; target +50, source -80, external -70:
-    # closure: target_change - (interface + external) = 50 - 50 = 0
+    # interface 120 source->target; target +50, source -80:
+    # target: 50 - (120 + (-70)) = 0; source: -80 + 120 - 40 = 0
     r = _energy()
     assert r.closure_residual_j == pytest.approx(0.0)
+    assert r.source_closure_residual_j == pytest.approx(0.0)
+
+
+def test_energy_rejects_negative_interface_work_contradicting_direction():
+    # Case A: interface -50, source +50, target -50 pelvis->thorax claim.
+    with pytest.raises(ValueError, match="interface_work_j"):
+        _energy(
+            source_segment="pelvis",
+            target_segment="thorax",
+            interface_work_j=-50.0,
+            source_energy_change_j=50.0,
+            target_energy_change_j=-50.0,
+            external_work_on_source_j=0.0,
+            external_work_on_target_j=0.0,
+        )
+
+
+def test_energy_rejects_source_gaining_while_claiming_to_give():
+    # Case B: interface +30 but source gained +500 J.
+    with pytest.raises(ValueError, match="source.*closure|ledger"):
+        _energy(
+            source_segment="pelvis",
+            target_segment="thorax",
+            interface_work_j=30.0,
+            source_energy_change_j=500.0,
+            target_energy_change_j=30.0,
+            external_work_on_source_j=0.0,
+            external_work_on_target_j=0.0,
+        )
+
+
+def test_energy_rejects_zero_interface_work_as_transfer():
+    # Case C: nothing crossed the interface.
+    with pytest.raises(ValueError, match="interface_work_j"):
+        _energy(
+            interface_work_j=0.0,
+            source_energy_change_j=0.0,
+            target_energy_change_j=0.0,
+            external_work_on_source_j=0.0,
+            external_work_on_target_j=0.0,
+        )
+
+
+def test_energy_rejects_interface_work_within_tolerance():
+    with pytest.raises(ValueError, match="interface_work_j"):
+        _energy(
+            interface_work_j=1e-7,
+            source_energy_change_j=-1e-7,
+            target_energy_change_j=1e-7,
+            external_work_on_source_j=0.0,
+            external_work_on_target_j=0.0,
+        )
+
+
+def test_energy_rejects_unclosed_source_ledger():
+    with pytest.raises(ValueError, match="source.*closure|ledger"):
+        _energy(external_work_on_source_j=0.0)
+
+
+def test_angular_allows_negative_peak_time_relative_to_declared_origin():
+    assert _angular(peak_time_s=-0.05).peak_time_s == -0.05
+
+
+def test_finite_rejects_bool_and_string_as_value_error():
+    with pytest.raises(ValueError):
+        _angular(peak_value_rad_s=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        _angular(peak_value_rad_s="40.0")  # type: ignore[arg-type]
+
+
+def test_validate_record_returns_normalised_record_for_both_schemas():
+    rec = _angular(segment=" club ").to_record()
+    rec["segment"] = " club "
+    out = validate_record("angular_speed", rec)
+    assert out["segment"] == "club"
+    erec = _energy().to_record()
+    erec["source_segment"] = " trunk "
+    assert validate_record("energy_transfer", erec)["source_segment"] == "trunk"
 
 
 def test_energy_rejects_same_source_target():

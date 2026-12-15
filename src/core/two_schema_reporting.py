@@ -11,6 +11,7 @@ energy transfer: it carries no force, displacement, or inertia information.
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
@@ -39,7 +40,8 @@ ENERGY_TRANSFER_FIELDS = (
     "interface_work_j",
     "source_energy_change_j",
     "target_energy_change_j",
-    "external_work_j",
+    "external_work_on_source_j",
+    "external_work_on_target_j",
     "method",
     "closure_tolerance_j",
 )
@@ -52,8 +54,10 @@ def _nonempty(name: str, value: str) -> str:
     return value.strip()
 
 
-def _finite(name: str, value: float) -> float:
-    """Return ``value`` as a float, or raise ``ValueError`` if it is NaN or infinite."""
+def _finite(name: str, value: object) -> float:
+    """Return ``value`` as a float, or raise ``ValueError`` if non-real or non-finite."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise ValueError(f"{name} must be a finite real number, got {value!r}")
     if not math.isfinite(value):
         raise ValueError(f"{name} must be finite, got {value!r}")
     return float(value)
@@ -83,8 +87,6 @@ class AngularSpeedReport:
             raise ValueError(f"quantity must be one of {_QUANTITIES}, got {self.quantity!r}")
         _finite("peak_value_rad_s", self.peak_value_rad_s)
         _finite("peak_time_s", self.peak_time_s)
-        if self.peak_time_s < 0:
-            raise ValueError("peak_time_s must be >= 0")
         if self.quantity == "signed_component":
             object.__setattr__(
                 self, "axis", _nonempty("axis (required for signed_component)", self.axis or "")
@@ -110,7 +112,8 @@ class EnergyTransferReport:
     interface_work_j: float
     source_energy_change_j: float
     target_energy_change_j: float
-    external_work_j: float
+    external_work_on_source_j: float
+    external_work_on_target_j: float
     method: EnergyMethod
     closure_tolerance_j: float = 1e-6
 
@@ -120,6 +123,8 @@ class EnergyTransferReport:
         tgt = _nonempty("target_segment", self.target_segment)
         if src == tgt:
             raise ValueError("source_segment and target_segment must be distinct")
+        object.__setattr__(self, "source_segment", src)
+        object.__setattr__(self, "target_segment", tgt)
         object.__setattr__(
             self, "system_boundary", _nonempty("system_boundary", self.system_boundary)
         )
@@ -131,23 +136,43 @@ class EnergyTransferReport:
             "interface_work_j",
             "source_energy_change_j",
             "target_energy_change_j",
-            "external_work_j",
+            "external_work_on_source_j",
+            "external_work_on_target_j",
             "closure_tolerance_j",
         ):
             _finite(name, getattr(self, name))
         if self.closure_tolerance_j < 0:
             raise ValueError("closure_tolerance_j must be >= 0")
+        if self.interface_work_j <= self.closure_tolerance_j:
+            raise ValueError(
+                "interface_work_j must exceed closure_tolerance_j for a "
+                "source -> target transfer claim (positive work done by the "
+                f"source on the target), got {self.interface_work_j:.6g} J"
+            )
         residual = self.closure_residual_j
         if abs(residual) > self.closure_tolerance_j:
             raise ValueError(
                 f"energy ledger closure residual {residual:.6g} J exceeds "
                 f"closure_tolerance_j {self.closure_tolerance_j:.6g} J"
             )
+        source_residual = self.source_closure_residual_j
+        if abs(source_residual) > self.closure_tolerance_j:
+            raise ValueError(
+                f"source energy ledger closure residual {source_residual:.6g} J exceeds "
+                f"closure_tolerance_j {self.closure_tolerance_j:.6g} J"
+            )
 
     @property
     def closure_residual_j(self) -> float:
         """Target change minus (interface work in plus external work on target)."""
-        return self.target_energy_change_j - (self.interface_work_j + self.external_work_j)
+        return self.target_energy_change_j - (
+            self.interface_work_j + self.external_work_on_target_j
+        )
+
+    @property
+    def source_closure_residual_j(self) -> float:
+        """Source change plus interface work out minus external work on source."""
+        return self.source_energy_change_j + self.interface_work_j - self.external_work_on_source_j
 
     def to_record(self) -> dict[str, Any]:
         """Return the declaration as a plain dict keyed by field name."""
@@ -185,11 +210,10 @@ def assess_energy_transfer_claim(*, evidence: str, target_segment: str) -> bool:
 
 
 def validate_record(schema: str, record: dict[str, Any]) -> dict[str, Any]:
-    """Validate a plain-dict record against Schema A or B; return it unchanged."""
+    """Validate a plain-dict record against Schema A or B; return the normalised record."""
     if schema == "angular_speed":
         data = _exact_fields(schema, record, ANGULAR_SPEED_FIELDS, optional={"axis"})
-        AngularSpeedReport(**data)
-        return dict(record)
+        return AngularSpeedReport(**data).to_record()
     if schema == "energy_transfer":
         obj = EnergyTransferReport(**_exact_fields(schema, record, ENERGY_TRANSFER_FIELDS))
         return obj.to_record()
