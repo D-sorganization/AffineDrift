@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -161,12 +161,20 @@ def _tip_jacobians(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array
     )
 
 
-def _tip_jdot_v(plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array) -> float:
-    """Return ``(dJ/dt) v = v^T H(q) v`` for the tip X coordinate."""
-    cosine_1, cosine_12 = math.cos(q[0]), math.cos(q[0] + q[1])
+def _tip_jdot_v_rows(plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array) -> Float64Array:
+    """Return ``(dJ/dt) v = v^T H(q) v`` for each row of the tip X coordinate."""
+    cosine_1, cosine_12 = np.cos(q[:, 0]), np.cos(q[:, 0] + q[:, 1])
     h11 = -plant.l_hub_m * cosine_1 - plant.l_club_m * cosine_12
     h12 = -plant.l_club_m * cosine_12
-    return float(h11 * v[0] ** 2 + 2.0 * h12 * v[0] * v[1] + h12 * v[1] ** 2)
+    return cast(
+        "Float64Array",
+        h11 * v[:, 0] ** 2 + 2.0 * h12 * v[:, 0] * v[:, 1] + h12 * v[:, 1] ** 2,
+    )
+
+
+def _tip_jdot_v(plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array) -> float:
+    """Return ``(dJ/dt) v`` for one state."""
+    return float(_tip_jdot_v_rows(plant, np.atleast_2d(q), np.atleast_2d(v))[0])
 
 
 def _contact_multiplier(
@@ -294,14 +302,27 @@ def _integrate_states(
     theta_preload: float,
     switch_time_s: float,
     contact_convention: ContactConvention,
-) -> tuple[Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, float | None]:
-    """Run the fixed-step RK4 loop and return the sampled state channels."""
+) -> tuple[
+    Float64Array,
+    Float64Array,
+    Float64Array,
+    Float64Array,
+    Float64Array,
+    NDArray[np.bool_],
+]:
+    """Run the fixed-step RK4 loop and return the sampled state channels.
+
+    ``active`` is the per-sample contact branch: the wall exists at that sample
+    and the applied multiplier is strictly positive. Operators evaluated there
+    use the constrained branch; every other sample uses the free branch.
+    """
     steps = max(int(round((stop - start) / dt)), 1)
     step = (stop - start) / steps
     times = start + step * np.arange(steps + 1, dtype=np.float64)
     q = np.empty((steps + 1, _DOF), dtype=np.float64)
     v, u = np.empty_like(q), np.empty_like(q)
     multipliers = np.zeros(steps + 1, dtype=np.float64)
+    active = np.zeros(steps + 1, dtype=np.bool_)
     q[0], v[0] = q0, v0
     wall_x: float | None = None
     frozen: float | None = None
@@ -323,8 +344,10 @@ def _integrate_states(
         _, multipliers[index] = _reaction(
             plant, q[index], v[index], control, theta_preload, wall_x, contact_convention, frozen
         )
+        active[index] = wall_x is not None and multipliers[index] > _TOL
     u[-1], multipliers[-1] = u[-2], multipliers[-2]
-    return times, q, v, u, multipliers, wall_x
+    active[-1] = active[-2]
+    return times, q, v, u, multipliers, active
 
 
 def _solve_rows(mass: Float64Array, rhs: Float64Array) -> Float64Array:
@@ -337,20 +360,27 @@ def _project_bias(
     q: Float64Array,
     mass: Float64Array,
     bias: Float64Array,
-    wall_x: float | None,
+    active: NDArray[np.bool_],
 ) -> Float64Array:
-    """Project a static bias onto the wall-constraint null space ``P_c``."""
-    if wall_x is None:
-        return bias
-    jacobian = _tip_jacobians(plant, q)
-    mass_inverse_jacobian = _solve_rows(mass, jacobian)
+    """Project *bias* rows onto the wall-constraint null space ``H = M^-1 P_c``.
+
+    Precondition: ``active`` is a per-sample boolean mask aligned with ``q``.
+    Rows outside the active contact branch are returned untouched, so a wall
+    that appears mid-rollout never retroactively projects earlier samples.
+    """
+    projected = np.array(bias, dtype=np.float64, copy=True)
+    if not bool(np.any(active)):
+        return projected
+    jacobian = _tip_jacobians(plant, q[active])
+    mass_inverse_jacobian = _solve_rows(mass[active], jacobian)
     denominator = np.einsum("ni,ni->n", jacobian, mass_inverse_jacobian)
-    scale = np.zeros(len(q), dtype=np.float64)
-    projected = denominator > _TOL
-    scale[projected] = (
-        np.einsum("ni,ni->n", jacobian[projected], bias[projected]) / denominator[projected]
+    engaged = denominator > _TOL
+    scale = np.zeros(int(np.count_nonzero(active)), dtype=np.float64)
+    scale[engaged] = (
+        np.einsum("ni,ni->n", jacobian[engaged], bias[active][engaged]) / denominator[engaged]
     )
-    return bias - mass_inverse_jacobian * scale[:, None]
+    projected[active] = bias[active] - mass_inverse_jacobian * scale[:, None]
+    return projected
 
 
 def _sample_bundle(
@@ -359,28 +389,50 @@ def _sample_bundle(
     v: Float64Array,
     u: Float64Array,
     multipliers: Float64Array,
+    active: NDArray[np.bool_],
     theta_preload: float,
-    wall_x: float | None,
 ) -> dict[str, Float64Array]:
-    """Return every instantaneous operator, energy and power channel."""
+    """Return every instantaneous operator, energy and power channel.
+
+    Precondition: ``active`` is a per-sample boolean mask, true only where the
+    wall constraint is engaged. Postcondition (Decision 4, ADR-0062): on every
+    active sample ``zvcf`` is the constrained control acceleration ``H u``,
+    ``zvbl`` is the constrained baseline ``H (-g - k + p)`` and ``ztcf`` is the
+    branch drift ``a(q, v, 0)`` including the constraint-curvature term; on
+    inactive samples the three are the free operators. ``zvcp`` is always
+    ``zvbl + zvcf`` and the assembled ``a_total`` closes against ``ztcf + zvcf``.
+    """
     mass = _mass_matrices(plant, q)
     gravity_force = _gravity_vectors(plant, q)
     bias = np.column_stack((np.zeros(len(q)), plant.k_shaft_Nm_per_rad * (q[:, 1] - theta_preload)))
     damping = np.column_stack((np.zeros(len(q)), plant.d_shaft_Nm_s_per_rad * v[:, 1]))
     reaction = np.zeros_like(q)
-    if wall_x is not None:
-        reaction = -_tip_jacobians(plant, q) * multipliers[:, None]
-    ztcf = _solve_rows(
-        mass, -_coriolis_vectors(plant, q, v) - gravity_force - bias - damping + reaction
-    )
-    zvcf = _solve_rows(mass, u)
-    zvbl = _solve_rows(mass, -gravity_force - bias)
+    if bool(np.any(active)):
+        reaction[active] = -_tip_jacobians(plant, q[active]) * multipliers[active, None]
+    forcing = -_coriolis_vectors(plant, q, v) - gravity_force - bias - damping
+    free = _solve_rows(mass, forcing)
+    control = _solve_rows(mass, u)
+    baseline = _solve_rows(mass, -gravity_force - bias)
+    zvcf = _project_bias(plant, q, mass, control, active)
+    zvbl = _project_bias(plant, q, mass, baseline, active)
+    ztcf = np.array(free, dtype=np.float64, copy=True)
+    if bool(np.any(active)):
+        jacobian = _tip_jacobians(plant, q[active])
+        mass_inverse_jacobian = _solve_rows(mass[active], jacobian)
+        denominator = np.einsum("ni,ni->n", jacobian, mass_inverse_jacobian)
+        engaged = denominator > _TOL
+        zero_control = np.array(multipliers[active], dtype=np.float64, copy=True)
+        zero_control[engaged] -= (
+            np.einsum("ni,ni->n", jacobian[engaged], control[active][engaged])
+            / denominator[engaged]
+        )
+        ztcf[active] = free[active] - mass_inverse_jacobian * zero_control[:, None]
     return {
         "ztcf": ztcf,
         "zvcf": zvcf,
         "zvbl": zvbl,
-        "zvcp": _project_bias(plant, q, mass, zvbl, wall_x),
-        "a_total": ztcf + zvcf,
+        "zvcp": zvbl + zvcf,
+        "a_total": _solve_rows(mass, forcing + u + reaction),
         "a_zv_full": zvbl + zvcf,
         "a_grav": _solve_rows(mass, -gravity_force),
         "kinetic": 0.5 * np.einsum("ni,nij,nj->n", v, mass, v),
@@ -405,11 +457,11 @@ def _assemble_outputs(
     v: Float64Array,
     u: Float64Array,
     multipliers: Float64Array,
-    wall_x: float | None,
+    active: NDArray[np.bool_],
     theta_preload: float,
 ) -> dict[str, object]:
     """Assemble the trajectory, energy ledger and v2 bundle channels."""
-    channels = _sample_bundle(plant, q, v, u, multipliers, theta_preload, wall_x)
+    channels = _sample_bundle(plant, q, v, u, multipliers, active, theta_preload)
     mechanical = channels["kinetic"] + channels["gravity"] + channels["elastic"]
     power = channels["p_joint"] - channels["p_diss"] + channels["p_ext"]
     components = {name: channels[name].tolist() for name in ("ztcf", "zvcf", "zvbl", "zvcp")}
@@ -478,8 +530,8 @@ def compute_instantaneous_operators(
     """Return the ztcf/1, zvcf/2, zvbl/1 and zvcp/1 operators at one state.
 
     Returns ``ztcf_1``, ``zvcf_2``, ``zvbl_1``, ``zvcp_1``, ``a_grav`` (gravity-only
-    acceleration) and ``qddot_total`` (= ztcf/1 + zvcf/2). ``zvcp_1`` equals
-    ``zvbl_1`` for the free plant, whose projection ``P_c`` is the identity.
+    acceleration) and ``qddot_total`` (= ztcf/1 + zvcf/2). ``zvcp_1`` is the
+    control-preserved zero-velocity evaluation ``zvbl_1 + zvcf_2`` (ADR-0062).
     Raises ``ValueError`` on a malformed vector or an invalid preload.
     """
     channels = _sample_bundle(
@@ -488,8 +540,8 @@ def compute_instantaneous_operators(
         np.atleast_2d(_finite_vector("v", v)),
         np.atleast_2d(_finite_vector("u", u)),
         np.zeros(1, dtype=np.float64),
+        np.zeros(1, dtype=np.bool_),
         _preload_angle(plant, initial_preload_J),
-        None,
     )
     return {
         "ztcf_1": channels["ztcf"][0],

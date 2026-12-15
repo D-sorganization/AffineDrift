@@ -7,6 +7,7 @@ import math
 import numpy as np
 import pytest
 
+import src.affine_control.shaft_flex_counterfactuals as shaft_kernel
 from src.affine_control.counterfactual_bundle_v2 import validate_counterfactual_bundle
 from src.affine_control.rollout_ledger_conservation import (
     CANONICAL_OPERATOR_SIGNATURES,
@@ -87,7 +88,9 @@ def test_zero_gravity_vs_one_g_operator_separation() -> None:
     np.testing.assert_allclose(
         one_g["qddot_total"] - zero_g["qddot_total"], one_g["a_grav"], rtol=0.0, atol=1e-12
     )
-    np.testing.assert_allclose(one_g["zvcp_1"], one_g["zvbl_1"], rtol=0.0, atol=0.0)
+    np.testing.assert_allclose(
+        one_g["zvcp_1"], one_g["zvbl_1"] + one_g["zvcf_2"], rtol=0.0, atol=1e-12
+    )
 
 
 def test_constant_g_energy_conservation_and_no_spurious_injection() -> None:
@@ -162,6 +165,79 @@ def test_resolved_contact_holds_the_wall_where_frozen_reaction_drifts() -> None:
 
     assert penetration("resolved_contact") <= 1e-8
     assert penetration("frozen_reaction") > 1e-4
+
+
+def test_contact_branch_operators_switch_mid_span() -> None:
+    """Decision 4: the branch split follows each sample, not the final wall.
+
+    Red-first against the pre-fix kernel: it projected every sample once the
+    wall existed (including samples before the switch) and assigned the whole
+    reaction to ``ztcf`` while emitting ``zvcf = M^-1 u`` on the active branch.
+    """
+    plant = _plant()
+    switch = 0.04
+
+    def tau_fn(t: float, q: np.ndarray, v: np.ndarray) -> np.ndarray:
+        del q, v
+        return np.array([0.0, 0.0]) if t < switch - 1e-12 else np.array([6.0, 0.0])
+
+    rollout = integrate_counterfactual_rollout(
+        plant=plant,
+        q0=np.array([0.2, 0.0]),
+        v0=np.zeros(2),
+        tau_fn=tau_fn,
+        t_span=(0.0, 0.05),
+        dt=5e-4,
+        initial_preload_J=0.0,
+        switch_time_s=switch,
+        contact_convention="resolved_contact",
+    )
+    t = np.asarray(rollout["t"], dtype=np.float64)
+    q = np.asarray(rollout["q"], dtype=np.float64)
+    v = np.asarray(rollout["v"], dtype=np.float64)
+    u = np.asarray(rollout["u_ref"], dtype=np.float64)
+    a_total = np.asarray(rollout["a_total"], dtype=np.float64)
+    components = rollout["ledger_components"]
+    assert isinstance(components, dict)
+    ztcf = np.asarray(components["ztcf"], dtype=np.float64)
+    zvcf = np.asarray(components["zvcf"], dtype=np.float64)
+    zvbl = np.asarray(components["zvbl"], dtype=np.float64)
+    zvcp = np.asarray(components["zvcp"], dtype=np.float64)
+
+    mass = shaft_kernel._mass_matrices(plant, q)
+    jacobian = shaft_kernel._tip_jacobians(plant, q)
+    mass_inverse_jacobian = np.linalg.solve(mass, jacobian[..., None])[..., 0]
+    denominator = np.einsum("ni,ni->n", jacobian, mass_inverse_jacobian)
+    free = np.array(
+        [shaft_kernel._free_acceleration(plant, q[i], v[i], u[i], 0.0) for i in range(len(t))]
+    )
+    jdot_v = np.array([shaft_kernel._tip_jdot_v(plant, q[i], v[i]) for i in range(len(t))])
+    multiplier = np.maximum((np.einsum("ni,ni->n", jacobian, free) + jdot_v) / denominator, 0.0)
+    wall = float(shaft_kernel._tip_positions(plant, q[t >= switch - 1e-12][:1])[0])
+    gap = shaft_kernel._tip_positions(plant, q) - wall
+    active = (t >= switch - 1e-12) & (gap >= -1e-12) & (multiplier > 1e-12)
+    before = t < switch - 1e-12
+
+    assert active.any()
+    assert np.all(zvcf[before] == 0.0)
+    np.testing.assert_allclose(zvcp[before], zvbl[before], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(zvcp, zvbl + zvcf, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(ztcf + zvcf, a_total, rtol=0.0, atol=1e-9)
+
+    mass_inverse_control = np.linalg.solve(mass, u[..., None])[..., 0]
+    projected_control = (
+        mass_inverse_control
+        - mass_inverse_jacobian
+        * (np.einsum("ni,ni->n", jacobian, mass_inverse_control) / denominator)[:, None]
+    )
+    np.testing.assert_allclose(zvcf[active], projected_control[active], rtol=0.0, atol=1e-9)
+    assert np.max(np.abs(projected_control[active] - u[active])) > 1.0
+
+    multiplier_zero = (
+        np.einsum("ni,ni->n", jacobian, free - mass_inverse_control) + jdot_v
+    ) / denominator
+    branch_drift = free - mass_inverse_control - mass_inverse_jacobian * multiplier_zero[:, None]
+    np.testing.assert_allclose(ztcf[active], branch_drift[active], rtol=0.0, atol=1e-9)
 
 
 def test_rollout_payload_passes_the_v2_schema_and_ledger_verifier() -> None:
