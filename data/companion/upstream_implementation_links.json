@@ -459,6 +459,39 @@
         "src/shared/python/optimization/crocoddyl_backend.py",
         "src/shared/python/optimization/casadi_backend.py"
       ]
+    },
+    {
+      "id": "gom-ch03b-induced-acceleration",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch03b_induced_acceleration_biomechanics.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch03b-induced-acceleration.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/induced_acceleration.py",
+        "src/engines/physics_engines/pinocchio/python/pinocchio_golf/induced_acceleration.py",
+        "src/shared/python/spatial_algebra/indexed_acceleration.py"
+      ]
+    },
+    {
+      "id": "gom-ch06-duality",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch06_duality.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch06-duality.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/physics_engines/mujoco/docker/src/humanoid_golf/sim.py",
+        "src/shared/python/signal_toolkit/signal_processing.py"
+      ]
+    },
+    {
+      "id": "gom-ch09-parallel-mechanisms",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch09-parallel-mechanisms.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/pendulum_simulator/golfer_constraints.py",
+        "src/shared/python/pendulum_simulator/constraint_solver.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/advanced_kinematics.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/linkage_mechanisms/parallel_mechanisms.py"
+      ]
     }
   ]
 }

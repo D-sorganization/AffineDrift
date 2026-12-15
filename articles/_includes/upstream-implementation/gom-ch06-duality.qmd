@@ -1,0 +1,10 @@
+## Where This Lives in UpstreamDrift {#sec-upstream-implementation-gom-ch06}
+
+::: {.callout-note appearance="simple"}
+This chapter's Riccati duality and robustness results have only partial counterparts in UpstreamDrift at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da). The code that exists is listed so a reader does not mistake a class name for the chapter's construction.
+
+- **A class named `LQRController` that is a PD fallback:** [`sim.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/docker/src/humanoid_golf/sim.py) — `LQRController._compute_gains` is called with `fallback=True` and fills a gain matrix with fixed diagonal position and velocity gains ($k_p=100$, $k_d=10$) per actuated joint. It solves no Riccati equation. `get_action` returns $K(x_{\mathrm{target}}-x)$, which matches this chapter's $u=-Kx$ sign about the target. Its own comments note that the subtraction is not valid for the quaternion root.
+- **Recursive linear Kalman filter:** [`signal_processing.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/signal_toolkit/signal_processing.py) — `KalmanFilter.predict` propagates $P\leftarrow FPF^{\mathsf T}+Q$, and `update` forms the gain by a linear solve with $S=HPH^{\mathsf T}+R$ and applies $P\leftarrow(I-KH)P$. This is the time-varying discrete filter, the dual of a finite-horizon regulator recursion, not a steady-state gain from an algebraic Riccati equation.
+
+**Convention note:** a grep of `src/` and `scripts/` at this pin finds no continuous or discrete algebraic Riccati solver (`solve_continuous_are`, `solve_discrete_are`). So the guaranteed LQR margins, the return-difference identity and the Kalman–Bucy steady state of this chapter are verified by this repository's tests only, not by UpstreamDrift. The `update` covariance step is the simple form, not the Joseph form; it stays symmetric and positive semidefinite only when $K$ is the optimal gain.
+:::
