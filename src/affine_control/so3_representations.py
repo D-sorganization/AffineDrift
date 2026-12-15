@@ -48,7 +48,7 @@ def _float_array(value: object, shape: tuple[int, ...], name: str) -> Array:
     raw = np.asarray(value)
     if raw.dtype.kind in _REJECTED_KINDS:
         raise ValueError(f"{name} must be a real float64 array, got dtype kind {raw.dtype.kind!r}")
-    array = np.asarray(raw, dtype=np.float64)
+    array = np.array(raw, dtype=np.float64, copy=True)
     if array.shape != shape or not bool(np.isfinite(array).all()):
         raise ValueError(f"{name} must be a finite float64 array with shape {shape}")
     return array
@@ -68,12 +68,27 @@ def _passive_requested(convention: str) -> bool:
     raise ValueError(f"convention must be one of {CONVENTIONS}, got {convention!r}")
 
 
+def _require(condition: bool, message: str) -> None:
+    """Fail-closed DbC postcondition that survives ``python -O`` (unlike ``assert``)."""
+    if not condition:
+        raise AssertionError(message)
+
+
 def _assert_so3(matrix: Array) -> None:
     """Internal invariant for generated rotations (postcondition, not input validation)."""
     drift = float(np.linalg.norm(matrix.T @ matrix - np.eye(3), ord="fro"))
-    assert drift <= SO3_TOLERANCE  # noqa: S101  # reason: DbC postcondition per REQ-5408-02
+    _require(drift <= SO3_TOLERANCE, f"SO(3) postcondition drift {drift:.3e} > {SO3_TOLERANCE:.0e}")
     determinant = float(np.linalg.det(matrix))
-    assert abs(determinant - 1.0) <= SO3_TOLERANCE  # noqa: S101  # reason: DbC postcondition
+    _require(
+        abs(determinant - 1.0) <= SO3_TOLERANCE,
+        f"SO(3) postcondition det drift {determinant - 1.0:.3e} > {SO3_TOLERANCE:.0e}",
+    )
+
+
+def _require_unit_norm(vector: Array) -> None:
+    """Postcondition: a generated quaternion lies on S^3 within REQ-5408-01."""
+    drift = abs(float(np.linalg.norm(vector)) - 1.0)
+    _require(drift <= UNIT_QUAT_TOLERANCE, f"unit-quat postcondition drift {drift:.3e}")
 
 
 def validate_unit_quat(q: object) -> Array:
@@ -159,9 +174,15 @@ def rotmat_to_quat(matrix: object) -> Array:
         ValueError: when the input is not in ``SO(3)`` (REQ-5408-02).
     """
     array = validate_so3(matrix)
-    quaternion = quaternion_demo.from_matrix(array)
-    drift = abs(float(np.linalg.norm(quaternion)) - 1.0)
-    assert drift <= UNIT_QUAT_TOLERANCE  # noqa: S101  # reason: DbC postcondition per REQ-5408-01
+    quaternion = np.array(quaternion_demo.from_matrix(array), dtype=np.float64, copy=True)
+    # Canonical hemisphere (double cover q ~ -q): the delegate only guarantees its largest
+    # pivot is nonnegative, so flip to q_w >= 0, tie-broken by the first nonzero vector part.
+    pivot = (
+        quaternion[0] if quaternion[0] != 0.0 else quaternion[int(np.flatnonzero(quaternion)[0])]
+    )
+    if pivot < 0.0:
+        quaternion = -quaternion
+    _require_unit_norm(quaternion)
     return quaternion
 
 
@@ -184,8 +205,7 @@ def quat_multiply(left: object, right: object) -> Array:
     first = validate_unit_quat(left)
     second = validate_unit_quat(right)
     product = quaternion_demo.hamilton_product(first, second)
-    drift = abs(float(np.linalg.norm(product)) - 1.0)
-    assert drift <= UNIT_QUAT_TOLERANCE  # noqa: S101  # reason: DbC postcondition per REQ-5408-01
+    _require_unit_norm(product)
     return product
 
 
@@ -236,22 +256,31 @@ def rotmat_to_zyx(
 
     Args:
         matrix: proper rotation matrix in the active convention (REQ-5408-02 checked first).
-        gimbal_tol: singularity threshold on ``abs(cos(theta))``.
-        strict: raise ``GimbalLockError`` near lock; otherwise fold the ambiguity by
-            setting ``phi = 0`` and ``psi = atan2(-R[0, 1], R[1, 1])``.
+        gimbal_tol: singularity threshold on ``abs(cos(theta))``, must lie in ``(0, 1)``.
+        strict: plain ``bool``; raise ``GimbalLockError`` near lock, otherwise fold the
+            ambiguity by setting ``phi = 0`` and
+            ``psi = atan2(-R[0, 1], R[1, 1])``. That single expression is exact at both
+            poles: ``-R[0, 1] = sin(psi - sign(sin(theta)) * phi)`` and
+            ``R[1, 1] = cos(psi - sign(sin(theta)) * phi)`` there, i.e. it recovers
+            ``psi - phi`` at ``theta = +pi/2`` and ``psi + phi`` at ``theta = -pi/2``.
 
     Returns:
         A pair ``((psi, theta, phi), is_singular)`` with radians and a plain bool, where
-        ``theta`` lies in ``[-pi/2, pi/2]`` and reconstruction reaches ``1e-8`` at lock.
+        ``theta`` lies in ``[-pi/2, pi/2]``. At an exact pole reconstruction is exact to
+        machine precision; inside the lock neighbourhood (``strict=False``) the folded
+        reconstruction error is ``O(gimbal_tol)``.
 
     Raises:
-        ValueError: on non-SO(3) input or a non-positive/non-finite ``gimbal_tol``.
+        TypeError: when ``strict`` is not a plain ``bool``.
+        ValueError: on non-SO(3) input or a ``gimbal_tol`` outside ``(0, 1)``.
         GimbalLockError: when ``strict`` and ``abs(cos(theta)) < gimbal_tol``.
     """
+    if type(strict) is not bool:
+        raise TypeError(f"strict must be a plain bool, got {type(strict).__name__}")
     array = validate_so3(matrix)
     tolerance = _angle(gimbal_tol, "gimbal_tol")
-    if tolerance <= 0.0:
-        raise ValueError(f"gimbal_tol must be a positive finite threshold, got {tolerance:.3e}")
+    if not 0.0 < tolerance < 1.0:
+        raise ValueError(f"gimbal_tol must lie in (0, 1), got {tolerance:.3e}")
     sin_theta = -float(array[2, 0])
     cos_theta = math.hypot(float(array[2, 1]), float(array[2, 2]))
     singular = cos_theta < tolerance
