@@ -17,17 +17,25 @@ from pathlib import Path
 from typing import Any
 
 from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
+from src.tools.dbc_contracts import require
 
 SCHEMA = "affinedrift/upstream-pinned-links/v1"
+REPO_NAMES = {"upstreamdrift": "UpstreamDrift", "tools": "Tools"}
 PINNED_LINK = re.compile(
-    r"https?://github\.com/D-sorganization/UpstreamDrift/(?P<ref>blob|tree)/"
-    r"(?P<commit>[0-9a-fA-F]{7,40})(?P<path>/[^\s)\"'<>\]]*)?"
+    r"(?P<scheme>https?)://github\.com/d-sorganization/(?P<repo>upstreamdrift|tools)/"
+    r"(?P<ref>blob|tree|commit|raw)/"
+    r"(?P<commit>[^/\s)\"'<>`]+)(?P<path>/[^\s)\"'<>\]]*)?",
+    re.IGNORECASE,
 )
 RAW_LINK = re.compile(
-    r"https?://raw\.githubusercontent\.com/D-sorganization/UpstreamDrift/"
-    r"(?P<commit>[0-9a-fA-F]{7,40})(?P<path>/[^\s)\"'<>\]]+)"
+    r"(?P<scheme>https?)://raw\.githubusercontent\.com/d-sorganization/"
+    r"(?P<repo>upstreamdrift|tools)/(?P<commit>[^/\s)\"'<>`]+)"
+    r"(?P<path>/[^\s)\"'<>\]]+)",
+    re.IGNORECASE,
 )
 SCAN_SUFFIXES = (".qmd", ".md")
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+ABBREVIATED_SHA = re.compile(r"[0-9a-f]{7,39}")
 _TRAILING_PUNCTUATION = ".,;:!?"
 
 
@@ -40,16 +48,19 @@ class PinnedLink:
     ref: str
     commit: str
     path: str
+    repo: str = "UpstreamDrift"
+    secure: bool = True
 
 
 def load_contract(path: Path) -> dict[str, Any]:
     """Load and validate the pinned-link scan contract."""
     document: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    if document.get("schema_version") != SCHEMA:
-        raise ValueError(f"unexpected schema_version: {document.get('schema_version')}")
+    require(
+        document.get("schema_version") == SCHEMA,
+        f"unexpected schema_version: {document.get('schema_version')}",
+    )
     roots = document.get("scan_roots")
-    if not isinstance(roots, list) or not roots:
-        raise ValueError("scan_roots must be a non-empty list")
+    require(isinstance(roots, list) and bool(roots), "scan_roots must be a non-empty list")
     return document
 
 
@@ -77,6 +88,8 @@ def extract_links(text: str, source: str = "") -> list[PinnedLink]:
                     ref=match.group("ref"),
                     commit=match.group("commit"),
                     path=_clean_path(match.group("path")),
+                    repo=REPO_NAMES[match.group("repo").lower()],
+                    secure=match.group("scheme").lower() == "https",
                 ),
             )
         )
@@ -90,6 +103,8 @@ def extract_links(text: str, source: str = "") -> list[PinnedLink]:
                     ref="raw",
                     commit=match.group("commit"),
                     path=_clean_path(match.group("path")),
+                    repo=REPO_NAMES[match.group("repo").lower()],
+                    secure=match.group("scheme").lower() == "https",
                 ),
             )
         )
@@ -124,14 +139,42 @@ def scan_links(document: dict[str, Any], root: Path) -> list[PinnedLink]:
     return links
 
 
+def _commit_finding(rel: str, link: PinnedLink) -> str | None:
+    """Return a finding when ``link.commit`` is not a lowercase 40-hex SHA."""
+    lower = link.commit.lower()
+    if FULL_SHA.fullmatch(link.commit):
+        return None
+    if len(link.commit) == 40 and FULL_SHA.fullmatch(lower):
+        return (
+            f"{rel}:{link.line}: non-lowercase {link.repo} pin {link.commit}"
+            " (use a lowercase 40-hex commit SHA)"
+        )
+    if ABBREVIATED_SHA.fullmatch(lower):
+        return f"{rel}:{link.line}: abbreviated {link.repo} pin {link.commit}"
+    return (
+        f"{rel}:{link.line}: unpinned {link.repo} ref {link.commit!r}"
+        " (use a lowercase 40-hex commit SHA)"
+    )
+
+
 def verify_links(document: dict[str, Any], root: Path) -> list[str]:
-    """Return structural findings: abbreviated pins and pathless blob links."""
+    """Return structural findings on pinned UpstreamDrift/Tools links.
+
+    Every link must be HTTPS with a lowercase 40-hex commit; blob and raw
+    links must name a path.
+    """
     findings: list[str] = []
     for rel, text in iter_sources(document, root):
         for link in extract_links(text, rel):
-            if len(link.commit) != 40:
-                findings.append(f"{rel}:{link.line}: abbreviated UpstreamDrift pin {link.commit}")
-            elif link.ref != "tree" and not link.path:
+            if not link.secure:
+                findings.append(
+                    f"{rel}:{link.line}: insecure http:// link for {link.repo} {link.commit}"
+                )
+            commit_finding = _commit_finding(rel, link)
+            if commit_finding:
+                findings.append(commit_finding)
+                continue
+            if link.ref not in {"tree", "commit"} and not link.path:
                 findings.append(f"{rel}:{link.line}: {link.ref} link has no path")
     return findings
 
@@ -154,7 +197,11 @@ def _remote_targets(document: dict[str, Any], root: Path) -> list[PinnedLink]:
     """Return the first link for each unique blob/raw target, in source order."""
     targets: dict[tuple[str, str], PinnedLink] = {}
     for link in scan_links(document, root):
-        if link.ref == "tree" or len(link.commit) != 40 or not link.path:
+        if link.repo != "UpstreamDrift" or not link.secure:
+            continue
+        if link.ref in {"tree", "commit"} or not link.path:
+            continue
+        if not FULL_SHA.fullmatch(link.commit):
             continue
         targets.setdefault((link.commit.lower(), link.path), link)
     return list(targets.values())
@@ -180,8 +227,7 @@ def verify_remote_links(
     max_workers: int = 1,
 ) -> list[str]:
     """Fetch each unique pinned blob/raw target and report missing paths."""
-    if max_workers < 1:
-        raise ValueError("max_workers must be at least 1")
+    require(max_workers >= 1, "max_workers must be at least 1")
     fetch = fetch_path or _default_fetch
     targets = _remote_targets(document, root)
     if max_workers == 1:

@@ -12,6 +12,8 @@ import re
 import urllib.parse
 import urllib.request
 
+from src.tools.dbc_contracts import ContractError
+
 GITHUB_RAW_HOST = "raw.githubusercontent.com"
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -19,7 +21,7 @@ _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 def require_commit_sha(commit: str) -> str:
     """Return ``commit`` when it is a full lowercase git SHA; raise ``ValueError`` otherwise."""
     if not isinstance(commit, str) or not _COMMIT_SHA.fullmatch(commit):
-        raise ValueError(f"not a 40-character commit SHA: {commit!r}")
+        raise ContractError(f"not a lowercase 40-character commit SHA: {commit!r}")
     return commit
 
 
@@ -34,4 +36,5 @@ def read_pinned_https(url: str, *, host: str, timeout: float = 60.0) -> bytes:
         raise ValueError(f"refusing to fetch {url!r}: only https://{host}/ is allowed")
     # Scheme and host are pinned immediately above, so this is not an open-ended urlopen.
     with urllib.request.urlopen(url, timeout=timeout) as response:  # nosec B310
-        return response.read()
+        body: bytes = response.read()
+        return body
