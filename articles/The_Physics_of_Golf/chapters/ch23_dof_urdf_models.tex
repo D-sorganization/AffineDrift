@@ -23,11 +23,11 @@ d=6(N-1)-\sum_{i=1}^{J}(6-f_i).
 \end{equation}
 This is the spatial Grübler--Kutzbach count. The independence assumption is essential. A negative result signals an inappropriate or dependent-constraint count; it is not a physical negative mobility. Special geometric arrangements and closed loops require a rank calculation. The \href{https://modernrobotics.northwestern.edu/nu-gm-book-resource/2-2-degrees-of-freedom-of-a-robot/}{Modern Robotics mobility lesson} illustrates precisely this limitation.
 
-With generalized velocities $v\in\mathbb R^{n_v}$ before additional closures, let $A(q)v=0$ describe independent, stationary constraints. At a regular configuration,
+With generalized velocities $v\in\mathbb R^{n_v}$ before additional closures, let $J_c(q)v=0$ describe independent, stationary constraints. At a regular configuration,
 \begin{equation}
-d=n_v-\operatorname{rank}A(q).
+d=n_v-\operatorname{rank}J_c(q).
 \end{equation}
-For holonomic constraints $\phi(q)=0$ in local coordinates with $\dot q=v$, $A=D\phi$. With quaternion coordinates, $\dot q=E(q)v$ and $A=D\phi\,E$. Do not subtract the quaternion normalization constraint a second time from $n_v$: it has already been accounted for in the velocity representation.
+For holonomic constraints $\phi(q)=0$ in local coordinates with $\dot q=v$, $J_c=D\phi$. With quaternion coordinates, $\dot q=E(q)v$ and $J_c=D\phi\,E$. Do not subtract the quaternion normalization constraint a second time from $n_v$: it has already been accounted for in the velocity representation.
 
 \subsection{Bodies, Coordinates and Reference Frames}
 
@@ -185,17 +185,17 @@ Thus the fixed-pelvis, rigid-two-grip upper-body model has $d=14$ under our rank
 \subsection{The Task Jacobian on Admissible Velocities}
 \label{def:ch23_null_space}
 
-Choose a full-column-rank basis $Z(q)$ for $\ker A(q)$, so every admissible velocity can be written $v=Z\nu$. The task velocity is
+Choose a full-column-rank basis $Z(q)$ for $\ker J_c(q)$, so every admissible velocity can be written $v=Z\nu$. The task velocity is
 \begin{equation}
 \dot y=J(q)v=J(q)Z(q)\nu.
 \label{eq:ch23_task_jacobian}
 \end{equation}
 The relevant rank is that of $JZ$, not the unconstrained $J$. The physical task-null velocities satisfy both conditions:
 \begin{equation}
-\mathcal N_q=\{v:A(q)v=0,\ J(q)v=0\}.
+\mathcal N_q=\{v:J_c(q)v=0,\ J(q)v=0\}.
 \label{eq:ch23_null_space_def}
 \end{equation}
-Equivalently their dimension is $n_v-\operatorname{rank}[A^T\ J^T]^T$. The choice of basis $Z$ changes the numerical representation but not this physical subspace. Choosing a metric is additional: it determines what counts as a small velocity, a costly torque or a statistically large deviation.
+Equivalently their dimension is $n_v-\operatorname{rank}[J_c^T\ J^T]^T$. The choice of basis $Z$ changes the numerical representation but not this physical subspace. Choosing a metric is additional: it determines what counts as a small velocity, a costly torque or a statistically large deviation.
 
 \subsection{The Solution Manifold}
 
@@ -298,21 +298,21 @@ For the numerical example above, $\bar J=(1/3,2/3)^T$. $P_M$ maps velocities int
 
 For stationary ideal constraints use
 \begin{equation}
-M\dot v+h=Bu+A^T\lambda,\qquad A\dot v+\dot A v=0.
+M\dot v+h=Bu+J_c^T\lambda,\qquad J_c\dot v+\dot J_c v=0.
 \end{equation}
-Assume $A$ has independent rows. Eliminating the constraint reaction gives
+Assume $J_c$ has independent rows. Eliminating the constraint reaction gives
 \begin{equation}
 \begin{aligned}
-K&=AM^{-1}A^T,\\
-W&=M^{-1}-M^{-1}A^TK^{-1}AM^{-1},\\
-\dot v&=W(Bu-h)-M^{-1}A^TK^{-1}\dot A v.
+K_c&=J_cM^{-1}J_c^T,\\
+\mathcal H_M&=M^{-1}-M^{-1}J_c^TK_c^{-1}J_cM^{-1},\\
+\dot v&=\mathcal H_M(Bu-h)-M^{-1}J_c^TK_c^{-1}\dot J_c v.
 \end{aligned}
 \end{equation}
-Here $AW=0$: $W$ maps generalized force changes into admissible acceleration changes. The task input map becomes $JWB$. Redundant constraints require removing dependent rows or a justified generalized inverse; unilateral/frictional contact also requires checking whether the assumed mode remains valid. A floating body generally lacks direct actuation of its base coordinates. Consequently an arbitrary generalized null torque need not be implementable by its joint actuators.
+Here $J_c\mathcal H_M=0$: $\mathcal H_M$ (the constrained acceleration operator of the notation page) maps generalized force changes into admissible acceleration changes. The task input map becomes $J\mathcal H_MB$. Redundant constraints require removing dependent rows or a justified generalized inverse; unilateral/frictional contact also requires checking whether the assumed mode remains valid. A floating body generally lacks direct actuation of its base coordinates. Consequently an arbitrary generalized null torque need not be implementable by its joint actuators.
 
 Inputs that leave all admissible accelerations unchanged may nevertheless change constraint reactions. With two hands, opposing forces can cancel in the net club wrench while changing the loads at each grip. This force redundancy is not the same as an elbow-swivel velocity. The \href{https://cs.stanford.edu/groups/manips/publications/pdfs/Sentis_2010_TRO.pdf}{multicontact analysis of Sentis, Park and Khatib} connects support constraints, task control and internal forces under explicit actuation/contact assumptions. It does not provide evidence for a particular golfer's neural strategy.
 
-Ideal stationary constraints do no net work on admissible motion because $(A^T\lambda)^Tv=\lambda^TAv=0$. Individual bodies can exchange power through their common constraint forces. Compliant grips can store or dissipate energy, and prescribed moving constraints can supply power. Distinguishing system boundary and constraint law is necessary before interpreting an internal force as an energy source.
+Ideal stationary constraints do no net work on admissible motion because $(J_c^T\lambda)^Tv=\lambda^TJ_cv=0$. Individual bodies can exchange power through their common constraint forces. Compliant grips can store or dissipate energy, and prescribed moving constraints can supply power. Distinguishing system boundary and constraint law is necessary before interpreting an internal force as an energy source.
 
 \subsection{Null-Space Optimization and Its Limits}
 \label{ex:ch23_elbow_swivel_null_space}

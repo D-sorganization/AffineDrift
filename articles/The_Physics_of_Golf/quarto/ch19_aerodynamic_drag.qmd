@@ -187,12 +187,12 @@ and $J_c^T\lambda$ the ideal closure reactions. Other external loads
 must also be included where appropriate.
 
 For a regular fixed contact mode, eliminating reactions gives an acceleration
-map $a=f_a+KB u$, where
+map $a=f_a+\mathcal H_MB u$, where
 $$
-K=M^{-1}-M^{-1}J_c^T(J_cM^{-1}J_c^T)^{-1}J_cM^{-1}.
+\mathcal H_M=M^{-1}-M^{-1}J_c^T(J_cM^{-1}J_c^T)^{-1}J_cM^{-1}.
 $$ {#eq-drag_constrained_projection}
-An input-independent aerodynamic load contributes $KQ_{\rm aero}$ to the
-zero-input acceleration at a fixed state. It does not change $KB$ at that
+An input-independent aerodynamic load contributes $\mathcal H_MQ_{\rm aero}$ to the
+zero-input acceleration at a fixed state. It does not change $\mathcal H_MB$ at that
 state merely because it depends on velocity. It can change the drift
 linearization, the trajectory, required effort, and reachable outcomes under
 bounded inputs. Those are different from changing the instantaneous input
