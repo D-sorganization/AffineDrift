@@ -32,8 +32,8 @@
 
 ## MORAD CF/CP Explorer (Epic #5915, WP-6 #5917)
 
-- Merged on `main`: the bundle schema/verifier (#5921), the pinned-bundle ingest gate (#6066, `src/tools/morad_cf_cp_bundle.py`), and the explorer payload contract (#6065, `src/tools/build_cf_cp_explorer_payload.py`, `js/cf-cp-explorer.js`).
-- This PR adds the DOM binding `js/cf-cp-explorer-ui.js`: it renders only payload values, labels rows with the shared view model, and stays closed (no rows, `data-state="closed"`) until an approved bundle payload is embedded. Registered in `scripts/sync_frontend_assets.py`; Jest contracts in `tests/cf-cp-explorer-ui.test.js`.
+- Merged on `main`: the bundle schema/verifier (#5921), the pinned-bundle ingest gate (#6066, `src/tools/morad_cf_cp_bundle.py`), the explorer payload contract (#6065, `src/tools/build_cf_cp_explorer_payload.py`, `js/cf-cp-explorer.js`), and the DOM binding `js/cf-cp-explorer-ui.js` (#6087), registered in `scripts/sync_frontend_assets.py` with Jest contracts in `tests/cf-cp-explorer-ui.test.js`. The binding renders only payload values and stays closed (no rows, `data-state="closed"`) until an approved payload is embedded.
+- The payload is reachable only through the #5915 owner pin: `build_explorer_payload` projects the facts returned by `ingest_bundle`, so a verifier-clean bundle that is not the approved one yields no payload. `python3 -m scripts.build_cf_cp_explorer_payload --out <path>` emits the JSON the article embeds, writing nothing on refusal (exit 1) or before ingestion (exit 2).
 - No approved CF/CP bundle or publication gate is recorded on #5915 yet, so the Quarto article route and its numbers remain unwritten. Do not author scientific values in AffineDrift; they come from UpstreamDrift (UD#16010) through the verified bundle.
 
 ## Other Current Boundaries
