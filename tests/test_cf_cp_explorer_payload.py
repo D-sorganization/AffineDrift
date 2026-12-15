@@ -20,6 +20,7 @@ from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION
 from src.tools.build_cf_cp_explorer_payload import (
     EXPLORER_SCHEMA,
     ExplorerPayloadError,
+    assert_explorer_payload,
     build_explorer_payload,
     main,
     write_explorer_payload,
@@ -241,6 +242,31 @@ def test_drifted_bundle_fails_closed_without_writing(tmp_path: Path) -> None:
 
     with pytest.raises(Exception, match="artifact mismatch"):
         write_explorer_payload(bundle, output, pin_path=_pin(tmp_path))
+    assert not output.exists()
+
+
+def test_projected_payload_satisfies_the_explorer_contract(tmp_path: Path) -> None:
+    bundle, pin = _paired_bundle(tmp_path)
+
+    assert_explorer_payload(build_explorer_payload(bundle, pin_path=pin))
+
+
+def test_non_finite_evidence_never_reaches_a_written_payload(tmp_path: Path) -> None:
+    bundle = _bundle(
+        tmp_path / "bundle",
+        [
+            {"name": "cf_gap", "value": float("nan"), "unit": "m"},
+            {"name": "cp_gap", "value": 0.5, "unit": "m"},
+        ],
+        {"cf_gap": float("nan"), "cp_gap": 0.5},
+    )
+    pin = _pin(tmp_path)
+    output = tmp_path / "explorer.json"
+
+    with pytest.raises(ExplorerPayloadError, match="finite"):
+        write_explorer_payload(bundle, output, pin_path=pin)
+    assert not output.exists()
+    assert main(_cli_args(bundle, pin, output)) == 1
     assert not output.exists()
 
 
