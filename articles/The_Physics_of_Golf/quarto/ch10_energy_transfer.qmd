@@ -519,19 +519,20 @@ To derive the coupling explicitly, take a fixed planar base, inner-link length
 $L_1$, masses $m_1,m_2$, center distances $r_1,r_2$ from each proximal hinge and
 central planar inertias $I_1,I_2$. Define relative coordinates
 $q_1=\theta_1$ and [$q_2=\theta_2-\theta_1$]{.long-inline-math role="group" aria-label="Inline calculation 9; scroll horizontally" tabindex="0"}, where the absolute angles $\theta_i$
-are measured from downward. Let $u=\dot q_1$, $w=\dot q_2$ and
+are measured from downward. Write the generalized speeds $v_i=\dot q_i$ (so
+$v_1=\dot q_1$ and $v_2=\dot q_2$); $u$ stays reserved for the declared control input. Set
 [$a=I_1+m_1r_1^2+m_2L_1^2$]{.long-inline-math role="group" aria-label="Inline calculation 10; scroll horizontally" tabindex="0"}, $b=I_2+m_2r_2^2$, $d=m_2L_1r_2$.
 Directly differentiating the center positions gives
 []{#eq-double_pend_kinetic_energy}
 
 $$
-K=\tfrac12a u^2+\tfrac12b(u+w)^2+d\cos q_2\,u(u+w).
+K=\tfrac12a v_1^2+\tfrac12b(v_1+v_2)^2+d\cos q_2\,v_1(v_1+v_2).
 $$
 
-The club rotates at $u+w$, not $w$. The inner contribution is
-[$(I_1+m_1r_1^2)u^2/2$]{.long-inline-math role="group" aria-label="Inline calculation 11; scroll horizontally" tabindex="0"}; the rest belongs to the translating and rotating outer
+The club rotates at $v_1+v_2$, not $v_2$. The inner contribution is
+[$(I_1+m_1r_1^2)v_1^2/2$]{.long-inline-math role="group" aria-label="Inline calculation 11; scroll horizontally" tabindex="0"}; the rest belongs to the translating and rotating outer
 body. Hence the physical outer-body energy includes the cross term and an
-$m_2L_1^2u^2/2$ contribution. Assigning only $bw^2/2$ to the club would omit
+$m_2L_1^2v_1^2/2$ contribution. Assigning only $bv_2^2/2$ to the club would omit
 its motion induced by the inner link.
 
 Euler--Lagrange equations with base and relative-hinge motor efforts
@@ -543,7 +544,7 @@ M=\begin{bmatrix}
 a+b+2d\cos q_2&b+d\cos q_2\\
 b+d\cos q_2&b
 \end{bmatrix},\qquad
-h=\begin{bmatrix}-d\sin q_2(2uw+w^2)\\d\sin q_2u^2\end{bmatrix}.
+h=\begin{bmatrix}-d\sin q_2(2v_1v_2+v_2^2)\\d\sin q_2v_1^2\end{bmatrix}.
 $$
 
 Both velocity-bias components matter. For upward gravitational potential,
@@ -560,14 +561,14 @@ Multiplying by the rates and retaining the metric derivative recovers
 []{#eq-double_pend_power}
 
 $$
-\dot E=\tau_1u+\tau_2w.
+\dot E=\tau_1v_1+\tau_2v_2.
 $$
 
 In particular,
 []{#eq-coriolis_power}
 
 $$
-\dot q^T h=-d\sin q_2\,uw(u+w)
+\dot q^T h=-d\sin q_2\,v_1v_2(v_1+v_2)
  =\tfrac12\dot q^T\dot M\dot q.
 $$
 
@@ -590,8 +591,8 @@ The physical body rates follow from center translation, rotation and gravity:
 []{#eq-coriolis_power_late}
 
 $$
-\dot E_2=P_{F,2}+\tau_2(u+w),\qquad
-\dot E_1=\tau_1u-P_{F,2}-\tau_2u.
+\dot E_2=P_{F,2}+\tau_2(v_1+v_2),\qquad
+\dot E_1=\tau_1v_1-P_{F,2}-\tau_2v_1.
 $$
 
 Their sum agrees with the generalized balance. This independent Newton-force
