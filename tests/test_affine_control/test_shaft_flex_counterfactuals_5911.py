@@ -278,6 +278,51 @@ def test_contact_branch_operators_switch_mid_span() -> None:
     np.testing.assert_allclose(frozen_ztcf + frozen_zvcf, frozen_a_total, rtol=0.0, atol=1e-9)
 
 
+def test_frozen_reaction_zero_velocity_channels_carry_the_held_force() -> None:
+    """Frozen samples keep the held wall force in ``zvbl``, ``zvcp`` and ``a_zv_full``.
+
+    Under ``frozen_reaction`` the integrated dynamics are
+    ``M^-1(f0 + u - J^T lambda_frozen)`` with a constant held multiplier, so
+    ``zvbl/1 = a(q, 0, 0)`` must include ``-M^-1 J^T lambda_frozen`` exactly as
+    the preload is included. Red against the kernel that emitted the free
+    baseline on frozen samples (off by ~32 rad/s^2 with this held multiplier).
+    """
+    plant = _plant()
+    q0, v0, tau = np.array([0.2, 0.0]), np.zeros(2), np.array([6.0, 0.0])
+    rollout = integrate_counterfactual_rollout(
+        plant=plant,
+        q0=q0,
+        v0=v0,
+        tau_fn=lambda t, q, v: tau,
+        t_span=(0.0, 0.05),
+        dt=5e-4,
+        initial_preload_J=0.0,
+        switch_time_s=0.0,
+        contact_convention="frozen_reaction",
+    )
+    wall_x = float(shaft_kernel._tip_positions(plant, np.atleast_2d(q0))[0])
+    held = shaft_kernel._contact_multiplier(plant, q0, v0, tau, 0.0, wall_x)
+    assert held > 1.0
+
+    q = np.asarray(rollout["q"], dtype=np.float64)
+    components = rollout["ledger_components"]
+    assert isinstance(components, dict)
+    zvbl = np.asarray(components["zvbl"], dtype=np.float64)
+    zvcf = np.asarray(components["zvcf"], dtype=np.float64)
+    zvcp = np.asarray(components["zvcp"], dtype=np.float64)
+    a_zv_full = np.asarray(rollout["a_zv_full"], dtype=np.float64)
+
+    mass = shaft_kernel._mass_matrices(plant, q)
+    jacobian = shaft_kernel._tip_jacobians(plant, q)
+    held_reaction = np.linalg.solve(mass, jacobian[..., None])[..., 0] * held
+    static_free = np.array(
+        [shaft_kernel._free_acceleration(plant, qi, np.zeros(2), np.zeros(2), 0.0) for qi in q]
+    )
+    np.testing.assert_allclose(zvbl, static_free - held_reaction, rtol=0.0, atol=1e-9)
+    np.testing.assert_allclose(zvcp, zvbl + zvcf, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(a_zv_full, zvcp, rtol=0.0, atol=1e-12)
+
+
 def test_rollout_payload_passes_the_v2_schema_and_ledger_verifier() -> None:
     """The kernel output is a valid v2 bundle that closes the rollout ledger."""
     rollout = _rollout(dt=6.25e-5)

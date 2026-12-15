@@ -410,8 +410,10 @@ def _sample_bundle(
     constrained control acceleration ``H u``, ``zvbl`` is the constrained
     baseline ``H (-g - k + p)`` and ``ztcf`` is the branch drift ``a(q, v, 0)``
     including the constraint-curvature term. On frozen samples ``zvcf`` stays
-    ``M^-1 u`` and ``ztcf`` carries ``M^-1(f0 - J^T lambda_frozen)``. On inactive
-    samples the three are the free operators. ``zvcp`` is always
+    ``M^-1 u`` while ``ztcf`` carries ``M^-1(f0 - J^T lambda_frozen)`` and
+    ``zvbl`` carries ``M^-1(-g - k + p - J^T lambda_frozen)``: the held force is
+    control- and velocity-independent, so it stays in ``a(q, 0, 0)``. On
+    samples with no reaction the three are the free operators. ``zvcp`` is always
     ``zvbl + zvcf`` and the assembled ``a_total`` closes against
     ``ztcf + zvcf``.
     """
@@ -449,9 +451,9 @@ def _sample_bundle(
     if bool(np.any(frozen_rows)):
         frozen_jacobian = _tip_jacobians(plant, q[frozen_rows])
         frozen_mass_inverse_jacobian = _solve_rows(mass[frozen_rows], frozen_jacobian)
-        ztcf[frozen_rows] = (
-            free[frozen_rows] - frozen_mass_inverse_jacobian * multipliers[frozen_rows, None]
-        )
+        held_reaction = frozen_mass_inverse_jacobian * multipliers[frozen_rows, None]
+        ztcf[frozen_rows] = free[frozen_rows] - held_reaction
+        zvbl[frozen_rows] = zvbl[frozen_rows] - held_reaction
     return {
         "ztcf": ztcf,
         "zvcf": zvcf,
