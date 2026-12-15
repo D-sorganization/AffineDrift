@@ -10,22 +10,24 @@ from pathlib import Path
 from typing import Any
 
 from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
+from src.tools.dbc_contracts import require
 
 SCHEMA = "affinedrift/upstream-article-link-pins/v2"
+EXPECTED_PROVIDER = "https://github.com/D-sorganization/UpstreamDrift"
+# Case-insensitivity is scoped to the host/org/repo prefix; refs stay exact.
 LINK_PATTERN = re.compile(
-    r"github\.com/D-sorganization/(?:UpstreamDrift|Tools)/(?:tree|blob|commit|raw)/"
-    r"([^/\s\)\]\}\"'<>`]+)",
-    re.IGNORECASE,
+    r"(?i:github\.com/d-sorganization/(?:upstreamdrift|tools)/(?:tree|blob|commit|raw))/"
+    r"([^/\s\)\]\}\"'<>`]+)"
 )
 RAW_LINK_PATTERN = re.compile(
-    r"raw\.githubusercontent\.com/D-sorganization/(?:UpstreamDrift|Tools)/"
-    r"([^/\s\)\]\}\"'<>`#?]+)",
-    re.IGNORECASE,
+    r"(?i:raw\.githubusercontent\.com/d-sorganization/(?:upstreamdrift|tools))/"
+    r"([^/\s\)\]\}\"'<>`#?]+)"
 )
+BARE_ISSUE_PATTERN = re.compile(r"(?<![/\w])(?:UpstreamDrift|Tools|AffineDrift)\s*#\d+\b")
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 ABBREVIATED_SHA = re.compile(r"^[0-9a-f]{7,39}$")
 SCAN_SUFFIXES = (".qmd", ".md")
-DEFAULT_SCAN_ROOTS = ("articles",)
+DEFAULT_SCAN_ROOTS = ("articles", "books", "models", "pages", "repositories", "resources")
 _REF_TERMINATORS = re.compile(r"[#?]")
 _TRAILING_PUNCTUATION = ".,;:"
 
@@ -35,21 +37,32 @@ def load_contract(path: Path) -> dict[str, Any]:
     document: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     if document.get("schema_version") != SCHEMA:
         raise ValueError(f"unexpected schema_version: {document.get('schema_version')}")
+    if document.get("provider") != EXPECTED_PROVIDER:
+        raise ValueError(f"unexpected provider: {document.get('provider')}")
     governed = document.get("governed_sources")
     if not isinstance(governed, list) or not governed:
         raise ValueError("governed_sources must be a non-empty list")
     scan_roots = document.get("unpinned_scan_roots")
-    if not isinstance(scan_roots, list) or not scan_roots:
-        raise ValueError("unpinned_scan_roots must be a non-empty list")
+    roots: list[Any] = scan_roots if isinstance(scan_roots, list) else []
+    ok = isinstance(scan_roots, list) and bool(roots)
+    if not ok or not all(isinstance(root, str) and root.strip() for root in roots):
+        raise ValueError("unpinned_scan_roots must be a non-empty list of non-empty strings")
     return document
 
 
 def _iter_scan_files(root: Path, scan_roots: Sequence[str]) -> Iterable[Path]:
     """Yield Markdown and Quarto sources under each configured scan root."""
+    resolved_root = root.resolve()
     for rel in scan_roots:
+        require(isinstance(rel, str) and bool(rel.strip()), "scan root must be a non-empty string")
+        require(not Path(rel).is_absolute(), f"scan root must be relative: {rel}")
         base = root / rel
-        if not base.is_dir():
-            continue
+        resolved = base.resolve()
+        require(
+            resolved == resolved_root or resolved_root in resolved.parents,
+            f"scan root escapes root: {rel}",
+        )
+        require(base.is_dir(), f"scan root does not exist: {rel}")
         for path in base.rglob("*"):
             if path.suffix in SCAN_SUFFIXES and path.is_file():
                 yield path
@@ -91,6 +104,19 @@ def find_unpinned_links(root: Path, scan_roots: Sequence[str]) -> list[str]:
         findings.extend(
             _permalink_findings(path.read_text(encoding="utf-8"), str(path.relative_to(root)))
         )
+    return findings
+
+
+def find_bare_issue_refs(root: Path, scan_roots: Sequence[str]) -> list[str]:
+    """Return findings for bare cross-repo issue tokens such as ``Tools#5072``."""
+    findings: list[str] = []
+    for path in _iter_scan_files(root, scan_roots):
+        text = path.read_text(encoding="utf-8")
+        label = path.relative_to(root).as_posix()
+        for match in BARE_ISSUE_PATTERN.finditer(text):
+            line = _line_number(text, match.start())
+            ref = match.group(0)
+            findings.append(f"{label}:{line}: bare cross-repo issue ref {ref!r} (use full URL)")
     return findings
 
 
