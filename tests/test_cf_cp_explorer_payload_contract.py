@@ -203,3 +203,28 @@ def test_serialization_refuses_a_non_finite_document() -> None:
 
     with pytest.raises(ExplorerPayloadError, match="finite"):
         serialize_payload(payload)
+
+
+def test_rejects_a_row_whose_cf_and_cp_citations_are_swapped() -> None:
+    """A swapped row is internally consistent yet inverts the CF-CP sign."""
+    swapped = _row(
+        cf=_summary("cp_release_angle", 11.0),
+        cp=_summary("cf_release_angle", 12.5),
+        difference=-1.5,
+        relative_difference=-1.5 / 12.5,
+    )
+    with pytest.raises(ExplorerPayloadError, match="must cite 'cf_release_angle'"):
+        assert_explorer_payload(_payload(comparisons=[swapped]))
+
+
+def test_rejects_a_row_citing_another_metrics_results() -> None:
+    """A row may cite only its own metric's declared cf/cp results."""
+    results = [
+        _result("cf_release_angle", 12.5),
+        _result("cp_release_angle", 11.0),
+        _result("cf_shaft_lean", 12.5),
+        _result("cp_shaft_lean", 11.0),
+    ]
+    foreign = _row(cf=_summary("cf_shaft_lean", 12.5), cp=_summary("cp_shaft_lean", 11.0))
+    with pytest.raises(ExplorerPayloadError, match="must cite 'cf_release_angle'"):
+        assert_explorer_payload(_payload(results=results, comparisons=[foreign]))

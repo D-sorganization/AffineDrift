@@ -127,6 +127,9 @@ def _assert_comparison(entry: object, declared: dict[str, tuple[float, float, st
         label = f"comparison {regime} summary for metric {metric!r}"
         summary = _require_mapping(row.get(regime), label)
         name = _require_text(summary.get("name"), f"{label} name")
+        expected_name = f"{CF_PREFIX if regime == 'cf' else CP_PREFIX}{metric}"
+        if name != expected_name:
+            raise ExplorerPayloadError(f"{label} must cite {expected_name!r}, got {name!r}")
         if name not in declared:
             raise ExplorerPayloadError(f"comparison {metric!r} cites undeclared result {name!r}")
         value, tolerance, declared_unit = declared[name]
