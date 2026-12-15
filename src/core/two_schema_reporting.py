@@ -46,12 +46,14 @@ ENERGY_TRANSFER_FIELDS = (
 
 
 def _nonempty(name: str, value: str) -> str:
+    """Return ``value`` stripped, or raise ``ValueError`` if it is not a non-empty string."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-empty string")
     return value.strip()
 
 
 def _finite(name: str, value: float) -> float:
+    """Return ``value`` as a float, or raise ``ValueError`` if it is NaN or infinite."""
     if not math.isfinite(value):
         raise ValueError(f"{name} must be finite, got {value!r}")
     return float(value)
@@ -71,6 +73,7 @@ class AngularSpeedReport:
     axis: str | None = None
 
     def __post_init__(self) -> None:
+        """Validate and normalize the text and numeric fields of the declaration."""
         object.__setattr__(self, "segment", _nonempty("segment", self.segment))
         object.__setattr__(self, "frame", _nonempty("frame", self.frame))
         object.__setattr__(self, "filtering", _nonempty("filtering", self.filtering))
@@ -93,6 +96,7 @@ class AngularSpeedReport:
                 raise ValueError("axis is only permitted for quantity='signed_component'")
 
     def to_record(self) -> dict[str, Any]:
+        """Return the declaration as a plain dict keyed by field name."""
         return asdict(self)
 
 
@@ -111,6 +115,7 @@ class EnergyTransferReport:
     closure_tolerance_j: float = 1e-6
 
     def __post_init__(self) -> None:
+        """Validate distinct segments, finite energies and a non-peak-derived method."""
         src = _nonempty("source_segment", self.source_segment)
         tgt = _nonempty("target_segment", self.target_segment)
         if src == tgt:
@@ -145,6 +150,7 @@ class EnergyTransferReport:
         return self.target_energy_change_j - (self.interface_work_j + self.external_work_j)
 
     def to_record(self) -> dict[str, Any]:
+        """Return the declaration as a plain dict keyed by field name."""
         return asdict(self)
 
 
@@ -193,6 +199,7 @@ def validate_record(schema: str, record: dict[str, Any]) -> dict[str, Any]:
 def _exact_fields(
     schema: str, record: dict[str, Any], fields: tuple[str, ...], optional: set[str] | None = None
 ) -> dict[str, Any]:
+    """Return ``record`` limited to ``fields``, rejecting missing required or extra keys."""
     allowed = set(fields)
     optional = optional or set()
     missing = [f for f in fields if f not in record and f not in optional]
