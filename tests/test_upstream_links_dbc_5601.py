@@ -121,7 +121,7 @@ def test_ch06_ztcf_v2_and_ch07_rne_crosscheck() -> None:
         assert values.shape == (3,) and np.all(np.isfinite(values))
 
     ch07 = (POG / "ch07_constraint_forces.qmd").read_text(encoding="utf-8")
-    assert RAW_MD_LINK_RE.search(ch07) is None
+    assert RAW_MD_LINK_RE.search(ch07) is None and "pages/notation.html" in ch07
     assert "rnea.py" in ch07 and "aba.py" in ch07 and "SCRIPT_ZVCF_GENERATOR.m" in ch07
     assert re.search(r"UpstreamDrift/(?:blob|tree)/[0-9a-f]{7,39}/", ch07) is None
 

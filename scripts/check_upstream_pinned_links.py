@@ -46,21 +46,15 @@ def main(argv: list[str] | None = None) -> int:
         default=8,
         help="Parallel raw.githubusercontent.com fetches (default: 8).",
     )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit a deterministic JSON report instead of plain text.",
-    )
+    parser.add_argument("--json", action="store_true", help="Emit deterministic JSON output.")
     args = parser.parse_args(argv)
 
     try:
         document = load_contract(args.contract)
         findings = verify_links(document, args.root)
         if not args.skip_remote:
-            findings.extend(
-                str(item)
-                for item in verify_remote_links(document, args.root, max_workers=args.jobs)
-            )
+            remote = verify_remote_links(document, args.root, max_workers=args.jobs)
+            findings.extend(map(str, remote))
         scanned = len(scan_links(document, args.root))
     except ContractError as error:
         write_stderr(str(error))

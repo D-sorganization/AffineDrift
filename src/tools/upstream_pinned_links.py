@@ -61,17 +61,16 @@ def load_contract(path: Path) -> dict[str, Any]:
     provider = document.get("provider")
     require(provider == EXPECTED_PROVIDER, f"invalid provider: {provider!r}")
     roots = document.get("scan_roots")
-    roots_list: list[Any] = roots if isinstance(roots, list) else []
-    ok_roots = bool(roots_list) and all(isinstance(i, str) and i.strip() for i in roots_list)
+    ok_roots = isinstance(roots, list) and all(isinstance(i, str) and i.strip() for i in roots)
     require(ok_roots, "scan_roots must be a non-empty list of non-empty strings")
     excludes = document.get("exclude_paths")
-    excludes_list: list[Any] = excludes if isinstance(excludes, list) else []
-    ok_excludes = isinstance(excludes, list) and all(isinstance(i, str) for i in excludes_list)
+    ok_excludes = isinstance(excludes, list) and all(isinstance(i, str) for i in excludes)
     require(ok_excludes, "exclude_paths must be a list of strings")
     return document
 
 
 def _validated_scan_roots(document: dict[str, Any], root: Path) -> list[str]:
+    """Return the contract's relative scan roots after containment checks."""
     require(root.is_dir(), f"repo root is not a directory: {root}")
     raw_roots = document.get("scan_roots")
     roots: list[Any] = raw_roots if isinstance(raw_roots, list) else []
@@ -185,6 +184,7 @@ def _commit_finding(rel: str, link: PinnedLink) -> str | None:
 def _document_and_root(
     first: dict[str, Any] | Path, second: dict[str, Any] | Path
 ) -> tuple[dict[str, Any], Path]:
+    """Normalize one contract mapping and one repository root given in either order."""
     if isinstance(first, dict) and not isinstance(second, dict):
         return first, Path(second)
     if isinstance(second, dict) and not isinstance(first, dict):
@@ -296,6 +296,7 @@ def verify_remote_links(
     require(max_workers >= 1, "max_workers must be at least 1")
 
     def run_all(func: Callable[[PinnedLink], Any], links: list[PinnedLink]) -> list[Any]:
+        """Apply ``func`` to each link, serially when one worker is configured."""
         if max_workers == 1:
             return [func(link) for link in links]
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
