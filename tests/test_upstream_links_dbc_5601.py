@@ -59,41 +59,32 @@ def test_dbc_contracts_fail_closed(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_validator_probe_and_cli_hardening(tmp_path: Path) -> None:
     (tmp_path / "articles").mkdir()
-    (tmp_path / "articles" / "sample.qmd").write_text(
-        "\n".join(
-            [
-                f"{BASE}/blob/main/a.py",
-                "https://github.com/D-Sorganization/UpstreamDrift/blob/master/a.py",
-                "https://raw.githubusercontent.com/D-sorganization/UpstreamDrift/main/a.py",
-                f"{BASE}/blob/f3e83ea8/a.py",
-                f"http://github.com/D-sorganization/UpstreamDrift/blob/{SHA}/a.py",
-                f"(see {BASE}/blob/{SHA}/src/a.py#L12).",
-                f"Valid tree: {BASE}/tree/{SHA}/src",
-                f"Missing tree: {BASE}/tree/{SHA}/src/missing_dir",
-                f"Limited: {BASE}/blob/{SHA}/src/rate_limited.py",
-                "Bare: Tools#5072",
-            ]
-        ),
-        encoding="utf-8",
-    )
+    lines = [
+        f"{BASE}/blob/main/a.py",
+        "https://github.com/D-Sorganization/UpstreamDrift/blob/master/a.py",
+        "https://raw.githubusercontent.com/D-sorganization/UpstreamDrift/main/a.py",
+        f"{BASE}/blob/f3e83ea8/a.py",
+        f"http://github.com/D-sorganization/UpstreamDrift/blob/{SHA}/a.py",
+        f"(see {BASE}/blob/{SHA}/src/a.py#L12).",
+        f"Valid tree: {BASE}/tree/{SHA}/src",
+        f"Missing tree: {BASE}/tree/{SHA}/src/missing_dir",
+        f"Limited: {BASE}/blob/{SHA}/src/rate_limited.py",
+        "Bare: Tools#5072",
+    ]
+    (tmp_path / "articles" / "sample.qmd").write_text("\n".join(lines), encoding="utf-8")
     contract_path = _write_contract(tmp_path)
     contract = load_contract(contract_path)
     assert len(verify_links(tmp_path, contract)) >= 5
     assert len(find_unpinned_links(tmp_path, ["articles"])) >= 4
     bare = find_bare_issue_refs(tmp_path, ["articles"])
     assert len(bare) == 1 and "Tools#5072" in bare[0]
-
-    def probe(url: str) -> tuple[int, str]:
-        if url.endswith("/src/missing_dir"):
-            return 404, "Not Found"
-        if url.endswith("/src/rate_limited.py"):
-            return 429, "Too Many Requests"
-        return 200, "OK"
-
-    issues = verify_remote_links(tmp_path, contract, probe=probe)
+    statuses = {"missing_dir": (404, "Not Found"), "rate_limited.py": (429, "Too Many Requests")}
+    issues = verify_remote_links(
+        tmp_path, contract, probe=lambda url: statuses.get(url.rsplit("/", 1)[-1], (200, "OK"))
+    )
     assert len(issues) == 2 and {issue.status for issue in issues} == {404, 429}
     details = " | ".join(issue.detail for issue in issues)
-    assert "404" in details and "429" in details
+    assert all(str(code) in details for code in (404, 429))
     checker, tmp, cp = (
         ROOT / "scripts/check_upstream_pinned_links.py",
         str(tmp_path),
@@ -109,9 +100,8 @@ def test_ch06_ztcf_v2_and_ch07_rne_crosscheck() -> None:
     ch06 = (POG / "ch06_zero_torque_counterfactual.qmd").read_text(encoding="utf-8")
     assert RAW_MD_LINK_RE.search(ch06) is None
     assert "pages/notation.html" in ch06 and "affinedrift.ztcf-intervention/v1" in ch06
-    schema = _read_json("data/ztcf/ztcf_intervention_v1.schema.json")
     fixture = _read_json("data/ztcf/planar_golf_forward_fixture_v2.json")
-    jsonschema.validate(instance=fixture, schema=schema)
+    jsonschema.validate(fixture, _read_json("data/ztcf/ztcf_intervention_v1.schema.json"))
     assert fixture["model"]["version"] == "2.0"
     assert len(fixture["model"]["parameters"]["masses"]) == 3
     assert any("three-link" in item for item in fixture["retained"]["constraints"])
