@@ -13,7 +13,14 @@ from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_com
 
 SCHEMA = "affinedrift/upstream-article-link-pins/v2"
 LINK_PATTERN = re.compile(
-    r"github\.com/D-sorganization/UpstreamDrift/(?:tree|blob|commit)/([^/\s\)\]\}\"'<>`]+)"
+    r"github\.com/D-sorganization/(?:UpstreamDrift|Tools)/(?:tree|blob|commit|raw)/"
+    r"([^/\s\)\]\}\"'<>`]+)",
+    re.IGNORECASE,
+)
+RAW_LINK_PATTERN = re.compile(
+    r"raw\.githubusercontent\.com/D-sorganization/(?:UpstreamDrift|Tools)/"
+    r"([^/\s\)\]\}\"'<>`#?]+)",
+    re.IGNORECASE,
 )
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 ABBREVIATED_SHA = re.compile(r"^[0-9a-f]{7,39}$")
@@ -60,9 +67,10 @@ def _ref_of(match: re.Match[str]) -> str:
 
 
 def _permalink_findings(text: str, label: str) -> list[str]:
-    """Flag every UpstreamDrift tree/blob/commit link that is not a full commit SHA."""
+    """Flag every UpstreamDrift/Tools tree/blob/commit link that is not a full SHA."""
     findings: list[str] = []
-    for match in LINK_PATTERN.finditer(text):
+    matches = list(LINK_PATTERN.finditer(text)) + list(RAW_LINK_PATTERN.finditer(text))
+    for match in sorted(matches, key=lambda item: item.start()):
         ref = _ref_of(match)
         line = _line_number(text, match.start())
         if FULL_SHA.fullmatch(ref.lower()):
