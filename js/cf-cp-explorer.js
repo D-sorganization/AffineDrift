@@ -45,4 +45,6 @@ function comparisonRows(payload) {
   });
 }
 
-module.exports = {EXPLORER_SCHEMA, assertExplorerPayload, formatValue, comparisonRows};
+const CfCpExplorer = {EXPLORER_SCHEMA, assertExplorerPayload, formatValue, comparisonRows};
+if (typeof window !== 'undefined') window.CfCpExplorer = CfCpExplorer;
+if (typeof module !== 'undefined') module.exports = CfCpExplorer;

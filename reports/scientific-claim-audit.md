@@ -114,8 +114,8 @@ This report records route-level audit state. Claim text and critique adjudicatio
 | `/articles/The_Geometry_of_Motion/quarto/ch04_contraction.html` | `articles/The_Geometry_of_Motion/quarto/ch04_contraction.qmd` | 1 |
 | `/articles/The_Geometry_of_Motion/quarto/ch05_optimal_control.html` | `articles/The_Geometry_of_Motion/quarto/ch05_optimal_control.qmd` | 9 |
 | `/articles/The_Geometry_of_Motion/quarto/ch06_duality.html` | `articles/The_Geometry_of_Motion/quarto/ch06_duality.qmd` | 2 |
-| `/articles/The_Geometry_of_Motion/quarto/ch07_counterfactuals.html` | `articles/The_Geometry_of_Motion/quarto/ch07_counterfactuals.qmd` | 1 |
-| `/articles/The_Geometry_of_Motion/quarto/ch08_applications.html` | `articles/The_Geometry_of_Motion/quarto/ch08_applications.qmd` | 1 |
+| `/articles/The_Geometry_of_Motion/quarto/ch07_counterfactuals.html` | `articles/The_Geometry_of_Motion/quarto/ch07_counterfactuals.qmd` | 2 |
+| `/articles/The_Geometry_of_Motion/quarto/ch08_applications.html` | `articles/The_Geometry_of_Motion/quarto/ch08_applications.qmd` | 2 |
 | `/articles/The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.html` | `articles/The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.qmd` | 1 |
 | `/articles/The_Geometry_of_Motion/quarto/index.html` | `articles/The_Geometry_of_Motion/quarto/index.qmd` | 1 |
 | `/articles/The_Geometry_of_Motion/quarto/vol0_ch01_linear_algebra.html` | `articles/The_Geometry_of_Motion/quarto/vol0_ch01_linear_algebra.qmd` | 2 |

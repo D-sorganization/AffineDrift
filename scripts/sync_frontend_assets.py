@@ -32,6 +32,7 @@ CANONICAL_JS_NAMES = (
     "accessibility.js",
     "bibliography.js",
     "cf-cp-explorer.js",
+    "cf-cp-explorer-ui.js",
     "dark-mode-toggle.js",
     "dataset-explorer.js",
     "dataset-explorer-ui.js",

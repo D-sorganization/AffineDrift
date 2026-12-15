@@ -100,3 +100,30 @@ def test_missing_include_is_reported(tmp_path: Path) -> None:
     document = bridge.load_ledger(path)
     findings = bridge.verify_document(document, REPO_ROOT)
     assert any("missing include" in line for line in findings)
+
+
+@pytest.mark.unit
+def test_unregistered_include_is_reported(tmp_path: Path) -> None:
+    include_dir = tmp_path / "articles/_includes/upstream-implementation"
+    include_dir.mkdir(parents=True)
+    (include_dir / "orphan.qmd").write_text("```\n```\n", encoding="utf-8")
+    findings = bridge.verify_unregistered_includes({"bridges": []}, tmp_path)
+    assert findings == [
+        "articles/_includes/upstream-implementation/orphan.qmd: "
+        "bridge include is not registered in the ledger"
+    ]
+
+
+@pytest.mark.unit
+def test_repository_bridge_includes_are_all_registered() -> None:
+    document = bridge.load_ledger(LEDGER)
+    assert bridge.verify_unregistered_includes(document, REPO_ROOT) == []
+
+
+@pytest.mark.unit
+def test_ledger_bridges_gom_ch02_state_space() -> None:
+    document = bridge.load_ledger(LEDGER)
+    entries = {entry["id"]: entry for entry in document["bridges"]}
+    entry = entries["gom-vol0-ch02-state-space"]
+    assert entry["chapter"].endswith("vol0_ch02_state_space.qmd")
+    assert any(path.endswith("engine_core/_simulation_interface.py") for path in entry["paths"])

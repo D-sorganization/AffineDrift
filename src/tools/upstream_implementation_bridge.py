@@ -16,6 +16,7 @@ from typing import Any
 from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
 
 SCHEMA = "affinedrift/upstream-implementation-links/v1"
+INCLUDE_DIR = "articles/_includes/upstream-implementation"
 BLOB_PATTERN = re.compile(
     r"github\.com/D-sorganization/UpstreamDrift/blob/([0-9a-f]{40})/([^\s\"')]+)"
 )
@@ -105,6 +106,30 @@ def verify_document(document: dict[str, Any], root: Path) -> list[str]:
             findings.append("bridge entry must be an object")
             continue
         findings.extend(verify_bridge(bridge, root))
+    return findings
+
+
+def _registered_includes(document: dict[str, Any]) -> set[str]:
+    """Return the include paths recorded in the ledger."""
+    return {
+        str(entry["include"])
+        for entry in document["bridges"]
+        if isinstance(entry, dict) and "include" in entry
+    }
+
+
+def verify_unregistered_includes(document: dict[str, Any], root: Path) -> list[str]:
+    """Return findings for bridge includes that no ledger entry covers.
+
+    Pre: ``document`` is a loaded ledger and ``root`` is the repository root.
+    Post: one finding per unregistered include under the bridge include directory.
+    """
+    registered = _registered_includes(document)
+    findings: list[str] = []
+    for include in sorted((root / INCLUDE_DIR).glob("*.qmd")):
+        relative = include.relative_to(root).as_posix()
+        if relative not in registered:
+            findings.append(f"{relative}: bridge include is not registered in the ledger")
     return findings
 
 

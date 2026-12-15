@@ -1,0 +1,170 @@
+"""GRF positivity and center-of-pressure support-polygon contracts.
+
+SI units throughout: forces in N, moments in N*m, coordinates in m.
+Frame: right-handed, Z up, ground plane z = 0, so for wrench
+w = [Fx, Fy, Fz, Mx, My, Mz] the CoP is (-My/Fz, Mx/Fz).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+
+FloatArray = NDArray[np.float64]
+
+_MIN_AREA_M2 = 1e-12
+_CROSS_TOL = 1e-15
+
+
+class GRFContractError(ValueError):
+    """Base class for GRF/CoP contract violations."""
+
+
+class VerticalGRFPositivityError(GRFContractError):
+    """Raised when Fz is at or below the strictly positive minimum."""
+
+
+class SupportPolygonBoundsError(GRFContractError):
+    """Raised when the CoP lies outside the support polygon beyond tolerance."""
+
+
+class InvalidSupportPolygonError(GRFContractError):
+    """Raised for non-finite, degenerate, or non-convex support polygons."""
+
+
+@dataclass(frozen=True, eq=False)
+class CoPCheckResult:
+    """Result of a passing CoP containment check."""
+
+    cop_xy: FloatArray
+    fz_n: float
+    margin_m: float
+
+
+def _as_float64(
+    value: object, name: str, exc: type[GRFContractError] = GRFContractError
+) -> FloatArray:
+    """Coerce ``value`` to a finite float64 array or raise ``exc``."""
+    try:
+        arr = np.array(value, dtype=np.float64, copy=True)
+    except (TypeError, ValueError, OverflowError) as err:
+        raise exc(f"{name} must be a numeric array: {err}") from err
+    if not np.all(np.isfinite(arr)):
+        raise exc(f"{name} must have all finite entries")
+    return arr
+
+
+def _validate_positive(name: str, value: float) -> float:
+    """Return ``value`` as a float, requiring it to be finite and > 0."""
+    val = float(value)
+    if not np.isfinite(val) or val <= 0.0:
+        raise GRFContractError(f"{name} must be finite and > 0, got {value!r}")
+    return val
+
+
+def _validated_polygon_ccw(polygon_xy: object) -> FloatArray:
+    """Validate a convex support polygon and return its vertices counter-clockwise."""
+    poly = _as_float64(polygon_xy, "polygon_xy", InvalidSupportPolygonError)
+    if poly.ndim != 2 or poly.shape[1] != 2 or poly.shape[0] < 3:
+        raise InvalidSupportPolygonError(
+            f"polygon_xy must have shape (N, 2) with N >= 3, got {poly.shape}"
+        )
+    edges = np.roll(poly, -1, axis=0) - poly
+    if np.any(np.all(edges == 0.0, axis=1)):
+        raise InvalidSupportPolygonError("polygon has duplicate consecutive vertices")
+    twice_area = float(
+        np.sum(poly[:, 0] * np.roll(poly[:, 1], -1) - np.roll(poly[:, 0], -1) * poly[:, 1])
+    )
+    if abs(twice_area) / 2.0 <= _MIN_AREA_M2:
+        raise InvalidSupportPolygonError("polygon area is zero or near zero (collinear/degenerate)")
+    crosses = (
+        edges[:, 0] * np.roll(edges, -1, axis=0)[:, 1]
+        - edges[:, 1] * np.roll(edges, -1, axis=0)[:, 0]
+    )
+    if np.any(np.abs(crosses) <= _CROSS_TOL):
+        raise InvalidSupportPolygonError("polygon is collinear/degenerate at a vertex")
+    if np.any(crosses > 0.0) and np.any(crosses < 0.0):
+        raise InvalidSupportPolygonError("polygon is not convex")
+    return poly[::-1].copy() if twice_area < 0.0 else poly
+
+
+def compute_cop(wrench: FloatArray, *, min_fz_n: float = 1e-6) -> FloatArray:
+    """Project a 6D ground wrench onto the z=0 plane under Fz positivity.
+
+    Raises VerticalGRFPositivityError if Fz < min_fz_n (incl. adhesive Fz < 0).
+    """
+    min_fz = _validate_positive("min_fz_n", min_fz_n)
+    w = _as_float64(wrench, "wrench")
+    if w.shape != (6,):
+        raise GRFContractError(f"wrench must have shape (6,), got {w.shape}")
+    fz = float(w[2])
+    if fz < min_fz:
+        raise VerticalGRFPositivityError(
+            f"Fz must be >= min_fz_n ({min_fz} N) for unilateral contact, got {fz} N"
+        )
+    cop = np.array([-w[4] / fz, w[3] / fz], dtype=np.float64)
+    if not np.all(np.isfinite(cop)):
+        raise GRFContractError("computed CoP is non-finite")
+    return cop
+
+
+def signed_distance_to_convex_polygon(point_xy: FloatArray, polygon_xy: FloatArray) -> float:
+    """Signed metric distance (m) to a strictly convex polygon; >0 inside."""
+    pt = _as_float64(point_xy, "point_xy")
+    if pt.shape != (2,):
+        raise GRFContractError(f"point_xy must have shape (2,), got {pt.shape}")
+    poly = _validated_polygon_ccw(polygon_xy)
+    edges = np.roll(poly, -1, axis=0) - poly
+    rel = pt - poly
+    crosses = edges[:, 0] * rel[:, 1] - edges[:, 1] * rel[:, 0]
+    dist = float(np.min(crosses / np.linalg.norm(edges, axis=1)))
+    if not np.isfinite(dist):
+        raise GRFContractError("signed distance is non-finite")
+    return dist
+
+
+def assert_cop_in_support_polygon(
+    wrench: FloatArray,
+    polygon_xy: FloatArray,
+    *,
+    min_fz_n: float = 1e-6,
+    tol_m: float = 1e-9,
+) -> CoPCheckResult:
+    """Assert CoP(wrench) is inside polygon_xy within tol_m; return the check."""
+    tol = float(tol_m)
+    if not np.isfinite(tol) or tol < 0.0:
+        raise GRFContractError(f"tol_m must be finite and >= 0, got {tol_m!r}")
+    cop = compute_cop(wrench, min_fz_n=min_fz_n)
+    margin = signed_distance_to_convex_polygon(cop, polygon_xy)
+    if margin < -tol:
+        raise SupportPolygonBoundsError(
+            f"CoP {cop.tolist()} margin {margin} m is below -tol_m ({tol} m)"
+        )
+    return CoPCheckResult(
+        cop_xy=cop, fz_n=float(np.asarray(wrench, dtype=np.float64)[2]), margin_m=margin
+    )
+
+
+def assert_grf_trajectory_valid(
+    wrenches: FloatArray,
+    polygon_xy: FloatArray,
+    *,
+    min_fz_n: float = 1e-6,
+    tol_m: float = 1e-9,
+) -> list[CoPCheckResult]:
+    """Validate every (T, 6) wrench in order; fail closed on first violation."""
+    traj = _as_float64(wrenches, "wrenches")
+    if traj.ndim != 2 or traj.shape[1] != 6 or traj.shape[0] < 1:
+        raise GRFContractError(f"wrenches must have shape (T, 6) with T >= 1, got {traj.shape}")
+    _validated_polygon_ccw(polygon_xy)
+    results: list[CoPCheckResult] = []
+    for t in range(traj.shape[0]):
+        try:
+            results.append(
+                assert_cop_in_support_polygon(traj[t], polygon_xy, min_fz_n=min_fz_n, tol_m=tol_m)
+            )
+        except GRFContractError as err:
+            raise type(err)(f"frame {t}: {err}") from err
+    return results
