@@ -93,7 +93,7 @@ def test_ch32_ball_and_pendulum_masses_remain_distinct(path: Path) -> None:
         r"I=\kappa m_bR^2",
         r"\frac{m_b\kappa}{2(1+\kappa)}",
         r"N=m_bg_0\cos\alpha",
-        r"I_p\ddot\theta+m_agd\sin\theta",
+        r"I_p\ddot\theta+m_ag_0d\sin\theta",
         r"\frac{I_p}{m_ad}",
         r"v_b^+=(1+e)M U_h/(M+m_b)",
     ):

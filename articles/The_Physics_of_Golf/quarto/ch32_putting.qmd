@@ -53,7 +53,7 @@ Eliminating the tangential contact force between Newton's and Euler's equations,
 $$
 \begin{aligned}
 \ddot{\mathbf r}
-&=\frac{g\sin\alpha}{1+\kappa}\hat{\mathbf s}\\
+&=\frac{g_0\sin\alpha}{1+\kappa}\hat{\mathbf s}\\
 &\quad-a_0\cos\alpha\,\frac{\dot{\mathbf r}}{\|\dot{\mathbf r}\|},\\
 a_0&=\frac{c_rg_0}{1+\kappa},\quad \|\dot{\mathbf r}\|>0.
 \end{aligned}
@@ -67,7 +67,7 @@ $$
 x(t)=Vt-\frac12a_0\cos\alpha\,t^2+O(t^3),
 $$
 $$
-y(t)=\frac{g\sin\alpha}{2(1+\kappa)}t^2+O(t^3).
+y(t)=\frac{g_0\sin\alpha}{2(1+\kappa)}t^2+O(t^3).
 $$
 Thus the leading small-time relation is approximately parabolic,
 $y\simeq g_0\sin\alpha\,x^2/[2(1+\kappa)V^2]$.
@@ -96,7 +96,7 @@ If the established-rolling entry speed $v_s$ is known and the subsequent level d
 $$
 \begin{aligned}
 a_0&=\frac{v_s^2}{2L_s},\\
-\mu_{\mathrm{eff}}&=\frac{a_0}{g},\\
+\mu_{\mathrm{eff}}&=\frac{a_0}{g_0},\\
 c_r&=(1+\kappa)\mu_{\mathrm{eff}}.
 \end{aligned}
 $$
@@ -108,12 +108,12 @@ Penner uses a historical entry-speed estimate of $1.83$ m/s [@penner2002putting
 
 For a rigid assembly rotating about a fixed horizontal pivot, let $m_a$ be the assembly mass, $I_p$ its inertia about that pivot and $d$ the pivot-to-COM distance. With a point torque $\tau(t)$ and no other losses,
 $$
-I_p\ddot\theta+m_agd\sin\theta=\tau(t),\qquad
+I_p\ddot\theta+m_ag_0d\sin\theta=\tau(t),\qquad
 L_{\mathrm{eff}}=\frac{I_p}{m_ad}.
 $$
 The equivalent pendulum length $L_{\mathrm{eff}}$ is not generally the actual pivot-to-putterhead radius $\ell_h$. Linearizing near the downward equilibrium and setting $\tau=0$ gives
 $$
-\omega_n=\sqrt{g/L_{\mathrm{eff}}},\qquad
+\omega_n=\sqrt{g_0/L_{\mathrm{eff}}},\qquad
 T=2\pi\sqrt{L_{\mathrm{eff}}/g_0}.
 $$
 For $L_{\mathrm{eff}}=0.8$ m, $T=1.794$ s, $T/2=0.897$ s and $T/4=0.449$ s. Comparing the full period with a measured half-cycle is a factor-of-two error. Larger amplitude changes the passive period; $T/T_0=1+\theta_{\max}^2/16+O(\theta_{\max}^4)$ for angles in radians. Compound-pendulum assumptions and equivalent length are described in @OpenStaxPendulumReview.

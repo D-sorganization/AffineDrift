@@ -42,7 +42,7 @@ After rolling begins, model the green locally as a fixed plane with slope angle 
 Eliminating the tangential contact force between Newton's and Euler's equations, using the no-slip relation, gives
 \begin{equation}
 \ddot{\mathbf r}
-=\frac{g\sin\alpha}{1+\kappa}\hat{\mathbf s}
+=\frac{g_0\sin\alpha}{1+\kappa}\hat{\mathbf s}
 -a_0\cos\alpha\,\frac{\dot{\mathbf r}}{\|\dot{\mathbf r}\|},
 \qquad
 a_0=\frac{c_rg_0}{1+\kappa},
@@ -56,7 +56,7 @@ At rest the velocity direction is undefined. Equation~\eqref{eq:putting_rolling}
 For initial motion across the fall line, set $\mathbf r(0)=0$ and $\dot{\mathbf r}(0)=(V,0)$, with $y$ downslope. Locally,
 \begin{align}
 x(t)&=Vt-\frac12a_0\cos\alpha\,t^2+O(t^3),\\
-y(t)&=\frac{g\sin\alpha}{2(1+\kappa)}t^2+O(t^3).
+y(t)&=\frac{g_0\sin\alpha}{2(1+\kappa)}t^2+O(t^3).
 \end{align}
 Thus the leading small-time relation is approximately parabolic,
 $y\simeq g_0\sin\alpha\,x^2/[2(1+\kappa)V^2]$.
@@ -74,7 +74,7 @@ A Stimpmeter reading is a rollout \emph{distance}, conventionally reported in fe
 If the established-rolling entry speed $v_s$ is known and the subsequent level deceleration is constant, elementary kinematics gives
 \begin{equation}
 a_0=\frac{v_s^2}{2L_s},\qquad
-\mu_{\mathrm{eff}}=\frac{a_0}{g},\qquad
+\mu_{\mathrm{eff}}=\frac{a_0}{g_0},\qquad
 c_r=(1+\kappa)\mu_{\mathrm{eff}}.
 \end{equation}
 The last equality belongs to the resistance-moment model above. $\mu_{\mathrm{eff}}$ is a deceleration ratio; it is neither $\mu_k$ nor a universal static-friction coefficient. Energy is dissipated during rollout, so this is not an assertion of mechanical-energy conservation.
@@ -86,12 +86,12 @@ Penner uses a historical entry-speed estimate of $1.83$~m/s \cite{penner2002putt
 
 For a rigid assembly rotating about a fixed horizontal pivot, let $m_a$ be the assembly mass, $I_p$ its inertia about that pivot and $d$ the pivot-to-COM distance. With a point torque $\tau(t)$ and no other losses,
 \begin{equation}
-I_p\ddot\theta+m_agd\sin\theta=\tau(t),\qquad
+I_p\ddot\theta+m_ag_0d\sin\theta=\tau(t),\qquad
 L_{\mathrm{eff}}=\frac{I_p}{m_ad}.
 \end{equation}
 The equivalent pendulum length $L_{\mathrm{eff}}$ is not generally the actual pivot-to-putterhead radius $\ell_h$. Linearizing near the downward equilibrium and setting $\tau=0$ gives
 \[
-\omega_n=\sqrt{g/L_{\mathrm{eff}}},\qquad
+\omega_n=\sqrt{g_0/L_{\mathrm{eff}}},\qquad
 T=2\pi\sqrt{L_{\mathrm{eff}}/g_0}.
 \]
 For $L_{\mathrm{eff}}=0.8$~m, $T=1.794$~s, $T/2=0.897$~s and $T/4=0.449$~s. Comparing the full period with a measured half-cycle is a factor-of-two error. Larger amplitude changes the passive period; $T/T_0=1+\theta_{\max}^2/16+O(\theta_{\max}^4)$ for angles in radians. Compound-pendulum assumptions and equivalent length are described in \citet{OpenStaxPendulumReview}.

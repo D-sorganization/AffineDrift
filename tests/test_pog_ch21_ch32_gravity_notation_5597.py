@@ -40,9 +40,12 @@ MATH_SPAN = re.compile(
     re.DOTALL,
 )
 # Bare scalar ``g``: not part of a word or macro, not a subscript, not ``g_0``/``g(q)``.
-BARE_G = re.compile(r"(?<![A-Za-z\\_{])g(?![A-Za-z_(])")
-# Scalar ``g`` glued to a mass or coefficient (``mg``, ``m_bg``, ``\mu_k g``, ``c_rg``).
-GLUED_G = re.compile(r"(?:m_b|\\mu_k|c_r|(?<![A-Za-z\\])m)\s*g(?![A-Za-z_(])")
+# A brace alone does not make ``g`` a subscript: ``\frac{g...}`` and ``\sqrt{g/L}``
+# are scalar uses, so only ``_{`` is excluded.
+BARE_G = re.compile(r"(?<![A-Za-z\\_])(?<!_\{)g(?![A-Za-z_(])")
+# Scalar ``g`` glued to a mass or coefficient (``mg``, ``m_bg``, ``m_agd``, ``\mu_k g``,
+# ``c_rg``); a following letter such as the ``d`` of ``m_agd`` does not clear it.
+GLUED_G = re.compile(r"(?:m_a|m_b|\\mu_k|c_r|(?<![A-Za-z\\])m)\s*g(?!_0|\()")
 
 
 def _math_spans(path: Path) -> list[str]:
@@ -94,6 +97,11 @@ def test_ch32_uses_g0_for_gravitational_acceleration(path: Path) -> None:
         G0_LITERAL,
         r"\dot E=-\mu_km_bg_0|s|",
         r"N=m_bg_0\cos\alpha",
+        r"\frac{g_0\sin\alpha}{1+\kappa}",
+        r"\frac{g_0\sin\alpha}{2(1+\kappa)}",
+        r"\frac{a_0}{g_0}",
+        r"m_ag_0d\sin\theta",
+        r"\sqrt{g_0/L_{\mathrm{eff}}}",
     ):
         assert expression in text, expression
 
