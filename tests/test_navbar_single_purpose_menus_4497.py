@@ -62,7 +62,6 @@ EXPECTED_MENU_ITEMS: dict[str, list[tuple[str, str]]] = {
         ("Force Measurement", "articles/technology-force-measurement.html"),
         ("Motion Capture", "articles/technology-motion-capture.html"),
         ("Launch Monitors", "articles/technology-launch-monitors.html"),
-        ("Slack in Linked Systems", "articles/slack-management-linked-systems.html"),
         ("The Reference-Point Problem", "articles/reference-point-problem.html"),
     ],
     "Tools": [
@@ -129,18 +128,18 @@ class TestNavbarSinglePurposeMenus:
         """Navbar left must contain exactly the 6 single-purpose menus in order."""
         left = navbar_config.get("left", [])
         actual_menus = tuple(item.get("text") for item in left if "menu" in item)
-        assert (
-            actual_menus == EXPECTED_MENUS
-        ), f"Navbar left menus mismatch. Expected: {EXPECTED_MENUS}, Got: {actual_menus}"
+        assert actual_menus == EXPECTED_MENUS, (
+            f"Navbar left menus mismatch. Expected: {EXPECTED_MENUS}, Got: {actual_menus}"
+        )
 
     def test_navbar_left_entries_are_only_the_six_menus(
         self, navbar_config: dict[str, Any]
     ) -> None:
         """Navbar left must contain no rogue items outside the 6 menus."""
         left = navbar_config.get("left", [])
-        assert len(left) == len(
-            EXPECTED_MENUS
-        ), f"Expected {len(EXPECTED_MENUS)} entries in navbar.left, found {len(left)}"
+        assert len(left) == len(EXPECTED_MENUS), (
+            f"Expected {len(EXPECTED_MENUS)} entries in navbar.left, found {len(left)}"
+        )
 
     @pytest.mark.parametrize("menu_title", EXPECTED_MENUS)
     def test_each_menu_matches_item_specification(
@@ -157,9 +156,9 @@ class TestNavbarSinglePurposeMenus:
             if isinstance(sub, dict) and "href" in sub
         ]
         expected = EXPECTED_MENU_ITEMS[menu_title]
-        assert (
-            actual_items == expected
-        ), f"Menu {menu_title} items mismatch.\nExpected: {expected}\nGot: {actual_items}"
+        assert actual_items == expected, (
+            f"Menu {menu_title} items mismatch.\nExpected: {expected}\nGot: {actual_items}"
+        )
 
     def test_no_duplicate_href_across_entire_navbar(self, navbar_config: dict[str, Any]) -> None:
         """No href may appear more than once across the entire navbar."""
