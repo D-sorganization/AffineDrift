@@ -91,10 +91,12 @@ class OnboardingAuditReport:
 
 
 def _reject_constant(token: str) -> float:
+    """Refuse a JSON ``NaN``/``Infinity`` constant (``parse_constant`` hook)."""
     raise OnboardingGapContractError(f"non-finite JSON constant {token!r} is not allowed")
 
 
 def _require_sha(value: object, field: str) -> str:
+    """Return ``value`` if it is a lowercase 40-hex commit SHA; else raise."""
     require(
         isinstance(value, str) and SHA_PATTERN.fullmatch(value) is not None,
         f"{field} must be a lowercase 40-hex commit SHA, got {value!r}",
@@ -103,6 +105,7 @@ def _require_sha(value: object, field: str) -> str:
 
 
 def _require_relative_posix(value: object, field: str) -> str:
+    """Return ``value`` if it is a non-empty relative POSIX path with no ``..``."""
     require(isinstance(value, str) and value != "", f"{field} must be a non-empty string")
     path = PurePosixPath(str(value))
     require(
@@ -113,6 +116,7 @@ def _require_relative_posix(value: object, field: str) -> str:
 
 
 def _parse_entry(raw: object) -> CapabilityEntry:
+    """Validate one manifest capability object and build its ``CapabilityEntry``."""
     if not isinstance(raw, dict):
         raise OnboardingGapContractError("each capability must be a JSON object")
     cap_id = raw.get("capability_id")
@@ -189,10 +193,12 @@ def compute_coverage_summary(manifest: OnboardingManifest) -> CoverageSummary:
 
 
 def _llms_routes(doc_path: str) -> tuple[str, str]:
+    """Return the source path and rendered ``.html`` route ``llms.txt`` may list."""
     return doc_path, str(PurePosixPath(doc_path).with_suffix(".html"))
 
 
 def _audit_covered(entry: CapabilityEntry, root: Path, llms_text: str) -> list[AuditFinding]:
+    """Check a covered guide stays in the repo, is non-empty and is indexed if claimed."""
     doc = (root / entry.onboarding_doc_path).resolve()
     if not doc.is_relative_to(root):
         return [AuditFinding(entry.capability_id, "GAP-DOC-ESCAPE", f"{doc} leaves repo root")]
@@ -207,6 +213,7 @@ def _audit_covered(entry: CapabilityEntry, root: Path, llms_text: str) -> list[A
 
 
 def _audit_holds(changed_paths: Sequence[str]) -> list[AuditFinding]:
+    """Return one finding per changed path under a standing-hold prefix."""
     return [
         AuditFinding("<diff>", "GAP-HOLD-VIOLATION", f"{path} touches standing hold {prefix}")
         for path in changed_paths
