@@ -9,31 +9,23 @@ import pytest
 
 from scripts.lighthouse_median_summary import (
     extract_metrics,
+    main,
     median_metrics,
-    render_markdown,
     summarize_dir,
 )
 
 
 def _report(perf: float, lcp_ms: float, requests: int = 3) -> dict:
     """Build the minimal Lighthouse report shape the summarizer reads."""
-    audits = {
-        "first-contentful-paint": {"numericValue": 1000.0},
-        "largest-contentful-paint": {"numericValue": lcp_ms},
-        "total-blocking-time": {"numericValue": 50.0},
-        "cumulative-layout-shift": {"numericValue": 0.01},
-        "speed-index": {"numericValue": 2000.0},
-        "total-byte-weight": {"numericValue": 2048.0},
-        "dom-size": {"numericValue": 500.0},
-        "network-requests": {"details": {"items": [{}] * requests}},
-    }
-    categories = {
-        "performance": {"score": perf},
-        "accessibility": {"score": 1.0},
-        "best-practices": {"score": 1.0},
-        "seo": {"score": 1.0},
-    }
-    return {"audits": audits, "categories": categories}
+    values = {
+        "first-contentful-paint": 1000.0, "largest-contentful-paint": lcp_ms,
+        "total-blocking-time": 50.0, "cumulative-layout-shift": 0.01, "speed-index": 2000.0,
+        "total-byte-weight": 2048.0, "dom-size": 500.0,
+    }  # fmt: skip
+    audits: dict = {key: {"numericValue": value} for key, value in values.items()}
+    audits["network-requests"] = {"details": {"items": [{}] * requests}}
+    scores = {"performance": perf, "accessibility": 1.0, "best-practices": 1.0, "seo": 1.0}
+    return {"audits": audits, "categories": {k: {"score": v} for k, v in scores.items()}}
 
 
 def test_extract_metrics_converts_scores_and_units() -> None:
@@ -82,12 +74,12 @@ def test_summarize_dir_rejects_malformed_file_name(tmp_path: Path) -> None:
         summarize_dir(tmp_path)
 
 
-def test_render_markdown_has_one_row_per_group() -> None:
-    rows = [
-        {"page": "home", "preset": "mobile", "runs": 3, "median": extract_metrics(_report(0.5, 1))},
-    ]
-    table = render_markdown(rows)
-    lines = table.strip().splitlines()
-    assert lines[0].startswith("| Page | Preset | Runs | Perf")
-    assert len(lines) == 3
-    assert "| home | mobile | 3 | 50 |" in lines[2]
+def test_main_writes_one_json_line_per_group(tmp_path: Path) -> None:
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "home__mobile__1.json").write_text(json.dumps(_report(0.5, 1.0)), encoding="utf-8")
+    out = tmp_path / "summary.jsonl"
+    assert main([str(reports), str(out)]) == 0
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["page"] == "home"

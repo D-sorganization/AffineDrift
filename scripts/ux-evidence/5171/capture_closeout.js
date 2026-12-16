@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-/**
- * #5171 close-out evidence: axe-core WCAG A/AA scans and full-page screenshots
- * of the live public pages. Usage: node scripts/ux-evidence/5171/capture_closeout.js <outDir>
- */
+// #5171 close-out: axe WCAG A/AA, geometry and full-page screenshots of live pages.
+// Usage: CHROME_PATH=<chromium> node scripts/ux-evidence/5171/capture_closeout.js <outDir>
 const path = require("path");
 const { chromium } = require("playwright");
 const AxeBuilder = require("@axe-core/playwright").default;
@@ -27,10 +25,10 @@ const PAGES = [
 ];
 
 const VIEWPORTS = [
-  { width: 375, height: 812 },
-  { width: 768, height: 1024 },
-  { width: 1440, height: 900 },
-];
+  [375, 812],
+  [768, 1024],
+  [1440, 900],
+].map(([width, height]) => ({ width, height }));
 
 /** Geometry behind the slice targets in #5164, #5166, #5167 and #5168. */
 function measureGeometry() {
@@ -56,6 +54,7 @@ function measureGeometry() {
       ? parseFloat(getComputedStyle(paragraph).fontSize)
       : null,
     proseMeasureCh: proseCh ? Math.round(proseCh) : null,
+    overflowPx: document.documentElement.scrollWidth - window.innerWidth,
     titleBlockShare: title
       ? +(title.bottom / window.innerHeight).toFixed(2)
       : null,
@@ -68,12 +67,7 @@ async function scanPage(page, entry, viewport, outDir) {
   const label = `${viewport.width}x${viewport.height}`;
   if (!entry.axeOnly) {
     const file = path.join(outDir, `${entry.slug}-${label}.jpg`);
-    await page.screenshot({
-      path: file,
-      fullPage: true,
-      type: "jpeg",
-      quality: 60,
-    });
+    await page.screenshot({ path: file, fullPage: true, quality: 60 });
   }
   const geometry = await page.evaluate(measureGeometry);
   const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -81,38 +75,28 @@ async function scanPage(page, entry, viewport, outDir) {
     page: entry.name,
     viewport: label,
     passes: result.passes.length,
-    violations: result.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      nodes: v.nodes.length,
-    })),
+    violations: result.violations.map((v) => `${v.id}:${v.impact}`),
     ...geometry,
-    overflowPx: await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    ),
   };
 }
 
 async function main() {
   const outDir = process.argv[2];
   if (!outDir) throw new Error("usage: capture_closeout.js <outDir>");
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.CHROME_PATH,
-  });
+  const executablePath = process.env.CHROME_PATH;
+  const browser = await chromium.launch({ executablePath });
   const rows = [];
   for (const viewport of VIEWPORTS) {
-    const context = await browser.newContext({
-      viewport,
-      reducedMotion: "reduce",
-    });
+    const options = { viewport, reducedMotion: "reduce" };
+    const context = await browser.newContext(options);
     const page = await context.newPage();
     for (const entry of PAGES)
       rows.push(await scanPage(page, entry, viewport, outDir));
     await context.close();
   }
   await browser.close();
-  console.log(JSON.stringify({ axeTags: AXE_TAGS, rows }, null, 2));
+  for (const row of [{ axeTags: AXE_TAGS }, ...rows])
+    console.log(JSON.stringify(row));
 }
 
 main().catch((error) => {

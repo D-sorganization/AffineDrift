@@ -1,25 +1,14 @@
 # AD #5171 UX Overhaul Close-Out Record
 
-Measurement-only record requested on #5171 on 2026-11-11: final Lighthouse,
-axe-core and screenshots against the 2026-10-24 baseline, with each slice
-target marked met or not met. No site code changed.
+Measurement-only record requested on #5171 on 2026-11-11: final Lighthouse, axe-core and screenshots against the 2026-10-24 baseline, with each slice target marked met or not met. No site code changed.
 
-Captured 2026-12-16 (UTC) from the live public site in headless Chromium 156
-(Playwright build 1248). Lighthouse 12.8.2, simulated throttling, default
-mobile preset and `--preset=desktop`.
+Captured 2026-12-16 (UTC) from the live public site in headless Chromium 156 (Playwright build 1248). Lighthouse 12.8.2, simulated throttling, default mobile preset and `--preset=desktop`.
 
 ## Method
 
-- Lighthouse: three runs per page and preset; the table shows the per-metric
-  median from `python3 -m scripts.lighthouse_median_summary <reports> lighthouse-median.json`.
-  Raw reports are not committed (about 1 MB each).
-- axe-core, geometry and screenshots: `node scripts/ux-evidence/5171/capture_closeout.js <outDir>`
-  with `CHROME_PATH` pointing at a Chromium binary. Results are in
-  [`axe-geometry.json`](axe-geometry.json).
-- Host noise: the Lighthouse CPU benchmark index varied from 557 to 2674
-  across runs because other jobs shared the machine. TBT depends on that
-  index, so the TBT values (and the Perf scores that weight it) are less
-  reliable than FCP, LCP, CLS, transfer size and request count.
+- Lighthouse: three runs per page and preset; the table shows the per-metric median from `python3 -m scripts.lighthouse_median_summary <reports> lighthouse-median.jsonl`. Raw reports are not committed (about 1 MB each).
+- axe-core, geometry and screenshots: `node scripts/ux-evidence/5171/capture_closeout.js <outDir> > axe-geometry.jsonl` with `CHROME_PATH` pointing at a Chromium binary. Results are in [`axe-geometry.jsonl`](axe-geometry.jsonl) (one JSON object per line).
+- Host noise: the Lighthouse CPU benchmark index varied from 557 to 2674 across runs because other jobs shared the machine. TBT depends on that index, so the TBT values (and the Perf scores that weight it) are less reliable than FCP, LCP, CLS, transfer size and request count.
 
 ## Lighthouse: Baseline Versus Final (Median of 3)
 
@@ -44,15 +33,11 @@ The baseline is a single run per page (2026-10-24, from the #5171 issue body).
 | About | Desktop | Baseline | 100 | | | | | 0.6 s | | | | | | |
 | About | Desktop | Final | 100 | 100 | 100 | 100 | 0.4 s | 0.6 s | 11 ms | 0.022 | 0.7 s | 318 KiB | 42 | 329 |
 
-Blank cells were not captured in the baseline. FCP, LCP, Speed Index and
-transfer size improved on every mobile page. The article TBT regression is
-inside the host-noise band described above and should be re-measured on an
-idle runner before anyone acts on it.
+Blank cells were not captured in the baseline. FCP, LCP, Speed Index and transfer size improved on every mobile page. The article TBT rise was high in every run, so it may be real, but host load inflates TBT; re-measure on an idle runner before acting on it.
 
 ## axe-core WCAG A/AA
 
-Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, after
-`document.fonts.ready`, reduced motion.
+Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, after `document.fonts.ready`, reduced motion. No page had horizontal overflow at any viewport.
 
 | Page | 375×812 | 768×1024 | 1440×900 |
 | --- | ---: | ---: | ---: |
@@ -60,8 +45,6 @@ Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`, after
 | Theory Part 1 | 43 / 0 | 43 / 0 | 42 / 0 |
 | Physics of Golf ch03 | 30 / 0 | 30 / 0 | 30 / 0 |
 | About | 28 / 0 | 28 / 0 | 28 / 0 |
-
-No page had horizontal overflow at any viewport.
 
 ## Screenshots
 
@@ -85,7 +68,7 @@ Payload figures come from `curl` of the live pages on the same date.
 | #5165 | Theory Part 1 HTML ≤ 150 KB raw | 288 KiB | Not met |
 | #5165 | Citation tags only for the page's own references | 10 on Theory Part 1, 5 on ch03 (baseline 1,013) | Met |
 | #5165 | One render-blocking Bootstrap theme | Two `bootstrap-*.min.css` links, the second is Quarto's `quarto-color-scheme-extra` light/dark swap | Met in intent; the extra link is Quarto's scheme toggle |
-| #5165 | Mobile Perf ≥ 80 home, ≥ 70 articles | 95; 57 and 56 | Home met; articles not met (TBT, see method note and #5253) |
+| #5165 | Mobile Perf ≥ 80 home, ≥ 70 articles | 95; 57 and 56 | Home met; articles not met (TBT; see method note and #5253) |
 | #5165 | Mobile LCP ≤ 3.5 s home, ≤ 4.0 s articles | 2.3 s; 3.4 s and 3.8 s | Met |
 | #5165 | TBT ≤ 300 ms | Home 145 ms; articles 2.3–2.5 s | Home met; articles not met (host noise, re-measure) |
 | #5166 | Body ≥ 16 px at 375 | 17–18.7 px | Met |
@@ -97,6 +80,4 @@ Payload figures come from `curl` of the live pages on the same date.
 | #5170 | `search.json` ≤ ~1 MB gzipped | 924 KiB (baseline 2.41 MB) | Met |
 | #5170 | First results ≤ ~1 s on cold desktop load | Not measured here | Not measured |
 
-Theory Part 1 mobile performance points to `docs/MATH-RENDERING-COST-5253.md`
-(render-blocking CSS and JS rather than math). The misses above are recorded
-for follow-up issues, not as reasons to reopen closed slices.
+Theory Part 1 mobile performance points to `docs/MATH-RENDERING-COST-5253.md` (render-blocking CSS and JS rather than math). The misses above are recorded for follow-up issues, not as reasons to reopen closed slices.

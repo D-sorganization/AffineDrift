@@ -3,10 +3,7 @@
 A single Lighthouse run is noisy, especially under simulated mobile throttling,
 so before/after comparisons are recorded as the median of several runs. Reports
 are read from one directory whose files are named ``<page>__<preset>__<run>.json``.
-
-Usage::
-
-    python3 -m scripts.lighthouse_median_summary <reports_dir> <summary.json>
+Usage: ``python3 -m scripts.lighthouse_median_summary <reports_dir> <summary.jsonl>``.
 """
 
 from __future__ import annotations
@@ -32,20 +29,6 @@ SECONDS_AUDITS = {
     "lcp_s": "largest-contentful-paint",
     "si_s": "speed-index",
 }
-COLUMNS = (
-    ("Perf", "perf", "{:.0f}"),
-    ("A11y", "a11y", "{:.0f}"),
-    ("BP", "bp", "{:.0f}"),
-    ("SEO", "seo", "{:.0f}"),
-    ("FCP", "fcp_s", "{:.1f} s"),
-    ("LCP", "lcp_s", "{:.1f} s"),
-    ("TBT", "tbt_ms", "{:.0f} ms"),
-    ("CLS", "cls", "{:.3f}"),
-    ("Speed Index", "si_s", "{:.1f} s"),
-    ("Transfer", "transfer_kib", "{:.0f} KiB"),
-    ("Requests", "requests", "{:.0f}"),
-    ("DOM", "dom", "{:.0f}"),
-)
 
 
 def _numeric(audits: dict[str, Any], audit_id: str) -> float:
@@ -101,27 +84,15 @@ def summarize_dir(reports_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
-def render_markdown(rows: list[dict[str, Any]]) -> str:
-    """Render summary rows as a Markdown table."""
-    header = ["Page", "Preset", "Runs", *(title for title, _, _ in COLUMNS)]
-    lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
-    for row in rows:
-        median = row["median"]
-        cells = [row["page"], row["preset"], str(row["runs"])]
-        cells += [fmt.format(median[key]) for _, key, fmt in COLUMNS]
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines) + "\n"
-
-
 def main(argv: list[str] | None = None) -> int:
-    """Write the median summary JSON and print the Markdown table."""
+    """Write one JSON line per (page, preset) median."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("reports_dir", type=Path)
-    parser.add_argument("summary_json", type=Path)
+    parser.add_argument("summary_jsonl", type=Path)
     args = parser.parse_args(argv)
     rows = summarize_dir(args.reports_dir)
-    args.summary_json.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
-    print(render_markdown(rows), end="")
+    lines = "".join(json.dumps(row) + "\n" for row in rows)
+    args.summary_jsonl.write_text(lines, encoding="utf-8")
     return 0
 
 
