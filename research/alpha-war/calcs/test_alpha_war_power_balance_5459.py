@@ -20,6 +20,7 @@ ALPHA_WAR_DIR = CALCS_DIR.parent
 if str(CALCS_DIR) not in sys.path:
     sys.path.insert(0, str(CALCS_DIR))
 
+from alpha_war_flexible_shaft_params import GRAVITY_M_S2  # noqa: E402
 from alpha_war_spatial_wrench import (  # noqa: E402
     a4_hand_moment_about_station,
     elastic_storage_rate,
@@ -29,7 +30,7 @@ from alpha_war_spatial_wrench import (  # noqa: E402
     transport_wrench,
 )
 
-GRAVITY = np.array([0.0, 0.0, -9.81])
+GRAVITY = np.array([0.0, 0.0, -GRAVITY_M_S2])
 
 
 def _random_spd(rng: np.random.Generator) -> np.ndarray:
