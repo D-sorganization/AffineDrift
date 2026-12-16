@@ -190,3 +190,29 @@ def test_duplicate_declared_result_names_rejected() -> None:
     manifest = {"declared_results": [entry, entry]}
     with pytest.raises(mount.ExplorerMountDriftError):
         mount._verify_results(_payload(), manifest)
+
+
+#: a declared value large enough that the relative tolerance, not atol, governs
+LARGE_VALUE = 1.0e6
+
+
+def test_result_rtol_comes_from_the_settings_file_with_a_source() -> None:
+    raw = json.loads(mount.SETTINGS_PATH.read_text(encoding="utf-8"))
+    _check(raw["result_rtol"] == mount.RESULT_RTOL, "RESULT_RTOL must be the settings value")
+    _check(bool(raw["sources"]["result_rtol"].strip()), "result_rtol needs a source note")
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1e-12, 1.0, True, "1e-12", None])
+def test_invalid_result_rtol_setting_fails_closed(tmp_path: Path, bad: object) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"result_rtol": bad}), encoding="utf-8")
+    with pytest.raises(mount.ExplorerMountContractError, match="result_rtol"):
+        mount.load_result_rtol(path)
+
+
+def test_relative_drift_is_bounded_by_the_configured_rtol() -> None:
+    inside = LARGE_VALUE * (1.0 + 0.5 * mount.RESULT_RTOL)
+    _check(mount._number_drift(inside, LARGE_VALUE, "inside") > 0.0, "inside drift must pass")
+    beyond = LARGE_VALUE * (1.0 + 2.0 * mount.RESULT_RTOL)
+    with pytest.raises(mount.ExplorerMountDriftError):
+        mount._number_drift(beyond, LARGE_VALUE, "beyond")

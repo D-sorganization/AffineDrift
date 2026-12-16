@@ -28,8 +28,8 @@ from scripts import verify_reproducibility_bundle as bundle_verifier
 from scripts.cf_cp import verify_claim_evidence_gate as claim_gate
 from src.tools.build_cf_cp_explorer_payload import ExplorerPayloadError, assert_explorer_payload
 
+SETTINGS_PATH = Path(__file__).resolve().parents[2] / "config" / "cf_cp_explorer_mount.json"
 RESULT_ATOL = claim_gate.DEFAULT_ATOL
-RESULT_RTOL = 1e-12
 
 
 class ExplorerMountError(ValueError):
@@ -38,6 +38,22 @@ class ExplorerMountError(ValueError):
 
 class ExplorerMountContractError(ExplorerMountError):
     """The explorer payload is malformed or unreadable (exit 2)."""
+
+
+def load_result_rtol(path: Path = SETTINGS_PATH) -> float:
+    """Read ``result_rtol`` from the settings file: a finite float in ``[0, 1)``.
+
+    Explicit guards, so a bad setting fails closed under ``python -O`` too.
+    """
+    value = json.loads(path.read_text(encoding="utf-8")).get("result_rtol")
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ExplorerMountContractError(f"result_rtol must be a number, got {value!r}")
+    if not (math.isfinite(value) and 0.0 <= value < 1.0):
+        raise ExplorerMountContractError(f"result_rtol must be finite and in [0, 1), got {value!r}")
+    return float(value)
+
+
+RESULT_RTOL = load_result_rtol()
 
 
 class ExplorerMountGateError(ExplorerMountError):
