@@ -68,6 +68,25 @@ These distinctions underlie standard golf impact treatments~[@Jorgensen1994; @Pe
 
 
 
+::: {.callout-note}
+## In UpstreamDrift
+
+The suite's impact model is `RigidBodyImpactModel` in
+[`impact_model/models.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/impact_model/models.py): an instantaneous impulse-momentum collision
+with a coefficient of restitution. It extends the model above by replacing the
+club mass $M$ with a scalar effective club mass at the contact point
+(@sec-effective_mass_derivation). `ImpactSolverAPI` in
+[`impact_model/solver.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/impact_model/solver.py) selects it by default
+(`ImpactModelType.RIGID_BODY`), and both the swing-to-ball-flight pipeline and
+the shot-pattern physics build the solver with that default. The spring-damper
+and finite-time models are opt-in alternatives. For an off-centre strike the
+solver adds the heuristic `compute_gear_effect_spin` term to the rigid result;
+that is not a coupled rotational collision.
+[`impact_model_capabilities.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/impact_model_capabilities.py) records what each model can and cannot
+report. Links are pinned to the site's active UpstreamDrift revision; see
+@sec-upstream-implementation-pog-ch28.
+:::
+
 ## Effective Mass and Off-Centre Impact
 
 ### Deriving Directional Effective Mass {#sec-effective_mass_derivation}
