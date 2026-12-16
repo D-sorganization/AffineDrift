@@ -181,6 +181,7 @@ def integrate_universal_joint_rk4(
     mgl = params.m_pendulum_kg * params.gravity_m_s2 * params.g_l_m2
 
     def rhs(t: float, state: FloatArray) -> FloatArray:
+        """Time derivative of the state ``(phi, omega)`` for the RK4 integrator."""
         phi, omega = float(state[0]), float(state[1])
         psi, rho, drho = _cardan_kinematics(phi, params.delta_rad)
         i_eff = params.i_in + params.i_out * rho**2

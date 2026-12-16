@@ -18,6 +18,16 @@ format:
 categories:
 - theory-core
 evidence-rung: "mathematical-identity"
+status: "experimental"
+audience-level: "advanced"
+last-reviewed: "2026-12-15"
+canonical: "/articles/off-plane-angular-momentum-transfer.html"
+summary-plain: "A joint that tilts the turning axis can pass spin between body segments without adding energy, but some of that spin leaves the swing plane. This page shows how much leaves as the tilt grows, and how friction and impact-like constraints turn it into lost energy. The results are checked against an independent numerical integrator, not against a golfer."
+abstract: "For two rigid segments joined by a universal joint at bend angle delta, the article derives the off-plane angular momentum decomposition, the Euler-Lagrange reflected-inertia dynamics and two loss mechanisms: geometric projection loss sin^2(delta) and continuous viscous dissipation. Identities are verified against an independent fourth-order Runge-Kutta integrator. MuJoCo cross-verification is tracked separately and is not claimed here."
+key-takeaways:
+  - "An ideal frictionless universal joint conserves mechanical power while redirecting angular momentum out of the input plane."
+  - "Impulsive projection of off-plane momentum loses a fraction sin^2(delta) of kinetic energy; continuous damping loses energy in proportion to the squared transmission ratio and angular speed."
+  - "Speed ripple and peak off-plane momentum grow with bend angle, and every identity is checked against an independent RK4 integrator."
 filters:
   - ../scripts/filters/golfers-coaches.lua
 golfers-coaches:
@@ -30,7 +40,7 @@ golfers-coaches:
 
 ## Abstract
 
-When two articulated body segments rotate about non-coplanar axes connected by a universal (Hooke/Cardan) joint at bend angle $\delta \in [0, \pi/2)$, angular momentum cannot remain within the proximal plane. Building on the wrist universal-joint companion ([`wrist-universal-joint.qmd`](wrist-universal-joint.qmd)) and the [Tools Universal-Joint Pendulum Lab](https://github.com/D-sorganization/Tools/issues/6407), this article derives the off-plane angular momentum decomposition, the Euler-Lagrange reflected-inertia dynamics, and two distinct loss mechanisms: geometric projection loss ($\sin^2\delta$) and continuous viscous dissipation. All identities are verified against an independent 4th-order Runge-Kutta (RK4) integrator in [`off_plane_angular_momentum.py`](../src/affine_control/off_plane_angular_momentum.py), with MuJoCo cross-verification tracked in [UpstreamDrift#16735](https://github.com/D-sorganization/UpstreamDrift/issues/16735).
+When two articulated body segments rotate about non-coplanar axes connected by a universal (Hooke/Cardan) joint at bend angle $\delta \in [0, \pi/2)$, angular momentum cannot remain within the proximal plane. Building on the wrist universal-joint companion ([the wrist universal-joint article](wrist-universal-joint.html)) and the [Tools Universal-Joint Pendulum Lab](https://github.com/D-sorganization/Tools/issues/6407), this article derives the off-plane angular momentum decomposition, the Euler-Lagrange reflected-inertia dynamics, and two distinct loss mechanisms: geometric projection loss ($\sin^2\delta$) and continuous viscous dissipation. All identities are verified against an independent 4th-order Runge-Kutta (RK4) integrator in [`off_plane_angular_momentum.py`](../src/affine_control/off_plane_angular_momentum.py), with MuJoCo cross-verification tracked in [UpstreamDrift#16735](https://github.com/D-sorganization/UpstreamDrift/issues/16735).
 
 ## Stated Assumptions
 
@@ -98,3 +108,9 @@ Two distinct loss mechanisms arise in non-coplanar transfer:
 - **Tools Lab parity:** $\rho(\phi,\delta)\cdot\tau_{\text{ratio}}(\phi,\delta) = 1$ to $10^{-12}$ across $[0, 2\pi]$.
 - **Undamped RK4 conservation:** Total energy $T + V$ is conserved to $< 10^{-8}$ relative drift at $\delta = 35^\circ$.
 - **Damped energy ledger closure:** $\Delta(T + V) = W_{\text{in}} - E_{\text{diss}}$ closes to $< 10^{-7}$ relative error.
+
+## Related Articles
+
+- [Constraint Torques at the Wrist: Grip Geometry, Energy Transfer and Face Control](wrist-universal-joint.html) — the two-axis wrist model this article extends to non-coplanar axes
+- [Screw Theory Reference for Control-Affine Multibody Dynamics](screw-theory-reference.html) — constraint wrenches and twists behind the reaction-torque argument
+- [Proximal-to-Distal Energy Transfer in the Golf Swing](proximal-distal-energy-transfer.html) — the energy-transfer context for off-plane losses
