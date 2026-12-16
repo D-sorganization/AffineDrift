@@ -90,6 +90,7 @@ _Columns = Mapping[str, Sequence[object]]
 
 
 def _require_finite_float(value: object, name: str) -> float:
+    """Return ``value`` as a finite float; reject bool, complex and non-numbers."""
     for kinds, label in (((bool, np.bool_), "bool"), ((complex, np.complexfloating), "complex")):
         if isinstance(value, kinds):
             raise _fail(f"{name} must be a real number, not {label}")
@@ -102,6 +103,7 @@ def _require_finite_float(value: object, name: str) -> float:
 
 
 def _require_sequence(value: object, name: str, expected_len: int | None) -> Sequence[object]:
+    """Return ``value`` as a non-string sequence, optionally of ``expected_len``."""
     if isinstance(value, np.ndarray):
         value = value.tolist()
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
@@ -112,6 +114,7 @@ def _require_sequence(value: object, name: str, expected_len: int | None) -> Seq
 
 
 def _require_finite_vec(value: object, name: str, expected_len: int | None) -> tuple[float, ...]:
+    """Return a non-empty tuple of finite floats, optionally of ``expected_len``."""
     items = _require_sequence(value, name, expected_len)
     if not items:
         raise _fail(f"{name} must be non-empty")
@@ -119,18 +122,21 @@ def _require_finite_vec(value: object, name: str, expected_len: int | None) -> t
 
 
 def _require_bool(value: object, name: str) -> bool:
+    """Return ``value`` as a bool; reject any non-boolean type."""
     if not isinstance(value, (bool, np.bool_)):
         raise _fail(f"{name} must be a bool")
     return bool(value)
 
 
 def _require_key(mapping: Mapping[str, object], name: str) -> object:
+    """Return ``mapping[name]``, failing closed when the key is missing."""
     if name not in mapping:
         raise _fail(f"{name} is missing")
     return mapping[name]
 
 
 def _require_mapping(mapping: Mapping[str, object], name: str) -> Mapping[str, object]:
+    """Return ``mapping[name]``, which must be present and itself a mapping."""
     if not isinstance(value := _require_key(mapping, name), Mapping):
         raise _fail(f"{name} must be a mapping")
     return value
@@ -143,6 +149,7 @@ def _peak_gap(row: Mapping[str, object], total: str, lhs: str, rhs: str) -> floa
 
 
 def _total_energy(row: Mapping[str, object]) -> float:
+    """Return the compensated sum of the row's energy-ledger fields [J]."""
     return math.fsum(float(row[name]) for name in _ENERGY_FIELDS)  # type: ignore[arg-type]
 
 
@@ -221,6 +228,7 @@ def _validate_metadata(bundle: Mapping[str, object]) -> dict[str, Any]:
 
 
 def _require_time_axis(bundle: Mapping[str, object], switch_time_s: float) -> tuple[float, ...]:
+    """Return ``time_s``: finite, strictly increasing, and spanning ``switch_time_s``."""
     times = _require_finite_vec(_require_key(bundle, "time_s"), "time_s", None)
     if len(times) < _MIN_FRAMES:
         raise _fail(f"time_s needs at least {_MIN_FRAMES} frames")
@@ -232,6 +240,7 @@ def _require_time_axis(bundle: Mapping[str, object], switch_time_s: float) -> tu
 
 
 def _project_row(frame_idx: int, columns: _Columns, meta: Mapping[str, Any]) -> LedgerRow:
+    """Build one validated ledger row for ``frame_idx`` with derived closures."""
     raw: dict[str, object] = {name: column[frame_idx] for name, column in columns.items()}
     raw.update(dict.fromkeys(_DERIVED, 0.0), frame_idx=frame_idx)
     raw["contact_convention"] = meta["contact_convention"]
