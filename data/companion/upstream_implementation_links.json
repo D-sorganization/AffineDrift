@@ -508,6 +508,30 @@
         "src/shared/python/physics/_friction_laws.py",
         "src/shared/python/physics/impact_model/solver.py"
       ]
+    },
+    {
+      "id": "gom-ch02-variational",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch02_variational.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch02-variational.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/pendulum_models/python/double_pendulum_model/physics/_rk4.py",
+        "src/tools/contraction/verifier.py",
+        "src/shared/python/analysis/nonlinear_dynamics.py",
+        "src/shared/python/physics/energy_monitor.py"
+      ]
+    },
+    {
+      "id": "gom-ch03-superposition",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch03_superposition.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch03-superposition.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/simulation_backends/ztcf_zvcf.py",
+        "src/shared/python/analysis/affine_drift_coupling.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/drift_control.py",
+        "src/shared/python/analysis/power_work_metrics.py"
+      ]
     }
   ]
 }
