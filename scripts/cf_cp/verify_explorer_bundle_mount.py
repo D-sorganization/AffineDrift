@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Read-only gate binding the CF/CP explorer payload to the claim-gated bundle (#5915).
+
+The claim gate (``verify_claim_evidence_gate``) proves that published claims are bound
+to a verified, upstream-pinned bundle. The explorer payload (#5917) is projected from
+that bundle's declared results. This verifier closes the seam between them: it runs
+the claim gate first, then refuses any payload whose provenance, declared numbers, or
+strings disagree with the gated bundle. It never writes to disk, and every contract is
+an explicit guard, so it behaves identically under ``python -O``.
+
+Exit status: 0 when the payload mounts on the gated bundle, 1 on a gate, provenance,
+drift, or hygiene failure, 2 on a malformed payload or unreadable input.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from collections.abc import Iterator
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, NoReturn, cast
+
+from scripts import verify_reproducibility_bundle as bundle_verifier
+from scripts.cf_cp import verify_claim_evidence_gate as claim_gate
+from src.tools.build_cf_cp_explorer_payload import ExplorerPayloadError, assert_explorer_payload
+
+RESULT_ATOL = claim_gate.DEFAULT_ATOL
+RESULT_RTOL = 1e-12
+
+
+class ExplorerMountError(ValueError):
+    """Base class for every fail-closed explorer mount outcome."""
+
+
+class ExplorerMountContractError(ExplorerMountError):
+    """The explorer payload is malformed or unreadable (exit 2)."""
+
+
+class ExplorerMountGateError(ExplorerMountError):
+    """The claim-evidence gate refused the bundle or claims, so nothing may mount."""
+
+
+class ExplorerMountProvenanceError(ExplorerMountError):
+    """The payload names a different bundle, repository, or upstream commit."""
+
+
+class ExplorerMountDriftError(ExplorerMountError):
+    """A payload result differs from the gated bundle's declared result."""
+
+
+class ExplorerMountHygieneError(ExplorerMountError):
+    """A payload string leaks a panel id or a deprecated unary zvcf token."""
+
+
+@dataclass(frozen=True)
+class ExplorerBundleMountReport:
+    """Outcome of a passing mount check; ``handoff_sha256`` binds gate pins and payload."""
+
+    ok: bool
+    bundle_id: str
+    upstream_commit: str
+    bundle_manifest_sha256: str
+    handoff_sha256: str
+    checked_claims: int
+    checked_results: int
+    max_result_drift: float
+
+
+def _reject_constant(token: str) -> NoReturn:
+    raise ExplorerMountContractError(f"non-finite JSON constant {token} is forbidden")
+
+
+def _canonical_bytes(document: Any) -> bytes:
+    text = json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return text.encode("utf-8")
+
+
+def _load_payload(path: Path) -> dict[str, Any]:
+    """Decode strict UTF-8 JSON and apply the #5917 explorer payload contract."""
+    try:
+        payload = json.loads(path.read_bytes().decode("utf-8"), parse_constant=_reject_constant)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ExplorerMountContractError(f"{path} is not strict UTF-8 JSON: {error}") from error
+    try:
+        assert_explorer_payload(payload)
+    except ExplorerPayloadError as error:
+        raise ExplorerMountContractError(f"explorer payload contract: {error}") from error
+    return cast("dict[str, Any]", payload)
+
+
+def _string_leaves(node: Any) -> Iterator[str]:
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            yield key
+            yield from _string_leaves(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _string_leaves(item)
+
+
+def _verify_hygiene(payload: dict[str, Any]) -> None:
+    for text in _string_leaves(payload):
+        if any(pattern.search(text) for pattern in claim_gate.LEAK_PATTERNS):
+            raise ExplorerMountHygieneError(f"payload string {text!r} leaks an internal token")
+
+
+def _verify_provenance(
+    payload: dict[str, Any], manifest: dict[str, Any], report: claim_gate.ClaimEvidenceGateReport
+) -> None:
+    source = payload["source"]
+    expected = {
+        "bundle_id": (payload["bundle_id"], manifest["bundle_id"]),
+        "source.repository": (source["repository"], claim_gate.UPSTREAM_REPOSITORY),
+        "source.commit": (source["commit"], report.upstream_commit),
+    }
+    for field, (found, wanted) in expected.items():
+        if found != wanted:
+            raise ExplorerMountProvenanceError(f"{field} is {found!r}, gated bundle has {wanted!r}")
+
+
+def _number_drift(found: float, wanted: float, label: str) -> float:
+    drift = abs(found - wanted)
+    if drift > max(RESULT_ATOL, RESULT_RTOL * max(abs(found), abs(wanted))):
+        raise ExplorerMountDriftError(f"{label} drifts by {drift!r} from the gated bundle")
+    return drift
+
+
+def _verify_results(payload: dict[str, Any], manifest: dict[str, Any]) -> float:
+    """Require a one-to-one match between payload results and declared bundle results."""
+    declared = {entry["name"]: entry for entry in manifest["declared_results"]}
+    shown = {entry["name"]: entry for entry in payload["results"]}
+    if shown.keys() != declared.keys():
+        difference = sorted(shown.keys() ^ declared.keys())
+        raise ExplorerMountDriftError(f"payload and bundle result names differ: {difference}")
+    drift = 0.0
+    for name, entry in shown.items():
+        wanted = declared[name]
+        if entry["unit"] != wanted["unit"]:
+            raise ExplorerMountDriftError(f"{name!r} unit {entry['unit']!r} != {wanted['unit']!r}")
+        for field in ("value", "absolute_tolerance"):
+            found = _number_drift(float(entry[field]), float(wanted[field]), f"{name}.{field}")
+            drift = max(drift, found)
+    return drift
+
+
+def _run_claim_gate(bundle_dir: Path, claims_path: Path) -> claim_gate.ClaimEvidenceGateReport:
+    try:
+        return claim_gate.verify_claim_evidence_gate(bundle_dir, claims_path)
+    except claim_gate.ClaimEvidenceGateError as error:
+        raise ExplorerMountGateError(f"claim-evidence gate failed: {error}") from error
+
+
+def verify_explorer_bundle_mount(
+    bundle_dir: Path, claims_path: Path, explorer_payload_path: Path
+) -> ExplorerBundleMountReport:
+    """Verify that the explorer payload mounts on the claim-gated bundle.
+
+    Pre: the claim gate passes on ``bundle_dir``/``claims_path`` (checked first, so the
+    payload is never read for a refused bundle). Post: returns a frozen report whose
+    ``handoff_sha256`` is a canonical digest of the gate pins and the payload; raises a
+    typed ``ExplorerMountError`` otherwise. Performs no filesystem writes.
+    """
+    report = _run_claim_gate(bundle_dir, claims_path)
+    manifest = bundle_verifier.load_manifest(bundle_dir)
+    payload = _load_payload(explorer_payload_path)
+    _verify_hygiene(payload)
+    _verify_provenance(payload, manifest, report)
+    drift = _verify_results(payload, manifest)
+    handoff = hashlib.sha256(_canonical_bytes({"gate": asdict(report), "payload": payload}))
+    return ExplorerBundleMountReport(
+        ok=True,
+        bundle_id=manifest["bundle_id"],
+        upstream_commit=report.upstream_commit,
+        bundle_manifest_sha256=report.bundle_manifest_sha256,
+        handoff_sha256=handoff.hexdigest(),
+        checked_claims=report.checked_claims,
+        checked_results=len(payload["results"]),
+        max_result_drift=drift,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI: print a JSON report; exit 0 pass, 1 mount failure, 2 contract error."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bundle-dir", type=Path, required=True)
+    parser.add_argument("--claims", type=Path, required=True)
+    parser.add_argument("--explorer-payload", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        report = verify_explorer_bundle_mount(args.bundle_dir, args.claims, args.explorer_payload)
+    except (ExplorerMountContractError, OSError) as error:
+        print(f"CONTRACT ERROR: {error}", file=sys.stderr)
+        return 2
+    except ExplorerMountError as error:
+        print(f"MOUNT FAILURE: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(asdict(report), sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
