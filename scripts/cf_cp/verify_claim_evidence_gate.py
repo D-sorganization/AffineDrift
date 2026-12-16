@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only gate binding CF/CP claims to a #5916-verified bundle; contracts survive -O (#5915)."""
+"""Read-only gate binding CF/CP claims to a #5916-verified bundle; contracts survive -O (#5915).
+
+Exit status: 0 when every claim is bound to the verified bundle, 1 on a gate failure,
+2 on a malformed claims or bundle contract.
+"""
 
 from __future__ import annotations
 
