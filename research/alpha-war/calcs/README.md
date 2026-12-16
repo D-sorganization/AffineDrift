@@ -25,6 +25,7 @@ This directory contains the reproducible calculation and simulation suite suppor
 - `test_alpha_war_reproducibility.py`: Lock/manifest/golden-number guards (no UpstreamDrift checkout required).
 - `alpha_war_double_pendulum.py` / `test_alpha_war_double_pendulum.py`: Appendix B.1 inertia and free-hinge algebra (#5460).
 - `alpha_war_spatial_wrench.py` / `test_alpha_war_spatial_wrench_power.py`: Appendix A force-first wrench transport and dual power pairing (#5459).
+- `test_alpha_war_power_balance_5459.py`: Box 3.3 system-boundary energy balance (hand, gravity, aero, shaft storage) and Appendix A.4 hand-versus-total moment (#5459).
 
 ## UpstreamDrift Modules Used (Read-Only)
 
