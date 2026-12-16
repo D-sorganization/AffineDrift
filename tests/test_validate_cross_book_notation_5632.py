@@ -84,7 +84,8 @@ def test_audit_flags_reserved_symbol_collision_for_preload_p(tmp_path: Path) -> 
 
 def test_parameter_parity_enforces_g0_value_and_units(tmp_path: Path) -> None:
     registry = _registry(tmp_path)
-    drifted = _qmd(tmp_path, "Using $g_0 = 9.81\\,\\mathrm{m/s^2}$ throughout.\n")
+    # A value that differs from the registry's 9.80665 beyond atol (not a bare rounded g).
+    drifted = _qmd(tmp_path, "Using $g_0 = 9.79\\,\\mathrm{m/s^2}$ throughout.\n")
     findings = verify_parameter_parity(drifted, registry, atol=1e-12)
     assert [(f.code, f.symbol) for f in findings] == [("PARAMETER_VALUE_DRIFT", "g_0")]
     unitless = _qmd(tmp_path, "Using $g_0 = 9.80665$ throughout.\n", "unitless.qmd")
