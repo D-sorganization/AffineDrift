@@ -46,6 +46,9 @@ BRIDGES = (
             "src/tools/contraction/verifier.py",
             "src/shared/python/analysis/nonlinear_dynamics.py",
             "src/shared/python/physics/energy_monitor.py",
+            "src/engines/physics_engines/mujoco/python/motion_matching/jacobians.py",
+            "src/engines/physics_engines/pinocchio/python/pinocchio_physics_engine.py",
+            "src/engines/physics_engines/putting_green/python/ball_roll_physics.py",
         ),
         entry_points=(
             "rk4_step",
@@ -56,10 +59,13 @@ BRIDGES = (
             "compute_local_divergence_rate",
             "ConservationMonitor",
             "project_to_energy_manifold",
+            "compute_qpos_jacobian",
+            "_step_semi_implicit",
         ),
-        # At this pin no routine propagates a state transition matrix, solves
-        # an adjoint, forms a controllability Gramian or runs a symplectic or
-        # variational integrator for the rigid-body models.
+        # At this pin there is no free-standing state transition matrix solver,
+        # adjoint, controllability Gramian or variational integrator; the
+        # finite-difference parameter sensitivity and the symplectic Euler and
+        # Verlet steps that do exist are credited in the bridge.
         unimplemented=(
             "state transition matrix",
             "adjoint",
@@ -155,3 +161,50 @@ def test_bridge_names_entry_points_and_gaps(bridge: Bridge) -> None:
     assert "**What is not implemented at this pin:**" in text
     for domain in bridge.unimplemented:
         assert domain in text, f"bridge omits the unimplemented {domain}"
+
+
+def _normalized(bridge_id: str) -> str:
+    text = _include_text(next(b for b in BRIDGES if b.bridge_id == bridge_id))
+    return " ".join(text.split())
+
+
+@pytest.mark.unit
+def test_ch02_credits_the_finite_difference_parameter_sensitivity() -> None:
+    """Review 6364867785: jacobians.py propagates A_k, B_k along a rollout."""
+    text = _normalized("gom-ch02-variational")
+    for needle in (
+        "compute_qpos_jacobian",
+        "mjd_transitionFD",
+        "parameter vector",
+        "mjINT_IMPLICITFAST",
+    ):
+        assert needle in text, f"ch02 bridge omits {needle}"
+    assert "no routine that propagates a state transition matrix" not in text
+    assert "free-standing" in text
+
+
+@pytest.mark.unit
+def test_ch02_does_not_claim_a_single_symplectic_step() -> None:
+    """Review 6364867785: Pinocchio and the ball model also have symplectic steps."""
+    text = _normalized("gom-ch02-variational")
+    assert "only symplectic Euler step" not in text
+    assert "bunker-sand" not in text
+    assert "velocity-first symplectic Euler" in text
+    assert "velocity Verlet" in text
+
+
+@pytest.mark.unit
+def test_ch03_states_the_decomposer_omits_constraint_contact_and_passive_forces() -> None:
+    """Review 6364867785: drift_control.py never reads qfrc_constraint or qfrc_passive."""
+    text = _normalized("gom-ch03-superposition")
+    assert "end up mixed into both terms" not in text
+    for needle in ("qfrc_constraint", "qfrc_passive", "contact-free", "qacc"):
+        assert needle in text, f"ch03 bridge omits {needle}"
+
+
+@pytest.mark.unit
+def test_ch03_qualifies_the_shape_validation_claim() -> None:
+    """Review 6364867785 (Low): q may be one entry longer than its tangent vector."""
+    text = _normalized("gom-ch03-superposition")
+    assert "reject empty, non-finite or mismatched inputs" not in text
+    assert "one entry longer" in text
