@@ -68,6 +68,8 @@ def test_ztcf_description_matches_pinned_audit_all_joint_torques() -> None:
     """The pinned audit disables all applied joint torques, not only the wrist actuators."""
     lower = INTERPRETATION_MD.read_text(encoding="utf-8").lower()
     assert "all applied joint torques" in lower
+    payload = json.loads(PROVENANCE_JSON.read_text(encoding="utf-8"))
+    assert payload["ztcf_zeroing_scope"] == "all_applied_joint_torques_disabled"
     assert "wrist actuator" not in lower
     assert "wrist commands" not in lower
 
