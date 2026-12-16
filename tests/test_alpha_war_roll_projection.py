@@ -156,3 +156,57 @@ def test_conventions_reconciliation_doc_covers_all_required_distinctions() -> No
     for name in ("Nesbit", "Jacobs", "Kwon"):
         assert name in text
     assert "unverified" in text.lower()
+
+
+def _rodrigues(axis: np.ndarray, angle_rad: float) -> np.ndarray:
+    """Independent active right-hand rotation about a unit ``axis``."""
+    k_x = np.cross(np.eye(3), axis)
+    return np.eye(3) + math.sin(angle_rad) * k_x + (1 - math.cos(angle_rad)) * k_x @ k_x
+
+
+@pytest.mark.parametrize("phi_deg", [-135.0, -61.93, 0.0, 30.0, 61.93, 90.0, 150.0])
+def test_matrix_path_is_sign_sensitive(phi_deg: float) -> None:
+    """Matrix row 3 equals the scalar M_alpha formula; club axes roll +phi about -e_t."""
+    phi = math.radians(phi_deg)
+    m_fsp = (ILLUSTRATIVE_M_SHAFT_NM, ILLUSTRATIVE_M_OUT_OF_PLANE_NM, ILLUSTRATIVE_M_IN_PLANE_NM)
+    m_in, m_out = ILLUSTRATIVE_M_IN_PLANE_NM, ILLUSTRATIVE_M_OUT_OF_PLANE_NM
+    m_alpha = couple_vector_fsp_to_club(*m_fsp, phi)[2]
+    assert m_alpha == pytest.approx(m_in * math.cos(phi) + m_out * math.sin(phi), abs=1e-12)
+    assert m_alpha == pytest.approx(alpha_couple_in_club_frame(m_in, m_out, phi), abs=1e-12)
+    fsp = fsp_basis_from_shaft_and_plane_normal(np.array([0.3, -0.2, 0.9]), np.array([0, 1, 0.2]))
+    club_axes = fsp @ rotation_fsp_to_club_about_shaft(phi).T
+    np.testing.assert_allclose(club_axes, _rodrigues(-fsp[:, 0], phi) @ fsp, atol=1e-12)
+
+
+def test_matrix_path_zero_crossing_and_ninety_degree_pin() -> None:
+    """Matrix M_alpha is 0 at +phi* (not at -phi*); phi=+90 deg gives (M_s, -M_in, +M_out)."""
+    phi_star = math.radians(illustrative_alpha_zero_crossing_deg(-15.0, 8.0))
+    assert couple_vector_fsp_to_club(4.5, 8.0, -15.0, phi_star)[2] == pytest.approx(0, abs=1e-12)
+    assert abs(couple_vector_fsp_to_club(4.5, 8.0, -15.0, -phi_star)[2]) > 1.0
+    club = couple_vector_fsp_to_club(1.0, 2.0, 3.0, math.pi / 2.0)
+    np.testing.assert_allclose(club, (1.0, -3.0, 2.0), atol=1e-12)
+
+
+def test_basis_component_axes_are_pinned() -> None:
+    """M_out lies on e_p = n x t, M_in on e_n; e_b = e_t x e_v and e_k = e_v x e_b."""
+    fsp = fsp_basis_from_shaft_and_plane_normal(np.array([1.0, 0, 0]), np.array([0, 0, 3.0]))
+    np.testing.assert_allclose(fsp, np.eye(3), atol=1e-12)
+    vel = velocity_tangent_basis(np.array([0, 2.0, 0]), np.array([1.0, 0, 0]))
+    np.testing.assert_allclose(vel, [[0, 0, 1.0], [1.0, 0, 0], [0, 1.0, 0]], atol=1e-12)
+
+
+@pytest.mark.parametrize("flips", [(True, False, False), (False, False, True), (True, True, True)])
+def test_convention_reversal_rejects_undeclared_improper_flip(flips: tuple[bool, ...]) -> None:
+    """An odd number of flips (det -1) changes handedness and must be declared."""
+    kwargs = dict(zip(("flip_shaft", "flip_out_of_plane", "flip_in_plane"), flips, strict=True))
+    with pytest.raises(ValueError, match="improper"):
+        convention_reversal_transform(**kwargs)
+    c_mat = convention_reversal_transform(**kwargs, allow_improper=True)
+    assert float(np.linalg.det(c_mat)) == pytest.approx(-1.0)
+
+
+def test_conventions_doc_states_roll_sense_and_handedness() -> None:
+    """The doc states the passive sense, roll handedness, component axes and det -1 rule."""
+    text = " ".join(CONVENTIONS_DOC.read_text(encoding="utf-8").split())
+    for phrase in ("passive", "about -e_t", "(M_s, -M_in, +M_out)", "e_k = e_v x e_b", "det -1"):
+        assert phrase in text, phrase

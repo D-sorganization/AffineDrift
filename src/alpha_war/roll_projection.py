@@ -5,12 +5,16 @@ Nesbit/Jacobs/Kwon pipeline mappings):
 
 1. Functional Swing Plane (FSP) basis ``(e_t, e_p, e_n)``: right-handed
    orthonormal frame with ``e_t`` along the shaft axis, ``e_n`` normal to the
-   swing plane, and ``e_p = e_n x e_t`` in-plane. Distinct from the
-   grip-velocity tangent frame ``(e_v, e_b, e_k)`` where ``e_v = v_M / |v_M|``.
+   swing plane, and ``e_p = e_n x e_t`` in-plane; ``(M_shaft, M_out, M_in)``
+   project on ``(e_t, e_p, e_n)``. Distinct from the grip-velocity tangent
+   frame ``(e_v, e_b, e_k)`` where ``e_v = v_M / |v_M|``.
 2. Roll rotation ``R_club<-FSP(phi)`` about the shaft axis ``e_t`` and its
    exact inverse ``R_club<-FSP(phi).T``:
 
        M_alpha,club(phi) = M_in * cos(phi) + M_out * sin(phi)
+
+   ``Rx(+phi)`` maps components passively; the club axes roll ``+phi`` about
+   ``-e_t``, so ``phi = +90 deg`` gives ``(M_s, -M_in, +M_out)``.
 
    For illustrative inputs ``(M_in = -15.0, M_out = 8.0)``, the signed zero
    crossing is ``phi* = atan2(-M_in, M_out) = +61.93 deg``.
@@ -97,9 +101,9 @@ def velocity_tangent_basis(
 ) -> FloatArray:
     """Construct right-handed orthonormal velocity-tangent basis ``[e_v, e_b, e_k]``.
 
-    ``e_v`` is the grip-velocity unit tangent ``v_M / |v_M|``. Separated from the
-    FSP shaft frame because ``e_v`` and ``e_t`` are generally non-collinear and
-    their cross-frame comparison requires an explicit basis transform.
+    ``e_v = v_M / |v_M|``, ``e_b = (e_t x e_v) / |e_t x e_v|`` (``e_t`` = shaft),
+    ``e_k = e_v x e_b``. Separate from the FSP frame: ``e_v`` and ``e_t`` are
+    generally non-collinear, so comparison needs an explicit basis transform.
     """
     return _orthonormal_frame(
         _require_vec3(grip_velocity, "grip_velocity"),
@@ -109,7 +113,13 @@ def velocity_tangent_basis(
 
 
 def rotation_fsp_to_club_about_shaft(phi_rad: float) -> FloatArray:
-    """Return proper orthonormal ``R_club<-FSP(phi)`` for roll about the shaft axis."""
+    """Return proper orthonormal ``R_club<-FSP(phi)`` for roll about the shaft axis.
+
+    Passive component map ``m_club = R m_fsp`` with ``R = Rx(+phi)``. The club
+    axes are the FSP axes rolled by ``+phi`` about ``-e_t`` (right-hand rule),
+    hence ``M_alpha = M_in cos(phi) + M_out sin(phi)``; in world coordinates
+    the club axes are the columns of ``fsp_basis @ R.T``.
+    """
     phi = _require_finite_scalar(phi_rad, "phi_rad")
     cos_phi = math.cos(phi)
     sin_phi = math.sin(phi)
@@ -207,11 +217,19 @@ def convention_reversal_transform(
     flip_shaft: bool,
     flip_out_of_plane: bool,
     flip_in_plane: bool,
+    allow_improper: bool = False,
 ) -> FloatArray:
-    """Return explicit diagonal axis-sign matrix for a declared convention reversal."""
-    signs = [
-        -1.0 if flip_shaft else 1.0,
-        -1.0 if flip_out_of_plane else 1.0,
-        -1.0 if flip_in_plane else 1.0,
-    ]
+    """Return explicit diagonal axis-sign matrix for a declared convention reversal.
+
+    An odd number of flips gives ``det -1``: the frame changes handedness and an
+    axial (couple) vector gains an extra overall sign, so such improper
+    reversals raise ``ValueError`` unless ``allow_improper`` declares them.
+    """
+    flips = (flip_shaft, flip_out_of_plane, flip_in_plane)
+    if sum(flips) % 2 == 1 and not allow_improper:
+        raise ValueError(
+            "improper convention reversal (det -1) flips frame handedness; "
+            "pass allow_improper=True to declare it"
+        )
+    signs = [-1.0 if flip else 1.0 for flip in flips]
     return np.diag(np.array(signs, dtype=np.float64))
