@@ -1,8 +1,9 @@
 """Read-only cross-book check of Quarto sources against NOTATION.md and PARAMETERS.md.
 
 Refs #5632. Loads both registries and audits ``.qmd`` sources for reserved-symbol
-redefinitions, operator-arity drift (legacy ``zvcf/1``), raw relative links to the
-Markdown registries, and cited constants that drift from PARAMETERS.md or omit units.
+redefinitions, legacy or unknown ADR-0062 versioned identifiers (``zvcf/1`` is a read-only
+legacy alias; ``/N`` is a version, not an arity), raw relative links to the Markdown
+registries, and cited constants that drift from PARAMETERS.md or omit units.
 Exit codes: 0 = clean, 1 = findings, 2 = invalid arguments or registry contract.
 """
 
@@ -21,7 +22,17 @@ DEFAULT_SCAN_DIRS = ("books", "articles", "pages")
 DEFAULT_ATOL = 1e-12
 UNITS_LOOKAHEAD_CHARS = 40
 LEGACY_MARKERS = ("legacy", "deprecat")
-LEGACY_ZVCF1 = ("zvcf", 1)
+# Glyphs NOTATION.md/PARAMETERS.md deliberately overload by context: θ/α are radians in
+# kinematics but degrees in the launch table, p is momentum and the parameter set, L is
+# angular momentum and driver length. Any other conflicting redefinition fails closed.
+OVERLOADED_SYMBOLS = frozenset({"α", "θ", "p", "L"})
+# PARAMETERS.md lists both the ISA (1.225) and illustrative still-air (1.2) densities.
+MULTI_VALUED_PARAMETERS = frozenset({"ρ"})
+DIMENSIONLESS_UNITS = ("—", "-", "(none)", "dimensionless")
+SYMBOL_MARKUP = "`$* "
+SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+UNICODE_SCI = re.compile(r"(-?\d+(?:\.\d+)?)\s*×\s*10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)")
+IDENTIFIER = re.compile(r"\b([a-z]+)/(\d+)\b")
 DEFINITION_OPERATORS = r"(?::=|\\coloneqq|\\triangleq|\\equiv)"
 NUMBER = r"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"
 RAW_REGISTRY_LINK = re.compile(r"\]\(([^)\s]*(?:NOTATION|PARAMETERS)\.md)[^)]*\)")
@@ -46,7 +57,6 @@ class SymbolSpec:
 
     name: str
     units: str
-    arity: int
 
 
 @dataclass(frozen=True)
@@ -54,15 +64,16 @@ class ParameterSpec:
     """A canonical PARAMETERS.md constant."""
 
     name: str
-    value: float
+    values: tuple[float, ...]
     units: str
 
 
 @dataclass(frozen=True)
 class CanonicalRegistry:
-    """Symbols from NOTATION.md and numeric constants from PARAMETERS.md."""
+    """Symbols and ADR-0062 identifiers (``name/N`` -> is_legacy) plus PARAMETERS.md constants."""
 
     symbols: dict[str, SymbolSpec]
+    identifiers: dict[str, bool]
     parameters: dict[str, ParameterSpec]
 
 
@@ -95,7 +106,14 @@ def _parse_markdown_tables(md_text: str) -> list[dict[str, str]]:
 
 
 def _norm_units(units: str) -> str:
-    return re.sub(r"[^0-9a-z]", "", units.lower().replace("²", "2").replace("³", "3"))
+    lowered = units.strip().lower()
+    if not lowered or lowered.startswith(DIMENSIONLESS_UNITS):
+        return ""
+    return re.sub(r"[^0-9a-z]", "", lowered.replace("²", "2").replace("³", "3"))
+
+
+def _row_units(row: dict[str, str]) -> str:
+    return _norm_units(row.get("units", row.get("unit", "")))
 
 
 def _register(table: dict[str, Any], key: str, spec: object, source: Path) -> None:
@@ -104,48 +122,67 @@ def _register(table: dict[str, Any], key: str, spec: object, source: Path) -> No
     table[key] = spec
 
 
-def _read_registry_rows(path: Path) -> list[dict[str, str]]:
+def _read_registry_rows(path: Path, key: str = "symbol") -> list[dict[str, str]]:
     if not path.is_file():
         raise NotationContractError(f"canonical registry missing: {path}")
     rows = _parse_markdown_tables(path.read_text(encoding="utf-8"))
-    return [row for row in rows if "symbol" in row]
+    return [row for row in rows if key in row]
 
 
 def _load_symbols(notation_path: Path) -> dict[str, SymbolSpec]:
     symbols: dict[str, SymbolSpec] = {}
     for row in _read_registry_rows(notation_path):
-        name = row["symbol"].strip("`$ ")
+        name = row["symbol"].strip(SYMBOL_MARKUP)
         if name and ("units" in row or "unit" in row):
-            arity = int(row["arity"]) if row.get("arity", "").isdigit() else 0
-            spec = SymbolSpec(name, _norm_units(row.get("units", row.get("unit", ""))), arity)
-            _register(symbols, name, spec, notation_path)
+            units = "" if name in OVERLOADED_SYMBOLS else _row_units(row)
+            _register(symbols, name, SymbolSpec(name, units), notation_path)
     return symbols
+
+
+def _load_identifiers(notation_path: Path) -> dict[str, bool]:
+    identifiers: dict[str, bool] = {}
+    for row in _read_registry_rows(notation_path, "identifier"):
+        ident = row["identifier"].strip(SYMBOL_MARKUP)
+        if IDENTIFIER.fullmatch(ident):
+            legacy = "legacy" in row.get("definition", "").lower()
+            _register(identifiers, ident, legacy, notation_path)
+    return identifiers
+
+
+def _parse_value(text: str) -> float | None:
+    """Parse a plain or Unicode scientific (``4.5×10⁻⁴``) number; ``None`` for formulas."""
+    text = text.strip()
+    if sci := UNICODE_SCI.fullmatch(text):
+        return float(sci.group(1)) * 10.0 ** int(sci.group(2).translate(SUPERSCRIPTS))
+    return float(text) if re.fullmatch(NUMBER, text) else None
 
 
 def _load_parameters(parameters_path: Path) -> dict[str, ParameterSpec]:
     parameters: dict[str, ParameterSpec] = {}
     for row in _read_registry_rows(parameters_path):
-        name, value = row["symbol"].strip("`$ "), row.get("value", "")
-        if name and re.fullmatch(NUMBER, value):
-            spec = ParameterSpec(
-                name, float(value), _norm_units(row.get("units", row.get("unit", "")))
-            )
-            _register(parameters, name, spec, parameters_path)
+        name, value = row["symbol"].strip(SYMBOL_MARKUP), _parse_value(row.get("value", ""))
+        if not name or value is None:
+            continue
+        values: tuple[float, ...] = (value,)
+        if name in MULTI_VALUED_PARAMETERS and name in parameters:
+            values = parameters.pop(name).values + values
+        _register(parameters, name, ParameterSpec(name, values, _row_units(row)), parameters_path)
     return parameters
 
 
 def load_canonical_symbols(notation_path: Path, parameters_path: Path) -> CanonicalRegistry:
     """Load both registries; fail closed on missing, empty or conflicting definitions."""
-    symbols = _load_symbols(notation_path)
+    symbols, identifiers = _load_symbols(notation_path), _load_identifiers(notation_path)
     parameters = _load_parameters(parameters_path)
-    for path, table in ((notation_path, symbols), (parameters_path, parameters)):
+    tables = ((notation_path, symbols), (notation_path, identifiers), (parameters_path, parameters))
+    for path, table in tables:
         if not table:
             raise NotationContractError(f"no canonical symbol rows parsed from {path}")
     for name, param in parameters.items():
         sym = symbols.get(name)
-        if sym is not None and sym.units != param.units:
+        if sym is not None and sym.units and sym.units != param.units:
             raise NotationContractError(f"conflicting units for {name!r} across registries")
-    return CanonicalRegistry(symbols=symbols, parameters=parameters)
+    return CanonicalRegistry(symbols=symbols, identifiers=identifiers, parameters=parameters)
 
 
 def _require_qmd(qmd_path: Path) -> None:
@@ -164,27 +201,26 @@ def _collisions(line: str, spec: SymbolSpec) -> Iterable[RawFinding]:
         yield "RESERVED_SYMBOL_COLLISION", spec.name, f"reserved symbol {spec.name} redefined"
 
 
-def _arity_violations(line: str, spec: SymbolSpec) -> Iterable[RawFinding]:
-    if any(marker in line.lower() for marker in LEGACY_MARKERS):
-        return
-    sym = _symbol_pattern(spec.name)
-    calls = [
-        len(args.split(",")) if args.strip() else 0
-        for args in re.findall(rf"{sym}\(([^()]*)\)", line)
-    ]
-    calls += [int(n) for n in re.findall(rf"{sym}/(\d+)", line)]
-    for argc in (n for n in calls if n != spec.arity):
-        legacy = (spec.name, argc) == LEGACY_ZVCF1
-        code = "LEGACY_ZVCF1_CALL" if legacy else "OPERATOR_ARITY_MISMATCH"
-        yield code, spec.name, f"{spec.name} used with arity {argc}; canonical is {spec.arity}"
+def _identifier_findings(line: str, identifiers: dict[str, bool]) -> Iterable[RawFinding]:
+    families = {ident.split("/")[0] for ident in identifiers}
+    tagged_legacy = any(marker in line.lower() for marker in LEGACY_MARKERS)
+    for match in IDENTIFIER.finditer(line):
+        ident = match.group(0)
+        if match.group(1) not in families:
+            continue
+        if ident not in identifiers:
+            yield "UNKNOWN_IDENTIFIER_VERSION", ident, f"{ident} is not an ADR-0062 identifier"
+        elif identifiers[ident] and not tagged_legacy:
+            yield "LEGACY_IDENTIFIER_USE", ident, f"{ident} is a read-only legacy alias"
 
 
 def _line_findings(line: str, registry: CanonicalRegistry) -> Iterable[RawFinding]:
     for match in RAW_REGISTRY_LINK.finditer(line):
         target = Path(match.group(1)).name
         yield "RAW_NOTATION_MD_LINK", target, "link the rendered pages/notation route"
+    yield from _identifier_findings(line, registry.identifiers)
     for spec in registry.symbols.values():
-        yield from (_collisions(line, spec) if spec.arity == 0 else _arity_violations(line, spec))
+        yield from _collisions(line, spec)
 
 
 def _collect(qmd_path: Path, registry: CanonicalRegistry, check: LineCheck) -> list[AuditFinding]:
@@ -206,8 +242,8 @@ def _parity_findings(line: str, registry: CanonicalRegistry, atol: float) -> Ite
     for spec in registry.parameters.values():
         for match in re.finditer(rf"{_symbol_pattern(spec.name)}\s*=\s*{NUMBER}", line):
             tail = _norm_units(line[match.end() : match.end() + UNITS_LOOKAHEAD_CHARS])
-            if abs(float(match.group(1)) - spec.value) > atol:
-                yield "PARAMETER_VALUE_DRIFT", spec.name, f"{match.group(1)} != {spec.value}"
+            if all(abs(float(match.group(1)) - value) > atol for value in spec.values):
+                yield "PARAMETER_VALUE_DRIFT", spec.name, f"{match.group(1)} not in {spec.values}"
             elif spec.units and spec.units not in tail:
                 yield "PARAMETER_UNITS_MISSING", spec.name, f"cite units of {spec.name}"
 
@@ -244,15 +280,19 @@ def main(argv: list[str] | None = None) -> int:
     except NotationContractError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    qmd_files = sorted(
-        qmd for scan in args.scan_dirs or DEFAULT_SCAN_DIRS for qmd in (root / scan).rglob("*.qmd")
-    )
+    missing = [scan for scan in args.scan_dirs or () if not (root / scan).is_dir()]
+    if missing:
+        print(f"error: --scan-dir not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    scans = args.scan_dirs or DEFAULT_SCAN_DIRS
+    qmd_files = sorted(qmd for scan in scans for qmd in (root / scan).rglob("*.qmd"))
     audits = (
         audit_qmd_surface(q, registry) + verify_parameter_parity(q, registry) for q in qmd_files
     )
-    findings = [finding for audit in audits for finding in audit]
+    findings = sorted(finding for audit in audits for finding in audit)
     for f in findings:
-        print(f"{Path(f.path).relative_to(root)}:{f.line_no}: {f.code} [{f.symbol}] {f.message}")
+        rel = Path(f.path).relative_to(root).as_posix()
+        print(f"{rel}:{f.line_no}: {f.code} [{f.symbol}] {f.message}")
     print(f"{len(findings)} finding(s) across {len(qmd_files)} .qmd file(s)")
     return 1 if findings else 0
 

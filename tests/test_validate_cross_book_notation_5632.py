@@ -15,17 +15,22 @@ from scripts.validate_cross_book_notation import (
     verify_parameter_parity,
 )
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "validate_cross_book_notation.py"
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "scripts" / "validate_cross_book_notation.py"
+# Fixtures mirror the real NOTATION.md / PARAMETERS.md formats: bold or $-wrapped symbols,
+# the ADR-0062 versioned-identifier table, a "Unit" column and Unicode scientific notation.
 NOTATION_TABLE = (
-    "# Notation\n\n| Symbol | Meaning | Units | Arity |\n| --- | --- | --- | --- |\n"
-    "| `g_0` | Standard gravitational acceleration | m/s^2 | 0 |\n"
-    "| `p` | Architectural preload vector | N | 0 |\n"
-    "| `ztcf` | Zero-torque counterfactual | m/s^2 | 1 |\n"
-    "| `zvcf` | Zero-velocity counterfactual | m/s^2 | 2 |\n"
+    "# Notation\n\n| Symbol | Quantity | Units |\n| --- | --- | --- |\n"
+    "| **$g_0$** | Standard gravitational acceleration | m/s² |\n"
+    "| **p** | Linear momentum | kg⋅m/s |\n| $p$ | Model parameters p | — |\n\n"
+    "| Identifier | Definition | Closed Form |\n| --- | --- | --- |\n"
+    "| `ztcf/1` | pointwise drift | x |\n| `zvcf/2` | canonical control | y |\n"
+    "| `zvcf/1` | Read-only legacy alias of `zvbl/1` | Never written by new code |\n"
 )
 PARAMETERS_TABLE = (
-    "# Parameters\n\n| Parameter | Symbol | Value | Units |\n| --- | --- | --- | --- |\n"
-    "| Standard gravity | `g_0` | 9.80665 | m/s^2 |\n"
+    "# Parameters\n\n| Parameter | Symbol | Unit | Value |\n| --- | --- | --- | --- |\n"
+    "| Standard gravity | $g_0$ | m/s² | 9.80665 |\n| Air density (ISA) | $ρ$ | kg/m³ | 1.225 |\n"
+    "| Air density (illustrative) | $ρ$ | kg/m³ | 1.2 |\n| Head MOI | $I_h$ | kg·m² | 4.5×10⁻⁴ |\n"
 )
 
 
@@ -52,28 +57,47 @@ def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 
 def test_registry_loads_and_fails_closed_on_conflict_missing_or_empty(tmp_path: Path) -> None:
     registry = _registry(tmp_path)
-    assert registry.symbols["zvcf"].arity == 2
-    assert registry.parameters["g_0"].value == pytest.approx(9.80665, abs=1e-12, rel=0.0)
+    assert registry.identifiers == {"ztcf/1": False, "zvcf/2": False, "zvcf/1": True}
+    assert registry.parameters["ρ"].values == (1.225, 1.2)
+    assert registry.parameters["I_h"].values == (pytest.approx(4.5e-4, abs=1e-15, rel=0.0),)
     notation, parameters = tmp_path / "NOTATION.md", tmp_path / "PARAMETERS.md"
     with pytest.raises(NotationContractError, match="missing"):
         load_canonical_symbols(tmp_path / "absent.md", parameters)
-    notation.write_text(
-        NOTATION_TABLE + "| `g_0` | Conflicting mass | kg | 0 |\n", encoding="utf-8"
-    )
+    conflict = NOTATION_TABLE + "\n| Symbol | Units |\n| - | - |\n| **g_0** | kg |\n"
+    notation.write_text(conflict, encoding="utf-8")
     with pytest.raises(NotationContractError, match="duplicate|conflict"):
         load_canonical_symbols(notation, parameters)
     notation.write_text(NOTATION_TABLE, encoding="utf-8")
+    parameters.write_text(PARAMETERS_TABLE + "| Rounded g | $g_0$ | m/s² | 9.7 |\n", "utf-8")
+    with pytest.raises(NotationContractError, match="duplicate|conflict"):
+        load_canonical_symbols(notation, parameters)
     parameters.write_text("# Parameters\n\nNo table here.\n", encoding="utf-8")
     with pytest.raises(NotationContractError, match="no canonical"):
         load_canonical_symbols(notation, parameters)
 
 
-def test_audit_flags_raw_registry_link_and_legacy_zvcf1_sorted(tmp_path: Path) -> None:
-    text = "See [Notation](../../../NOTATION.md).\nWe evaluate `zvcf(q)` and `ztcf(x, u)`.\n"
+def test_real_repo_registries_parse_with_explicit_overload_resolution() -> None:
+    registry = load_canonical_symbols(REPO / "NOTATION.md", REPO / "PARAMETERS.md")
+    assert not [name for name in registry.symbols if "*" in name or "$" in name]
+    assert {"θ", "α", "p", "v"} <= registry.symbols.keys()
+    assert registry.parameters["ρ"].values == (1.225, 1.2)
+    assert registry.parameters["I_h"].values == (pytest.approx(4.5e-4, abs=1e-15, rel=0.0),)
+    assert registry.parameters[r"\mu"].values == (pytest.approx(1.789e-5, abs=1e-15, rel=0.0),)
+    assert registry.identifiers["zvcf/1"] is True
+    assert registry.identifiers["zvcf/2"] is False
+
+
+def test_audit_flags_raw_link_legacy_and_unknown_identifiers_sorted(tmp_path: Path) -> None:
+    text = (
+        "See [Notation](../../../NOTATION.md).\nWe persist `ztcf/3` and `zvcf/1`.\n"
+        "Calls `zvcf(q)` and `zvcf(q, u)` are not identifier versions.\n"
+    )
     findings = audit_qmd_surface(_qmd(tmp_path, text), _registry(tmp_path))
-    codes = [f.code for f in findings]
-    assert codes == ["RAW_NOTATION_MD_LINK", "LEGACY_ZVCF1_CALL", "OPERATOR_ARITY_MISMATCH"]
-    assert findings == sorted(findings, key=lambda f: (f.path, f.line_no, f.code, f.symbol))
+    assert [(f.line_no, f.code, f.symbol) for f in findings] == [
+        (1, "RAW_NOTATION_MD_LINK", "NOTATION.md"),
+        (2, "LEGACY_IDENTIFIER_USE", "zvcf/1"),
+        (2, "UNKNOWN_IDENTIFIER_VERSION", "ztcf/3"),
+    ]
 
 
 def test_audit_flags_reserved_symbol_collision_for_preload_p(tmp_path: Path) -> None:
@@ -91,6 +115,9 @@ def test_parameter_parity_enforces_g0_value_and_units(tmp_path: Path) -> None:
     unitless = _qmd(tmp_path, "Using $g_0 = 9.80665$ throughout.\n", "unitless.qmd")
     unitless_codes = [f.code for f in verify_parameter_parity(unitless, registry)]
     assert unitless_codes == ["PARAMETER_UNITS_MISSING"]
+    rho = _qmd(tmp_path, "Take $ρ = 1.2$ kg/m³ or $ρ = 1.3$ kg/m³.\n", "rho.qmd")
+    messages = [f.message for f in verify_parameter_parity(rho, registry)]
+    assert messages == ["1.3 not in (1.225, 1.2)"]
 
 
 def test_parameter_parity_rejects_invalid_tolerance_and_target(tmp_path: Path) -> None:
@@ -108,7 +135,7 @@ def test_clean_and_legacy_tagged_qmd_pass_with_zero_findings(tmp_path: Path) -> 
     clean = _qmd(
         tmp_path,
         "See [Notation](../../pages/notation.qmd) for canonical definitions.\n"
-        "Using $g_0 = 9.80665\\,\\mathrm{m/s^2}$ and `zvcf(q, u)` with `ztcf(x)`.\n"
+        "Using $g_0 = 9.80665\\,\\mathrm{m/s^2}$ and `zvcf/2` with `ztcf/1` or `zvcf(q, u)`.\n"
         "Legacy alias `zvcf/1` is deprecated; use `zvcf/2`.\n",
     )
     assert audit_qmd_surface(clean, registry) == []
@@ -122,14 +149,22 @@ def test_standing_hold_quarantine_blocks_held_paths() -> None:
             assert_no_held_paths_touched([held])
 
 
-def test_cli_exit_codes(tmp_path: Path) -> None:
+def test_cli_exit_codes_sorting_and_missing_scan_dir(tmp_path: Path) -> None:
     assert _run_cli("--repo-root", str(tmp_path)).returncode == 2
     assert _run_cli("--no-such-flag").returncode == 2
     _write_registries(tmp_path)
     (tmp_path / "books").mkdir()
-    qmd = _qmd(tmp_path / "books", "See [Notation](../pages/notation.qmd) with `zvcf(q, u)`.\n")
+    qmd = _qmd(tmp_path / "books", "See [Notation](../pages/notation.qmd) with `zvcf/2`.\n")
     assert _run_cli("--repo-root", str(tmp_path), "--scan-dir", "books").returncode == 0
     qmd.write_text("Broken [Notation](../NOTATION.md) link.\n", encoding="utf-8")
     result = _run_cli("--repo-root", str(tmp_path), "--scan-dir", "books")
     assert result.returncode == 1
     assert "RAW_NOTATION_MD_LINK" in result.stdout
+    qmd.write_text("Let $p := m v$ here, $g_0 = 9.7$ m/s².\nLet $p := m v$.\n", "utf-8")
+    lines = _run_cli("--repo-root", str(tmp_path), "--scan-dir", "books").stdout.splitlines()
+    assert [line.split(" ")[1] for line in lines[:3]] == [
+        "PARAMETER_VALUE_DRIFT",
+        "RESERVED_SYMBOL_COLLISION",
+        "RESERVED_SYMBOL_COLLISION",
+    ]
+    assert _run_cli("--repo-root", str(tmp_path), "--scan-dir", "no-such-dir").returncode == 2
