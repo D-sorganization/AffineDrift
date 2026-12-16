@@ -1,4 +1,8 @@
-"""Failing-first tests for Alpha War Quarto unpublished render check (#5370)."""
+"""Runtime contract: Alpha War drafts stay out of the Quarto render and sitemap (#5370).
+
+Lives beside the VIS-SITE-4 draft-page contract (#5426): both pin that a draft
+stays unpublished and unlisted until the owner signs off on publication.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +20,7 @@ from src.alpha_war.quarto_unpublished import (
     validate_unpublished_frontmatter,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_quarto_yml_excludes_alpha_war_drafts_from_site_render() -> None:
