@@ -44,16 +44,22 @@ class CoPCheckResult:
 
 
 def _holds_bool(value: object) -> bool:
-    """True if ``value`` is a bool scalar or an array/sequence holding bool data."""
+    """True if ``value`` is a bool scalar or an array/sequence holding bool data.
+
+    Lists, tuples and object arrays are walked element by element before any
+    coercion: ``np.asarray([True, 0.5])`` upcasts to float64 and would hide the bool.
+    """
     if isinstance(value, bool | np.bool_):
         return True
+    if isinstance(value, list | tuple):
+        return any(_holds_bool(item) for item in value)
     try:
         raw = np.asarray(value)
     except (TypeError, ValueError):
         return False
     if raw.dtype.kind == "b":
         return True
-    return raw.dtype.kind == "O" and any(isinstance(x, bool | np.bool_) for x in raw.flat)
+    return raw.dtype.kind == "O" and any(_holds_bool(item) for item in raw.flat)
 
 
 def _as_float64(

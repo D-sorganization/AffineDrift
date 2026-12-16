@@ -17,6 +17,7 @@ from src.affinedrift.grf.cop_bounds import (
     compute_cop,
     signed_distance_to_convex_polygon,
 )
+from src.affinedrift.grf.support_hull import two_foot_support_polygon
 
 SQUARE = np.array([[-0.3, -0.15], [0.3, -0.15], [0.3, 0.15], [-0.3, 0.15]])
 WRENCH = np.array([0.0, 0.0, 800.0, 0.0, 0.0, 0.0])
@@ -62,3 +63,54 @@ def test_real_numeric_inputs_still_pass() -> None:
     assert assert_cop_in_support_polygon(WRENCH, SQUARE, min_fz_n=1.0, tol_m=0.0).margin_m > 0.0
     int_wrench = np.array([0, 0, 800, 0, 0, 0])
     assert compute_cop(int_wrench).tolist() == [-0.0, 0.0]
+
+
+# Review 6380709209: numpy upcasts a bool mixed with numbers to int or float,
+# so a mixed sequence must be inspected before any array coercion.
+FOOT = [[0.5, 0.0], [0.7, 0.0], [0.7, 0.2]]
+_NESTED_OBJECT = np.empty(2, dtype=object)
+_NESTED_OBJECT[0], _NESTED_OBJECT[1] = [0.0, 0.0], [True, 0.0]
+MIXED_WRENCHES = [
+    [0.0, 0.0, True, 0.0, 0.0, 0.0],
+    [0, 0, 800, 0, 0, np.True_],
+    (0.0, 0.0, 800.0, 0.0, 0.0, False),
+    np.array([0.0, 0.0, 800.0, 0.0, 0.0, True], dtype=object),
+]
+MIXED_FEET = [
+    [[0.0, True], [0.2, 0.0], [0.2, 0.2]],
+    [(0, 0), (1, 0), (0, np.True_)],
+    ([0.0, 0.0], (0.2, False), [0.2, 0.2]),
+    np.array([[0.0, 0.0], [0.2, True], [0.2, 0.2]], dtype=object),
+    [np.array([0.0, 0.0]), np.array([0.2, 0.0], dtype=object), [0.2, np.bool_(True)]],
+]
+
+
+@pytest.mark.parametrize("bad", [[True, 0.5], [0, True], (0.5, np.True_), [[0.0, True]]])
+def test_mixed_sequence_point_is_rejected(bad: object) -> None:
+    with pytest.raises(GRFContractError, match="boolean"):
+        signed_distance_to_convex_polygon(bad, SQUARE)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad", MIXED_WRENCHES)
+def test_mixed_sequence_wrench_is_rejected(bad: object) -> None:
+    with pytest.raises(GRFContractError, match="boolean"):
+        compute_cop(bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad", MIXED_FEET)
+def test_mixed_nested_foot_is_rejected(bad: object) -> None:
+    with pytest.raises(InvalidSupportPolygonError, match="boolean"):
+        two_foot_support_polygon(bad, FOOT)
+    with pytest.raises(InvalidSupportPolygonError, match="boolean"):
+        two_foot_support_polygon(FOOT, bad)
+
+
+def test_object_array_holding_a_nested_bool_list_is_rejected() -> None:
+    with pytest.raises(GRFContractError, match="boolean"):
+        signed_distance_to_convex_polygon(_NESTED_OBJECT, SQUARE)
+
+
+def test_mixed_numeric_sequences_without_bool_still_pass() -> None:
+    assert compute_cop([0, 0, 800, 0.0, 0.0, 0.0]).tolist() == [-0.0, 0.0]  # type: ignore[arg-type]
+    hull = two_foot_support_polygon([(0, 0), [0.2, 0], np.array([0.2, 0.2])], FOOT)
+    assert hull.shape[1] == 2
