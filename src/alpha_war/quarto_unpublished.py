@@ -13,7 +13,11 @@ import yaml
 DEFAULT_V0_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v0.md")
 DEFAULT_V1_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v1.md")
 
-_FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(r"^---\r?\n(.*?)\r?\n---", re.DOTALL)
+_FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
+    r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
+)
+_GLOB_META_CHARS: Final[frozenset[str]] = frozenset("*?[]{}")
+_UNSUPPORTED_GLOB_CHARS: Final[frozenset[str]] = frozenset("{}[]")
 _DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 _CALLOUT_RE: Final[re.Pattern[str]] = re.compile(r"^:::\s*\{\.callout-[a-z]+\}", re.MULTILINE)
 _TABLE_RE: Final[re.Pattern[str]] = re.compile(r"^\|.+\|\n\|[\s:-]+\|", re.MULTILINE)
@@ -50,6 +54,8 @@ def extract_quarto_render_patterns(quarto_yml: Path) -> list[str]:
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
     """Translate a Quarto render glob to a regex anchored at the project root."""
+    if any(ch in _UNSUPPORTED_GLOB_CHARS for ch in pattern):
+        raise ValueError(f"unsupported glob syntax in pattern: {pattern!r}")
     out: list[str] = []
     i = 0
     while i < len(pattern):
@@ -71,14 +77,35 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out) + r"\Z")
 
 
-def quarto_glob_matches(pattern: str, rel_path: str) -> bool:
+def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
+    """Normalize a Quarto render glob using ``resolveGlobs`` auto-mode semantics."""
+    if not isinstance(pattern, str):
+        raise TypeError(f"pattern must be a str, got {type(pattern).__name__}")
+    cleaned = re.sub(r"^\./+", "", pattern)
+    anchored = cleaned.startswith("/")
+    if anchored:
+        cleaned = cleaned[1:]
+    cleaned = cleaned.rstrip("/")
+    if any(ch in _UNSUPPORTED_GLOB_CHARS for ch in cleaned):
+        raise ValueError(f"unsupported glob syntax in pattern: {pattern!r}")
+    is_glob = any(ch in _GLOB_META_CHARS for ch in cleaned)
+    if not anchored and (is_exclude or is_glob) and not cleaned.startswith("**/"):
+        cleaned = f"**/{cleaned}" if cleaned else "**"
+    return cleaned
+
+
+def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False) -> bool:
     """Return True when ``pattern`` would select ``rel_path`` (or a directory above it).
 
-    ``*`` stays inside one path segment, ``**`` crosses directories, and the pattern is
-    anchored at the project root. A pattern naming an ancestor directory counts as a
-    match, so the check errs toward reporting a draft as rendered.
+    Mirrors Quarto's ``resolveGlobs(..., { mode: "auto" })``: includes with glob
+    metacharacters and all excludes are smart-globbed (prefixed with ``**/`` unless
+    anchored with a leading ``/``); literal includes remain root-anchored. A pattern
+    naming an ancestor directory counts as a match.
     """
-    regex = _glob_to_regex(pattern.lstrip("./").rstrip("/"))
+    if not isinstance(rel_path, str):
+        raise TypeError(f"rel_path must be a str, got {type(rel_path).__name__}")
+    normalized = _normalize_quarto_glob(pattern, is_exclude=is_exclude)
+    regex = _glob_to_regex(normalized)
     parts = rel_path.split("/")
     candidates = ["/".join(parts[: n + 1]) for n in range(len(parts))]
     return any(regex.match(candidate) for candidate in candidates)
@@ -88,9 +115,9 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
     """Return True when the render list selects ``rel_path`` and no ``!`` pattern removes it."""
     includes = [p for p in patterns if not p.startswith("!")]
     excludes = [p[1:] for p in patterns if p.startswith("!")]
-    if not any(quarto_glob_matches(p, rel_path) for p in includes):
+    if not any(quarto_glob_matches(p, rel_path, is_exclude=False) for p in includes):
         return False
-    return not any(quarto_glob_matches(p, rel_path) for p in excludes)
+    return not any(quarto_glob_matches(p, rel_path, is_exclude=True) for p in excludes)
 
 
 def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
@@ -147,12 +174,27 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     return flags
 
 
+def _sitemap_dir_exposes_research(entry: str) -> bool:
+    """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``."""
+    if entry in ("", "./"):
+        return True
+    cleaned = re.sub(r"^\./+", "", entry).lstrip("/")
+    return cleaned.split("/")[0] == "research" or "alpha-war" in entry
+
+
 def check_unpublished_render_contract(
     *,
     repo_root: Path,
     sample_markdown: str | None = None,
 ) -> UnpublishedRenderReport:
     """Verify site exclusion, sitemap exclusion, bibliography, and draft render tokens."""
+    if not isinstance(repo_root, Path):
+        raise TypeError(f"repo_root must be a Path, got {type(repo_root).__name__}")
+    if sample_markdown is not None and not isinstance(sample_markdown, str):
+        raise TypeError(
+            f"sample_markdown must be a str or None, got {type(sample_markdown).__name__}"
+        )
+
     quarto_yml = repo_root / "_quarto.yml"
     patterns = extract_quarto_render_patterns(quarto_yml)
     site_render_excluded = not any(
@@ -162,9 +204,7 @@ def check_unpublished_render_contract(
 
     sitemap_py = repo_root / "scripts" / "generate_sitemap.py"
     dirs = extract_sitemap_content_dirs(sitemap_py)
-    sitemap_excluded = not any(
-        d.strip("./").split("/")[0] == "research" or "alpha-war" in d for d in dirs
-    )
+    sitemap_excluded = not any(_sitemap_dir_exposes_research(d) for d in dirs)
 
     bib_path = repo_root / "research" / "alpha-war" / "references.bib"
     if not bib_path.is_file():

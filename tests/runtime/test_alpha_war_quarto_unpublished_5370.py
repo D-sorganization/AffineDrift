@@ -80,6 +80,10 @@ def test_sitemap_excludes_research_and_alpha_war() -> None:
 @pytest.mark.parametrize(
     "pattern",
     [
+        "*.md",
+        "./*.md",
+        "draft/*.md",
+        "alpha-war-v?.md",
         "research/**/*.md",
         "research/**",
         "research/alpha-war/**",
@@ -93,16 +97,18 @@ def test_sitemap_excludes_research_and_alpha_war() -> None:
     ],
 )
 def test_glob_matches_the_draft_with_quarto_semantics(pattern: str) -> None:
-    """``**`` crosses directories, so each of these patterns would publish the draft."""
+    """Smart globs without a leading ``/`` and ``**`` patterns would publish the draft."""
     assert quarto_glob_matches(pattern, DRAFT) is True
 
 
 @pytest.mark.parametrize(
     "pattern",
     [
-        "*.md",
+        "/*.md",
         "*.qmd",
         "articles/**/*.qmd",
+        "draft",
+        "..research/**",
         "research/alpha-war/draft/alpha-war-v1.md",
         "research/*.md",
         "research/alpha-war/*.md",
@@ -110,22 +116,46 @@ def test_glob_matches_the_draft_with_quarto_semantics(pattern: str) -> None:
     ],
 )
 def test_glob_does_not_match_the_draft_when_quarto_would_not(pattern: str) -> None:
-    """``*`` stays within one directory, so a root-level ``*.md`` does not reach the draft."""
+    """Root-anchored patterns, unmatched literals, and narrower dirs do not reach the draft."""
     assert quarto_glob_matches(pattern, DRAFT) is False
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "research/{alpha-war,x}/**",
+        "research/[a]lpha-war/**",
+        "research/alpha-war/draft/alpha-war-v[01].md",
+    ],
+)
+def test_extended_glob_syntax_fails_closed(pattern: str) -> None:
+    """Unsupported brace or character-class syntax raises ValueError instead of failing open."""
+    with pytest.raises(ValueError, match="unsupported glob"):
+        quarto_glob_matches(pattern, DRAFT)
+
+
 def test_negated_render_pattern_excludes_a_draft_again() -> None:
-    """A later ``!`` pattern removes the draft from an otherwise matching include."""
+    """A later smart ``!`` pattern removes the draft, while ``!..research/**`` does not."""
     assert render_includes(["research/**/*.md"], DRAFT) is True
     assert render_includes(["research/**/*.md", "!research/alpha-war/**"], DRAFT) is False
+    assert render_includes(["research/**/*.md", "!alpha-war/**"], DRAFT) is False
+    assert render_includes(["research/**/*.md", "!draft"], DRAFT) is False
+    assert render_includes(["research/**/*.md", "!..research/**"], DRAFT) is True
 
 
 @pytest.mark.parametrize(
     "item",
-    ['"research/**/*.md"', "'research/**/*.md'", "research/**/*.md"],
+    [
+        '"research/**/*.md"',
+        "'research/**/*.md'",
+        "research/**/*.md",
+        '"*.md"',
+        '"draft/*.md"',
+        '"alpha-war-v?.md"',
+    ],
 )
 def test_draft_including_render_pattern_flips_the_flag(tmp_path: Path, item: str) -> None:
-    """Quoted or unquoted, a pattern that would render the drafts reports False."""
+    """Quoted or unquoted, any pattern that would render the drafts reports False."""
     quarto = f"project:\n  render:\n    - '*.qmd'\n    - {item}\n"
     report = check_unpublished_render_contract(
         repo_root=_make_repo(tmp_path, quarto=quarto), sample_markdown=SAMPLE_DRAFT
@@ -262,4 +292,35 @@ def test_contract_validates_the_draft_found_on_disk(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="draft"):
         check_unpublished_render_contract(
             repo_root=_make_repo(tmp_path / "published", draft=published)
+        )
+
+
+@pytest.mark.parametrize(
+    "sitemap",
+    [
+        'SITEMAP_CONTENT_DIRS = [""]\n',
+        'SITEMAP_CONTENT_DIRS = ["./"]\n',
+    ],
+)
+def test_root_recursive_sitemap_directory_flips_the_flag(tmp_path: Path, sitemap: str) -> None:
+    """Empty string or ``./`` triggers recursive rglob in generate_sitemap, so report False."""
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path, sitemap=sitemap), sample_markdown=SAMPLE_DRAFT
+    )
+    assert report.sitemap_excluded is False
+
+
+def test_frontmatter_closing_delimiter_must_end_line() -> None:
+    """A closing line like ``---more text`` must not terminate the frontmatter block."""
+    bad = "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---more text\n"
+    with pytest.raises(ValueError, match="frontmatter"):
+        validate_unpublished_frontmatter(bad)
+
+
+def test_contract_requires_path_repo_root() -> None:
+    """Passing a non-Path repo_root fails with TypeError up front."""
+    with pytest.raises(TypeError, match="repo_root"):
+        check_unpublished_render_contract(
+            repo_root=".",  # type: ignore[arg-type]
+            sample_markdown=SAMPLE_DRAFT,
         )
