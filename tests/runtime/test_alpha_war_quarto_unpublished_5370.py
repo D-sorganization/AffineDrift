@@ -1,7 +1,9 @@
 """Runtime contract: Alpha War drafts stay out of the Quarto render and sitemap (#5370).
 
 Lives beside the VIS-SITE-4 draft-page contract (#5426): both pin that a draft
-stays unpublished and unlisted until the owner signs off on publication.
+stays unpublished and unlisted until the owner signs off on publication. The
+guardrail tests here include negative cases, so a render pattern that would
+publish a draft, or a sitemap directory that would list it, must flip the flag.
 """
 
 from __future__ import annotations
@@ -17,54 +19,221 @@ from src.alpha_war.quarto_unpublished import (
     extract_quarto_render_patterns,
     extract_sitemap_content_dirs,
     parse_frontmatter_flags,
+    quarto_glob_matches,
+    render_includes,
     validate_unpublished_frontmatter,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+DRAFT = DEFAULT_V0_DRAFT_REL.as_posix()
+GOOD_FRONTMATTER = (
+    "---\ntitle: Alpha War\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
+)
+SAMPLE_DRAFT = (
+    GOOD_FRONTMATTER
+    + "\n::: {.callout-warning}\nUnpublished draft.\n:::\n\n"
+    + "$$C_{\\alpha,\\text{net}} = C_{\\text{rebound}} + \\tau_{\\text{wrist}}$$\n\n"
+    + "| Term | Value |\n| --- | --- |\n| Rebound | -35.4 |\n"
+)
+SITEMAP_OK = 'SITEMAP_CONTENT_DIRS = [".", "articles", "books"]\n'
+QUARTO_OK = 'project:\n  render:\n    - "*.qmd"\n    - "articles/**/*.qmd"\n'
+
+
+def _make_repo(
+    tmp_path: Path,
+    *,
+    quarto: str = QUARTO_OK,
+    sitemap: str = SITEMAP_OK,
+    draft: str | None = None,
+) -> Path:
+    """Build a minimal repository tree for the contract check."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "research" / "alpha-war").mkdir(parents=True)
+    (tmp_path / "_quarto.yml").write_text(quarto, encoding="utf-8")
+    (tmp_path / "scripts" / "generate_sitemap.py").write_text(sitemap, encoding="utf-8")
+    (tmp_path / "research" / "alpha-war" / "references.bib").write_text(
+        "@article{key1,\n  title={T}\n}\n", encoding="utf-8"
+    )
+    if draft is not None:
+        folder = tmp_path / DEFAULT_V1_DRAFT_REL.parent
+        folder.mkdir(parents=True)
+        (tmp_path / DEFAULT_V1_DRAFT_REL).write_text(draft, encoding="utf-8")
+    return tmp_path
 
 
 def test_quarto_yml_excludes_alpha_war_drafts_from_site_render() -> None:
-    """No project.render include pattern in _quarto.yml may match v0 or v1 drafts."""
+    """The real _quarto.yml render list must not include the v0 or v1 drafts."""
     patterns = extract_quarto_render_patterns(REPO_ROOT / "_quarto.yml")
     assert len(patterns) >= 5
     for rel in (DEFAULT_V0_DRAFT_REL, DEFAULT_V1_DRAFT_REL):
-        matched = [pat for pat in patterns if rel.match(pat)]
-        assert matched == [], f"{rel} unexpectedly matched _quarto.yml render patterns: {matched}"
+        assert render_includes(patterns, rel.as_posix()) is False, rel
 
 
 def test_sitemap_excludes_research_and_alpha_war() -> None:
-    """Sitemap content directories must exclude research/ and alpha-war."""
-    sitemap_py = REPO_ROOT / "scripts" / "generate_sitemap.py"
-    dirs = extract_sitemap_content_dirs(sitemap_py)
+    """The real sitemap content directories must exclude research/ and alpha-war."""
+    dirs = extract_sitemap_content_dirs(REPO_ROOT / "scripts" / "generate_sitemap.py")
     assert "articles" in dirs
     assert "research" not in dirs
     assert not any("alpha-war" in d for d in dirs)
-    assert "collect_qmd_files" in sitemap_py.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "research/**/*.md",
+        "research/**",
+        "research/alpha-war/**",
+        "research/alpha-war/draft/*.md",
+        "research/alpha-war/draft/alpha-war-v0.md",
+        "research/alpha-war",
+        "research/alpha-war/",
+        "**/*.md",
+        "**/alpha-war-v0.md",
+        "research/**/draft/*.md",
+    ],
+)
+def test_glob_matches_the_draft_with_quarto_semantics(pattern: str) -> None:
+    """``**`` crosses directories, so each of these patterns would publish the draft."""
+    assert quarto_glob_matches(pattern, DRAFT) is True
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "*.md",
+        "*.qmd",
+        "articles/**/*.qmd",
+        "research/alpha-war/draft/alpha-war-v1.md",
+        "research/*.md",
+        "research/alpha-war/*.md",
+        "pages/**",
+    ],
+)
+def test_glob_does_not_match_the_draft_when_quarto_would_not(pattern: str) -> None:
+    """``*`` stays within one directory, so a root-level ``*.md`` does not reach the draft."""
+    assert quarto_glob_matches(pattern, DRAFT) is False
+
+
+def test_negated_render_pattern_excludes_a_draft_again() -> None:
+    """A later ``!`` pattern removes the draft from an otherwise matching include."""
+    assert render_includes(["research/**/*.md"], DRAFT) is True
+    assert render_includes(["research/**/*.md", "!research/alpha-war/**"], DRAFT) is False
+
+
+@pytest.mark.parametrize(
+    "item",
+    ['"research/**/*.md"', "'research/**/*.md'", "research/**/*.md"],
+)
+def test_draft_including_render_pattern_flips_the_flag(tmp_path: Path, item: str) -> None:
+    """Quoted or unquoted, a pattern that would render the drafts reports False."""
+    quarto = f"project:\n  render:\n    - '*.qmd'\n    - {item}\n"
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path, quarto=quarto), sample_markdown=SAMPLE_DRAFT
+    )
+    assert report.site_render_excluded is False
+
+
+def test_render_parser_accepts_other_indentation(tmp_path: Path) -> None:
+    """Four-space indentation and a trailing ``resources`` key do not hide an include."""
+    quarto = (
+        "project:\n    type: website\n    render:\n        - research/**\n"
+        "    resources:\n        - css\n"
+    )
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path, quarto=quarto), sample_markdown=SAMPLE_DRAFT
+    )
+    assert report.site_render_excluded is False
+
+
+def test_missing_render_section_is_an_error(tmp_path: Path) -> None:
+    """No ``project.render`` list means the check cannot pass silently."""
+    quarto = tmp_path / "_quarto.yml"
+    quarto.write_text("project:\n  type: website\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="project.render"):
+        extract_quarto_render_patterns(quarto)
+
+
+@pytest.mark.parametrize(
+    "sitemap",
+    [
+        'SITEMAP_CONTENT_DIRS = [".", "research"]\n',
+        "SITEMAP_CONTENT_DIRS = ['.', 'research']\n",
+        'SITEMAP_CONTENT_DIRS = (".", "research/alpha-war")\n',
+        'SITEMAP_CONTENT_DIRS: list[str] = [\n    ".",\n    "research",\n]\n',
+    ],
+)
+def test_research_sitemap_directory_flips_the_flag(tmp_path: Path, sitemap: str) -> None:
+    """A research or alpha-war sitemap directory reports False, in any literal spelling."""
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path, sitemap=sitemap), sample_markdown=SAMPLE_DRAFT
+    )
+    assert report.sitemap_excluded is False
+
+
+def test_missing_sitemap_constant_is_an_error(tmp_path: Path) -> None:
+    """A sitemap script without the constant cannot pass silently."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text("OTHER = []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
 
 
 def test_frontmatter_validator_requires_unpublished_flags() -> None:
     """Frontmatter must enforce draft: true, listing: false, and status: do-not-publish."""
-    good = "---\ntitle: Alpha War\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
-    flags = parse_frontmatter_flags(good)
-    assert flags["draft"] == "true"
-    validate_unpublished_frontmatter(good)
+    flags = parse_frontmatter_flags(GOOD_FRONTMATTER)
+    assert flags["draft"] is True
+    validate_unpublished_frontmatter(GOOD_FRONTMATTER)
 
-    bad = "---\ntitle: Alpha War\ndraft: false\nlisting: false\nstatus: do-not-publish\n---\n"
+    bad = GOOD_FRONTMATTER.replace("draft: true", "draft: false")
     with pytest.raises(ValueError, match="draft"):
         validate_unpublished_frontmatter(bad)
 
 
-def test_unpublished_render_contract_passes_on_repo_and_checks_math_callouts() -> None:
-    """Contract check passes against _quarto.yml, generate_sitemap.py, and references.bib."""
-    report = check_unpublished_render_contract(
-        repo_root=REPO_ROOT,
-        sample_markdown=(
-            "---\ntitle: Alpha War v0\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n\n"
-            "::: {.callout-warning}\nUnpublished draft.\n:::\n\n"
-            "$$C_{\\alpha,\\text{net}} = C_{\\text{rebound}} + \\tau_{\\text{wrist}}$$\n\n"
-            "| Term | Value |\n| --- | --- |\n| Rebound | -35.4 |\n"
-        ),
-    )
+@pytest.mark.parametrize(
+    ("old", "new", "key"),
+    [
+        ("listing: false", "listing: true", "listing"),
+        ("status: do-not-publish", "status: published", "status"),
+        ("listing: false\n", "", "listing"),
+        ("status: do-not-publish\n", "", "status"),
+        ("draft: true\n", "", "draft"),
+    ],
+)
+def test_frontmatter_validator_rejects_each_flag(old: str, new: str, key: str) -> None:
+    """Every one of the three flags has its own failure branch."""
+    with pytest.raises(ValueError, match=key):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER.replace(old, new))
+
+
+@pytest.mark.parametrize(
+    "good",
+    [
+        GOOD_FRONTMATTER.replace("draft: true", 'draft: "true"'),
+        GOOD_FRONTMATTER.replace("draft: true", "draft: true # keep unpublished"),
+        GOOD_FRONTMATTER.replace("status: do-not-publish", 'status: "do-not-publish"'),
+        GOOD_FRONTMATTER.replace("listing: false", "listing: 'false'"),
+        GOOD_FRONTMATTER.replace("\n", "\r\n"),
+    ],
+)
+def test_frontmatter_parser_reads_valid_yaml(good: str) -> None:
+    """Quoted values, inline comments and CRLF line endings are valid YAML."""
+    validate_unpublished_frontmatter(good)
+
+
+@pytest.mark.parametrize("text", ["title: no block\n", "---\ndraft: [unclosed\n---\n"])
+def test_frontmatter_without_a_valid_block_is_an_error(text: str) -> None:
+    """A missing or unparsable block is a ValueError, never a pass."""
+    with pytest.raises(ValueError, match="frontmatter"):
+        validate_unpublished_frontmatter(text)
+
+
+def test_contract_reports_render_tokens_for_a_sample_draft() -> None:
+    """With sample text the real repo files pass and the report names each token found.
+
+    This does not render the draft: no Quarto run or render log is part of this check,
+    and ``research/alpha-war/draft/`` does not exist yet.
+    """
+    report = check_unpublished_render_contract(repo_root=REPO_ROOT, sample_markdown=SAMPLE_DRAFT)
     assert report.site_render_excluded is True
     assert report.sitemap_excluded is True
     assert report.frontmatter_unpublished is True
@@ -72,3 +241,25 @@ def test_unpublished_render_contract_passes_on_repo_and_checks_math_callouts() -
     assert report.has_callout is True
     assert report.has_markdown_table is True
     assert report.bib_entry_count > 0
+
+
+def test_contract_without_a_draft_or_sample_is_an_error(tmp_path: Path) -> None:
+    """With no sample text and no draft on disk the check refuses instead of passing."""
+    with pytest.raises(ValueError, match="no draft markdown"):
+        check_unpublished_render_contract(repo_root=_make_repo(tmp_path))
+
+
+def test_contract_validates_the_draft_found_on_disk(tmp_path: Path) -> None:
+    """A draft that exists is read and checked; one that is not unpublished is rejected."""
+    (tmp_path / "ok").mkdir()
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path / "ok", draft=SAMPLE_DRAFT)
+    )
+    assert report.has_display_math is True
+
+    (tmp_path / "published").mkdir()
+    published = SAMPLE_DRAFT.replace("draft: true", "draft: false")
+    with pytest.raises(ValueError, match="draft"):
+        check_unpublished_render_contract(
+            repo_root=_make_repo(tmp_path / "published", draft=published)
+        )
