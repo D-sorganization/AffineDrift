@@ -6,5 +6,7 @@ The Lagrangian power-check example here stays in AffineDrift (`src/tools/lagrang
 - **Spatial inertia primitives:** [`inertia.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/inertia.py) — kinetic-energy and composite-inertia building blocks.
 - **Inverse dynamics cross-check:** [`rnea.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py) — compare $M\ddot q + h$ against an independent RNEA pass on the same model state.
 
+**6-D ordering:** this chapter defines no six-vector ordering of its own; it works in generalized coordinates and asks only that $J^TF$ pair a Jacobian and wrench with matching component order. UpstreamDrift's `inertia.py` (`mcI`) and `rnea.py` use the angular-first, moment-first layout of Chapters 7, 8 and 10.
+
 **Convention note:** the textbook's relative-angle motor map is didactic; production models declare their own generalized coordinates in each URDF/MJCF asset.
 :::
