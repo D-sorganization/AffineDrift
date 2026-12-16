@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,11 +25,20 @@ _HEADING_RE = re.compile(r"\{#([^}]+)\}")
 
 @dataclass(frozen=True)
 class ForbiddenPattern:
-    """One lint rule: a regex occurrence of a forbidden use of a reserved glyph."""
+    """One lint rule: a regex occurrence of a forbidden use of a reserved glyph.
+
+    ``paths`` scopes the rule to repository-relative POSIX paths matching any of
+    its globs; an empty tuple means the rule applies to every scanned file.
+    """
 
     pattern: str
     rule: str
     fix: str
+    paths: tuple[str, ...] = ()
+
+    def applies_to(self, relative: str) -> bool:
+        """Return whether this rule governs the POSIX path ``relative``."""
+        return not self.paths or any(fnmatchcase(relative, glob) for glob in self.paths)
 
 
 @dataclass(frozen=True)
@@ -117,6 +127,7 @@ def _forbidden_patterns(raw: dict[str, Any]) -> tuple[ForbiddenPattern, ...]:
             pattern=str(entry["pattern"]),
             rule=str(entry["rule"]),
             fix=str(entry["fix"]),
+            paths=tuple(str(glob) for glob in entry.get("paths", [])),
         )
         try:
             re.compile(rule.pattern)

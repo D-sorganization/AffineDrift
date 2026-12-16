@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import urllib.error
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -127,3 +129,54 @@ def test_ledger_bridges_gom_ch02_state_space() -> None:
     entry = entries["gom-vol0-ch02-state-space"]
     assert entry["chapter"].endswith("vol0_ch02_state_space.qmd")
     assert any(path.endswith("engine_core/_simulation_interface.py") for path in entry["paths"])
+
+
+def _single_bridge_document() -> dict[str, object]:
+    return {"bridges": [{"id": "flaky", "commit": "a" * 40, "paths": ["src/x.py"]}]}
+
+
+@pytest.mark.unit
+def test_transient_connection_reset_is_retried_not_reported() -> None:
+    """A reset like the CI 'Connection reset by peer' is retried, not called missing."""
+    calls: list[str] = []
+
+    def flaky(_commit: str, path: str) -> None:
+        calls.append(path)
+        if len(calls) == 1:
+            raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+    findings = bridge.verify_remote_paths(
+        _single_bridge_document(), fetch_path=flaky, retry_delay=0.0
+    )
+    assert findings == []
+    assert len(calls) == 2
+
+
+@pytest.mark.unit
+def test_persistent_transport_failure_is_still_reported() -> None:
+    calls: list[str] = []
+
+    def down(_commit: str, path: str) -> None:
+        calls.append(path)
+        raise TimeoutError("timed out")
+
+    findings = bridge.verify_remote_paths(
+        _single_bridge_document(), fetch_path=down, retry_delay=0.0
+    )
+    assert len(calls) == bridge.REMOTE_FETCH_ATTEMPTS
+    assert len(findings) == 1 and "unreachable" in findings[0]
+
+
+@pytest.mark.unit
+def test_http_404_is_reported_without_retry() -> None:
+    calls: list[str] = []
+
+    def not_found(_commit: str, path: str) -> None:
+        calls.append(path)
+        raise urllib.error.HTTPError(path, 404, "Not Found", Message(), None)
+
+    findings = bridge.verify_remote_paths(
+        _single_bridge_document(), fetch_path=not_found, retry_delay=0.0
+    )
+    assert len(calls) == 1
+    assert len(findings) == 1 and "missing remote path" in findings[0]

@@ -890,6 +890,12 @@ Repeat with plausible parameter and measurement uncertainty. If a contact
 mode changes or the club misses the ball, report that result rather than
 silently comparing the state at an unrelated clock time.
 
+::: {.callout-note appearance="simple"}
+## In UpstreamDrift
+
+UpstreamDrift writes the dynamics as $M(q)\ddot q+h(q,v)=\tau$, with the bias load $h$ (velocity products, gravity and any passive loads the provider reports) on the left. In [`ztcf_zvcf.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/simulation_backends/ztcf_zvcf.py), `ztcf_acceleration` returns the drift $M^{-1}(q)\bigl(-h(q,v)\bigr)$ and `drift_and_control_split` returns that drift together with the control part $M^{-1}(q)\tau$; the two sum to the full acceleration at the same state. Both are evaluated pointwise at a measured state. The result is not a forward-integrated rollout: it does not propagate the intervention to contact, resolve the collision or predict launch, so the chain described above must be integrated explicitly by a runner. Paths and the pinned commit are listed under [Where This Lives in UpstreamDrift](#sec-upstream-implementation-pog-ch31).
+:::
+
 ### What a Late Correction Can Change {#the-control-window-closes-50100-ms-before-impact}
 
 ::: {.callout-tip}

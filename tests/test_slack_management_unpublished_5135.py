@@ -2,26 +2,24 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
+
+import pytest
+
+from src.tools.quarto_render_scope import (
+    quarto_glob_matches,
+    render_includes,
+    render_patterns,
+    sitemap_content_dirs,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PAGE = REPO_ROOT / "research" / "slack-management" / "slack-management-linked-systems.md"
 ARTICLE = REPO_ROOT / "articles" / "slack-management-linked-systems.qmd"
 QUARTO_YML = REPO_ROOT / "_quarto.yml"
 SITEMAP_SCRIPT = REPO_ROOT / "scripts" / "generate_sitemap.py"
-
-
-def _render_lines() -> list[str]:
-    block = QUARTO_YML.read_text(encoding="utf-8").split("\n  render:\n", 1)[1]
-    block = block.split("\n  resources:", 1)[0]
-    return re.findall(r'^\s+- "([^"]*)"', block, re.M)
-
-
-def _sitemap_dirs() -> list[str]:
-    text = SITEMAP_SCRIPT.read_text(encoding="utf-8")
-    body = text.split("SITEMAP_CONTENT_DIRS = [", 1)[1].split("]", 1)[0]
-    return re.findall(r'"([^"]*)"', body)
+PAGE_REL = PAGE.relative_to(REPO_ROOT).as_posix()
+ARTICLE_REL = ARTICLE.relative_to(REPO_ROOT).as_posix()
 
 
 def test_unpublished_page_exists_under_200_lines_and_states_decision_rule() -> None:
@@ -41,19 +39,87 @@ def test_unpublished_page_exists_under_200_lines_and_states_decision_rule() -> N
 
 def test_live_article_is_draft_and_excluded_from_quarto_render_and_nav() -> None:
     """Live article must carry draft: true and be excluded from _quarto.yml render and nav."""
-    article_text = ARTICLE.read_text(encoding="utf-8")
-    assert "draft: true" in article_text
+    assert "draft: true" in ARTICLE.read_text(encoding="utf-8")
 
-    render_entries = _render_lines()
-    assert "!articles/slack-management-linked-systems.qmd" in render_entries
+    patterns = render_patterns(QUARTO_YML)
+    assert "!articles/slack-management-linked-systems.qmd" in patterns
+    assert render_includes(patterns, ARTICLE_REL) is False
+    assert render_includes(patterns, PAGE_REL) is False
 
     quarto_text = QUARTO_YML.read_text(encoding="utf-8")
     assert "articles/slack-management-linked-systems.html" not in quarto_text
 
-    rel = PAGE.relative_to(REPO_ROOT)
-    include_patterns = [p for p in render_entries if not p.startswith("!")]
-    assert [p for p in include_patterns if rel.match(p)] == []
-
-    dirs = _sitemap_dirs()
+    dirs = sitemap_content_dirs(SITEMAP_SCRIPT)
     assert "research" not in dirs
     assert not any("slack-management" in d for d in dirs)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["research/**/*.md", "research/**", "research/slack-management/**", "**/*.md", "research"],
+)
+def test_draft_including_patterns_would_publish_the_page(pattern: str) -> None:
+    """Negative case: each of these globs selects the research page, so the check must see it."""
+    assert quarto_glob_matches(pattern, PAGE_REL) is True
+    assert render_includes([pattern], PAGE_REL) is True
+
+
+@pytest.mark.parametrize("pattern", ["*.md", "articles/**/*.qmd", "research/*.md"])
+def test_non_matching_patterns_do_not_select_the_page(pattern: str) -> None:
+    """``*`` stays inside one directory, so root-level and sibling globs do not reach the page."""
+    assert quarto_glob_matches(pattern, PAGE_REL) is False
+
+
+def test_negation_removes_an_included_article() -> None:
+    """A ``!`` pattern removes a path that an include glob selected."""
+    assert render_includes(["articles/**/*.qmd"], ARTICLE_REL) is True
+    assert render_includes(["articles/**/*.qmd", f"!{ARTICLE_REL}"], ARTICLE_REL) is False
+
+
+def test_missing_render_section_names_the_problem(tmp_path: Path) -> None:
+    """A _quarto.yml without ``project.render`` raises a clear ValueError."""
+    config = tmp_path / "_quarto.yml"
+    config.write_text("project:\n  type: website\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="project.render"):
+        render_patterns(config)
+
+
+def test_render_patterns_accept_any_quote_style_and_indent(tmp_path: Path) -> None:
+    """Single, double and unquoted entries at any indent are read."""
+    config = tmp_path / "_quarto.yml"
+    config.write_text(
+        'project:\n    render:\n        - \'*.qmd\'\n        - "a/**"\n        - "!b"\n',
+        encoding="utf-8",
+    )
+    assert render_patterns(config) == ["*.qmd", "a/**", "!b"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'SITEMAP_CONTENT_DIRS = [".", "research"]\n',
+        "SITEMAP_CONTENT_DIRS = ('.', 'research')\n",
+        'SITEMAP_CONTENT_DIRS: list[str] = [\n    ".",\n    "research",\n]\n',
+    ],
+)
+def test_sitemap_dirs_read_any_literal_spelling(tmp_path: Path, source: str) -> None:
+    """The ``SITEMAP_CONTENT_DIRS`` literal is read however it is spelled."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(source, encoding="utf-8")
+    assert sitemap_content_dirs(script) == [".", "research"]
+
+
+def test_missing_sitemap_constant_names_the_problem(tmp_path: Path) -> None:
+    """A script without the constant raises a clear ValueError, not an IndexError."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text("OTHER = []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        sitemap_content_dirs(script)
+
+
+def test_missing_files_are_reported(tmp_path: Path) -> None:
+    """A missing config or script raises FileNotFoundError naming the path."""
+    with pytest.raises(FileNotFoundError, match="_quarto.yml"):
+        render_patterns(tmp_path / "_quarto.yml")
+    with pytest.raises(FileNotFoundError, match="generate_sitemap.py"):
+        sitemap_content_dirs(tmp_path / "generate_sitemap.py")

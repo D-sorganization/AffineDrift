@@ -11,6 +11,12 @@ Unpublished research note (`status: do-not-publish`, `draft: true`, `listing: fa
 Do not publish until the #5135 publication gate (owner sign-off, panel review, and open
 critiques `hard_constraint_fallacy`, `input_dependent_boundary_conditions`, and
 `nullspace_interpretation`) is resolved.
+
+Why this note exists beside the article: `articles/slack-management-linked-systems.qmd` is
+unpublished by `!articles/slack-management-linked-systems.qmd` in `project.render` and
+`draft: true`. This note holds only the short decision rule for gate review. It copies no
+article text, and it is never rendered or listed: `research/` is outside `project.render`
+and `SITEMAP_CONTENT_DIRS`.
 :::
 
 ## Decision Rule

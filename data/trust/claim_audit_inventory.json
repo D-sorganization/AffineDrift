@@ -3583,6 +3583,32 @@
       "status": "reviewed"
     },
     {
+      "audit_id": "ad-route-bcb2e3b044b8",
+      "claim_ids": [],
+      "critique_ids": [],
+      "findings": [],
+      "review": {
+        "dimensions": [
+          "evidence",
+          "uncertainty",
+          "falsifiers",
+          "audience_framing"
+        ],
+        "evidence_paths": [
+          "articles/off-plane-angular-momentum-transfer.qmd"
+        ],
+        "evidence_sha256": {
+          "articles/off-plane-angular-momentum-transfer.qmd": "c55249fd373256db49940e24f2e21c6b53ccae1f5ecd2edac4c034e305d8d224"
+        },
+        "review_commit": "12e3f8e04ac95b984a5841f38ed4c9a5f94d53b6",
+        "reviewed_on": "2026-12-16",
+        "reviewer": "claude-lane-2204 route-level review of AffineDrift issue #6118 off-plane article",
+        "source_path": "articles/off-plane-angular-momentum-transfer.qmd"
+      },
+      "route": "/articles/off-plane-angular-momentum-transfer.html",
+      "status": "reviewed"
+    },
+    {
       "audit_id": "ad-route-294204b8d0fb",
       "claim_ids": [],
       "critique_ids": [],
@@ -12011,7 +12037,7 @@
           "reports/technical-review/atlas-validation.json": "b5cba10fc179a043bedfaf56a460f9b8766c8cf86915b51e397ef80c28c22efe",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
-          "resources/resources-datasets.qmd": "551bdc4a712ebab8a705407b804cfc9ce5546d3d18115fa72f071e9e04077004",
+          "resources/resources-datasets.qmd": "68d4b3a19a05bb4205ecc632f1bcf204b22f73dac905be945ec504218e59a55a",
           "schemas/proximal-distal-falsification-atlas-v1.schema.json": "eea2f419f0c4fee8a008b7a8f1c3d4d0d541c8f64eb4c2f4285bab9c5e57107d",
           "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
           "scripts/generate_proximal_distal_falsification_atlas.py": "b90549a8330dba445b39ec83398dfd5f13e2e5fc8937ef4f50f322fd8bd18ca3",
@@ -12973,7 +12999,7 @@
         "evidence_sha256": {
           "_quarto.yml": "33b8bd8899c8a7cdea547ca347f3be6863f625194964f96a1cd3d34bfc289834",
           "articles/shot-pattern-analysis.qmd": "7ee3772b39c2507af7240ce08bf177e7bfdea16a21a4d3f12e459f27fd0cc616",
-          "articles/shot_pattern_analysis/asset_manifest.json": "a270e3bb693103caa09bac1bfef86d679d69f824c53c528994ba8fe1dfb20f7d",
+          "articles/shot_pattern_analysis/asset_manifest.json": "5120628bdeb4f5bddefb9334e4afc38f48d1916e3a2f9cd7b6bb08646c3adb35",
           "articles/shot_pattern_analysis/data/exclusion_rates.md": "16c21cb8365740d16cdbde76c1746a103f9203400a85d8af68cf214003528d3d",
           "articles/shot_pattern_analysis/data/scoring_table.md": "bef388ea14993a4a8b146757156d3a9c649c29a620dec568f6de9a85d5dee894",
           "articles/shot_pattern_analysis/driver_baseline_density.png": "cb068ce950fe4aa321490a82c1b65dcaf10ed65730f6bbe4ac9797d7d937cdbd",
@@ -15070,10 +15096,12 @@
           "audience_framing"
         ],
         "evidence_paths": [
-          "articles/The_Geometry_of_Motion/quarto/ch02_variational.qmd"
+          "articles/The_Geometry_of_Motion/quarto/ch02_variational.qmd",
+          "articles/_includes/upstream-implementation/gom-ch02-variational.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Geometry_of_Motion/quarto/ch02_variational.qmd": "e0c5856aa91dcdfa09f47b6a603b6e0f6d6c558d6b71d880a37067430a6becb7"
+          "articles/The_Geometry_of_Motion/quarto/ch02_variational.qmd": "c8f8e2e556c743bcdaeda7ceb2f1019f0af99a071e4b70e2dbc9fd5d6a787bd6",
+          "articles/_includes/upstream-implementation/gom-ch02-variational.qmd": "36f020687b765608a420852de3f8d26ffa698ad04443408269a07c9926c16370"
         },
         "review_commit": "cc17385782f3a6dfd22191f8e0bcdee6c211bdb3",
         "reviewed_on": "2026-09-13",
@@ -15096,10 +15124,12 @@
           "audience_framing"
         ],
         "evidence_paths": [
-          "articles/The_Geometry_of_Motion/quarto/ch03_superposition.qmd"
+          "articles/The_Geometry_of_Motion/quarto/ch03_superposition.qmd",
+          "articles/_includes/upstream-implementation/gom-ch03-superposition.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Geometry_of_Motion/quarto/ch03_superposition.qmd": "5103bb123fa8e9876564e67904262f14d085aa9ab3358295f7ab4a62d820ab3b"
+          "articles/The_Geometry_of_Motion/quarto/ch03_superposition.qmd": "833db27fbdecdbaed8c906bf27c34394bbafa9874e3f2216f504e514c328a032",
+          "articles/_includes/upstream-implementation/gom-ch03-superposition.qmd": "a289966fe7d51d5195647120e369b36fd740cb9264437d9ee6d85ed7b38a9140"
         },
         "review_commit": "cc17385782f3a6dfd22191f8e0bcdee6c211bdb3",
         "reviewed_on": "2026-09-13",
@@ -15462,12 +15492,12 @@
         ],
         "evidence_sha256": {
           "_includes/induced-acceleration-attribution-contract.qmd": "e08bdb30b0572c606d13b370a010e5e80b1eb71eacb4952a9225713f1be75c31",
-          "articles/_includes/upstream-implementation/gom-ch03b-induced-acceleration.qmd": "93662384250e6065cd625e339d359ef57450584448792a3c4da3ffc11e03bd58",
           "articles/The_Geometry_of_Motion/Volume_I/chapters/ch03b_induced_acceleration_biomechanics.tex": "07cb287c0c135893d266b32fe18e4fb23d086b5831609ebe3c67e56c4b283041",
           "articles/The_Geometry_of_Motion/Volume_I/main.pdf": "0f30500f3dd91811dcee80a2eb23f10270771430ac5fe1f22fb931dc3c49802c",
           "articles/The_Geometry_of_Motion/Volume_I/main.tex": "7a970a98ce56f697f162b864e9028b96ea1ff65486ed54537c8049c1089cc3ea",
           "articles/The_Geometry_of_Motion/geometry_of_motion.bib": "ca18274500c64a8fc51711776717f1f17a5a27bab95589b75210f1b2ac3b7ec3",
           "articles/The_Geometry_of_Motion/quarto/ch03b_induced_acceleration_biomechanics.qmd": "2c08bc2efed11ad15e67a0eb781cedb9a8c64fecc64c67000de0c1618f1ff243",
+          "articles/_includes/upstream-implementation/gom-ch03b-induced-acceleration.qmd": "93662384250e6065cd625e339d359ef57450584448792a3c4da3ffc11e03bd58",
           "reports/technical-review/iaa-biomechanics-final-render-verification.json": "33da3cdbf948d16d430f279837578e344c089b358541e7df0577aba5f726f38c",
           "reports/technical-review/iaa-biomechanics-publication-verification.json": "bc7db82e66b82d07836837b3cfd934ea126dcaf5c783f6f11fb0233d3936332e",
           "reports/technical-review/iaa-biomechanics-review.md": "550c54db59c9d2928b653a11c204a925a84724928f685cd925c7df1c431b8679",
@@ -15503,8 +15533,8 @@
           "articles/The_Geometry_of_Motion/quarto/ch04_contraction.qmd"
         ],
         "evidence_sha256": {
-          "articles/_includes/upstream-implementation/gom-ch04-contraction.qmd": "51b79633ab9e563dd696dba2ae0e2f058e38a9304180cf2ef6326999c18064ce",
-          "articles/The_Geometry_of_Motion/quarto/ch04_contraction.qmd": "7940966330270595a9fb9f7b18c9c3cd506645dbdf1a9234b033dcef46caca5f"
+          "articles/The_Geometry_of_Motion/quarto/ch04_contraction.qmd": "7940966330270595a9fb9f7b18c9c3cd506645dbdf1a9234b033dcef46caca5f",
+          "articles/_includes/upstream-implementation/gom-ch04-contraction.qmd": "51b79633ab9e563dd696dba2ae0e2f058e38a9304180cf2ef6326999c18064ce"
         },
         "review_commit": "cc17385782f3a6dfd22191f8e0bcdee6c211bdb3",
         "reviewed_on": "2026-09-13",
@@ -15668,10 +15698,10 @@
           "tests/test_optimal_control_conventions.py"
         ],
         "evidence_sha256": {
-          "articles/_includes/upstream-implementation/gom-ch05-optimal-control.qmd": "8782e1bd6906c57ad11c3f02c7b4980c36e57d4a053be9ba6b9b8453b3e57af9",
           "articles/The_Geometry_of_Motion/Volume_I/chapters/ch05_optimal_control.tex": "c8b268ced9e4a24f13d996beb5186c263df594b8c4dbe267b9b85884d98754c0",
           "articles/The_Geometry_of_Motion/Volume_I/main.pdf": "0f30500f3dd91811dcee80a2eb23f10270771430ac5fe1f22fb931dc3c49802c",
           "articles/The_Geometry_of_Motion/quarto/ch05_optimal_control.qmd": "4d7b01964a42678aa1bac589876d93a02c565fa26612130b1eb7517d1bec5928",
+          "articles/_includes/upstream-implementation/gom-ch05-optimal-control.qmd": "8782e1bd6906c57ad11c3f02c7b4980c36e57d4a053be9ba6b9b8453b3e57af9",
           "reports/technical-review/optimal-control-dependency-carry-forward.json": "184221502c42056b294ae23efd0e6cc18be11db976c91746d494cb5fbcf28587",
           "reports/technical-review/optimal-control-independent-checks.json": "945a3293463fbd0ca5189d6880e3e6a7670f696006f130dae70d4e7f415ef861",
           "reports/technical-review/optimal-control-prior-review.json": "483004025860259e2d25ae798c2ebd3c414af732fe78952bbf3fd88b71566a63",
@@ -15705,9 +15735,9 @@
           "articles/The_Geometry_of_Motion/quarto/ch06_duality.qmd"
         ],
         "evidence_sha256": {
-          "articles/_includes/upstream-implementation/gom-ch06-duality.qmd": "cde9044a82b439ae5b781e9ab918b77e6fb611b91daa54261664898dbba970d4",
           "articles/The_Geometry_of_Motion/quarto/_includes/ch06_lqr_example.qmd": "2f433ad056b8c810ad1d6b31b7f0448b3a7e0fd7162d71750d47f6490c2a8c2e",
-          "articles/The_Geometry_of_Motion/quarto/ch06_duality.qmd": "9d9ff1ee83d986ad57289bf0e85bf451756bff8c9497695819dbd1ed19f7b568"
+          "articles/The_Geometry_of_Motion/quarto/ch06_duality.qmd": "9d9ff1ee83d986ad57289bf0e85bf451756bff8c9497695819dbd1ed19f7b568",
+          "articles/_includes/upstream-implementation/gom-ch06-duality.qmd": "cde9044a82b439ae5b781e9ab918b77e6fb611b91daa54261664898dbba970d4"
         },
         "review_commit": "cc17385782f3a6dfd22191f8e0bcdee6c211bdb3",
         "reviewed_on": "2026-09-13",
@@ -15790,8 +15820,8 @@
           "articles/The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.qmd"
         ],
         "evidence_sha256": {
-          "articles/_includes/upstream-implementation/gom-ch09-parallel-mechanisms.qmd": "2664d108aafd8d868995780cf60a8a33f737f95f436f5112041a3f7836e03a0e",
-          "articles/The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.qmd": "b6b11f6b8db8609f79eaf7116031d8264e147a6ef71cc9b1bb4007ab5064ebce"
+          "articles/The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.qmd": "b6b11f6b8db8609f79eaf7116031d8264e147a6ef71cc9b1bb4007ab5064ebce",
+          "articles/_includes/upstream-implementation/gom-ch09-parallel-mechanisms.qmd": "2664d108aafd8d868995780cf60a8a33f737f95f436f5112041a3f7836e03a0e"
         },
         "review_commit": "cc17385782f3a6dfd22191f8e0bcdee6c211bdb3",
         "reviewed_on": "2026-09-13",
@@ -17516,7 +17546,7 @@
         "evidence_sha256": {
           "articles/The_Physics_of_Golf/chapters/ch06_zero_torque_counterfactual.tex": "e2ece2b391e4ac0a05ceb232d937dcf8b4d23b90b629616ac22d6097396de8a7",
           "articles/The_Physics_of_Golf/quarto/ch06_zero_torque_counterfactual.qmd": "f5245175cd1285d4d8ac8943f8d7a1accfd4c8f2dc357204ea07302e014498ad",
-          "articles/_includes/upstream-implementation/pog-ch06.qmd": "a147656d2645444af79397a223956a3795a8125ee3e012a241d7a0068764b47e",
+          "articles/_includes/upstream-implementation/pog-ch06.qmd": "ce56c5be1dfb5a39f4ecec9b1ac29b2033f35b3e4d070da77b4c2bc5d88652e4",
           "articles/zero-torque-counterfactual.qmd": "d80c856cf556eee07488f61d026d6a668823f5541e422dc2bd26c589f2a9da95",
           "css/articulated-body.css": "cd3d9e86c2676323fed4867e27ef640ef696f750c2f8439250e09b98f783908d",
           "css/force-measurement.css": "f1703d617db3b8a98399a8b544105fdefbef88f5ccaedbecdbe067b7680e56bd",
@@ -17553,9 +17583,9 @@
           "_includes/upstreamdrift-code-box.qmd"
         ],
         "evidence_sha256": {
+          "_includes/upstreamdrift-code-box.qmd": "5e91ccbc66a47d1e2739a5bd565c15137cdf7ceeb6c2baa550e7513993f8e8a2",
           "articles/The_Physics_of_Golf/quarto/ch07_constraint_forces.qmd": "a8b2349b00a66f97364bc042225a33dbcbae2b249e19456dab6bab7550712935",
-          "articles/_includes/upstream-implementation/pog-ch07.qmd": "edad0f7d1b3954b9483bc50a0e110d9ee6f47ed084c75e403ed3fd9e8df0b684",
-          "_includes/upstreamdrift-code-box.qmd": "5e91ccbc66a47d1e2739a5bd565c15137cdf7ceeb6c2baa550e7513993f8e8a2"
+          "articles/_includes/upstream-implementation/pog-ch07.qmd": "edad0f7d1b3954b9483bc50a0e110d9ee6f47ed084c75e403ed3fd9e8df0b684"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
         "reviewed_on": "2026-09-13",
@@ -18545,7 +18575,7 @@
           "articles/_includes/upstream-implementation/pog-ch21.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Physics_of_Golf/quarto/ch21_spine_modeling.qmd": "b2ce2d097434990e226c342f17c717da9e5527e86aca8adcd9c1daef94120420",
+          "articles/The_Physics_of_Golf/quarto/ch21_spine_modeling.qmd": "7d9cce45fe370dc96f24a7a6fb7c9ca893ed7e21936d88e3a6ba3a02e4809860",
           "articles/_includes/upstream-implementation/pog-ch21.qmd": "0ce014f6fcdaa8fb25afbdbc0391bbbbf4b3b11499de00548b1ba52fc73cad27"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
@@ -18821,7 +18851,7 @@
           "articles/The_Physics_of_Golf/quarto/ch26_remarkable_brain.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Physics_of_Golf/quarto/ch26_remarkable_brain.qmd": "c992ef2ffa6d00a11000c41103685c5f4fe9a08cb6df30c3e383fcfb3322b626"
+          "articles/The_Physics_of_Golf/quarto/ch26_remarkable_brain.qmd": "6c20927dd9272737fcb8049e41e7c1e59d82ee47cb4924c31f426e6a6bdc3992"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
         "reviewed_on": "2026-09-13",
@@ -18848,7 +18878,7 @@
           "articles/_includes/upstream-implementation/pog-ch27.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Physics_of_Golf/quarto/ch27_passive_distributed_control.qmd": "8733e95c103ac4efe424af35e7b67a9677217d915fc68ce3b21e4f11b1bab722",
+          "articles/The_Physics_of_Golf/quarto/ch27_passive_distributed_control.qmd": "93028d7f6bc390212852919621c484f28a515327bb5f4b8925ae152e60575013",
           "articles/_includes/upstream-implementation/pog-ch27.qmd": "50170744f179468738b462132c54c4d2ae978587db2d898e182a28d3cb482457"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
@@ -18905,9 +18935,9 @@
           "_includes/upstreamdrift-code-box.qmd"
         ],
         "evidence_sha256": {
+          "_includes/upstreamdrift-code-box.qmd": "5e91ccbc66a47d1e2739a5bd565c15137cdf7ceeb6c2baa550e7513993f8e8a2",
           "articles/The_Physics_of_Golf/quarto/ch29_joint_damping_friction.qmd": "a3ce03ea18307df8efb541cea34cd5406c3469afa384eaf32e6b770d601872db",
-          "articles/_includes/upstream-implementation/pog-ch29.qmd": "14d84995a8d5cf7e542a480043df3aa49a95a9f32fe587055e551387e9ce8855",
-          "_includes/upstreamdrift-code-box.qmd": "5e91ccbc66a47d1e2739a5bd565c15137cdf7ceeb6c2baa550e7513993f8e8a2"
+          "articles/_includes/upstream-implementation/pog-ch29.qmd": "14d84995a8d5cf7e542a480043df3aa49a95a9f32fe587055e551387e9ce8855"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
         "reviewed_on": "2026-09-13",
@@ -19321,7 +19351,7 @@
           "articles/_includes/upstream-implementation/pog-ch31.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Physics_of_Golf/quarto/ch31_swing_plane_launch.qmd": "bfe9eeaec33090ed280b1120d0097889dfc60fc1fb2cdccd62c4eff8a984d519",
+          "articles/The_Physics_of_Golf/quarto/ch31_swing_plane_launch.qmd": "558323bcb44df5543ef9e27c995f8d4ac6a4d02de8a5ff0669b58bb46993de93",
           "articles/_includes/upstream-implementation/pog-ch31.qmd": "b1d4ab716d0112e59a5e0266df07ee85be0c4af182570fc01ad611df9d657006"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
@@ -19349,7 +19379,7 @@
           "articles/_includes/upstream-implementation/pog-ch32.qmd"
         ],
         "evidence_sha256": {
-          "articles/The_Physics_of_Golf/quarto/ch32_putting.qmd": "7fd27a275408559ffa4dded50cf0013e7eff13d43017b103320ffe5eb0931141",
+          "articles/The_Physics_of_Golf/quarto/ch32_putting.qmd": "e1ae66246ebbee6e999ae9ecd702e53a93bb3f6f2bd3e4438b712ebe54276e07",
           "articles/_includes/upstream-implementation/pog-ch32.qmd": "f89f07be5802ac5f5c5f7751d62e9c6e092d19cbb8ee105b91999d7c5764313d"
         },
         "review_commit": "4f372cd4326fc94c82500334af22b407b098febd",
@@ -19813,7 +19843,7 @@
         ],
         "evidence_sha256": {
           "articles/_generated/trust/critique-annotations/wrist-universal-joint.qmd": "461886c41f75d4dc3503db6737ec7bfec0b00b1d85cef9510ff6c910aab08bbc",
-          "articles/wrist-universal-joint.qmd": "eb633eeb8d57a2382c8037bee6995e9c64adb16769467a7ba37fb9e0c3030ca7"
+          "articles/wrist-universal-joint.qmd": "2a6bb8ec602a3b1dd9c26dd8f9e458196b8bb6ea5958b494fc2bff405505aa4a"
         },
         "review_commit": "0f547c4524c5bb9c1a7e28a58e2d42127fa2f33e",
         "reviewed_on": "2026-09-13",
@@ -23729,8 +23759,8 @@
           "tests/test_companion_freshness.py"
         ],
         "evidence_sha256": {
-          "data/companion/pins.json": "882c14ef9c4b4af5d68c5c40aca9fa575dcad00a6524c6ebf32567b7861ded46",
-          "models/programming/freshness.qmd": "443cad8968d7210b77e8e94c813613ad2a2f1d765765f5c5a67d7d4f5bbfcdd4",
+          "data/companion/pins.json": "ba461cfc5b7269cbeaf0cf1e96a02ed3d50057f380a49c131dccead059bfa48d",
+          "models/programming/freshness.qmd": "f9d27903fcc95ec347cacb957fc35cbbb36107d068406bde192dd7cdfd10f708",
           "scripts/check_companion_pins.py": "d4593608c48091aedd7c032116f98ba1e3575d779c9ced8929434af2c6686a77",
           "scripts/generate_companion_freshness.py": "ecf49059cf02101c9e171599802c4ebc4a4594033c4a39337173a95265ece811",
           "tests/test_companion_freshness.py": "fc510bf2f68355b77bebc598a5968b79f2a7954285ef878c4efbaf1531ace853"
@@ -23935,7 +23965,7 @@
           "reports/shot-pattern-publication/technical-review.md": "8514391be0adc83ad424be7f00bdfbfc29e2408cae47452e52d1240a3b9abe6c",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
-          "resources/resources-datasets.qmd": "551bdc4a712ebab8a705407b804cfc9ce5546d3d18115fa72f071e9e04077004",
+          "resources/resources-datasets.qmd": "68d4b3a19a05bb4205ecc632f1bcf204b22f73dac905be945ec504218e59a55a",
           "schemas/research-protocol-readiness-v1.schema.json": "5ebf0ba682340604e1244a0ed513570f6ee6245c42d9970fb714860552393736",
           "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
           "scripts/generate_research_readiness_library.py": "9780bbada53a8b4a900b17f03fb9769009c69f3f39eb1d2d788ac1c57fd96247",
@@ -25372,7 +25402,7 @@
           "tests/test_upstreamdrift_capture_pipeline_reference.py"
         ],
         "evidence_sha256": {
-          "data/companion/pins.json": "882c14ef9c4b4af5d68c5c40aca9fa575dcad00a6524c6ebf32567b7861ded46",
+          "data/companion/pins.json": "ba461cfc5b7269cbeaf0cf1e96a02ed3d50057f380a49c131dccead059bfa48d",
           "pages/upstreamdrift-capture-to-model-pipeline.qmd": "a1779aeec5bbc739e21effed0ed569d8c9b8ce3ac85e4d101a87d2cb02750036",
           "tests/test_upstreamdrift_capture_pipeline_reference.py": "bbe1681bd015e32cadc46633f7912d0298f4dd3cb9c50fb1469fd5e2419b00a3"
         },
@@ -26221,7 +26251,7 @@
           "data/trust/proximal_distal_falsification_atlas.json": "06b4fdb11e2f43505475479b83cb4607f73cee07fffc1954b8b1e002ee93c490",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
-          "resources/resources-datasets.qmd": "551bdc4a712ebab8a705407b804cfc9ce5546d3d18115fa72f071e9e04077004",
+          "resources/resources-datasets.qmd": "68d4b3a19a05bb4205ecc632f1bcf204b22f73dac905be945ec504218e59a55a",
           "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
           "tests/test_claim_audit_followup_scope.py": "54b0866977437e52754422949716ea95ff6d671843723058c99fc57996613fa1"
         },
