@@ -11,10 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from math import pi
+from math import isfinite, pi
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import NDArray
 
 from src.affine_control.option_a_comparison import (
     LINK_LENGTHS,
@@ -24,7 +25,7 @@ from src.affine_control.option_a_comparison import (
 )
 from src.affine_control.option_a_trace import INPUT_DIM, STATE_DIM, OptionATrace
 
-Array = np.ndarray
+Array = NDArray[np.float64]
 LeadTimeFn = Callable[[float | None, float | None], float | None]
 DriftFn = Callable[[Array, Array, Array, Array], tuple[Array, ...]]
 TaskCoordinateFn = Callable[[Array], Array]
@@ -35,6 +36,20 @@ AMENDMENT_PATH = (
     / "development"
     / "option-a-preregistration-amendment-2026-11-09.md"
 )
+
+
+def _require_finite_real(value: object, name: str) -> None:
+    """Raise ``ValueError`` naming ``name`` unless ``value`` is a finite non-bool real."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a real number, not {value!r}")
+    if not isfinite(value):
+        raise ValueError(f"{name} must be finite, not {value!r}")
+
+
+def _require_int(value: object, name: str) -> None:
+    """Raise ``ValueError`` naming ``name`` unless ``value`` is a non-bool ``int``."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an int, not {value!r}")
 
 
 @dataclass(frozen=True)
@@ -64,9 +79,20 @@ class AmendmentContract:
     link_lengths_m: tuple[float, ...] = field(default=LINK_LENGTHS)
 
     def __post_init__(self) -> None:
-        """Reject settings under which a check could not discriminate."""
+        """Reject settings under which a check could not discriminate.
+
+        Every real setting must be a finite ``int``/``float`` and every integer
+        setting an ``int``; ``bool`` is refused although it subclasses ``int``,
+        because ``True``/``False`` are never a meaningful tolerance, time or count.
+        """
         if not self.clauses:
             raise ValueError("clauses must name at least one frozen clause")
+        for name in ("residual_atol", "reach_atol_m", "probe_flag_s", "probe_failure_s"):
+            _require_finite_real(getattr(self, name), name)
+        for name in ("expected_state_dim", "probe_steps", "probe_seed"):
+            _require_int(getattr(self, name), name)
+        for length in self.link_lengths_m:
+            _require_finite_real(length, "link_lengths_m")
         if self.residual_atol < 0.0 or self.reach_atol_m < 0.0:
             raise ValueError("residual_atol and reach_atol_m must be non-negative")
         if not 0.0 <= self.probe_flag_s < self.probe_failure_s:

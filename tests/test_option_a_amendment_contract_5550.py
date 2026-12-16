@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from src.affine_control.option_a_amendment_contract import (
     DEFAULT_AMENDMENT_CONTRACT,
@@ -73,15 +75,18 @@ def test_lead_time_inventing_a_value_for_an_absent_event_is_a_violation() -> Non
 
 def test_drift_term_that_is_not_the_one_step_residual_is_a_violation() -> None:
     def model_only(
-        x: np.ndarray, u: np.ndarray, a: np.ndarray, b: np.ndarray
-    ) -> tuple[np.ndarray, ...]:
+        x: NDArray[np.float64],
+        u: NDArray[np.float64],
+        a: NDArray[np.float64],
+        b: NDArray[np.float64],
+    ) -> tuple[NDArray[np.float64], ...]:
         return tuple(np.zeros_like(x[0]) for _ in range(x.shape[0] - 1))
 
     assert any("residual" in item for item in check_drift_term(model_only))
 
 
 def test_task_coordinate_in_radians_is_a_violation() -> None:
-    def joint_space(angles: np.ndarray) -> np.ndarray:
+    def joint_space(angles: NDArray[np.float64]) -> NDArray[np.float64]:
         return np.asarray(angles[:2], dtype=np.float64)
 
     assert any("metres" in item for item in check_task_coordinate(joint_space))
@@ -101,3 +106,32 @@ def test_contract_rejects_bad_settings() -> None:
         replace(DEFAULT_AMENDMENT_CONTRACT, residual_atol=-1.0)
     with pytest.raises(ValueError, match="clauses"):
         replace(DEFAULT_AMENDMENT_CONTRACT, clauses=())
+
+
+_NON_FINITE = (float("nan"), float("inf"), float("-inf"))
+
+
+@pytest.mark.parametrize(
+    "name", ["residual_atol", "reach_atol_m", "probe_flag_s", "probe_failure_s"]
+)
+@pytest.mark.parametrize("value", [*_NON_FINITE, True, False], ids=repr)
+def test_contract_rejects_non_finite_or_bool_real_settings(name: str, value: Any) -> None:
+    with pytest.raises(ValueError, match=name):
+        replace(DEFAULT_AMENDMENT_CONTRACT, **dict[str, Any]({name: value}))
+
+
+@pytest.mark.parametrize("name", ["expected_state_dim", "probe_steps", "probe_seed"])
+@pytest.mark.parametrize("value", [True, False, 4.0, float("nan")], ids=repr)
+def test_contract_rejects_bool_or_non_int_integer_settings(name: str, value: Any) -> None:
+    with pytest.raises(ValueError, match=name):
+        replace(DEFAULT_AMENDMENT_CONTRACT, **dict[str, Any]({name: value}))
+
+
+@pytest.mark.parametrize(
+    "lengths",
+    [(1.0, float("nan")), (float("inf"), 1.0), (True, 1.0), (1.0, "1.0")],
+    ids=repr,
+)
+def test_contract_rejects_non_finite_or_bool_link_lengths(lengths: tuple[Any, ...]) -> None:
+    with pytest.raises(ValueError, match="link_lengths_m"):
+        replace(DEFAULT_AMENDMENT_CONTRACT, link_lengths_m=lengths)
