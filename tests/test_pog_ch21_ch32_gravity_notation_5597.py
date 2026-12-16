@@ -20,6 +20,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 POG = ROOT / "articles" / "The_Physics_of_Golf"
 BASELINE = ROOT / "config" / "notation-baseline.json"
+# Scalar gravitational acceleration as both chapters print it.
+GRAVITY_M_S2 = 9.81
+G0_LITERAL = f"g_0={GRAVITY_M_S2}"
 
 CH21 = (
     POG / "quarto" / "ch21_spine_modeling.qmd",
@@ -66,12 +69,12 @@ def test_ch21_uses_g0_for_gravitational_acceleration(path: Path) -> None:
     """Body-weight scale and the pendulum gravity moment use g_0."""
     text = path.read_text(encoding="utf-8")
     for expression in (
-        r"g_0=9.81\,\mathrm{m/s^2}",
+        G0_LITERAL + r"\,\mathrm{m/s^2}",
         r"V_g=-mg_0\ell\cos\theta",
         r"\tau_g=-mg_0\ell\sin\theta",
     ):
         assert expression in text, expression
-    assert text.count("g_0=9.81") == 2
+    assert text.count(G0_LITERAL) == 2
 
 
 @pytest.mark.parametrize("path", CH32, ids=lambda p: p.name)
@@ -88,7 +91,7 @@ def test_ch32_uses_g0_for_gravitational_acceleration(path: Path) -> None:
         r"y\simeq g_0\sin\alpha",
         r"\sqrt{L_{\mathrm{eff}}/g_0}",
         r"\frac{2g_0}{L_{\mathrm{eff}}}",
-        r"g_0=9.81",
+        G0_LITERAL,
         r"\dot E=-\mu_km_bg_0|s|",
         r"N=m_bg_0\cos\alpha",
     ):
