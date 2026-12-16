@@ -7,6 +7,7 @@
   "model_tier": "project_originated_planar_simulation",
   "independent_replication": false,
   "physiological_muscle_share": false,
+  "ztcf_zeroing_scope": "all_applied_joint_torques_disabled",
   "claim_id": "CLM-MCH-04",
   "adjudication": "Qualified (Model-Scenario Diagnostic)",
   "wscg_input_sha256": {
@@ -16,8 +17,9 @@
   },
   "pointwise_ztcf_snapshot": {
     "time_s": 0.2151,
-    "ztcf_couple_nm": -19.6294,
-    "base_couple_nm": -22.8148,
+    "couple_definition": "_midhand_alpha_couple_nm (alpha_war_sensitivity_suite.py; study_2_couple_vs_sum_of_moments.snapshots[7])",
+    "ztcf_passive_couple_mid_nm": -19.6294255258038,
+    "total_hand_couple_mid_nm": -22.814765666163648,
     "modeled_magnitude_ratio_pct": 86.04
   }
 }

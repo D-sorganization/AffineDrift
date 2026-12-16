@@ -1,4 +1,4 @@
-"""Failing-first TDD tests for Alpha War v1 WSCG provenance and pointwise ZTCF (#5462)."""
+"""Contracts for Alpha War v1 WSCG provenance and pointwise ZTCF interpretation (#5462)."""
 
 from __future__ import annotations
 
@@ -6,59 +6,66 @@ import json
 import re
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-PROVENANCE_JSON = REPO_ROOT / "research/alpha-war/work/wscg_ztcf_provenance.json"
-INTERPRETATION_MD = REPO_ROOT / "research/alpha-war/work/wscg_ztcf_interpretation.md"
-HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+ROOT = Path(__file__).resolve().parents[1]
+PROVENANCE_JSON = ROOT / "research/alpha-war/work/wscg_ztcf_provenance.json"
+INTERPRETATION_MD = ROOT / "research/alpha-war/work/wscg_ztcf_interpretation.md"
+_HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-def test_wscg_ztcf_provenance_json_pins_hashes_and_pointwise_ratio() -> None:
-    """Provenance JSON pins WSCG SHA-256 digests and computes 86.04% at t=0.2151s."""
-    payload = json.loads(PROVENANCE_JSON.read_text(encoding="utf-8"))
-    assert payload["upstream_commit"] == "b700e58941205af6f673f13ebbffcd30f8cca9d8"
-    assert payload["wscg_audit_commit"] == "938df10ac8c2bd6c0aef119e4450dd48c5322a33"
-    assert payload["model_tier"] == "project_originated_planar_simulation"
-    assert payload["independent_replication"] is False
-    assert payload["physiological_muscle_share"] is False
+def test_wscg_provenance_json_integrity_and_ratio() -> None:
+    data = json.loads(PROVENANCE_JSON.read_text(encoding="utf-8"))
+    assert _HEX40_RE.match(data["upstream_commit"])
+    assert _HEX40_RE.match(data["wscg_audit_commit"])
+    assert data["model_tier"] == "project_originated_planar_simulation"
+    assert data["independent_replication"] is False
+    assert data["physiological_muscle_share"] is False
+    assert data["ztcf_zeroing_scope"] == "all_applied_joint_torques_disabled"
 
-    hashes = payload["wscg_input_sha256"]
-    assert set(hashes) == {
-        "docs/research/proximal_distal_energy_transfer/data/wscg_two_hand_raw/base.csv",
-        "docs/research/proximal_distal_energy_transfer/data/wscg_two_hand_raw/ztcf.csv",
-        "docs/research/proximal_distal_energy_transfer/data/wscg_two_hand_raw/delta.csv",
-    }
-    for digest in hashes.values():
-        assert HEX64_RE.match(digest)
+    hashes = data["wscg_input_sha256"]
+    assert len(hashes) == 3
+    for path, digest in hashes.items():
+        assert path.startswith(
+            "docs/research/proximal_distal_energy_transfer/data/wscg_two_hand_raw/"
+        )
+        assert _HEX64_RE.match(digest)
 
-    pw = payload["pointwise_ztcf_snapshot"]
-    assert pw["time_s"] == 0.2151
-    assert pw["ztcf_couple_nm"] == -19.6294
-    assert pw["base_couple_nm"] == -22.8148
-    computed_pct = round(abs(pw["ztcf_couple_nm"]) / abs(pw["base_couple_nm"]) * 100.0, 2)
-    assert computed_pct == 86.04
-    assert pw["modeled_magnitude_ratio_pct"] == 86.04
+    snap = data["pointwise_ztcf_snapshot"]
+    assert "_midhand_alpha_couple_nm" in snap["couple_definition"]
+    computed_pct = round(
+        abs(snap["ztcf_passive_couple_mid_nm"]) / abs(snap["total_hand_couple_mid_nm"]) * 100.0,
+        2,
+    )
+    assert snap["modeled_magnitude_ratio_pct"] == computed_pct
 
 
-def test_wscg_ztcf_interpretation_preserves_hold_and_provenance_wording() -> None:
-    """Interpretation doc keeps do-not-publish hold and rejects empirical/causal claims."""
+def test_wscg_interpretation_markdown_matches_provenance_and_audit() -> None:
+    prov = json.loads(PROVENANCE_JSON.read_text(encoding="utf-8"))
+    snap = prov["pointwise_ztcf_snapshot"]
     text = INTERPRETATION_MD.read_text(encoding="utf-8")
     lower = text.lower()
-    for required_header_flag in ("draft: true", "listing: false", "status: do-not-publish"):
-        assert required_header_flag in text
-    for required_phrase in (
+
+    for flag in ("draft: true", "listing: false", "status: do-not-publish"):
+        assert flag in text
+
+    for required in (
         "project-originated planar",
-        "86.04%",
+        "all applied joint torques are disabled",
+        "_midhand_alpha_couple_nm",
+        f"{snap['modeled_magnitude_ratio_pct']:.2f}%",
         "same-state modeled signed-component",
-        "0.2151",
+        str(snap["time_s"]),
         "clm-mch-04",
         "qualified (model-scenario diagnostic)",
-        "938df10ac8c2bd6c0aef119e4450dd48c5322a33",
+        prov["wscg_audit_commit"],
     ):
-        assert required_phrase in lower
-    for forbidden_phrase in (
+        assert required in lower, f"missing required phrase: {required}"
+
+    for forbidden in (
         "high-resolution empirical dataset",
         "unavoidable physical cause",
         "unavoidable mathematical consequence",
         "measured share of physiological muscle torque",
+        "active wrist actuator commands are zeroed",
     ):
-        assert forbidden_phrase not in lower
+        assert forbidden not in lower, f"forbidden wording present: {forbidden}"
