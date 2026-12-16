@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy.linalg import expm
 
-from src.affine_control.se3_variational import (
+from src.tools.se3_variational import (
     Q_SERIES_ANGLE,
     ad_se3,
     adjoint_se3,
