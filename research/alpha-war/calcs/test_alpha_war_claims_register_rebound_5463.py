@@ -93,6 +93,7 @@ class TestClaimsRegisterTableShape(unittest.TestCase):
 
     @staticmethod
     def _register_rows() -> list[tuple[int, str]]:
+        """Return ``(line number, text)`` for every claim-register table row."""
         lines = CLAIMS_PATH.read_text(encoding="utf-8").splitlines()
         return [
             (number, line)
