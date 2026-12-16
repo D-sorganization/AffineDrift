@@ -521,16 +521,16 @@ where $\beta$ is the uncocking angle, $R_n$ is the centripetal grip tension (nor
 
 A foundational dispute in the literature involves energy accounting: does shifting the moment reference point alter the calculated work done on the club?
 
-Consider the instantaneous total mechanical power $P$ delivered by the golfer's hands to the rigid club.
+Consider the instantaneous total mechanical power $\Pi$ delivered by the golfer's hands to the rigid club. ($\Pi$ denotes power throughout, as in Appendix A; $P$ is reserved for an evaluation station on the club.)
 
 **Evaluation at Mid-Hands Grip Station ($M$):**  
 The hands exert resultant force $\mathbf{R}$ at velocity $\mathbf{v}_M$ and hand couple $\mathbf{C}_h$ at angular velocity $\boldsymbol{\omega}$. The total mechanical power input is:
 
 $$
-P = \mathbf{R} \cdot \mathbf{v}_M + \mathbf{C}_h \cdot \boldsymbol{\omega}
+\Pi = \mathbf{R} \cdot \mathbf{v}_M + \mathbf{C}_h \cdot \boldsymbol{\omega}
 $$
 
-Here, $P_{\text{trans},M} = \mathbf{R} \cdot \mathbf{v}_M$ is the translational power delivered at the grip, and $P_{\text{rot},M} = \mathbf{C}_h \cdot \boldsymbol{\omega}$ is the rotational power delivered by the pure hand couple.
+Here, $\Pi_{\text{trans},M} = \mathbf{R} \cdot \mathbf{v}_M$ is the translational power delivered at the grip, and $\Pi_{\text{rot},M} = \mathbf{C}_h \cdot \boldsymbol{\omega}$ is the rotational power delivered by the pure hand couple.
 
 **Evaluation at Club Center of Mass ($G$):**  
 Under rigid-body kinematics, the velocity of the center of mass is related to the velocity of the grip by:
@@ -543,7 +543,7 @@ Substituting the reference-point transport law $\mathbf{C}_h = \mathbf{M}_G + (\
 
 $$
 \begin{aligned}
-P &= \mathbf{R} \cdot \mathbf{v}_M + \left[ \mathbf{M}_G + (\mathbf{r}_G - \mathbf{r}_M) \times \mathbf{R} \right] \cdot \boldsymbol{\omega} \\
+\Pi &= \mathbf{R} \cdot \mathbf{v}_M + \left[ \mathbf{M}_G + (\mathbf{r}_G - \mathbf{r}_M) \times \mathbf{R} \right] \cdot \boldsymbol{\omega} \\
 &= \mathbf{R} \cdot \mathbf{v}_M + \mathbf{M}_G \cdot \boldsymbol{\omega} + [(\mathbf{r}_G - \mathbf{r}_M) \times \mathbf{R}] \cdot \boldsymbol{\omega}
 \end{aligned}
 $$
@@ -557,17 +557,30 @@ $$
 Regrouping terms:
 
 $$
-P = \mathbf{R} \cdot \left[ \mathbf{v}_M + \boldsymbol{\omega} \times (\mathbf{r}_G - \mathbf{r}_M) \right] + \mathbf{M}_G \cdot \boldsymbol{\omega} = \mathbf{R} \cdot \mathbf{v}_G + \mathbf{M}_G \cdot \boldsymbol{\omega}
+\Pi = \mathbf{R} \cdot \left[ \mathbf{v}_M + \boldsymbol{\omega} \times (\mathbf{r}_G - \mathbf{r}_M) \right] + \mathbf{M}_G \cdot \boldsymbol{\omega} = \mathbf{R} \cdot \mathbf{v}_G + \mathbf{M}_G \cdot \boldsymbol{\omega}
 $$
 
 **The Power Invariance Theorem (hand contact power on the club):**
 
 $$
-P_{\text{hand}\rightarrow\text{club}} = \underbrace{\mathbf{R} \cdot \mathbf{v}_M}_{\text{Grip Linear Power}} + \underbrace{\mathbf{C}_h \cdot \boldsymbol{\omega}}_{\text{Couple Power}} = \underbrace{\mathbf{R} \cdot \mathbf{v}_G}_{\text{COM Linear Power}} + \underbrace{\mathbf{M}_G \cdot \boldsymbol{\omega}}_{\text{COM Moment Power}}
+\Pi_{\text{hand}\rightarrow\text{club}} = \underbrace{\mathbf{R} \cdot \mathbf{v}_M}_{\text{Grip Linear Power}} + \underbrace{\mathbf{C}_h \cdot \boldsymbol{\omega}}_{\text{Couple Power}} = \underbrace{\mathbf{R} \cdot \mathbf{v}_G}_{\text{COM Linear Power}} + \underbrace{\mathbf{M}_G \cdot \boldsymbol{\omega}}_{\text{COM Moment Power}}
 $$
 
-**Model scope (rigid club, §3.1–3.3):** The boxed identity holds for the **hand–club contact wrench** on a **rigid** assembly with evaluation points fixed on the body. $\mathbf{C}_h$ is the pure hand couple about $M$ (grip contact moments, not gravity on the shaft nor aerodynamic resultants). The kinetic-energy rate of the club alone is
-$\frac{d}{dt}E_{\text{kinetic, club}} = P_{\text{hand}\rightarrow\text{club}} + P_{\text{gravity}} + P_{\text{aero}} + \cdots$ when those external powers are included; hand power alone is **not** identified with $\dot{E}_{\text{kinetic}}$ in the unrestricted problem.
+**Model scope (rigid club, §3.1–3.3):** The boxed identity holds for the **hand–club contact wrench** on a **rigid** assembly whose evaluation points $M$ and $G$ are body-fixed material points sharing one angular velocity $\boldsymbol{\omega}$. $\mathbf{C}_h$ is the pure hand couple about $M$ (grip contact moments only, not gravity on the shaft nor aerodynamic resultants), and $\mathbf{M}_G$ here is the moment of the **hand wrench alone** about $G$, not the total external moment of §3.1.
+
+**System-boundary energy balance (audited, #5459):** Power invariance says nothing about where the hand power goes. For the rigid club the work–energy theorem books every external load:
+
+$$
+\frac{d}{dt}E_{\text{kinetic, club}} = m_c\mathbf{v}_G\cdot\mathbf{a}_G + \boldsymbol{\omega}\cdot\mathbf{I}_G\dot{\boldsymbol{\omega}} = \Pi_{\text{hand}\rightarrow\text{club}} + \Pi_{\text{gravity}} + \Pi_{\text{aero}},
+$$
+
+with $\Pi_{\text{gravity}} = m_c\mathbf{g}\cdot\mathbf{v}_G$ (gravity acts at $G$, so it adds no moment there) and $\Pi_{\text{aero}} = \mathbf{F}_{\text{aero}}\cdot\mathbf{v}_C$ for the aerodynamic resultant at its centre of pressure $C$. Hand power therefore equals $\dot{E}_{\text{kinetic, club}}$ only when gravity and aerodynamic powers are both negligible; it is **not** identified with the kinetic-energy rate in the unrestricted problem. With a flexible shaft (Study 6, #5463) the club is no longer one rigid body: the identity above applies segment by segment, and the balance gains the strain-energy rate and any structural dissipation $D_{\text{shaft}} \ge 0$,
+
+$$
+\Pi_{\text{hand}\rightarrow\text{club}} + \Pi_{\text{gravity}} + \Pi_{\text{aero}} = \frac{d}{dt}E_{\text{kinetic, club}} + \dot{U}_{\text{shaft}} + D_{\text{shaft}},
+$$
+
+so energy the hands deliver can sit in the bent shaft before it reaches the head. `research/alpha-war/calcs/test_alpha_war_power_balance_5459.py` checks both balances numerically (randomized rigid-club Newton–Euler states and a grip–head spring model).
 
 **Adjudication of [@nesbit2005work] and Olson's Critique (April 2, 2022):**  
 In their 2005 paper _Work and Power Analysis of the Golf Swing_, Nesbit and Serrano partitioned energy into joint rotational work and body segment work. They asserted that because there is no relative linear displacement _at_ an anatomical joint, joint contact forces do no linear work, categorizing all force-based energy transfer under whole-body linear kinetics.
@@ -576,10 +589,10 @@ On April 2, 2022, Dieter Olson published a critique of this accounting scheme in
 
 > If one assumes that zero relative motion between the hands and the grip implies zero linear work, then by that same logic a weightlifter pressing a barbell overhead does zero linear work on the bar because the bar does not slide across the palms. Yet the barbell gains massive gravitational potential energy. The hands undeniably transfer linear power ($\mathbf{R} \cdot \mathbf{v}_M$) into the club.
 
-As Box 3.3 proves, while total instantaneous power $P$ is strictly invariant, **the partition between "rotational" and "translational" work is reference-point dependent**:
+As Box 3.3 proves, while total instantaneous hand power $\Pi_{\text{hand}\rightarrow\text{club}}$ is strictly invariant, **the partition between "rotational" and "translational" work is reference-point dependent**:
 
-- If evaluated at the grip $M$, rotational power $P_{\text{rot}} = \mathbf{C}_h \cdot \boldsymbol{\omega}$ turns **negative** in the late downswing (the hands absorb rotational energy).
-- If evaluated at the COM $G$, rotational power $P_{\text{rot}} = \mathbf{M}_G \cdot \boldsymbol{\omega}$ remains **positive** (the moment about the COM delivers rotational energy).
+- If evaluated at the grip $M$, rotational power $\Pi_{\text{rot}} = \mathbf{C}_h \cdot \boldsymbol{\omega}$ turns **negative** in the late downswing (the hands absorb rotational energy).
+- If evaluated at the COM $G$, rotational power $\Pi_{\text{rot}} = \mathbf{M}_G \cdot \boldsymbol{\omega}$ remains **positive** (the moment about the COM delivers rotational energy).
   Conflating the two partitions creates the false illusion of a physical contradiction.
 
 :::
@@ -1867,7 +1880,7 @@ $$\mathbf{M}_G = \mathbf{I}_G \dot{\boldsymbol{\omega}} + \boldsymbol{\omega} \t
 
 Now let $P$ be an arbitrary moving station along the shaft. Transporting $\mathbf{M}_G$ to $P$ via $\mathbf{M}_P = \mathbf{M}_G + (\mathbf{r}_G - \mathbf{r}_P) \times \mathbf{R}$:
 $$\mathbf{M}_P = \mathbf{I}_G \dot{\boldsymbol{\omega}} + \boldsymbol{\omega} \times \mathbf{I}_G \boldsymbol{\omega} + (\mathbf{r}_G - \mathbf{r}_P) \times (m \mathbf{a}_G - m\mathbf{g})$$
-This is the general equation of rotational motion about an arbitrary moving station $P$. When $P = M$ (mid-hands):
+This is the general equation of rotational motion about an arbitrary moving station $P$. It assumes gravity is the only load besides the hands: gravity acts at $G$, so $\mathbf{M}_G$ above is both the hand moment about $G$ and the total external moment about $G$. If aerodynamic or other non-hand loads act on the club, the same expression returns the total non-gravity external moment about $P$, and the hand moment is that total minus the moment of those loads about $P$. When $P = M$ (mid-hands) and aerodynamic loads are neglected:
 $$\mathbf{M}_M = \mathbf{I}_G \dot{\boldsymbol{\omega}} + \boldsymbol{\omega} \times \mathbf{I}_G \boldsymbol{\omega} + m (\mathbf{r}_G - \mathbf{r}_M) \times (\mathbf{a}_G - \mathbf{g})$$
 The apparent moment at mid-hands equals the rate of change of angular momentum about the COM plus the moment of the COM acceleration about mid-hands. When the clubhead unhinges rapidly, $\mathbf{a}_G$ is directed inward/upward, generating a negative moment that reduces $\mathbf{M}_M$ to negative values even while $\mathbf{I}_G \dot{\boldsymbol{\omega}}$ remains positive!
 

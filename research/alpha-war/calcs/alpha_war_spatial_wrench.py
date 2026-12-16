@@ -88,3 +88,75 @@ def triple_product_rhs(r: Vec3, force: Vec3, omega: Vec3) -> float:
 def triple_product_lhs(r: Vec3, force: Vec3, omega: Vec3) -> float:
     """Equivalent form ``(r×R)·ω`` for the same cross-term."""
     return float(np.cross(r, force) @ omega)
+
+
+def _require_positive(name: str, value: float) -> None:
+    """Raise ``ValueError`` unless ``value`` is finite and strictly positive."""
+    if not np.isfinite(value) or value <= 0.0:
+        raise ValueError(f"{name} must be finite and positive, got {value!r}")
+
+
+def gravity_power(mass: float, gravity: Vec3, vel_com: Vec3) -> float:
+    """Power of the uniform gravity load on a body: ``m g . v_G``."""
+    _require_positive("mass", mass)
+    return float(mass * np.asarray(gravity, dtype=np.float64) @ vel_com)
+
+
+def rigid_body_kinetic_energy_rate(
+    mass: float,
+    inertia_com: NDArray[np.float64],
+    omega: Vec3,
+    omega_dot: Vec3,
+    vel_com: Vec3,
+    acc_com: Vec3,
+) -> float:
+    """``dE_kin/dt = m v_G . a_G + omega . (I_G omega_dot)`` (world-frame ``I_G``).
+
+    The gyroscopic term drops out because ``omega . (omega x I_G omega) = 0``.
+    """
+    _require_positive("mass", mass)
+    inertia = np.asarray(inertia_com, dtype=np.float64)
+    if inertia.shape != (3, 3):
+        raise ValueError(f"inertia_com must be 3x3, got shape {inertia.shape}")
+    return float(mass * vel_com @ acc_com + omega @ (inertia @ omega_dot))
+
+
+def a4_hand_moment_about_station(
+    mass: float,
+    inertia_com: NDArray[np.float64],
+    omega: Vec3,
+    omega_dot: Vec3,
+    acc_com: Vec3,
+    gravity: Vec3,
+    r_com: Vec3,
+    r_station: Vec3,
+) -> Vec3:
+    """Appendix A.4 moment about station ``P`` from the club's motion.
+
+    ``I_G omega_dot + omega x I_G omega + m (r_G - r_P) x (a_G - g)``. This is
+    the hand moment about ``P`` only when gravity is the sole non-hand load;
+    with aerodynamic loads it is the total non-gravity external moment.
+    """
+    _require_positive("mass", mass)
+    inertia = np.asarray(inertia_com, dtype=np.float64)
+    euler = inertia @ omega_dot + np.cross(omega, inertia @ omega)
+    lever = np.asarray(r_com, dtype=np.float64) - np.asarray(r_station, dtype=np.float64)
+    return euler + mass * np.cross(lever, acc_com - np.asarray(gravity, dtype=np.float64))
+
+
+def elastic_storage_rate(
+    stiffness: float,
+    rest_length: float,
+    x1: Vec3,
+    x2: Vec3,
+    v1: Vec3,
+    v2: Vec3,
+) -> float:
+    """``dU/dt`` of a linear spring between two points: ``k (|d| - L0) d_hat . (v2 - v1)``."""
+    _require_positive("stiffness", stiffness)
+    _require_positive("rest_length", rest_length)
+    d = np.asarray(x2, dtype=np.float64) - np.asarray(x1, dtype=np.float64)
+    length = float(np.linalg.norm(d))
+    _require_positive("spring length", length)
+    rel_vel = np.asarray(v2, dtype=np.float64) - np.asarray(v1, dtype=np.float64)
+    return float(stiffness * (length - rest_length) * (d / length) @ rel_vel)
