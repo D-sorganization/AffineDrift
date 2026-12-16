@@ -24,7 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CLI_PATH = REPO_ROOT / "scripts" / "grf_observability" / "rank_bundle_provenance.py"
 VALID_UD_SHA = "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da"
 CLEAN_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40">' '<path d="M0 0L10 10"/></svg>\n'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><path d="M0 0L10 10"/></svg>\n'
 )
 UD_URL = "https://github.com/D-sorganization/UpstreamDrift/blob"
 DEFAULT_ARTICLE = (
