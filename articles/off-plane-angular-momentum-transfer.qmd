@@ -86,7 +86,8 @@ Two distinct loss mechanisms arise in non-coplanar transfer:
    angular momentum $L_0 = I_1 \omega_0$ along $\hat{n}_1$ is impulsively
    projected onto $\hat{n}_2$, the retained axial momentum is $L_0\cos\delta$,
    the support absorbs an off-plane impulse $L_{\perp} = L_0\sin\delta$, and
-   the fractional kinetic energy lost is $\Delta T_{\text{proj}}/T_0 = \sin^2\delta$.
+   the fractional kinetic energy lost is $\Delta T_{\text{proj}}/T_0 = \sin^2\delta$,
+   assuming the segment's moment of inertia about $\hat{n}_2$ equals $I_1$.
 2. **Continuous viscous dissipation:** Output damping $c_{\text{out}}$
    dissipates $E_{\text{diss}} = \int_0^T c_{\text{out}}\rho(\phi,\delta)^2\dot{\phi}^2\,dt$,
    amplified during the high-ratio phase ($\rho_{\max} = \sec\delta$) of the
@@ -99,15 +100,20 @@ Two distinct loss mechanisms arise in non-coplanar transfer:
 | $30^\circ$ | 0.8660 | 1.1547 | 0.2857 | 0.4619 | 0.2500 |
 | $45^\circ$ | 0.7071 | 1.4142 | 0.6667 | 0.8000 | 0.5000 |
 
-: Quantified Cardan speed ripple, off-plane momentum ($I_{\text{out}} = 0.08\ \text{kg}\cdot\text{m}^2$, $\omega_0 = 10\ \text{rad/s}$), and geometric projection loss matching the Tools Universal-Joint Lab transmission ratio.
+: Quantified Cardan speed ripple $(\rho_{\max} - \rho_{\min}) / \tfrac{1}{2}(\rho_{\max} + \rho_{\min})$, off-plane momentum ($I_{\text{out}} = 0.08\ \text{kg}\cdot\text{m}^2$, $\omega_0 = 10\ \text{rad/s}$), and geometric projection loss matching the Tools Universal-Joint Lab transmission ratio.
 
 ## Numerical Verification
 
 `tests/test_affine_control/test_off_plane_angular_momentum_6118.py` verifies:
 
-- **Tools Lab parity:** $\rho(\phi,\delta)\cdot\tau_{\text{ratio}}(\phi,\delta) = 1$ to $10^{-12}$ across $[0, 2\pi]$.
+- **Transmission reciprocity:** $\rho(\phi,\delta)\cdot\tau_{\text{ratio}}(\phi,\delta) = 1$ to $10^{-12}$ across $[0, 2\pi]$.
+  This checks a local copy of the Tools Universal-Joint Lab formula; it does not execute the Tools Lab itself.
 - **Undamped RK4 conservation:** Total energy $T + V$ is conserved to $< 10^{-8}$ relative drift at $\delta = 35^\circ$.
 - **Damped energy ledger closure:** $\Delta(T + V) = W_{\text{in}} - E_{\text{diss}}$ closes to $< 10^{-7}$ relative error.
+
+The RK4 integrator is independent of the analytic identities, not of the model: it integrates
+the same reduced equation of motion, so these checks confirm internal consistency and do not
+validate the universal-joint model against measured motion.
 
 ## Related Articles
 
