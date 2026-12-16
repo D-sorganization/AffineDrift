@@ -1,0 +1,233 @@
+"""Failing-first TDD suite for AffineDrift#5187 (cross-engine tangent & saltation verifier)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy.integrate import solve_ivp
+
+from scripts.verify_5187_tangent_worked_example import (
+    BundleProvenanceError,
+    SaltationContractError,
+    ScalingContractError,
+    TimestepMismatchError,
+    verify_5187_bundle_suite,
+)
+
+STATE_ORDER = ["q_shoulder", "q_wrist", "q_club", "qd_shoulder", "qd_wrist", "qd_club"]
+COMMIT_SHA = "a" * 40
+
+
+def _rhs(t: float, x: np.ndarray, scale: float = 1.0) -> np.ndarray:
+    q, qd = x[:3], x[3:]
+    # Smoothly coupled 3DOF nonlinear swing surrogate (deterministic float64)
+    qdd = np.array(
+        [
+            scale * (18.0 - 2.5 * np.sin(q[0]) - 0.6 * q[1] * qd[2]),
+            scale * (26.0 - 3.1 * np.sin(q[0] + q[1]) + 0.8 * q[2] * qd[0]),
+            scale * (34.0 - 1.9 * np.cos(q[2]) - 0.5 * qd[1] ** 2 * 1e-2),
+        ],
+        dtype=np.float64,
+    )
+    return np.concatenate([qd, qdd])
+
+
+def _jac_rhs(t: float, x: np.ndarray, scale: float = 1.0) -> np.ndarray:
+    """Exact analytic Jacobian df/dx for the 3DOF swing surrogate."""
+    q, qd = x[:3], x[3:]
+    A = np.zeros((6, 6), dtype=np.float64)
+    A[:3, 3:] = np.eye(3, dtype=np.float64)
+    A[3, 0] = -2.5 * scale * np.cos(q[0])
+    A[3, 1] = -0.6 * scale * qd[2]
+    A[3, 5] = -0.6 * scale * q[1]
+    c01 = np.cos(q[0] + q[1])
+    A[4, 0] = -3.1 * scale * c01
+    A[4, 1] = -3.1 * scale * c01
+    A[4, 2] = 0.8 * scale * qd[0]
+    A[4, 3] = 0.8 * scale * q[2]
+    A[5, 2] = 1.9 * scale * np.sin(q[2])
+    A[5, 4] = -1.0e-2 * scale * qd[1]
+    return A
+
+
+def _build_bundle(
+    engine_name: str,
+    engine_version: str,
+    *,
+    dt: float = 0.005,
+    scale: float = 1.0,
+) -> dict[str, object]:
+    """Generate a deterministic, self-consistent UD#13789-style bundle without mocks."""
+    t0, t_imp = 0.090, 0.240
+    n_steps = int(round((t_imp - t0) / dt))
+    x0 = np.array([0.15, -0.25, -0.40, 2.0, 3.0, 4.5], dtype=np.float64)
+    dx0 = np.array([0.4, -0.3, 0.5, 0.2, -0.4, 0.5], dtype=np.float64)
+    dx0 /= np.linalg.norm(dx0)
+
+    def aug_rhs(t: float, y: np.ndarray) -> np.ndarray:
+        x, phi = y[:6], y[6:].reshape(6, 6)
+        return np.concatenate([_rhs(t, x, scale), (_jac_rhs(t, x, scale) @ phi).reshape(-1)])
+
+    step_jacs: list[list[list[float]]] = []
+    x_curr = x0.copy()
+    phi_total = np.eye(6, dtype=np.float64)
+    for k in range(n_steps):
+        tk = t0 + k * dt
+        sol = solve_ivp(
+            aug_rhs,
+            (tk, tk + dt),
+            np.concatenate([x_curr, np.eye(6).reshape(-1)]),
+            method="DOP853",
+            rtol=1e-12,
+            atol=1e-14,
+        )
+        x_curr = sol.y[:6, -1]
+        Fk = sol.y[6:, -1].reshape(6, 6)
+        step_jacs.append(Fk.tolist())
+        phi_total = Fk @ phi_total
+
+    epsilons = [1e-5, 3e-5, 1e-4, 3e-4]
+    tiers = []
+    for rtol, atol in ((1e-9, 1e-11), (1e-11, 1e-13)):
+        x_nom = solve_ivp(
+            lambda t, x: _rhs(t, x, scale), (t0, t_imp), x0, method="DOP853", rtol=rtol, atol=atol
+        ).y[:, -1]
+        rollouts = []
+        for eps in epsilons:
+            x_eps = solve_ivp(
+                lambda t, x: _rhs(t, x, scale),
+                (t0, t_imp),
+                x0 + eps * dx0,
+                method="DOP853",
+                rtol=rtol,
+                atol=atol,
+            ).y[:, -1]
+            rollouts.append({"eps": eps, "x_eps": x_eps.tolist(), "part4_bound": 5.0e3 * (eps**2)})
+        tiers.append({"rtol": rtol, "atol": atol, "x_nom": x_nom.tolist(), "rollouts": rollouts})
+
+    # Impact saltation fields derived from terminal state x_curr (zero hand-entered vectors in tests)
+    f_minus = _rhs(t_imp, x_curr, scale)
+    D_x_R = np.eye(6, dtype=np.float64)
+    D_x_R[5, 5] = -0.78
+    x_plus = D_x_R @ x_curr
+    f_plus = _rhs(t_imp, x_plus, scale)
+    n_guard = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0], dtype=np.float64)
+
+    return {
+        "schema_version": "upstreamdrift.tangent_bundle.v1",
+        "source_issue": "UpstreamDrift#13789",
+        "upstream_commit": COMMIT_SHA,
+        "engine_name": engine_name,
+        "engine_version": engine_version,
+        "timestep_s": dt,
+        "state_dim": 6,
+        "state_order": STATE_ORDER,
+        "operating_point": {
+            "t_window_start_s": t0,
+            "t_imp_s": t_imp,
+            "x_window_start": x0.tolist(),
+        },
+        "step_jacobians": step_jacs,
+        "phi_window": phi_total.tolist(),
+        "delta_x0": dx0.tolist(),
+        "scaling_tiers": tiers,
+        "impact": {
+            "D_x_R": D_x_R.tolist(),
+            "f_minus": f_minus.tolist(),
+            "f_plus": f_plus.tolist(),
+            "n_guard": n_guard.tolist(),
+            "dt_g": 0.0,
+            "dt_R": [0.0] * 6,
+        },
+    }
+
+
+def _write_suite(tmp_path: Path, **overrides: dict[str, object]) -> list[Path]:
+    specs = [
+        ("mujoco", "3.4.0", 1.000),
+        ("pinocchio", "3.3.1", 1.004),
+        ("drake", "1.39.0", 0.997),
+    ]
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    paths: list[Path] = []
+    for name, ver, sc in specs:
+        payload = _build_bundle(name, ver, scale=sc)
+        if name in overrides:
+            payload.update(overrides[name])
+        p = tmp_path / f"{name}_bundle.json"
+        p.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+        paths.append(p)
+    return paths
+
+
+def test_verified_suite_determinism_and_last_150ms_ftle(tmp_path: Path) -> None:
+    paths = _write_suite(tmp_path)
+    r1 = verify_5187_bundle_suite(paths)
+    r2 = verify_5187_bundle_suite(paths)
+    assert r1.canonical_sha256 == r2.canonical_sha256
+    assert r1.window_duration_s == pytest.approx(0.150, abs=1e-12)
+    for eng in ("mujoco", "pinocchio", "drake"):
+        assert np.isfinite(r1.engines[eng].ftle_150ms_per_s)
+        assert r1.engines[eng].phi_cocycle_err <= 1e-10
+
+
+def test_two_tolerance_eps_squared_scaling_and_bad_slope_raises(tmp_path: Path) -> None:
+    paths = _write_suite(tmp_path)
+    rep = verify_5187_bundle_suite(paths)
+    for eng in ("mujoco", "pinocchio", "drake"):
+        assert len(rep.engines[eng].scaling_slopes) >= 2
+        for slope, r2 in rep.engines[eng].scaling_slopes:
+            assert abs(slope - 2.0) <= 0.2 and r2 >= 0.995
+
+    bad = json.loads(paths[0].read_text(encoding="utf-8"))
+    for tier in bad["scaling_tiers"]:
+        x_nom = np.asarray(tier["x_nom"], dtype=np.float64)
+        for r in tier["rollouts"]:
+            r["x_eps"] = (x_nom + r["eps"] * 1e-2).tolist()  # O(eps^1) corrupt slope
+    paths[0].write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(ScalingContractError):
+        verify_5187_bundle_suite(paths)
+
+
+def test_cross_engine_disagreement_and_timestep_mismatch_raises(tmp_path: Path) -> None:
+    paths = _write_suite(tmp_path)
+    rep = verify_5187_bundle_suite(paths)
+    assert set(rep.pairwise_disagreement) == {
+        ("mujoco", "pinocchio"),
+        ("mujoco", "drake"),
+        ("pinocchio", "drake"),
+    }
+    for metrics in rep.pairwise_disagreement.values():
+        assert metrics.frobenius_norm > 0.0 and metrics.spectral_norm > 0.0
+
+    bad_paths = _write_suite(tmp_path / "bad_dt", drake={"timestep_s": 0.002})
+    with pytest.raises(TimestepMismatchError):
+        verify_5187_bundle_suite(bad_paths)
+
+
+def test_saltation_matrix_rank_nullspace_and_grazing_raises(tmp_path: Path) -> None:
+    paths = _write_suite(tmp_path)
+    rep = verify_5187_bundle_suite(paths)
+    for eng in ("mujoco", "pinocchio", "drake"):
+        salt = rep.engines[eng].saltation
+        assert salt.jump_rank == 1
+        assert salt.nullspace_max_err <= 1e-12
+        assert abs(salt.transversality_denom) >= 1e-6
+
+    bad = json.loads(paths[0].read_text(encoding="utf-8"))
+    bad["impact"]["n_guard"] = [0.0] * 6  # grazing / zero transversality
+    paths[0].write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(SaltationContractError):
+        verify_5187_bundle_suite(paths)
+
+
+@pytest.mark.parametrize("field,val", [("upstream_commit", "abc1234"), ("timestep_s", True)])
+def test_provenance_lock_rejects_bad_commit_and_bool(
+    tmp_path: Path, field: str, val: object
+) -> None:
+    paths = _write_suite(tmp_path, mujoco={field: val})
+    with pytest.raises(BundleProvenanceError):
+        verify_5187_bundle_suite(paths)
