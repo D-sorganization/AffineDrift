@@ -146,11 +146,13 @@ class Table710Decomposition:
 
 
 def _require_positive_finite(value: float, name: str) -> None:
+    """Validate that a numeric parameter is strictly positive and finite."""
     if not math.isfinite(value) or value <= 0.0:
         raise ValueError(f"{name} must be positive and finite, got {value}")
 
 
 def _require_finite(value: float, name: str) -> None:
+    """Validate that a numeric parameter is finite."""
     if not math.isfinite(value):
         raise ValueError(f"{name} must be finite, got {value}")
 
