@@ -71,3 +71,16 @@ def test_bridge_include_names_the_model_and_its_default_selection() -> None:
     text = BRIDGE_INCLUDE.read_text(encoding="utf-8")
     for name in NAMES:
         assert f"`{name}`" in text, f"bridge include does not name {name}"
+
+
+@pytest.mark.unit
+def test_every_ch28_cross_reference_resolves_for_the_xref_checker() -> None:
+    """The Static checks xref gate does not follow includes; ch28 refs must resolve."""
+    from scripts import check_quarto_xrefs as xrefs
+
+    defined: set[str] = set()
+    for path in sorted(CHAPTER.parent.glob("*.qmd")):
+        defined.update(xrefs.scan(path)[0])
+    _, referenced, _ = xrefs.scan(CHAPTER)
+    unresolved = [(key, line) for key, line in referenced if key not in defined]
+    assert unresolved == [], f"ch28 cross-references with no definition: {unresolved}"
