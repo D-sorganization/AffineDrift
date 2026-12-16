@@ -197,4 +197,6 @@ def test_committed_registry_ships_the_gate_rules() -> None:
         r"(?<![A-Za-z_\\])c_[1-9i]\s*=\s*(?:\\frac\{L_[1-9i]\}\{2\}|L_[1-9i]/2)",
         r"(?<![A-Za-z_\\])m_[1-9i]\s*c_[1-9i](?![0-9A-Za-z_])",
         r"(?<![A-Za-z_\\])c_[1-9i]\^2",
+        r"f\(x\)\s*\+\s*B\(x\)\s*u",
+        r"(?<![A-Za-z_\\{])N\s*=\s*[(0-9]|\\log_\{10\}\s*N(?![A-Za-z_])",
     }
