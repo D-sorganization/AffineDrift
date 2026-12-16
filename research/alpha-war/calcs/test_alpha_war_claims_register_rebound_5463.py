@@ -11,6 +11,7 @@ and keep the 11° / 465 N row labelled as the hypothetical Table 7.11 example.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -19,6 +20,8 @@ ALPHA_WAR_DIR = CALCS_DIR.parent
 CLAIMS_PATH = ALPHA_WAR_DIR / "work" / "03_claims.md"
 CALCS_JSON = CALCS_DIR / "alpha_war_calculations.json"
 BULLET_PREFIX = "- **Shaft Elastic Rebound:**"
+REGISTER_COLUMNS = 6
+_UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 
 
 def _key_findings_text() -> str:
@@ -83,6 +86,37 @@ class TestClaimsRegisterShaftRebound5463(unittest.TestCase):
         self.assertIn("hypothetical", bullet.lower())
         self.assertIn("Table 7.11", bullet)
         self.assertNotIn("400+", bullet)
+
+
+class TestClaimsRegisterTableShape(unittest.TestCase):
+    """Markdown reformatting must not split table cells (Gemini review on #6148)."""
+
+    @staticmethod
+    def _register_rows() -> list[tuple[int, str]]:
+        lines = CLAIMS_PATH.read_text(encoding="utf-8").splitlines()
+        return [
+            (number, line)
+            for number, line in enumerate(lines, start=1)
+            if line.startswith("| **CLM-")
+        ]
+
+    def test_every_claim_row_has_six_columns(self) -> None:
+        """Unescaped ``|`` inside a cell, such as absolute-value bars, adds columns."""
+        rows = self._register_rows()
+        self.assertGreater(len(rows), 20)
+        for number, line in rows:
+            with self.subTest(line=number):
+                columns = len(_UNESCAPED_PIPE.findall(line)) - 1
+                self.assertEqual(columns, REGISTER_COLUMNS, line[:60])
+
+    def test_absolute_value_math_uses_lvert_rvert_not_bare_bars(self) -> None:
+        """CLM-SGN-06 and CLM-MCH-04 write norms with \\lvert/\\rvert, not a bare ``|``."""
+        by_id = {line.split("|")[1].strip(" *"): line for _, line in self._register_rows()}
+        for claim in ("CLM-SGN-06", "CLM-MCH-04"):
+            with self.subTest(claim=claim):
+                row = by_id[claim]
+                self.assertIn("\\lvert", row)
+                self.assertIn("\\rvert", row)
 
 
 if __name__ == "__main__":
