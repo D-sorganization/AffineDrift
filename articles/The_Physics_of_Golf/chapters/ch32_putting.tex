@@ -14,20 +14,20 @@ Initial spin is an outcome of impact, not universally zero. Loft, impact locatio
 
 Let $m_b$ be the ball mass, $R$ its radius, $I=\kappa m_bR^2$ its central inertia, and choose the positive angular rate so forward rolling satisfies $v=R\omega$. A uniform solid sphere has $\kappa=2/5$; a layered golf ball need not have exactly that value. The signed slip speed is $s=v-R\omega$. For $s\ne0$,
 \begin{align}
-\dot v&=-\mu_k g\,\operatorname{sgn}(s),&
-\dot\omega&=\frac{\mu_k g}{\kappa R}\operatorname{sgn}(s).
+\dot v&=-\mu_k g_0\,\operatorname{sgn}(s),&
+\dot\omega&=\frac{\mu_k g_0}{\kappa R}\operatorname{sgn}(s).
 \end{align}
 Friction opposes \emph{slip}, not necessarily translation: an overspinning ball can accelerate forward while losing total kinetic energy. The slip sign stays fixed until it reaches zero. Integrating gives
 \begin{align}
-t_r&=\frac{\kappa|v_0-R\omega_0|}{(1+\kappa)\mu_k g},&
+t_r&=\frac{\kappa|v_0-R\omega_0|}{(1+\kappa)\mu_k g_0},&
 v_r&=\frac{v_0+\kappa R\omega_0}{1+\kappa},\\
-x_r&=v_0t_r-\frac12\mu_k g\,\operatorname{sgn}(s_0)t_r^2,&
+x_r&=v_0t_r-\frac12\mu_k g_0\,\operatorname{sgn}(s_0)t_r^2,&
 E_0-E_r&=\frac{m_b\kappa}{2(1+\kappa)}s_0^2.
 \end{align}
 Here $x_r$ is signed displacement, not path length if translation reverses. Pure rolling initially gives $t_r=0$. These formulas require $\mu_k>0$ and do not cover a bouncing, deforming or intermittently contacting ball. The combined rotational and translational energy is
-$E=\tfrac12m_bv^2+\tfrac12I\omega^2$; during slip, $\dot E=-\mu_km_bg|s|$.
+$E=\tfrac12m_bv^2+\tfrac12I\omega^2$; during slip, $\dot E=-\mu_km_bg_0|s|$.
 
-For the illustrative values $v_0=2.0$~m/s, $\omega_0=0$, $\mu_k=0.25$ and $g=9.81$~m/s$^2$, the uniform-sphere model gives
+For the illustrative values $v_0=2.0$~m/s, $\omega_0=0$, $\mu_k=0.25$ and $g_0=9.81$~m/s$^2$, the uniform-sphere model gives
 \[
 t_r=0.2330~\mathrm{s},\qquad x_r=0.3994~\mathrm{m},\qquad
 v_r=1.4286~\mathrm{m/s}.
@@ -37,29 +37,29 @@ It dissipates $2/7$ of the initial kinetic energy. This example already contradi
 \section{Putt Paths on Slopes}
 \label{sec:putting_slopes}
 
-After rolling begins, model the green locally as a fixed plane with slope angle $\alpha$, downslope unit vector $\hat{\mathbf s}$ and sufficient static traction to maintain rolling. Represent resistance by a moment of magnitude $c_rNR$ opposing the rolling angular velocity, where $N=m_bg\cos\alpha$ and $c_r\ge0$ is dimensionless. This is a declared effective contact law, not a kinetic-sliding coefficient. Neglect aerodynamic forces and spin about the plane normal.
+After rolling begins, model the green locally as a fixed plane with slope angle $\alpha$, downslope unit vector $\hat{\mathbf s}$ and sufficient static traction to maintain rolling. Represent resistance by a moment of magnitude $c_rNR$ opposing the rolling angular velocity, where $N=m_bg_0\cos\alpha$ and $c_r\ge0$ is dimensionless. This is a declared effective contact law, not a kinetic-sliding coefficient. Neglect aerodynamic forces and spin about the plane normal.
 
 Eliminating the tangential contact force between Newton's and Euler's equations, using the no-slip relation, gives
 \begin{equation}
 \ddot{\mathbf r}
-=\frac{g\sin\alpha}{1+\kappa}\hat{\mathbf s}
+=\frac{g_0\sin\alpha}{1+\kappa}\hat{\mathbf s}
 -a_0\cos\alpha\,\frac{\dot{\mathbf r}}{\|\dot{\mathbf r}\|},
 \qquad
-a_0=\frac{c_rg}{1+\kappa},
+a_0=\frac{c_rg_0}{1+\kappa},
 \quad \|\dot{\mathbf r}\|>0.
 \label{eq:putting_rolling}
 \end{equation}
-Here $a_0$ is the level-green deceleration in this model. The factor $1/(1+\kappa)$ accounts for rotational inertia. With $\kappa=2/5$ and no resistance, downslope acceleration is $(5/7)g\sin\alpha$, not $g\sin\alpha$. Static friction still supplies the torque needed to spin up the ball; \emph{zero rolling resistance does not mean zero tangential contact force}. The Newton--Euler derivation of no-slip rolling is reviewed in \citet{OpenStaxRollingReview}.
+Here $a_0$ is the level-green deceleration in this model. The factor $1/(1+\kappa)$ accounts for rotational inertia. With $\kappa=2/5$ and no resistance, downslope acceleration is $(5/7)g_0\sin\alpha$, not $g_0\sin\alpha$. Static friction still supplies the torque needed to spin up the ball; \emph{zero rolling resistance does not mean zero tangential contact force}. The Newton--Euler derivation of no-slip rolling is reviewed in \citet{OpenStaxRollingReview}.
 
 At rest the velocity direction is undefined. Equation~\eqref{eq:putting_rolling} must end at a stopping event or be completed by a static contact/resistance law; assigning an arbitrary direction at zero speed does not determine whether the ball stays at rest on a slope. The rolling assumption must also be rejected when the required tangential force exceeds available traction. Real turf introduces anisotropy, speed dependence, local slope changes and stochastic deviations.
 
 For initial motion across the fall line, set $\mathbf r(0)=0$ and $\dot{\mathbf r}(0)=(V,0)$, with $y$ downslope. Locally,
 \begin{align}
 x(t)&=Vt-\frac12a_0\cos\alpha\,t^2+O(t^3),\\
-y(t)&=\frac{g\sin\alpha}{2(1+\kappa)}t^2+O(t^3).
+y(t)&=\frac{g_0\sin\alpha}{2(1+\kappa)}t^2+O(t^3).
 \end{align}
 Thus the leading small-time relation is approximately parabolic,
-$y\simeq g\sin\alpha\,x^2/[2(1+\kappa)V^2]$.
+$y\simeq g_0\sin\alpha\,x^2/[2(1+\kappa)V^2]$.
 It is not an exact finite-putt parabola when resistance changes the velocity direction and speed. Do not extrapolate this expansion to the stopping time to predict the aim point of a long putt. Hole capture additionally depends on arrival speed and offset; crossing the hole's location is not a capture model.
 
 Hole capture at the rim: Holmes's model gives maximum centred capture speed $1.626\ \mathrm{m/s}$ \citep{Holmes1991,penner2002putting}. On a level green, equation~\eqref{eq:putting_rolling} with $v_0=1.5\ \mathrm{m/s}$ and $a_0=0.15\ \mathrm{m/s^2}$ gives stop time $t=v_0/a_0\simeq10.0\ \mathrm s$ and distance $d=v_0^2/(2a_0)\simeq7.5\ \mathrm m$ ($\simeq24.6\ \mathrm{ft}$).
@@ -74,7 +74,7 @@ A Stimpmeter reading is a rollout \emph{distance}, conventionally reported in fe
 If the established-rolling entry speed $v_s$ is known and the subsequent level deceleration is constant, elementary kinematics gives
 \begin{equation}
 a_0=\frac{v_s^2}{2L_s},\qquad
-\mu_{\mathrm{eff}}=\frac{a_0}{g},\qquad
+\mu_{\mathrm{eff}}=\frac{a_0}{g_0},\qquad
 c_r=(1+\kappa)\mu_{\mathrm{eff}}.
 \end{equation}
 The last equality belongs to the resistance-moment model above. $\mu_{\mathrm{eff}}$ is a deceleration ratio; it is neither $\mu_k$ nor a universal static-friction coefficient. Energy is dissipated during rollout, so this is not an assertion of mechanical-energy conservation.
@@ -86,13 +86,13 @@ Penner uses a historical entry-speed estimate of $1.83$~m/s \cite{penner2002putt
 
 For a rigid assembly rotating about a fixed horizontal pivot, let $m_a$ be the assembly mass, $I_p$ its inertia about that pivot and $d$ the pivot-to-COM distance. With a point torque $\tau(t)$ and no other losses,
 \begin{equation}
-I_p\ddot\theta+m_agd\sin\theta=\tau(t),\qquad
+I_p\ddot\theta+m_ag_0d\sin\theta=\tau(t),\qquad
 L_{\mathrm{eff}}=\frac{I_p}{m_ad}.
 \end{equation}
 The equivalent pendulum length $L_{\mathrm{eff}}$ is not generally the actual pivot-to-putterhead radius $\ell_h$. Linearizing near the downward equilibrium and setting $\tau=0$ gives
 \[
-\omega_n=\sqrt{g/L_{\mathrm{eff}}},\qquad
-T=2\pi\sqrt{L_{\mathrm{eff}}/g}.
+\omega_n=\sqrt{g_0/L_{\mathrm{eff}}},\qquad
+T=2\pi\sqrt{L_{\mathrm{eff}}/g_0}.
 \]
 For $L_{\mathrm{eff}}=0.8$~m, $T=1.794$~s, $T/2=0.897$~s and $T/4=0.449$~s. Comparing the full period with a measured half-cycle is a factor-of-two error. Larger amplitude changes the passive period; $T/T_0=1+\theta_{\max}^2/16+O(\theta_{\max}^4)$ for angles in radians. Compound-pendulum assumptions and equivalent length are described in \citet{OpenStaxPendulumReview}.
 
@@ -103,7 +103,7 @@ A passive bottom-to-extremum-to-bottom excursion has equal outgoing and return d
 
 For passive release from angle $\theta_0$, the ideal assembly's head speed at its lowest point is
 \begin{equation}
-U_h=\ell_h\sqrt{\frac{2g}{L_{\mathrm{eff}}}(1-\cos\theta_0)}
+U_h=\ell_h\sqrt{\frac{2g_0}{L_{\mathrm{eff}}}(1-\cos\theta_0)}
 \simeq\ell_h\omega_n|\theta_0|.
 \end{equation}
 This is \emph{putterhead speed}, not ball launch speed. In an ideal one-dimensional central collision of a moving free putter mass $M$ with a stationary ball of mass $m_b$, coefficient of restitution $e$ gives $v_b^+=(1+e)M U_h/(M+m_b)$. Real impact geometry, inertia, shaft/hand coupling, spin and the subsequent contact transition require a richer model or measured calibration. Do not silently identify $M$ with total putter mass or treat the central-collision formula as a complete golf impact law.

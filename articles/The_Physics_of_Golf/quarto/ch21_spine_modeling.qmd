@@ -294,7 +294,7 @@ Lim, Chow and Chae studied five male collegiate golfers using an EMG-assisted op
 
 The peak of an ensemble-average waveform need not equal the average of individual peaks: individual maxima can occur at different times. An anterior shear peak, a compression peak and a torsional-moment peak also need not coincide. Reporting only the largest absolute value discards sign, timing and concurrent loads. For transition, early downswing and follow-through, compare complete time histories with uncertainty and a common phase definition. No universal “most dangerous phase” follows from one model's largest force.
 
-Body-weight normalization is useful for reporting scale, but it is not a tissue-strength criterion. For an illustrative $75\,\mathrm{kg}$ person with $g=9.81\,\mathrm{m/s^2}$, eight body weights correspond to $5886\,\mathrm{N}$. Dividing by an assumed $1800\,\mathrm{mm^2}$ area gives a mean normal traction magnitude:
+Body-weight normalization is useful for reporting scale, but it is not a tissue-strength criterion. For an illustrative $75\,\mathrm{kg}$ person with $g_0=9.81\,\mathrm{m/s^2}$, eight body weights correspond to $5886\,\mathrm{N}$. Dividing by an assumed $1800\,\mathrm{mm^2}$ area gives a mean normal traction magnitude:
 
 
 $$
@@ -434,8 +434,8 @@ An elastic restoring moment is $-\partial U/\partial\theta$, not an unsigned amo
 
 
 $$
-V_g=-mg\ell\cos\theta,\qquad
-\tau_g=-mg\ell\sin\theta.
+V_g=-mg_0\ell\cos\theta,\qquad
+\tau_g=-mg_0\ell\sin\theta.
 $$
 For a spring centered at zero, $\tau_e=-k\theta$. At a positive angle both moments point toward zero; if the angle is increasing, both have negative mechanical power. Their magnitudes alone do not identify energy transfer into the club. A full model must also include coupled motions and moving attachment points.
 
@@ -525,7 +525,7 @@ The muscle-force model in [the muscle-force chapter](ch17_muscle_force_generatio
 
 1. **Controlled Stiffness Work.** Hold $\delta=0.10\,\mathrm{rad}$ fixed while increasing $k$ from $100$ to $200\,\mathrm{N\,m/rad}$. Calculate the change in stored energy. Reconcile the result with zero joint velocity and identify the energy term omitted by treating stiffness changes as free.
 
-1. **Signed Gravity and Spring Moments.** Use the planar convention above with $m=10\,\mathrm{kg}$, $\ell=0.30\,\mathrm m$, $g=9.81\,\mathrm{m/s^2}$, $k=20\,\mathrm{N\,m/rad}$ and $\theta=30^\circ$. Calculate gravity and elastic moments, then their total power for $\dot\theta=+1$ and $-1\,\mathrm{rad/s}$. Explain the energy interpretation.
+1. **Signed Gravity and Spring Moments.** Use the planar convention above with $m=10\,\mathrm{kg}$, $\ell=0.30\,\mathrm m$, $g_0=9.81\,\mathrm{m/s^2}$, $k=20\,\mathrm{N\,m/rad}$ and $\theta=30^\circ$. Calculate gravity and elastic moments, then their total power for $\dot\theta=+1$ and $-1\,\mathrm{rad/s}$. Explain the energy interpretation.
 
 1. **Muscle Redundancy.** Two ideal antagonists have $r=0.050\,\mathrm m$, tensions $F_+=300\,\mathrm N$ and $F_-=100\,\mathrm N$, and equal compressive projection factors $0.8$. Compute their net moment and combined compressive contribution. Repeat after adding $150\,\mathrm N$ to each tension. What could motion and net-moment measurements alone distinguish?
 
