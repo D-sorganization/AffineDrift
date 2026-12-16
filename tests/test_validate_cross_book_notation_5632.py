@@ -202,3 +202,57 @@ def test_multi_valued_parameter_unit_conflict_fails_closed(tmp_path: Path) -> No
     )
     with pytest.raises(NotationContractError, match="conflicting units for 'ρ'"):
         load_canonical_symbols(notation, parameters)
+
+
+UNIT_ROWS = (
+    "| Decay rate | $k_d$ | s⁻¹ | 2.5 |\n| Contact time | $t_c$ | s | 0.0005 |\n"
+    "| Driver length | $L_d$ | m | 1.1684 |\n"
+)
+
+
+def _unit_registry(root: Path) -> CanonicalRegistry:
+    notation, parameters = _write_registries(root)
+    parameters.write_text(PARAMETERS_TABLE + UNIT_ROWS, encoding="utf-8")
+    return load_canonical_symbols(notation, parameters)
+
+
+def _codes(root: Path, registry: CanonicalRegistry, text: str) -> list[tuple[str, str]]:
+    qmd = _qmd(root, text + "\n", "units.qmd")
+    return [(f.code, f.symbol) for f in verify_parameter_parity(qmd, registry)]
+
+
+def test_inverse_seconds_does_not_collide_with_seconds(tmp_path: Path) -> None:
+    registry = _unit_registry(tmp_path)
+    assert registry.parameters["k_d"].units != registry.parameters["t_c"].units
+    assert _codes(tmp_path, registry, "Take $k_d = 2.5$ s here.") == [
+        ("PARAMETER_UNITS_MISSING", "k_d")
+    ]
+    assert _codes(tmp_path, registry, "Take $t_c = 0.0005$ s⁻¹ here.") == [
+        ("PARAMETER_UNITS_MISSING", "t_c")
+    ]
+    inverse_seconds = (
+        "$k_d = 2.5$ s⁻¹",
+        r"$k_d = 2.5\,\mathrm{s^{-1}}$",
+        "$k_d = 2.5$ s^-1",
+        "$k_d = 2.5$/s",
+        "$k_d = 2.5$ 1/s",
+    )
+    for cited in inverse_seconds:
+        assert _codes(tmp_path, registry, f"Take {cited} here.") == []
+    assert _codes(tmp_path, registry, "Take $t_c = 0.0005$ s here.") == []
+
+
+def test_units_match_on_token_boundaries_not_substrings(tmp_path: Path) -> None:
+    registry = _unit_registry(tmp_path)
+    assert _codes(tmp_path, registry, "Using $L_d = 1.1684$ in our model.") == [
+        ("PARAMETER_UNITS_MISSING", "L_d")
+    ]
+    assert _codes(tmp_path, registry, "Using $t_c = 0.0005$ during tests.") == [
+        ("PARAMETER_UNITS_MISSING", "t_c")
+    ]
+    assert _codes(tmp_path, registry, "Using $L_d = 1.1684$ m in our model.") == []
+
+
+def test_lookahead_prose_is_not_treated_as_a_dimensionless_cell(tmp_path: Path) -> None:
+    registry = _unit_registry(tmp_path)
+    assert _codes(tmp_path, registry, "g_0 = 9.80665 - i.e. 9.80665 m/s^2") == []

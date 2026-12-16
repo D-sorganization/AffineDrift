@@ -30,6 +30,8 @@ OVERLOADED_SYMBOLS = frozenset({"α", "θ", "p", "L"})
 MULTI_VALUED_PARAMETERS = frozenset({"ρ"})
 DIMENSIONLESS_UNITS = ("—", "-", "(none)", "dimensionless")
 SYMBOL_MARKUP = "`$* "
+UNIT_START_BOUNDARIES = frozenset(" \t$({[~,;:=")
+UNIT_END_BOUNDARIES = frozenset(" \t$)]},;:.!?")
 SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 UNICODE_SCI = re.compile(r"(-?\d+(?:\.\d+)?)\s*×\s*10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)")
 IDENTIFIER = re.compile(r"\b([a-z]+)/(\d+)\b")
@@ -116,11 +118,40 @@ def _parse_markdown_tables(md_text: str) -> list[dict[str, str]]:
     return rows
 
 
+def _invert(match: re.Match[str]) -> str:
+    exponent = match.group(2) or "1"
+    return match.group(1) + (exponent[1:] if exponent.startswith("-") else f"-{exponent}")
+
+
+def _unit_key(text: str) -> str:
+    """Comparable unit key keeping signed exponents: ``s⁻¹``, ``s^{-1}``, ``1/s`` -> ``s-1``.
+
+    Division becomes a negative exponent, so ``m/s²`` and ``m·s⁻²`` share one key.
+    """
+    lowered = re.sub(r"\\[a-z]+", "", text.lower().translate(SUPERSCRIPTS)).replace("−", "-")
+    lowered = re.sub(r"[\s{}^]", "", lowered)
+    lowered = re.sub(r"(?<![0-9a-z.])1/", "/", lowered)
+    lowered = re.sub(r"/([a-z]+)(-?\d+)?", _invert, lowered)
+    return re.sub(r"-(?!\d)", "", re.sub(r"[^0-9a-z-]", "", lowered))
+
+
 def _norm_units(units: str) -> str:
+    """Normalize a registry Units cell; dimensionless markers become ``""``."""
     lowered = units.strip().lower()
     if not lowered or lowered.startswith(DIMENSIONLESS_UNITS):
         return ""
-    return re.sub(r"[^0-9a-z]", "", lowered.replace("²", "2").replace("³", "3"))
+    return _unit_key(lowered)
+
+
+def _cites_units(tail: str, units: str) -> bool:
+    """True when a whole unit expression in ``tail`` normalizes exactly to ``units``.
+
+    Candidates start and end on token boundaries, so ``m`` never matches inside
+    ``model`` and ``s`` never matches ``s⁻¹`` or the end of ``tests``.
+    """
+    starts = [0] + [i for i in range(1, len(tail)) if tail[i - 1] in UNIT_START_BOUNDARIES]
+    ends = [k for k in range(1, len(tail)) if tail[k] in UNIT_END_BOUNDARIES] + [len(tail)]
+    return any(_unit_key(tail[s:k]) == units for s in starts for k in ends if k > s)
 
 
 def _row_units(row: dict[str, str]) -> str:
@@ -271,11 +302,11 @@ def _parity_findings(line: str, registry: CanonicalRegistry, atol: float) -> Ite
     for spec in registry.parameters.values():
         pattern = re.compile(rf"{_symbol_pattern(spec.name)}\s*=\s*{CITED_VALUE.pattern}")
         for match in pattern.finditer(line):
-            tail = _norm_units(line[match.end() : match.end() + UNITS_LOOKAHEAD_CHARS])
+            tail = line[match.end() : match.end() + UNITS_LOOKAHEAD_CHARS]
             cited = _cited_value(match)
             if all(abs(cited - value) > atol for value in spec.values):
                 yield "PARAMETER_VALUE_DRIFT", spec.name, f"{cited:g} not in {spec.values}"
-            elif spec.units and spec.units not in tail:
+            elif spec.units and not _cites_units(tail, spec.units):
                 yield "PARAMETER_UNITS_MISSING", spec.name, f"cite units of {spec.name}"
 
 
