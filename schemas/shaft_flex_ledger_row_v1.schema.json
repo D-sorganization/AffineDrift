@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affinedrift.com/schemas/shaft_flex_ledger_row_v1.schema.json",
+  "description": "One per-frame row of the #5911 shaft-flex counterfactual ledger; every property is required (minProperties equals the closed property count). Vector operands use the ztcf/1, zvcf/2 (preload-excluded), zvbl/1 and zvcp/1 signatures; the operator and energy closures are enforced semantically by src/affine_control/shaft_flex_ledger_parity.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "vector": { "type": "array", "minItems": 1, "items": { "type": "number" } }
+  },
+  "minProperties": 20,
+  "properties": {
+    "frame_idx": { "type": "integer", "minimum": 0 },
+    "time_s": { "type": "number" },
+    "is_post_switch": { "type": "boolean" },
+    "contact_active": { "type": "boolean" },
+    "contact_convention": { "enum": ["frozen_reaction", "resolved_contact"] },
+    "ztcf": { "$ref": "#/$defs/vector" },
+    "zvcf": { "$ref": "#/$defs/vector" },
+    "zvbl": { "$ref": "#/$defs/vector" },
+    "zvcp": { "$ref": "#/$defs/vector" },
+    "a_total": { "$ref": "#/$defs/vector" },
+    "accel_residual": { "type": "number", "minimum": 0, "maximum": 1e-12 },
+    "kinetic_J": { "type": "number" },
+    "gravity_potential_J": { "type": "number" },
+    "shaft_elastic_J": { "type": "number" },
+    "total_energy_J": { "type": "number" },
+    "p_joint_W": { "type": "number" },
+    "p_diss_W": { "type": "number" },
+    "p_ext_W": { "type": "number" },
+    "power_residual_W": {
+      "type": "number",
+      "minimum": -1e-11,
+      "maximum": 1e-11
+    },
+    "energy_closure_residual_J": {
+      "type": "number",
+      "minimum": -1e-9,
+      "maximum": 1e-9
+    }
+  }
+}
