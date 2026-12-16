@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
@@ -115,6 +116,7 @@ def _verify_provenance(
     source = payload["source"]
     expected = {
         "bundle_id": (payload["bundle_id"], manifest["bundle_id"]),
+        "protocol_id": (payload["protocol_id"], manifest["protocol_id"]),
         "source.repository": (source["repository"], claim_gate.UPSTREAM_REPOSITORY),
         "source.commit": (source["commit"], report.upstream_commit),
     }
@@ -125,7 +127,8 @@ def _verify_provenance(
 
 def _number_drift(found: float, wanted: float, label: str) -> float:
     drift = abs(found - wanted)
-    if drift > max(RESULT_ATOL, RESULT_RTOL * max(abs(found), abs(wanted))):
+    limit = max(RESULT_ATOL, RESULT_RTOL * max(abs(found), abs(wanted)))
+    if not (math.isfinite(drift) and drift <= limit):  # NaN/Inf must fail closed
         raise ExplorerMountDriftError(f"{label} drifts by {drift!r} from the gated bundle")
     return drift
 
@@ -133,6 +136,8 @@ def _number_drift(found: float, wanted: float, label: str) -> float:
 def _verify_results(payload: dict[str, Any], manifest: dict[str, Any]) -> float:
     """Require a one-to-one match between payload results and declared bundle results."""
     declared = {entry["name"]: entry for entry in manifest["declared_results"]}
+    if len(declared) != len(manifest["declared_results"]):
+        raise ExplorerMountDriftError("bundle declares duplicate result names")
     shown = {entry["name"]: entry for entry in payload["results"]}
     if shown.keys() != declared.keys():
         difference = sorted(shown.keys() ^ declared.keys())

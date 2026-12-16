@@ -107,8 +107,9 @@ def test_bundle_tamper_blocks_mount_before_payload_is_read(tmp_path: Path) -> No
         _mutated(bundle_id="other-bundle"),
         _mutated(source={"repository": "D-sorganization/UpstreamDrift", "commit": "b" * 40}),
         _mutated(source={"repository": "someone/fork", "commit": COMMIT}),
+        _mutated(protocol_id="other-protocol"),
     ],
-    ids=["bundle_id", "commit", "repository"],
+    ids=["bundle_id", "commit", "repository", "protocol_id"],
 )
 def test_provenance_mismatch_rejected(tmp_path: Path, payload: dict[str, Any]) -> None:
     with pytest.raises(mount.ExplorerMountProvenanceError):
@@ -177,3 +178,15 @@ def test_cli_exit_codes_under_python_o(tmp_path: Path) -> None:
     _check(drift.returncode == 1, f"drift must exit 1, got {drift.returncode}")
     contract = run(_mutated(schema="wrong"), "contract")
     _check(contract.returncode == 2, f"contract error must exit 2, got {contract.returncode}")
+
+
+def test_non_finite_drift_fails_closed() -> None:
+    with pytest.raises(mount.ExplorerMountDriftError):
+        mount._number_drift(float("nan"), 0.42, "nan")
+
+
+def test_duplicate_declared_result_names_rejected() -> None:
+    entry = _payload()["results"][0]
+    manifest = {"declared_results": [entry, entry]}
+    with pytest.raises(mount.ExplorerMountDriftError):
+        mount._verify_results(_payload(), manifest)
