@@ -20,9 +20,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from src.core.contracts import require
-from src.tools.wrist_universal_joint.torque_calculator import (
-    universal_joint_transmission_ratio,
-)
 
 FloatArray = NDArray[np.float64]
 
@@ -143,9 +140,20 @@ def geometric_projection_loss(
     )
 
 
+def cardan_speed_ratio(phi_rad: float, delta_rad: float) -> float:
+    """Fixed-bend Cardan speed ratio ``omega_out / omega_in = cos(d) / (1 - sin^2(d) sin^2(phi))``.
+
+    Kept local because ``affine_control`` must not import ``src.tools``; parity with the Tools
+    Universal-Joint Lab is asserted in the test suite.
+    """
+    require(math.isfinite(phi_rad) and math.isfinite(delta_rad), "Cardan angles must be finite")
+    sin_d = math.sin(delta_rad)
+    return math.cos(delta_rad) / (1.0 - (sin_d * math.sin(phi_rad)) ** 2)
+
+
 def _cardan_kinematics(phi_rad: float, delta_rad: float) -> tuple[float, float, float]:
-    """Return (psi, rho=dpsi/dphi, drho/dphi) consistent with universal_joint_transmission_ratio."""
-    rho, _ = universal_joint_transmission_ratio(phi_rad=phi_rad, delta_rad=delta_rad)
+    """Return (psi, rho=dpsi/dphi, drho/dphi) consistent with cardan_speed_ratio."""
+    rho = cardan_speed_ratio(phi_rad, delta_rad)
     cos_d = math.cos(delta_rad)
     sin_d = math.sin(delta_rad)
     psi = math.atan2(cos_d * math.sin(phi_rad), math.cos(phi_rad))
@@ -237,10 +245,7 @@ def quantify_bend_angle_sweep(
     summaries: list[BendAngleSummary] = []
     for deg in angles_deg:
         delta = math.radians(deg)
-        ratios = [
-            float(universal_joint_transmission_ratio(phi_rad=float(p), delta_rad=delta)[0])
-            for p in phis
-        ]
+        ratios = [cardan_speed_ratio(float(p), delta) for p in phis]
         r_min, r_max = min(ratios), max(ratios)
         omega_max = omega0 * r_max
         decomp = decompose_off_plane_momentum(i_out=i_out, omega_out=omega_max, delta_rad=delta)

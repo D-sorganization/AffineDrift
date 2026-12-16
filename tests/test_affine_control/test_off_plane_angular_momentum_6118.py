@@ -9,6 +9,7 @@ import pytest
 
 from src.affine_control.off_plane_angular_momentum import (
     UniversalJointParams,
+    cardan_speed_ratio,
     decompose_off_plane_momentum,
     geometric_projection_loss,
     integrate_universal_joint_rk4,
@@ -131,3 +132,21 @@ def test_dbc_preconditions_reject_invalid_inputs() -> None:
         UniversalJointParams(i_in=0.02, i_out=0.08, delta_rad=0.2, c_out=-0.1)
     with pytest.raises(ValueError, match="omega_0"):
         geometric_projection_loss(i_proximal=0.05, omega_0=float("nan"), delta_rad=0.2)
+
+
+def test_local_cardan_ratio_matches_tools_lab_across_bends() -> None:
+    """The local ratio (no src.tools import) equals the Tools lab for every bend and phase."""
+    for deg in (0.0, 15.0, 30.0, 45.0, 60.0):
+        delta_rad = math.radians(deg)
+        for phi_rad in np.linspace(0.0, 2.0 * math.pi, 25):
+            expected, _ = universal_joint_transmission_ratio(
+                phi_rad=float(phi_rad), delta_rad=delta_rad
+            )
+            assert cardan_speed_ratio(float(phi_rad), delta_rad) == pytest.approx(
+                expected, rel=1e-12, abs=1e-12
+            )
+
+
+def test_local_cardan_ratio_rejects_non_finite_angles() -> None:
+    with pytest.raises(ValueError):
+        cardan_speed_ratio(float("nan"), 0.3)
