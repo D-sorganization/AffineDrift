@@ -171,3 +171,35 @@ def test_cli_exits_zero_on_pass_and_one_on_findings(tmp_path: Path) -> None:
     bad.mkdir()
     root, claims, bib = _repo(bad, [_adverse(evidence_refs="absKey")])
     assert main(["--claims", str(claims), "--bib", str(bib), "--root", str(root)]) == 1
+
+
+@pytest.mark.parametrize("column", ["claim_id", "verdict", "evidence_refs", "evidence_artifact"])
+def test_missing_required_column_fails_closed(tmp_path: Path, column: str) -> None:
+    root, claims, bib = _repo(tmp_path, [_adverse(), _adverse("C02")])
+    with claims.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    kept = [name for name in FIELDS if name != column]
+    with claims.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=kept)
+        writer.writeheader()
+        writer.writerows({name: row[name] for name in kept} for row in rows)
+    with pytest.raises(AdverseEvidenceError, match=rf"missing required column.*{column}"):
+        audit_adverse_evidence(claims, [bib], root)
+    assert main(["--claims", str(claims), "--bib", str(bib), "--root", str(root)]) == 1
+
+
+def test_zero_byte_claims_file_fails_closed_on_missing_columns(tmp_path: Path) -> None:
+    root, claims, bib = _repo(tmp_path, [_adverse()])
+    claims.write_text("", encoding="utf-8")
+    with pytest.raises(AdverseEvidenceError, match="missing required column"):
+        audit_adverse_evidence(claims, [bib], root)
+
+
+def test_optional_columns_may_be_absent(tmp_path: Path) -> None:
+    root, claims, bib = _repo(tmp_path, [_adverse()])
+    claims.write_text(
+        "claim_id,verdict,evidence_refs,evidence_artifact\nC01,Contradicted,fullKey,models/check.py\n",
+        encoding="utf-8",
+    )
+    report = audit_adverse_evidence(claims, [bib], root)
+    assert report.findings == () and report.metrics["coverage_ratio"] == 1.0

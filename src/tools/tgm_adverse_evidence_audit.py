@@ -6,7 +6,9 @@ and is tagged full-text (``note``/``keywords``/``access``, no abstract-only or u
 that ``evidence_artifact`` is an existing in-repo .py/.json/.svg/.png/.pdf/.qmd file with no
 ocr/page_photo/scan page token that matches any declared ``artifact_sha256``; and that a quoted
 ``excerpt`` is at most 25 words. Findings name the claim id and bib key. Metrics are float64
-(Python ``float``) and close; ``coverage_ratio`` is 1.0 when there are no adverse rows.
+(Python ``float``) and close; ``coverage_ratio`` is 1.0 when there are no adverse rows. A claims
+file missing a required column (``claim_id``, ``verdict``, ``evidence_refs``,
+``evidence_artifact``) fails closed.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ ACCESS_FIELDS = ("note", "keywords", "access")
 FULL_TEXT_TAG = "full-text"
 DISQUALIFYING_TAGS = ("abstract-only", "unverified")
 MAX_EXCERPT_WORDS = 25
+REQUIRED_COLUMNS = ("claim_id", "verdict", "evidence_refs", "evidence_artifact")
 METRIC_KEYS = (
     "total_claims",
     "adverse_count",
@@ -172,7 +175,13 @@ def audit_adverse_evidence(
 ) -> AdverseEvidenceReport:
     """Audit every adverse claim and return findings with closed float64 metrics."""
     with claims_csv.open(encoding="utf-8", newline="") as handle:
-        rows = list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        missing = [name for name in REQUIRED_COLUMNS if name not in (reader.fieldnames or ())]
+        if missing:
+            raise AdverseEvidenceError(
+                f"{claims_csv} is missing required column(s): {', '.join(missing)}"
+            )
+        rows = list(reader)
     if not rows:
         raise AdverseEvidenceError(f"{claims_csv} has no claims")
     access = load_bib_access(bib_paths)
