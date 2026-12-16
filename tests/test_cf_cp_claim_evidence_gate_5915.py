@@ -96,11 +96,9 @@ def _snapshot(root: Path) -> dict[str, bytes]:
 
 def test_gate_passes_on_verified_bundle_and_aligned_claims(tmp_path: Path) -> None:
     bundle, _claims, claims_path = _fixture(tmp_path)
-    before = _snapshot(tmp_path)
     report = gate.verify_claim_evidence_gate(bundle, claims_path)
     assert (report.ok, report.checked_claims, report.upstream_commit) == (True, 2, COMMIT)
     assert max(report.max_numeric_drift, report.max_holm_drift) <= 1e-15
-    assert _snapshot(tmp_path) == before
 
 
 @pytest.mark.parametrize("case", ["manifest_sha", "tampered_artifact", "escape", "claim_sha"])
@@ -149,7 +147,6 @@ def test_holm_parity_and_significance_zero_crossing_gate(tmp_path: Path, case: s
     bundle, claims, claims_path = _fixture(tmp_path, ep1=ep1)
     claim = claims["claims"][0]
     claim["ci_lower"], claim["ci_upper"] = ep1["ci_lower"], ep1["ci_upper"]
-    claims["claims"] = [claim]
     if case == "p_adj":
         claim["p_adj"] = 0.032 + 1e-14
     _save(claims_path, claims)
@@ -185,6 +182,8 @@ def test_h2_perturbation_gate_and_terminology_quarantine(
         ("point_estimate", None, "c-h1"),
         ("point_estimate", "0.60", "c-h1"),
         ("atol", -1e-12, "atol"),
+        ("atol", 1e-9, "atol"),
+        ("hypothesis_tier", "H3", "c-h1"),
         ("schema_version", "v0", "schema_version"),
     ],
 )
@@ -204,7 +203,7 @@ def test_cli_exit_codes_and_json_report(tmp_path: Path, capsys: pytest.CaptureFi
     argv = ["--bundle-dir", str(bundle), "--claims", str(claims_path)]
     assert gate.main(argv) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
-    assert _snapshot(tmp_path) == before
+    assert _snapshot(tmp_path) == before  # read-only on pass
     claims["claims"][0]["point_estimate"] = 0.61
     _save(claims_path, claims)
     assert gate.main(argv) == 1

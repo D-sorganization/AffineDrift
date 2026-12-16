@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Bind CF/CP article claims to a verified reproducibility bundle (#5915).
-
-Bundle integrity (schema, digests, 40-hex commit) is delegated to the #5916 verifier; every
-contract here is an explicit ``raise`` so it survives ``python -O``. Read-only.
-"""
+"""Read-only gate binding CF/CP claims to a #5916-verified bundle; contracts survive -O (#5915)."""
 
 from __future__ import annotations
 
@@ -76,8 +72,6 @@ def _reject_constant(token: str) -> NoReturn:
 
 def _load_strict_json(path: Path) -> dict[str, Any]:
     """Decode strict UTF-8 JSON, rejecting NaN/Infinity constants and non-objects."""
-    if not path.is_file():
-        raise ClaimContractError(f"JSON file missing: {path}")
     try:
         document = json.loads(path.read_bytes().decode("utf-8"), parse_constant=_reject_constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -140,7 +134,6 @@ def _verify_claim_lock(claim: dict[str, Any], index: dict[str, Any]) -> None:
     path = claim.get("evidence_path")
     if not isinstance(path, str) or path not in index["artifacts"]:
         raise ClaimBundleLockError(f"{claim_id}: evidence_path {path!r} is not indexed")
-    # The manifest digest is schema-pinned to 64 lowercase hex, so equality implies format.
     if claim.get("artifact_sha256") != index["artifacts"][path]:
         raise ClaimBundleLockError(f"{claim_id}: artifact_sha256 differs from manifest entry")
 
@@ -152,6 +145,10 @@ def _verify_claim_contract(claim: dict[str, Any], label: str) -> dict[str, float
     confidence = _require_finite_float64(claim.get("confidence_level"), f"{label}.confidence_level")
     if not 0.0 < confidence < 1.0:
         raise ClaimContractError(f"{label}: confidence_level must lie in (0, 1)")
+    if claim.get("hypothesis_tier") not in ("H1", "H2"):
+        raise ClaimContractError(f"{label}: hypothesis_tier must be H1 or H2")
+    if not isinstance(claim.get("claims_significant"), bool):
+        raise ClaimContractError(f"{label}: claims_significant must be a strict bool")
     if not numbers["ci_lower"] <= numbers["point_estimate"] <= numbers["ci_upper"]:
         raise ClaimContractError(f"{label}: requires ci_lower <= point_estimate <= ci_upper")
     return numbers
@@ -181,8 +178,10 @@ def _verify_holm_binding(
         if claim.get("claims_significant") is True:
             raise ClaimInferenceMismatchError(f"{label}: significance needs a holm_endpoint")
         return 0.0
-    holm = _artifact_document(index, HOLM_ARTIFACT, label)
-    record = _resolve_dotted_key(holm, f"endpoints.{endpoint}", label)
+    holm_key = f"endpoints.{endpoint}"
+    if (claim["evidence_path"], claim.get("evidence_key")) != (HOLM_ARTIFACT, holm_key):
+        raise ClaimInferenceMismatchError(f"{label}: evidence must be {HOLM_ARTIFACT}:{holm_key}")
+    record = _resolve_dotted_key(_artifact_document(index, HOLM_ARTIFACT, label), holm_key, label)
     claimed_p = _require_finite_float64(claim.get("p_adj"), f"{label}.p_adj")
     recorded_p = _require_finite_float64(_resolve_dotted_key(record, "adjusted_p", label), "p")
     drift = abs(claimed_p - recorded_p)
@@ -220,8 +219,8 @@ def _load_claims(document: dict[str, Any]) -> tuple[list[dict[str, Any]], float]
     if document.get("schema_version") != CLAIMS_SCHEMA_VERSION:
         raise ClaimContractError(f"schema_version must be {CLAIMS_SCHEMA_VERSION}")
     atol = _require_finite_float64(document.get("atol", DEFAULT_ATOL), "atol")
-    if atol < 0.0:
-        raise ClaimContractError("atol must be >= 0.0")
+    if not 0.0 <= atol <= DEFAULT_ATOL:  # claims may tighten, never loosen, the tolerance
+        raise ClaimContractError(f"atol must lie in [0.0, {DEFAULT_ATOL}]")
     claims = document.get("claims")
     if not isinstance(claims, list) or not claims or not all(isinstance(c, dict) for c in claims):
         raise ClaimContractError("claims must be a non-empty list of objects")
