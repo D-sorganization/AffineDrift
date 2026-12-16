@@ -25,9 +25,7 @@ from src.alpha_war.roll_projection import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CONVENTIONS_DOC = (
-    REPO_ROOT / "research" / "alpha-war" / "work" / "roll-projection-conventions.md"
-)
+CONVENTIONS_DOC = REPO_ROOT / "research" / "alpha-war" / "work" / "roll-projection-conventions.md"
 
 
 def test_fsp_basis_is_right_handed_orthonormal_and_separates_from_velocity_frame() -> None:
@@ -135,7 +133,9 @@ def test_zero_and_ninety_degree_roll_and_signed_zero_crossing() -> None:
 
 def test_explicit_convention_reversal_transform() -> None:
     """Convention reversals are represented by explicit diagonal sign matrices."""
-    c_mat = convention_reversal_transform(flip_shaft=False, flip_out_of_plane=True, flip_in_plane=True)
+    c_mat = convention_reversal_transform(
+        flip_shaft=False, flip_out_of_plane=True, flip_in_plane=True
+    )
     np.testing.assert_allclose(c_mat, np.diag([1.0, -1.0, -1.0]))
     assert float(np.linalg.det(c_mat)) == pytest.approx(1.0, abs=1e-12)
     m_fsp = np.array(
