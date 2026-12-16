@@ -2,8 +2,8 @@
 
 Keeps the hypothetical 11 deg / 465 N / +10 N*m hand-rebound example distinct
 from the stored 3-link flexible-shaft simulation output, enforces explicit
-action-reaction sign conventions, and recovers full Table 7.10 acceleration
-closure without double-counting or overclaim wording.
+action-reaction sign conventions summed per body, and checks Table 7.10 term
+closure against the totals stored by the Study 6 calculation.
 """
 
 from __future__ import annotations
@@ -12,62 +12,17 @@ import math
 from dataclasses import dataclass
 from typing import Final
 
+from src.alpha_war.study6_snapshot import (
+    CLOSURE_TOLERANCE_RAD_S2,
+    REQUIRED_ACCEL_TERMS,
+    ThreeLinkStudy6Snapshot,
+)
+
 BANNED_OVERCLAIM_TOKENS: Final[tuple[str, ...]] = (
     "guaranteeing",
     "overpowers",
     "overwhelms",
     "universal negative",
-)
-
-REQUIRED_ACCEL_TERMS: Final[tuple[str, ...]] = (
-    "control",
-    "momentum",
-    "gravity",
-    "joint_damping",
-    "shaft_elastic",
-    "shaft_damping",
-)
-
-
-@dataclass(frozen=True)
-class ThreeLinkStudy6Snapshot:
-    """Stored 3-link flexible-vs-rigid model rollout at impact."""
-
-    sample_time_s: float
-    shaft_deflection_deg: float
-    shaft_elastic_moment_nm: float
-    shaft_damping_moment_nm: float
-    shaft_interface_force_norm_n: float
-    flexible_contributions_rad_s2: dict[str, float]
-    rigid_contributions_rad_s2: dict[str, float]
-    rigid_wrist_angle_rad: float
-    flexible_wrist_angle_rad: float
-
-
-STUDY6_THREE_LINK_SNAPSHOT: Final[ThreeLinkStudy6Snapshot] = ThreeLinkStudy6Snapshot(
-    sample_time_s=0.4275,
-    shaft_deflection_deg=-3.5791729236945047,
-    shaft_elastic_moment_nm=4.99746816133607,
-    shaft_damping_moment_nm=-0.08326019457155077,
-    shaft_interface_force_norm_n=56.37089718637489,
-    flexible_contributions_rad_s2={
-        "control": -401.55333623814386,
-        "momentum": 57.051518440885346,
-        "gravity": 1.8621578063940483,
-        "joint_damping": 47.55412330839647,
-        "shaft_elastic": 325.27624237371344,
-        "shaft_damping": -5.4192567826780875,
-    },
-    rigid_contributions_rad_s2={
-        "control": -401.55333623814386,
-        "momentum": 57.051518440885346,
-        "gravity": 1.8621578063940483,
-        "joint_damping": 47.55412330839647,
-        "shaft_elastic": 0.0,
-        "shaft_damping": 0.0,
-    },
-    rigid_wrist_angle_rad=0.3561863964205145,
-    flexible_wrist_angle_rad=0.37680466214687425,
 )
 
 
@@ -94,7 +49,8 @@ class HypotheticalReboundExample:
     opposed_hand_force_n: float
     force_couple_from_rebound_nm: float
     active_wrist_torque_nm: float
-    net_equivalent_grip_couple_nm: float
+    cross_body_scalar_sum_nm: float
+    cross_body_sum_is_net_couple: bool
     input_provenance: str
 
 
@@ -114,22 +70,33 @@ class CantileverReboundDerivation:
     effective_length_m: float
     grip_separation_m: float
     lead_deflection_deg: float
+    load_case: str
+    deflection_angle_kind: str
     boundary_conditions: str
     bending_moment_nm: float
     opposed_hand_force_n: float
     opposed_hand_force_uncertainty_n: float
-    net_equivalent_grip_couple_nm: float
+    couple_on_club_from_hands_nm: float
     source_note: str
 
 
 @dataclass(frozen=True)
 class GripWrenchBalance:
-    """Action-reaction grip couple balance without double-counting."""
+    """Action-reaction grip couple balance, summed per body without double-counting.
+
+    Body each term acts on:
+      * ``shaft_on_hands_couple_nm``: on the hands (passive shaft rebound).
+      * ``hands_on_shaft_reaction_nm``: on the club (third-law reaction of the above).
+      * ``active_wrist_on_club_nm``: on the club (muscle torque at the grip).
+      * ``couple_on_club_from_hands_nm``: sum of the two club-body terms.
+      * ``couple_on_hands_from_club_nm``: its third-law reaction on the hands.
+    """
 
     shaft_on_hands_couple_nm: float
     hands_on_shaft_reaction_nm: float
     active_wrist_on_club_nm: float
-    net_hand_couple_nm: float
+    couple_on_club_from_hands_nm: float
+    couple_on_hands_from_club_nm: float
 
 
 @dataclass(frozen=True)
@@ -143,6 +110,8 @@ class Table710Decomposition:
     rigid_contributions_rad_s2: dict[str, float]
     flexible_total_accel_rad_s2: float
     rigid_total_accel_rad_s2: float
+    flexible_closure_residual_rad_s2: float
+    rigid_closure_residual_rad_s2: float
 
 
 def _require_positive_finite(value: float, name: str) -> None:
@@ -169,21 +138,23 @@ def separate_shaft_rebound_from_model(
         shaft_interface_force_norm_n=snapshot.shaft_interface_force_norm_n,
         interface_quantity_kind="euclidean_force_norm",
     )
-    grip_sep_m = 0.0762
-    opposed_n = 465.0
-    rebound_nm = -grip_sep_m * opposed_n
-    active_nm = 10.0
+    inputs = snapshot.hypothetical_inputs
+    rebound_nm = -inputs.grip_separation_m * inputs.opposed_hand_force_n
     hypothetical = HypotheticalReboundExample(
         classification="hypothetical_independent_example",
         causal_or_population_inference=False,
-        lead_deflection_deg=11.0,
-        grip_separation_m=grip_sep_m,
-        opposed_hand_force_n=opposed_n,
+        lead_deflection_deg=inputs.lead_deflection_deg,
+        grip_separation_m=inputs.grip_separation_m,
+        opposed_hand_force_n=inputs.opposed_hand_force_n,
         force_couple_from_rebound_nm=rebound_nm,
-        active_wrist_torque_nm=active_nm,
-        net_equivalent_grip_couple_nm=rebound_nm + active_nm,
+        active_wrist_torque_nm=inputs.active_wrist_torque_nm,
+        cross_body_scalar_sum_nm=inputs.stored_cross_body_scalar_sum_nm,
+        cross_body_sum_is_net_couple=False,
         input_provenance=(
-            "Assumed illustrative inputs (no EI or beam derivation); not from 3-link rollout."
+            "Assumed, uncited illustrative inputs stored in Study 6 "
+            f"({snapshot.provenance['source_path']} @ {snapshot.provenance['source_commit']}); "
+            "not from the 3-link rollout. The rebound couple acts on the hands and the "
+            "active wrist torque on the club, so their scalar sum is not a net couple."
         ),
     )
     return SeparatedStudy6Bundle(
@@ -199,9 +170,17 @@ def derive_cantilever_rebound_loads(
     grip_separation_m: float,
     lead_deflection_deg: float,
     active_wrist_torque_nm: float,
-    ei_uncertainty_frac: float = 0.10,
+    ei_uncertainty_frac: float,
 ) -> CantileverReboundDerivation:
-    """Compute cantilever bending moment and opposed hand force with explicit EI."""
+    """Estimate grip loads for a cantilever clamped at the grip with a tip point load.
+
+    ``lead_deflection_deg`` is the tip slope relative to the clamped grip. For a tip
+    point load P, Euler-Bernoulli gives theta_tip = P L^2 / (2 EI), so
+    P = 2 EI theta / L^2 and the root (grip) moment is M = P L = 2 EI theta / L.
+    The opposed hand forces carry M across ``grip_separation_m``. Because F is linear
+    in EI, ``ei_uncertainty_frac`` (caller-supplied, e.g. from shaft EI-profile
+    measurements) propagates as the same fraction of F.
+    """
     _require_positive_finite(flexural_rigidity_nm2, "flexural_rigidity_nm2")
     _require_positive_finite(effective_length_m, "effective_length_m")
     _require_positive_finite(grip_separation_m, "grip_separation_m")
@@ -211,24 +190,29 @@ def derive_cantilever_rebound_loads(
         raise ValueError(f"ei_uncertainty_frac must be non-negative, got {ei_uncertainty_frac}")
 
     theta_rad = math.radians(lead_deflection_deg)
-    # Uniform-moment cantilever tip-slope: theta = M * L / (2 * EI) -> M = 2 * EI * theta / L.
-    bending_moment_nm = 2.0 * flexural_rigidity_nm2 * theta_rad / effective_length_m
+    tip_load_n = 2.0 * flexural_rigidity_nm2 * theta_rad / effective_length_m**2
+    bending_moment_nm = tip_load_n * effective_length_m
     opposed_force_n = abs(bending_moment_nm) / grip_separation_m
-    uncertainty_n = ei_uncertainty_frac * opposed_force_n
-    net_couple_nm = -math.copysign(bending_moment_nm, theta_rad) + active_wrist_torque_nm
-
+    balance = compute_grip_wrench_balance(
+        shaft_rebound_on_hands_nm=-bending_moment_nm,
+        active_wrist_on_club_nm=active_wrist_torque_nm,
+        includes_rebound_in_net_wrench=False,
+    )
     return CantileverReboundDerivation(
         flexural_rigidity_nm2=flexural_rigidity_nm2,
         effective_length_m=effective_length_m,
         grip_separation_m=grip_separation_m,
         lead_deflection_deg=lead_deflection_deg,
-        boundary_conditions="clamped_proximal_grip_free_distal_tip",
+        load_case="tip_point_load",
+        deflection_angle_kind="tip_slope_relative_to_clamped_grip",
+        boundary_conditions="clamped_proximal_grip_free_distal_tip_tip_point_load",
         bending_moment_nm=bending_moment_nm,
         opposed_hand_force_n=opposed_force_n,
-        opposed_hand_force_uncertainty_n=uncertainty_n,
-        net_equivalent_grip_couple_nm=net_couple_nm,
+        opposed_hand_force_uncertainty_n=ei_uncertainty_frac * opposed_force_n,
+        couple_on_club_from_hands_nm=balance.couple_on_club_from_hands_nm,
         source_note=(
-            "Parametric Euler-Bernoulli cantilever estimate with propagated EI uncertainty."
+            "Parametric Euler-Bernoulli tip-point-load cantilever estimate (root moment); "
+            "EI uncertainty fraction supplied by the caller."
         ),
     )
 
@@ -239,44 +223,58 @@ def compute_grip_wrench_balance(
     active_wrist_on_club_nm: float,
     includes_rebound_in_net_wrench: bool,
 ) -> GripWrenchBalance:
-    """Evaluate action-reaction grip balance while preventing double-counting."""
+    """Sum grip couples per body (see ``GripWrenchBalance``), refusing double-counting."""
     _require_finite(shaft_rebound_on_hands_nm, "shaft_rebound_on_hands_nm")
     _require_finite(active_wrist_on_club_nm, "active_wrist_on_club_nm")
     if includes_rebound_in_net_wrench and shaft_rebound_on_hands_nm != 0.0:
         raise ValueError(
             "Refusing double-counting: shaft_rebound_on_hands_nm is already included in net wrench."
         )
+    hands_on_shaft_nm = -shaft_rebound_on_hands_nm
+    on_club_nm = hands_on_shaft_nm + active_wrist_on_club_nm
     return GripWrenchBalance(
         shaft_on_hands_couple_nm=shaft_rebound_on_hands_nm,
-        hands_on_shaft_reaction_nm=-shaft_rebound_on_hands_nm,
+        hands_on_shaft_reaction_nm=hands_on_shaft_nm,
         active_wrist_on_club_nm=active_wrist_on_club_nm,
-        net_hand_couple_nm=shaft_rebound_on_hands_nm + active_wrist_on_club_nm,
+        couple_on_club_from_hands_nm=on_club_nm,
+        couple_on_hands_from_club_nm=-on_club_nm,
     )
 
 
 def build_table_7_10_decomposition(
     snapshot: ThreeLinkStudy6Snapshot,
 ) -> Table710Decomposition:
-    """Build Table 7.10 with all rigid/flexible terms recovering total acceleration."""
-    for label, terms in (
-        ("flexible_contributions_rad_s2", snapshot.flexible_contributions_rad_s2),
-        ("rigid_contributions_rad_s2", snapshot.rigid_contributions_rad_s2),
-    ):
-        missing = [k for k in REQUIRED_ACCEL_TERMS if k not in terms]
-        if missing:
-            raise ValueError(f"{label} missing required terms: {missing}")
-
-    flex_total = sum(snapshot.flexible_contributions_rad_s2.values())
-    rigid_total = sum(snapshot.rigid_contributions_rad_s2.values())
+    """Build Table 7.10 and check term closure against the stored independent totals."""
+    flex_residual = _closure_residual(
+        snapshot.flexible_contributions_rad_s2, snapshot.flexible_total_rad_s2, "flexible"
+    )
+    rigid_residual = _closure_residual(
+        snapshot.rigid_contributions_rad_s2, snapshot.rigid_total_rad_s2, "rigid"
+    )
     return Table710Decomposition(
         sample_time_s=snapshot.sample_time_s,
         force_metric_label="Shaft interface force norm ||F_interface|| (N)",
         shaft_interface_force_norm_n=snapshot.shaft_interface_force_norm_n,
         flexible_contributions_rad_s2=dict(snapshot.flexible_contributions_rad_s2),
         rigid_contributions_rad_s2=dict(snapshot.rigid_contributions_rad_s2),
-        flexible_total_accel_rad_s2=flex_total,
-        rigid_total_accel_rad_s2=rigid_total,
+        flexible_total_accel_rad_s2=snapshot.flexible_total_rad_s2,
+        rigid_total_accel_rad_s2=snapshot.rigid_total_rad_s2,
+        flexible_closure_residual_rad_s2=flex_residual,
+        rigid_closure_residual_rad_s2=rigid_residual,
     )
+
+
+def _closure_residual(terms: dict[str, float], stored_total: float, label: str) -> float:
+    """Return sum(terms) - stored_total, raising if closure fails."""
+    missing = [key for key in REQUIRED_ACCEL_TERMS if key not in terms]
+    if missing:
+        raise ValueError(f"{label} contributions missing required terms: {missing}")
+    residual = math.fsum(terms.values()) - stored_total
+    if abs(residual) > CLOSURE_TOLERANCE_RAD_S2:
+        raise ValueError(
+            f"{label} closure failed: terms sum differs from stored total by {residual} rad/s^2"
+        )
+    return residual
 
 
 def render_study6_summary_markdown(bundle: SeparatedStudy6Bundle) -> str:
@@ -290,6 +288,8 @@ def render_study6_summary_markdown(bundle: SeparatedStudy6Bundle) -> str:
         f"interface force Euclidean norm {mr.shaft_interface_force_norm_n:.3f} N.\n\n"
         f"Hypothetical independent example (no causal or population inference): "
         f"assumed {ex.lead_deflection_deg:.1f} deg deflection and "
-        f"{ex.opposed_hand_force_n:.1f} N opposed hand force yield "
-        f"{ex.net_equivalent_grip_couple_nm:+.3f} N*m for those stated inputs only."
+        f"{ex.opposed_hand_force_n:.1f} N opposed hand force give a rebound couple of "
+        f"{ex.force_couple_from_rebound_nm:+.3f} N*m on the hands, while the assumed "
+        f"{ex.active_wrist_torque_nm:+.1f} N*m wrist torque acts on the club; the two act "
+        "on different bodies, so their scalar sum is not a net couple."
     )
