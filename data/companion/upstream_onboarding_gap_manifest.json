@@ -1,0 +1,60 @@
+{
+  "schema_version": "affinedrift/upstream-onboarding-gap-manifest/v1",
+  "pinned_upstream_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d",
+  "capabilities": [
+    {
+      "capability_id": "capture_to_model_pipeline",
+      "upstream_module_path": "src/shared/python/pose_estimation/",
+      "onboarding_doc_path": "pages/upstreamdrift-capture-to-model-pipeline.qmd",
+      "status": "covered",
+      "hold_ref": null,
+      "llms_txt_indexed": false,
+      "last_audited_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d"
+    },
+    {
+      "capability_id": "conventions_6d_spatial",
+      "upstream_module_path": "src/shared/python/spatial_algebra/spatial_vectors.py",
+      "onboarding_doc_path": "pages/upstreamdrift-conventions.qmd",
+      "status": "covered",
+      "hold_ref": null,
+      "llms_txt_indexed": true,
+      "last_audited_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d"
+    },
+    {
+      "capability_id": "engine_protocol_interface",
+      "upstream_module_path": "src/shared/python/engine_core/interfaces.py",
+      "onboarding_doc_path": "pages/upstreamdrift-engine-protocol.qmd",
+      "status": "held",
+      "hold_ref": "#5781/#5620",
+      "llms_txt_indexed": false,
+      "last_audited_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d"
+    },
+    {
+      "capability_id": "getting_started_quickstart",
+      "upstream_module_path": "src/shared/python/engine_core/engine_manager.py",
+      "onboarding_doc_path": "pages/upstreamdrift-getting-started.qmd",
+      "status": "covered",
+      "hold_ref": null,
+      "llms_txt_indexed": true,
+      "last_audited_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d"
+    },
+    {
+      "capability_id": "model_engine_tiers",
+      "upstream_module_path": "src/engines/physics_engines/",
+      "onboarding_doc_path": "models/programming/engines.qmd",
+      "status": "covered",
+      "hold_ref": null,
+      "llms_txt_indexed": true,
+      "last_audited_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d"
+    },
+    {
+      "capability_id": "ztcf_zvcf_pipeline_walkthrough",
+      "upstream_module_path": "src/shared/python/biomechanics/ztcf.py",
+      "onboarding_doc_path": "pages/upstreamdrift-ztcf-walkthrough.qmd",
+      "status": "gap",
+      "hold_ref": null,
+      "llms_txt_indexed": false,
+      "last_audited_sha": "d56e3709e65a01f70dbd1a8db86856a160a8559d"
+    }
+  ]
+}
