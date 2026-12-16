@@ -113,7 +113,15 @@
       "meaning": "Maps declared control to generalized forces.",
       "frame": "generalized",
       "source_anchor": "/pages/notation.html#equation-symbol-definitions",
-      "notation_witness": "Maps the declared control input to generalized forces"
+      "notation_witness": "Maps the declared control input to generalized forces",
+      "forbidden_roles": ["input-map"],
+      "forbidden_patterns": [
+        {
+          "pattern": "f\\(x\\)\\s*\\+\\s*B\\(x\\)\\s*u",
+          "rule": "control-affine input map written as the actuation map B(x)",
+          "fix": "G(x) for the control-affine input map; B(q) maps the declared control to generalized forces per NOTATION.md"
+        }
+      ]
     },
     {
       "id": "coriolis-c",
@@ -160,6 +168,12 @@
           "pattern": "N=I-\\\\bar J J",
           "rule": "dynamically consistent projector is written as null basis N",
           "fix": "P_M=I-\\bar J J, the mass-metric projector P_W with W=M (NOTATION.md)"
+        },
+        {
+          "pattern": "(?<![A-Za-z_\\\\{])N\\s*=\\s*[(0-9]|\\\\log_\\{10\\}\\s*N(?![A-Za-z_])",
+          "rule": "Part IV count (schedules, samples) written as the null-basis symbol N",
+          "fix": "a subscripted count such as N_{\\text{sched}}; bare N is the null-space basis of ker J per NOTATION.md",
+          "paths": ["articles/The_Physics_of_Golf/*/ch2[4-7]_*"]
         }
       ]
     },
