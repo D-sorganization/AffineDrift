@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 from collections.abc import Callable
 from pathlib import Path
@@ -134,6 +135,35 @@ def verify_unregistered_includes(document: dict[str, Any], root: Path) -> list[s
 
 
 FetchPath = Callable[[str, str], None]
+# Bounded retry for transient transport failures on the remote existence check.
+REMOTE_FETCH_ATTEMPTS = 3
+REMOTE_RETRY_DELAY_S = 2.0
+
+
+def _is_transient(error: BaseException) -> bool:
+    """True for a connection reset or timeout, including one wrapped by ``urlopen``."""
+    if isinstance(error, urllib.error.HTTPError):
+        return False
+    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, BaseException):
+        return _is_transient(error.reason)
+    return isinstance(error, (ConnectionError, TimeoutError))
+
+
+def _fetch_with_retry(fetch: FetchPath, commit: str, path: str, retry_delay: float) -> str:
+    """Return ``""`` when ``path`` exists, else a finding prefix with the last error."""
+    if REMOTE_FETCH_ATTEMPTS < 1 or retry_delay < 0.0:
+        raise ValueError("retry attempts must be >= 1 and retry_delay >= 0")
+    for attempt in range(1, REMOTE_FETCH_ATTEMPTS + 1):
+        try:
+            fetch(commit, path)
+            return ""
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            if not _is_transient(error):
+                return f"missing remote path ({error})"
+            if attempt == REMOTE_FETCH_ATTEMPTS:
+                return f"remote path unreachable after {attempt} attempts ({error})"
+            time.sleep(retry_delay * attempt)
+    return ""
 
 
 def _default_fetch_path(commit: str, path: str) -> None:
@@ -148,8 +178,14 @@ def verify_remote_paths(
     document: dict[str, Any],
     *,
     fetch_path: FetchPath | None = None,
+    retry_delay: float = REMOTE_RETRY_DELAY_S,
 ) -> list[str]:
-    """Verify ledger paths exist at their pinned commits on raw.githubusercontent.com."""
+    """Verify ledger paths exist at their pinned commits on raw.githubusercontent.com.
+
+    A transport failure (connection reset, timeout) is retried up to
+    ``REMOTE_FETCH_ATTEMPTS`` times and then reported as unreachable; an HTTP
+    error such as 404, or any other failure, is reported at once as missing.
+    """
     fetch = fetch_path or _default_fetch_path
     findings: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -167,10 +203,7 @@ def verify_remote_paths(
             if key in seen:
                 continue
             seen.add(key)
-            try:
-                fetch(commit, path)
-            except (OSError, ValueError, urllib.error.URLError) as error:
-                findings.append(
-                    f"{bridge_id}: missing remote path {path} at {commit[:8]} ({error})"
-                )
+            finding = _fetch_with_retry(fetch, commit, path, retry_delay)
+            if finding:
+                findings.append(f"{bridge_id}: {finding} {path} at {commit[:8]}")
     return findings
