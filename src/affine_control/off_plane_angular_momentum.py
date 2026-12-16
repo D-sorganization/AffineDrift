@@ -37,6 +37,7 @@ class UniversalJointParams:
     gravity_m_s2: float = 9.80665
 
     def __post_init__(self) -> None:
+        """Validate inertias, bend angle and damping at construction (design by contract)."""
         require(math.isfinite(self.i_in) and self.i_in > 0.0, "i_in must be finite and > 0")
         require(math.isfinite(self.i_out) and self.i_out > 0.0, "i_out must be finite and > 0")
         require(
@@ -100,6 +101,7 @@ class BendAngleSummary:
 
 
 def _require_angle(delta_rad: float) -> None:
+    """Require a finite bend angle in ``[0, pi/2)``."""
     require(
         math.isfinite(delta_rad) and 0.0 <= delta_rad < 0.5 * math.pi,
         "delta_rad must lie in [0, pi/2)",
