@@ -43,10 +43,28 @@ class CoPCheckResult:
     margin_m: float
 
 
+def _holds_bool(value: object) -> bool:
+    """True if ``value`` is a bool scalar or an array/sequence holding bool data."""
+    if isinstance(value, bool | np.bool_):
+        return True
+    try:
+        raw = np.asarray(value)
+    except (TypeError, ValueError):
+        return False
+    if raw.dtype.kind == "b":
+        return True
+    return raw.dtype.kind == "O" and any(isinstance(x, bool | np.bool_) for x in raw.flat)
+
+
 def _as_float64(
     value: object, name: str, exc: type[GRFContractError] = GRFContractError
 ) -> FloatArray:
-    """Coerce ``value`` to a finite float64 array or raise ``exc``."""
+    """Coerce ``value`` to a finite float64 array or raise ``exc``.
+
+    Boolean data is rejected: numpy would read ``True`` as 1.0 metre or newton.
+    """
+    if _holds_bool(value):
+        raise exc(f"{name} must be numeric, not boolean")
     try:
         arr = np.array(value, dtype=np.float64, copy=True)
     except (TypeError, ValueError, OverflowError) as err:
@@ -58,6 +76,8 @@ def _as_float64(
 
 def _validate_positive(name: str, value: float) -> float:
     """Return ``value`` as a float, requiring it to be finite and > 0."""
+    if _holds_bool(value):
+        raise GRFContractError(f"{name} must be numeric, not boolean")
     val = float(value)
     if not np.isfinite(val) or val <= 0.0:
         raise GRFContractError(f"{name} must be finite and > 0, got {value!r}")
@@ -133,6 +153,8 @@ def assert_cop_in_support_polygon(
     tol_m: float = 1e-9,
 ) -> CoPCheckResult:
     """Assert CoP(wrench) is inside polygon_xy within tol_m; return the check."""
+    if _holds_bool(tol_m):
+        raise GRFContractError(f"tol_m must be numeric, not boolean, got {tol_m!r}")
     tol = float(tol_m)
     if not np.isfinite(tol) or tol < 0.0:
         raise GRFContractError(f"tol_m must be finite and >= 0, got {tol_m!r}")

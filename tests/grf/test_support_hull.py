@@ -72,6 +72,9 @@ def test_interior_and_collinear_points_are_dropped_from_the_hull() -> None:
         np.array([[0.0, 0.0, 0.0]] * 3),  # wrong width
         np.array([[0.0, 0.0], [np.nan, 0.0], [1.0, 1.0]]),
         np.array([[0.0, 0.0], [np.inf, 0.0], [1.0, 1.0]]),
+        np.array([[True, False], [False, True], [True, True]]),  # bool dtype is not metres
+        np.array([[True, False], [False, True], [True, True]], dtype=object),
+        [[True, False], [False, True], [True, True]],
         "not-an-array",
     ],
 )
