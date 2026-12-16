@@ -6,5 +6,7 @@ The regression demo in this chapter is an AffineDrift teaching stub (`src/tools/
 - **Scipy swing optimizer:** [`swing_optimizer.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/optimization/swing_optimizer.py) — multi-objective waypoint optimization on the shared closed-form swing model (`scipy.optimize` path).
 - **CasADi transcription backend:** [`casadi_backend.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/optimization/casadi_backend.py) — direct transcription with symbolic RNEA dynamics and an IPOPT solve when the optional `casadi` extra is installed.
 
+**6-D ordering:** this chapter defines no six-vector ordering of its own; its examples have no spatial vectors. UpstreamDrift's `casadi_backend.py` symbolic RNEA propagates angular velocity, angular acceleration and linear acceleration as separate 3-vectors, and `swing_optimizer.py` works in joint angles, so neither has a 6-D layout to map.
+
 **Convention note:** AffineDrift illustrates learning objectives in closed form; production UpstreamDrift runs still require explicit model assets, constraint sets and solver configuration before any policy-gradient or trajectory result is interpreted as validated.
 :::

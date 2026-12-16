@@ -6,5 +6,7 @@ The textbook examples here call AffineDrift teaching modules under `src/tools/ar
 - **Inverse dynamics entry point:** [`rnea.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py) — recursive Newton–Euler torque recovery for the golf humanoid model stack.
 - **Spatial motion/force operators:** [`spatial_vectors.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py) — `crm`, `crf`, and skew helpers used by the engine wrappers.
 
+**6-D ordering:** this chapter uses angular-first motion vectors $V=(\omega,v)$ and moment-first wrenches $f=(n,F)$; UpstreamDrift's `spatial_vectors.py` uses the same layout (`crm` has $[\omega]_\times$ in its upper-left block, and `crf` is $-$`crm`$^T$), and `rnea.py` builds on those operators.
+
 **Convention note:** engine wrappers in this tree evaluate bias forces with negated uniform gravity (`NEG_DEFAULT_GRAVITY` in the MuJoCo golf dynamics package), matching the textbook's stated gravity sign in the prepared-tree examples.
 :::
