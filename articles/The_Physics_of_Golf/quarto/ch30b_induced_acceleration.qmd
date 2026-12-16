@@ -77,7 +77,7 @@ $$
 
 These formulas assume positive-definite $M$ and full row rank of $J_c$. Redundant constraints require a consistent rank treatment, not an unexplained inverse of a singular matrix. Quaternion coordinates also require their proper velocity map; the simplifying convention $v=\dot q$ is not universal.
 
-**In UpstreamDrift:** [`constrained_dynamics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/43911da1b429287407d11d2c0d947e9c856e169c/src/shared/python/loop_nullspace/constrained_dynamics.py) computes this operator. `kkt_projector` returns $\mathcal H_M$ and `constrained_acceleration` returns $(\ddot q,\lambda)$, with reactions $+J_c^{\mathsf T}\lambda$ and $b=-\dot J_cv$; see @sec-upstream-implementation-pog-ch30b.
+**In UpstreamDrift:** [`constrained_dynamics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/43911da1b429287407d11d2c0d947e9c856e169c/src/shared/python/loop_nullspace/constrained_dynamics.py) computes this operator. `kkt_projector` returns $\mathcal H_M$ and `constrained_acceleration` returns $(\ddot q,\lambda)$, with reactions $+J_c^{\mathsf T}\lambda$ and $b=-\dot J_cv$; see the "Where This Lives in UpstreamDrift" note at the end of this chapter.
 
 The force-to-acceleration map is **affine**, because $a_c$ need not vanish. The correct partition is $\ddot q=\sum_k \mathcal H_MQ_k+a_c$: count the baseline once. Each source increment satisfies $J_c(\mathcal H_MQ_k)=0$, whereas $J_ca_c=b$. Solving a full constrained problem for every isolated force and summing those solutions would count the curvature baseline repeatedly. Although $\mathcal H_M$ is symmetric positive semidefinite, it is not generally an idempotent Euclidean projection; it has inverse-inertia units.
 
