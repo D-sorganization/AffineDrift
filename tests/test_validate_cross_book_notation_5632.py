@@ -168,3 +168,37 @@ def test_cli_exit_codes_sorting_and_missing_scan_dir(tmp_path: Path) -> None:
         "RESERVED_SYMBOL_COLLISION",
     ]
     assert _run_cli("--repo-root", str(tmp_path), "--scan-dir", "no-such-dir").returncode == 2
+
+
+@pytest.mark.parametrize(
+    "cited",
+    [
+        r"$I_h = 4.5 \times 10^{-4}\,\mathrm{kg\,m^2}$",
+        r"$I_h = 4.5\times10^{-4}$ kg·m²",
+        r"$I_h = 4.5 \cdot 10^{-4}$ kg·m²",
+        "I_h = 4.5×10⁻⁴ kg·m²",
+        "I_h = 4.5e-4 kg·m²",
+        "I_h = 4.5 × 10^-4 kg·m²",
+        "I_h = 4.5 × 10^{−4} kg·m²",
+    ],
+)
+def test_parity_parses_latex_and_unicode_scientific_notation(tmp_path: Path, cited: str) -> None:
+    registry = _registry(tmp_path)
+    assert verify_parameter_parity(_qmd(tmp_path, f"Take {cited}.\n"), registry) == []
+
+
+def test_parity_still_flags_drifted_scientific_notation(tmp_path: Path) -> None:
+    registry = _registry(tmp_path)
+    drifted = _qmd(tmp_path, r"Take $I_h = 8.10 \times 10^{-6}$ kg·m²." + "\n")
+    findings = verify_parameter_parity(drifted, registry)
+    assert [(f.code, f.symbol) for f in findings] == [("PARAMETER_VALUE_DRIFT", "I_h")]
+    assert "8.1e-06" in findings[0].message
+
+
+def test_multi_valued_parameter_unit_conflict_fails_closed(tmp_path: Path) -> None:
+    notation, parameters = _write_registries(tmp_path)
+    parameters.write_text(
+        PARAMETERS_TABLE + "| Air density (cgs) | $ρ$ | g/cm³ | 0.001 |\n", "utf-8"
+    )
+    with pytest.raises(NotationContractError, match="conflicting units for 'ρ'"):
+        load_canonical_symbols(notation, parameters)

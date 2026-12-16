@@ -35,6 +35,17 @@ UNICODE_SCI = re.compile(r"(-?\d+(?:\.\d+)?)\s*×\s*10([⁻⁺]?[⁰¹²³⁴⁵
 IDENTIFIER = re.compile(r"\b([a-z]+)/(\d+)\b")
 DEFINITION_OPERATORS = r"(?::=|\\coloneqq|\\triangleq|\\equiv)"
 NUMBER = r"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"
+# A cited value: plain, ``e``-notation, or scientific with LaTeX (``\times 10^{-6}``,
+# ``\cdot``) or Unicode (``×10⁻⁶``, ``10^−6``) multiplication and exponent forms.
+_MINUS = "-−"
+CITED_VALUE = re.compile(
+    rf"(?P<mant>[{_MINUS}]?\d+(?:\.\d+)?)"
+    rf"(?:(?P<e>[eE][-+]?\d+)"
+    rf"|\s*(?:×|\\times|\\cdot|·|⋅)\s*10\s*(?:"
+    rf"\^\s*\{{\s*(?P<braced>[{_MINUS}+]?\d+)\s*\}}"
+    rf"|\^\s*(?P<caret>[{_MINUS}+]?\d+)"
+    rf"|(?P<sup>[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?"
+)
 RAW_REGISTRY_LINK = re.compile(r"\]\(([^)\s]*(?:NOTATION|PARAMETERS)\.md)[^)]*\)")
 HELD_PATH_PREFIXES = tuple(
     """research/alpha-war pages/upstreamdrift-engine-protocol.qmd docs/preregistration/
@@ -165,7 +176,12 @@ def _load_parameters(parameters_path: Path) -> dict[str, ParameterSpec]:
             continue
         values: tuple[float, ...] = (value,)
         if name in MULTI_VALUED_PARAMETERS and name in parameters:
-            values = parameters.pop(name).values + values
+            prior = parameters.pop(name)
+            if prior.units != _row_units(row):
+                raise NotationContractError(
+                    f"conflicting units for {name!r} across multi-valued rows in {parameters_path}"
+                )
+            values = prior.values + values
         _register(parameters, name, ParameterSpec(name, values, _row_units(row)), parameters_path)
     return parameters
 
@@ -238,12 +254,27 @@ def audit_qmd_surface(qmd_path: Path, registry: CanonicalRegistry) -> list[Audit
     return _collect(qmd_path, registry, _line_findings)
 
 
+def _cited_value(match: re.Match[str]) -> float:
+    """Numeric value of a ``CITED_VALUE`` match, including scientific exponents."""
+    mantissa = float(match.group("mant").replace("−", "-"))
+    if match.group("e"):
+        return float(match.group("mant").replace("−", "-") + match.group("e"))
+    exponent = match.group("braced") or match.group("caret")
+    if exponent is not None:
+        return mantissa * 10.0 ** int(exponent.replace("−", "-"))
+    if match.group("sup"):
+        return mantissa * 10.0 ** int(match.group("sup").translate(SUPERSCRIPTS))
+    return mantissa
+
+
 def _parity_findings(line: str, registry: CanonicalRegistry, atol: float) -> Iterable[RawFinding]:
     for spec in registry.parameters.values():
-        for match in re.finditer(rf"{_symbol_pattern(spec.name)}\s*=\s*{NUMBER}", line):
+        pattern = re.compile(rf"{_symbol_pattern(spec.name)}\s*=\s*{CITED_VALUE.pattern}")
+        for match in pattern.finditer(line):
             tail = _norm_units(line[match.end() : match.end() + UNITS_LOOKAHEAD_CHARS])
-            if all(abs(float(match.group(1)) - value) > atol for value in spec.values):
-                yield "PARAMETER_VALUE_DRIFT", spec.name, f"{match.group(1)} not in {spec.values}"
+            cited = _cited_value(match)
+            if all(abs(cited - value) > atol for value in spec.values):
+                yield "PARAMETER_VALUE_DRIFT", spec.name, f"{cited:g} not in {spec.values}"
             elif spec.units and spec.units not in tail:
                 yield "PARAMETER_UNITS_MISSING", spec.name, f"cite units of {spec.name}"
 
