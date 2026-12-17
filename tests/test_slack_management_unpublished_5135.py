@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.claim_audit_ids import APPLIED_ARTICLE_ROUTES
 from src.tools.quarto_render_scope import (
     quarto_glob_matches,
     render_includes,
@@ -18,6 +19,12 @@ PAGE = REPO_ROOT / "research" / "slack-management" / "slack-management-linked-sy
 ARTICLE = REPO_ROOT / "articles" / "slack-management-linked-systems.qmd"
 QUARTO_YML = REPO_ROOT / "_quarto.yml"
 SITEMAP_SCRIPT = REPO_ROOT / "scripts" / "generate_sitemap.py"
+CLAIM_AUDIT_FILES = (
+    REPO_ROOT / "data" / "trust" / "claim_audit_inventory.json",
+    REPO_ROOT / "data" / "trust" / "generated" / "claim_audit_report.json",
+    REPO_ROOT / "reports" / "scientific-claim-audit.md",
+)
+ARTICLE_ROUTE = "/articles/slack-management-linked-systems.html"
 PAGE_REL = PAGE.relative_to(REPO_ROOT).as_posix()
 ARTICLE_REL = ARTICLE.relative_to(REPO_ROOT).as_posix()
 
@@ -123,3 +130,10 @@ def test_missing_files_are_reported(tmp_path: Path) -> None:
         render_patterns(tmp_path / "_quarto.yml")
     with pytest.raises(FileNotFoundError, match="generate_sitemap.py"):
         sitemap_content_dirs(tmp_path / "generate_sitemap.py")
+
+
+def test_unpublished_article_has_no_claim_audit_record() -> None:
+    """An unrendered route must leave the claim audit, which must match the rendered site 1:1."""
+    for path in CLAIM_AUDIT_FILES:
+        assert ARTICLE_ROUTE not in path.read_text(encoding="utf-8"), path
+    assert ARTICLE_ROUTE not in APPLIED_ARTICLE_ROUTES

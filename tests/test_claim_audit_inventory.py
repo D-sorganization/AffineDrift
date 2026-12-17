@@ -561,11 +561,10 @@ def test_deferred_route_partition_is_exhaustive_and_exact() -> None:
     fdm_p01 = _find_route(inventory, "/articles/forward_dynamics_matching/01_problem.html")
     assert fdm_p01["status"] == "reviewed"
     assert fdm_p01["review"]["source_path"] == "articles/forward_dynamics_matching/01_problem.qmd"
-    slack_management = _find_route(inventory, "/articles/slack-management-linked-systems.html")
-    assert slack_management["status"] == "reviewed"
-    assert slack_management["review"]["source_path"] == (
-        "articles/slack-management-linked-systems.qmd"
-    )
+    # Slack in Linked Systems was unpublished (#5135), so it has no rendered route to audit.
+    assert "/articles/slack-management-linked-systems.html" not in {
+        record["route"] for record in inventory["routes"]
+    }
     drift_past = _find_route(inventory, "/articles/drift-is-the-past-control-is-the-present.html")
     assert drift_past["status"] == "reviewed"
     assert drift_past["review"]["source_path"] == (
