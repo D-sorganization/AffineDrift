@@ -27,8 +27,9 @@ _SOURCE = "UpstreamDrift#13789"
 _ORDER = ("q_shoulder", "q_wrist", "q_club", "qd_shoulder", "qd_wrist", "qd_club")
 _DIM, _WINDOW = 6, 0.150
 _TIME_TOL = 1e-12
-_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
-_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+# Matched with fullmatch: ``$`` would also accept a value ending in a newline.
+_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+_SEMVER_RE = re.compile(r"\d+\.\d+\.\d+")
 _EPS_LO, _EPS_HI = 1e-6, 1e-2
 # A literal 1e-3 * min(eps^2) tier ceiling is unreachable (1e-13 at eps = 1e-5), so the
 # practical integrator floor is the enforced ceiling.
@@ -181,13 +182,13 @@ def _provenance(bundle: Mapping[str, Any]) -> None:
         _require(bundle[key] == expected, BundleProvenanceError, f"{key} must be {expected!r}")
     commit, version, dim = bundle["upstream_commit"], bundle["engine_version"], bundle["state_dim"]
     _require(
-        isinstance(commit, str) and bool(_COMMIT_RE.match(commit)),
+        isinstance(commit, str) and bool(_COMMIT_RE.fullmatch(commit)),
         BundleProvenanceError,
         "upstream_commit must be 40 lowercase hex chars",
     )
     _require(bundle["engine_name"] in _ENGINES, BundleProvenanceError, f"engine {_ENGINES}")
     _require(
-        isinstance(version, str) and bool(_SEMVER_RE.match(version)),
+        isinstance(version, str) and bool(_SEMVER_RE.fullmatch(version)),
         BundleProvenanceError,
         "engine_version must be SemVer",
     )
@@ -331,6 +332,9 @@ def _tier_slope(
         eps = float(rollout["eps"])
         residual = (rollout["x_eps"] - tier["x_nom"]) - eps * (phi_win @ dx0)
         norm = float(np.linalg.norm(residual))
+        # Self-attested consistency check: part4_bound is the producer's own O(eps^2) bound
+        # (#5187 fixes no numeric constant). The verifier's independent test of quadratic
+        # scaling is the slope/R^2 fit below, which a loose bound cannot satisfy.
         _require(
             norm <= float(rollout["part4_bound"]),
             ScalingContractError,
@@ -373,8 +377,11 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
     impact = bundle["impact"]
     d_x_r, f_minus = impact["D_x_R"], impact["f_minus"]
     n_guard, dt_g, dt_r = impact["n_guard"], impact["dt_g"], impact["dt_R"]
-    _require(float(np.linalg.norm(n_guard)) > 0.0, SaltationContractError, "zero guard normal")
+    n_norm = float(np.linalg.norm(n_guard))
+    _require(math.isfinite(n_norm), SaltationContractError, "non-finite guard normal norm")
+    _require(n_norm > 0.0, SaltationContractError, "zero guard normal")
     denom = float(dt_g + n_guard @ f_minus)
+    _require(math.isfinite(denom), SaltationContractError, "non-finite transversality denom")
     _require(
         abs(denom) >= 1e-6,
         SaltationContractError,
@@ -382,6 +389,12 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
     )
     jump = impact["f_plus"] - d_x_r @ f_minus - dt_r
     xi = d_x_r + np.outer(jump, n_guard) / denom
+    # Finite inputs can still overflow in these products; never hand inf/NaN to the SVD.
+    _require(
+        bool(np.all(np.isfinite(jump)) and np.all(np.isfinite(xi))),
+        SaltationContractError,
+        "non-finite saltation jump or Xi (input products overflow float64)",
+    )
     singular = np.linalg.svd(xi - d_x_r, compute_uv=False)
     rank = int(np.sum(singular > 1e-9 * singular[0])) if singular[0] > 0.0 else 0
     _require(rank <= 1, SaltationContractError, f"rank(Xi - D_x R) = {rank} > 1")
@@ -389,7 +402,10 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
     _require(rank == expected, SaltationContractError, f"rank {rank} but jump implies {expected}")
     basis = np.linalg.svd(n_guard.reshape(1, -1))[2][1:].T  # SVD nullspace basis of n^T
     nullspace_err = float(np.linalg.norm(xi @ basis - d_x_r @ basis, 2))
-    rounding_scale = float(np.linalg.norm(jump)) * float(np.linalg.norm(n_guard)) / abs(denom)
+    rounding_scale = float(np.linalg.norm(jump)) * n_norm / abs(denom)
+    _require(
+        math.isfinite(rounding_scale), SaltationContractError, "non-finite nullspace rounding scale"
+    )
     nullspace_tol = _SALTATION_RTOL * max(1.0, rounding_scale)
     _require(
         nullspace_err <= nullspace_tol,

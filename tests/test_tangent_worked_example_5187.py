@@ -377,3 +377,41 @@ def test_bundle_path_entries_must_be_str_or_path(tmp_path: Path, entry: object) 
     paths = _write_suite(tmp_path)
     with pytest.raises(BundleProvenanceError, match="entries"):
         verify_5187_bundle_suite(cast(Any, [entry, *paths[1:]]))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"D_x_R": [[1e200] * 6] * 6, "f_minus": [1e200] * 6},
+        {"n_guard": [1e308] * 6, "dt_g": 1e308},
+        {"f_plus": [1e308] * 6, "dt_R": [-1e308] * 6},
+    ],
+)
+def test_overflowing_impact_products_fail_closed(
+    tmp_path: Path, overrides: dict[str, object]
+) -> None:
+    """Finite inputs whose products overflow must not reach the SVD as inf or NaN."""
+    paths = _write_suite(tmp_path)
+    good = json.loads(paths[0].read_text(encoding="utf-8"))
+    good["impact"].update(overrides)
+    paths[0].write_text(json.dumps(good), encoding="utf-8")
+    with pytest.warns(RuntimeWarning):
+        with pytest.raises(SaltationContractError, match="non-finite"):
+            verify_5187_bundle_suite(paths)
+
+
+@pytest.mark.parametrize(
+    "field,suffix",
+    [("upstream_commit", "\n"), ("engine_version", "\n")],
+)
+def test_provenance_locks_reject_a_trailing_newline(
+    tmp_path: Path, field: str, suffix: str
+) -> None:
+    """``$`` also matches before a final newline; the locks must match the whole value."""
+    paths = _write_suite(tmp_path)
+    for path in paths:
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+        bundle[field] = bundle[field] + suffix
+        path.write_text(json.dumps(bundle), encoding="utf-8")
+    with pytest.raises(BundleProvenanceError, match=field):
+        verify_5187_bundle_suite(paths)
