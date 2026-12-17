@@ -42,10 +42,18 @@ RIGID_LINK_COUNT: Final[int] = 3
 LINK_PARAMETER_KEYS: Final[tuple[str, ...]] = ("masses", "inertias", "lengths")
 RIGID_STATE_PREFIX: Final[str] = "no "
 RULE_RAW_NOTATION_MD: Final[str] = "RAW_NOTATION_MD_LINK"
+RULE_DEAD_NOTATION_ANCHOR: Final[str] = "DEAD_NOTATION_ANCHOR"
+NOTATION_PAGE_RELPATH: Final[str] = "pages/notation.qmd"
+NOTATION_PAGE_TARGETS: Final[frozenset[str]] = frozenset(
+    {"pages/notation.html", "pages/notation.qmd"}
+)
 
 _LINK_TARGET = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 _RAW_NOTATION = re.compile(r"(?:^|/)NOTATION\.md(?:#.*)?$", re.IGNORECASE)
 _FENCE = re.compile(r"^\s*(```|~~~)")
+_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
+_EXPLICIT_ID = re.compile(r"\s*\{#([^}]+)\}\s*$")
+_INCLUDE = re.compile(r"\{\{<\s*include\s+([^>]+?)\s*>\}\}")
 
 
 class ZtcfNotationGateError(ValueError):
@@ -80,6 +88,26 @@ class NotationLinkReport:
     ok: bool
     scanned_files: int
     findings: tuple[NotationLinkFinding, ...]
+
+
+@dataclass(frozen=True)
+class NotationAnchorFinding:
+    """One link to the rendered notation page whose ``#anchor`` does not exist."""
+
+    rule_id: str
+    source_path: str
+    line: int
+    anchor: str
+
+
+@dataclass(frozen=True)
+class NotationAnchorReport:
+    """Outcome of :func:`audit_notation_anchor_links`; findings are sorted."""
+
+    ok: bool
+    scanned_files: int
+    known_anchors: frozenset[str]
+    findings: tuple[NotationAnchorFinding, ...]
 
 
 def _fail(message: str) -> NoReturn:
@@ -232,3 +260,111 @@ def audit_rendered_notation_links(
         key=lambda f: (f.source_path, f.line, f.target),
     )
     return NotationLinkReport(not findings, len(files), tuple(findings))
+
+
+def _slug(title: str) -> str:
+    """Return pandoc's auto identifier for heading text ``title``.
+
+    Math spans, link syntax and emphasis markers are removed before
+    punctuation, keeping the surviving words joined by single hyphens.
+    """
+    text = re.sub(r"\$[^$]*\$", "", title)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"[`*_\\]", "", text)
+    text = re.sub(r"[^\w\s-]", "", text, flags=re.UNICODE)
+    return re.sub(r"[\s_-]+", "-", text.strip().lower()).strip("-")
+
+
+def _heading_anchor(title: str) -> str:
+    """Return the rendered id for one heading, honouring an explicit ``{#id}``."""
+    explicit = _EXPLICIT_ID.search(title)
+    if explicit:
+        return explicit.group(1)
+    return _slug(title)
+
+
+def _anchors_in_markdown(text: str) -> set[str]:
+    """Collect the anchor that each heading in ``text`` renders to."""
+    return {_heading_anchor(m.group(2)) for m in map(_HEADING.match, text.splitlines()) if m}
+
+
+def notation_page_anchors(repo_root: Path) -> frozenset[str]:
+    """Return every ``#anchor`` the rendered notation page publishes.
+
+    ``pages/notation.qmd`` inlines ``NOTATION.md`` with Quarto include
+    directives, so the page's headings are its own plus every heading reached
+    through those directives. An explicit ``{#id}`` replaces the heading slug
+    rather than adding an alias. Postcondition: the result is frozen and no
+    writes occur; a missing page raises :class:`ZtcfNotationGateError`.
+    """
+    root = repo_root.resolve()
+    page = _resolve_inside(root, NOTATION_PAGE_RELPATH)
+    if not page.is_file():
+        _fail(f"missing notation page {NOTATION_PAGE_RELPATH}")
+    anchors: set[str] = set()
+    pending: list[Path] = [page]
+    seen: set[Path] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen or not current.is_file():
+            continue
+        seen.add(current)
+        text = current.read_text(encoding="utf-8")
+        anchors |= _anchors_in_markdown(text)
+        for directive in _INCLUDE.findall(text):
+            target = (current.parent / directive.strip()).resolve()
+            if target.is_relative_to(root):
+                pending.append(target)
+    return frozenset(anchors)
+
+
+def _is_notation_page_link(target: str) -> bool:
+    """True when ``target`` points at the rendered notation page itself."""
+    path = target.split("#", 1)[0].replace("\\", "/")
+    return path.lstrip("./") in NOTATION_PAGE_TARGETS or path.endswith("/pages/notation.html")
+
+
+def _scan_anchors(path: Path, relpath: str, known: frozenset[str]) -> list[NotationAnchorFinding]:
+    """Return the dead-notation-anchor findings in one reader-surface file."""
+    findings: list[NotationAnchorFinding] = []
+    for number, line in _iter_unmasked_lines(path.read_text(encoding="utf-8")):
+        for target in _LINK_TARGET.findall(line):
+            if not _is_notation_page_link(target) or "#" not in target:
+                continue
+            anchor = target.rsplit("#", 1)[1]
+            if anchor and anchor not in known:
+                findings.append(
+                    NotationAnchorFinding(RULE_DEAD_NOTATION_ANCHOR, relpath, number, anchor)
+                )
+    return findings
+
+
+def audit_notation_anchor_links(
+    repo_root: Path, *, scan_roots: tuple[str, ...] = DEFAULT_SCAN_ROOTS
+) -> NotationAnchorReport:
+    """Report links to the rendered notation page whose anchor does not exist.
+
+    Repointing a raw ``NOTATION.md`` link at the rendered page is only correct
+    when the fragment survives, and GitHub and Quarto do not always agree: an
+    explicit ``{#id}`` replaces the identifier Quarto publishes. Absent scan
+    roots are skipped; findings are sorted. Performs no writes.
+    """
+    root = repo_root.resolve()
+    known = notation_page_anchors(root)
+    files = sorted(
+        {
+            path
+            for scan_root in scan_roots
+            if (base := _resolve_inside(root, scan_root)).is_dir()
+            for path in base.rglob("*.qmd")
+        }
+    )
+    findings = sorted(
+        (
+            f
+            for path in files
+            for f in _scan_anchors(path, path.relative_to(root).as_posix(), known)
+        ),
+        key=lambda f: (f.source_path, f.line, f.anchor),
+    )
+    return NotationAnchorReport(not findings, len(files), known, tuple(findings))

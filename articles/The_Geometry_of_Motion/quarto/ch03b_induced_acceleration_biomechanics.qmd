@@ -74,7 +74,7 @@ $$
 +\underbrace{\begin{bmatrix}0\\M^{-1}B\end{bmatrix}}_{G(x)}u.
 $$
 
-The kinematic block $v$ belongs to drift. All retained autonomous forces belong to $Q_0$, not just inertial velocity terms and gravity. Distributing the lower block over a declared force partition proves instantaneous closure; it does not prove unique attribution or trajectory superposition. With fixed equality constraints, replace the lower drift block by $\mathcal{H}_M Q_0+a_c$ and the lower input block by $\mathcal{H}_M B$, as derived below ($\mathcal{H}_M=\Pi_M M^{-1}$, not the projector $\Pi_M$ alone; see [NOTATION.md](../../../NOTATION.md) and @sec-ch03:constraints).
+The kinematic block $v$ belongs to drift. All retained autonomous forces belong to $Q_0$, not just inertial velocity terms and gravity. Distributing the lower block over a declared force partition proves instantaneous closure; it does not prove unique attribution or trajectory superposition. With fixed equality constraints, replace the lower drift block by $\mathcal{H}_M Q_0+a_c$ and the lower input block by $\mathcal{H}_M B$, as derived below ($\mathcal{H}_M=\Pi_M M^{-1}$, not the projector $\Pi_M$ alone; see [NOTATION.md](../../../pages/notation.html) and @sec-ch03:constraints).
 
 Input choice matters. If excitation $u$ drives an activation state $a$ through $\dot a=(u-a)/T$ and a unit-mass coordinate obeys $\ddot q=a$, changing $u$ at fixed $a$ produces no immediate acceleration jump. Starting from $a=0$ with unit excitation gives $a(t)=1-e^{-t/T}$ for constant $T>0$. A direct force input would act in the acceleration equation immediately. Both descriptions can be control-affine while having different states and input columns. More elaborate actuator laws must be inspected before affinity in excitation is claimed.
 
@@ -173,7 +173,7 @@ $$
 M\ddot q=Q+J_c^{\mathsf T}\lambda,\qquad J_c\dot v=-\gamma.
 $$
 
-For stationary holonomic constraints, $J_c$ is the constraint Jacobian and $\gamma=\dot J_c v$ at a position- and velocity-compatible state (same symbols as [NOTATION.md](../../../NOTATION.md), @sec-ch9-control-affine, and @sec-ch7:mechanics). Assuming positive-definite $M$ and full row rank of $J_c$, define the constraint inverse inertia $K_c=J_cM^{-1}J_c^{\mathsf T}$ (the operational-space inertia is $\Lambda_c=K_c^{-1}$), projector $\Pi_M=I-M^{-1}J_c^{\mathsf T}K_c^{-1}J_c$, and constrained acceleration operator $\mathcal{H}_M=\Pi_M M^{-1}$:
+For stationary holonomic constraints, $J_c$ is the constraint Jacobian and $\gamma=\dot J_c v$ at a position- and velocity-compatible state (same symbols as [NOTATION.md](../../../pages/notation.html), @sec-ch9-control-affine, and @sec-ch7:mechanics). Assuming positive-definite $M$ and full row rank of $J_c$, define the constraint inverse inertia $K_c=J_cM^{-1}J_c^{\mathsf T}$ (the operational-space inertia is $\Lambda_c=K_c^{-1}$), projector $\Pi_M=I-M^{-1}J_c^{\mathsf T}K_c^{-1}J_c$, and constrained acceleration operator $\mathcal{H}_M=\Pi_M M^{-1}$:
 
 $$
 \begin{aligned}

@@ -19,15 +19,19 @@ from src.tools.ztcf_fixture_notation_gate import (
     FIXTURE_RELPATH,
     SCHEMA_RELPATH,
     ZtcfNotationGateError,
+    audit_notation_anchor_links,
     audit_rendered_notation_links,
+    notation_page_anchors,
     validate_float64_payload,
     verify_ztcf_fixture_parity,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-# Ratchet ceiling for live raw NOTATION.md links on reader surfaces (2026-12-16
-# count). Lower it as links are repointed; never raise it.
-LIVE_RAW_NOTATION_LINK_CEILING = 32
+# Ratchet ceiling for live raw NOTATION.md links on reader surfaces (2026-12-17
+# count). Lower it as links are repointed; never raise it. The two survivors are
+# absolute github.com permalinks to the source file, which resolve for the reader;
+# every relative link to the raw source 404s on the rendered site.
+LIVE_RAW_NOTATION_LINK_CEILING = 2
 
 
 def _live_fixture() -> dict:
@@ -177,6 +181,80 @@ def test_live_physics_of_golf_chapters_have_no_raw_notation_links() -> None:
 def test_live_reader_surfaces_do_not_grow_raw_notation_links() -> None:
     report = audit_rendered_notation_links(REPO_ROOT)
     assert len(report.findings) <= LIVE_RAW_NOTATION_LINK_CEILING, report.findings
+
+
+def _seed_notation_page(root: Path) -> Path:
+    """Write a notation page that includes a source with explicit and bare headings."""
+    _write_qmd(
+        root,
+        "NOTATION.md",
+        "# Contract\n\n"
+        "## Drift and Control {#drift-and-control}\n\n"
+        "## DCR and DgCR {#term-dcr}\n\n"
+        "## Coordinate Frame Conventions\n\n"
+        "### Volume II: Transverse Coordinates Along a Curve\n\n",
+    )
+    _write_qmd(
+        root,
+        "pages/notation.qmd",
+        "---\ntitle: Notation\n---\n\n## Authority and Limit\n\n"
+        "{{< include ../NOTATION.md >}}\n",
+    )
+    return root
+
+
+def test_anchor_ids_prefer_explicit_id_over_heading_slug(tmp_path: Path) -> None:
+    anchors = notation_page_anchors(_seed_notation_page(tmp_path))
+    assert {"drift-and-control", "term-dcr", "authority-and-limit"} <= anchors
+    # An explicit {#id} replaces the heading slug, it does not add to it.
+    assert "dcr-and-dgcr" not in anchors
+    assert "coordinate-frame-conventions" in anchors
+    assert "volume-ii-transverse-coordinates-along-a-curve" in anchors
+
+
+def test_anchor_ids_refuse_a_missing_page(tmp_path: Path) -> None:
+    with pytest.raises(ZtcfNotationGateError, match="notation page"):
+        notation_page_anchors(tmp_path)
+
+
+def test_anchor_audit_flags_dead_anchor_on_rendered_page_only(tmp_path: Path) -> None:
+    _seed_notation_page(tmp_path)
+    _write_qmd(
+        tmp_path,
+        "articles/demo/ch01.qmd",
+        "Live [DCR](../pages/notation.html#term-dcr) and dead "
+        "[DCR](../pages/notation.html#dcr-and-dgcr) and bare "
+        "[notation](../pages/notation.html) and source "
+        "[NOTATION](../../NOTATION.md#dcr-and-dgcr).\n"
+        "```\n[Fenced dead](../pages/notation.html#nope)\n```\n",
+    )
+
+    report = audit_notation_anchor_links(tmp_path, scan_roots=("articles",))
+
+    assert report.ok is False
+    assert [(f.rule_id, f.line) for f in report.findings] == [("DEAD_NOTATION_ANCHOR", 1)]
+    assert report.findings[0].anchor == "dcr-and-dgcr"
+    assert report.findings[0].source_path == "articles/demo/ch01.qmd"
+
+
+def test_anchor_audit_passes_when_every_anchor_resolves(tmp_path: Path) -> None:
+    _seed_notation_page(tmp_path)
+    _write_qmd(
+        tmp_path,
+        "articles/demo/ch01.qmd",
+        "[DCR](../pages/notation.html#term-dcr) and "
+        "[frames](../pages/notation.html#coordinate-frame-conventions)\n",
+    )
+    report = audit_notation_anchor_links(tmp_path, scan_roots=("articles",))
+    assert report.ok is True
+    assert report.findings == ()
+
+
+def test_live_reader_surfaces_have_no_dead_notation_anchors() -> None:
+    report = audit_notation_anchor_links(REPO_ROOT)
+    assert report.findings == (), "\n".join(
+        f"{f.source_path}:{f.line} -> #{f.anchor}" for f in report.findings
+    )
 
 
 def test_every_function_in_the_gate_module_has_a_docstring() -> None:
