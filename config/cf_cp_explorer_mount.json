@@ -1,0 +1,6 @@
+{
+  "result_rtol": 1e-12,
+  "sources": {
+    "result_rtol": "Relative tolerance for an explorer payload result (value and absolute_tolerance) against the claim-gated bundle's declared result (#5915). The payload is a projection of the same float64 numbers, so the two may differ only by serialisation round-off; 1e-12 matches the claim gate's absolute tolerance (verify_claim_evidence_gate.DEFAULT_ATOL), and the larger of the absolute and relative limits applies. A judgement on round-off, not a measurement."
+  }
+}
