@@ -375,6 +375,18 @@ $$
 
 The companion calculation reuses that chapter's operator implementation, which is checked against independent recursive Newton–Euler dynamics in `tests/test_affine_structure_rigor.py` (`test_complete_dynamics_against_independent_newton_euler`) and cross-checked against the pinned UpstreamDrift implementations [`rnea.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py) and [`aba.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/aba.py). The companion MATLAB generator is pinned at [`SCRIPT_ZVCF_GENERATOR.m`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/Simscape_Multibody_Models/2D_Golf_Model/matlab/Scripts/SCRIPT_ZVCF_GENERATOR.m). Guide multipliers and body balances on this page are covered separately in `tests/test_constraint_forces_rigor.py`.
 
+::: {#rne-crosscheck-box .callout-note}
+**RNE Cross-Check: Where This Lives in the Code**
+
+The recursive Newton–Euler cross-check in `tests/test_affine_structure_rigor.py` has three pinned upstream counterparts, all at one commit:
+
+- [`rnea`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/rnea.py#L179): inverse dynamics, the independent check of $\bm M\ddot{\bm q}+\bm c+\bm g$.
+- [`aba`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/aba.py#L452): forward dynamics, the check of the free acceleration.
+- [`skew`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py#L16), [`crm`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py#L39) and [`crf`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py#L75): the spatial cross-product operators, in the shared `spatial_algebra` package, that both recursions use.
+
+Convention note: the upstream functions use spatial (Featherstone) vectors, while this chapter writes planar generalized coordinates, so compare joint torques and accelerations, not intermediate spatial quantities.
+:::
+
 Add the world-orientation guide $q_1+q_2=115^\circ$. Start at $\bm q=(45^\circ,70^\circ)$ with $\dot{\bm q}=(8,-8)$ rad/s. Both position and velocity are compatible, and
 
 $$
