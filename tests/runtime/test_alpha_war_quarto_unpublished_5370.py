@@ -445,6 +445,47 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
 
 
 @pytest.mark.parametrize(
+    "rebinding",
+    [
+        pytest.param('_d = SITEMAP_CONTENT_DIRS\n_d.append("research")\n', id="alias-append"),
+        pytest.param('_d = SITEMAP_CONTENT_DIRS\n_d[0:0] = ["research"]\n', id="alias-slice-store"),
+        pytest.param('_d = SITEMAP_CONTENT_DIRS\n_d[0] = "research"\n', id="alias-item-store"),
+        pytest.param('_d = SITEMAP_CONTENT_DIRS\n_d += ["research"]\n', id="alias-augassign"),
+        pytest.param(
+            '_d = SITEMAP_CONTENT_DIRS\n_a = _d\n_a.append("research")\n', id="chained-alias"
+        ),
+        pytest.param(
+            "def leak(_d=SITEMAP_CONTENT_DIRS):\n" '    _d.append("research")\n\n\n' "leak()\n",
+            id="default-arg",
+        ),
+    ],
+)
+def test_sitemap_constant_mutated_through_an_alias_is_an_error(
+    tmp_path: Path, rebinding: str
+) -> None:
+    """An alias shares the list object, so mutation through it must fail closed (#6125)."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(_BASE_SITEMAP + rebinding, encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
+
+
+@pytest.mark.parametrize(
+    "copy",
+    [
+        pytest.param('_d = [*SITEMAP_CONTENT_DIRS]\n_d.append("research")\n', id="star-copy"),
+        pytest.param('_d = list(SITEMAP_CONTENT_DIRS)\n_d.append("research")\n', id="list-copy"),
+        pytest.param('_d = SITEMAP_CONTENT_DIRS[:]\n_d.append("research")\n', id="slice-copy"),
+    ],
+)
+def test_sitemap_constant_copies_may_mutate_freely(tmp_path: Path, copy: str) -> None:
+    """A copy is a different object; mutating it cannot change what the script scans."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(_BASE_SITEMAP + copy, encoding="utf-8")
+    assert extract_sitemap_content_dirs(script) == ["pages"]
+
+
+@pytest.mark.parametrize(
     "sitemap",
     [
         pytest.param('if True:\n    SITEMAP_CONTENT_DIRS = ["pages"]\n', id="only-nested"),

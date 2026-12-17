@@ -148,31 +148,97 @@ def _is_mutating_method(attr: str) -> bool:
     return attr in _MUTATING_LIST_METHODS or (attr.startswith("__") and attr.endswith("__"))
 
 
-def _rebinds_sitemap_dirs(node: ast.AST) -> bool:
-    """Return True when ``node`` binds, deletes, or mutates ``SITEMAP_CONTENT_DIRS``.
+def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
+    """Return True when ``node`` binds, deletes, or mutates a name in ``names``.
 
-    Covers every way Python can bind a name: ``Store``/``Del`` names (assignment,
-    tuple, walrus, ``for``, ``with``, comprehension targets, ``del``), subscript and
-    attribute stores, ``global``/``nonlocal``, import aliases, ``def``/``class``
-    names, ``except ... as`` and ``match`` captures, plus mutating method calls.
+    ``names`` holds ``SITEMAP_CONTENT_DIRS`` plus every alias bound to the same
+    list object, so a mutation through an alias fails closed exactly like a
+    direct one. Covers every way Python can bind a name: ``Store``/``Del`` names
+    (assignment, tuple, walrus, ``for``, ``with``, comprehension targets,
+    ``del``), subscript and attribute stores, ``global``/``nonlocal``, import
+    aliases, ``def``/``class`` names, ``except ... as`` and ``match`` captures,
+    plus mutating method calls.
     """
     if isinstance(node, ast.Name):
-        return node.id == _SITEMAP_DIRS_NAME and not isinstance(node.ctx, ast.Load)
+        return node.id in names and not isinstance(node.ctx, ast.Load)
     if isinstance(node, (ast.Subscript, ast.Attribute)):
-        return not isinstance(node.ctx, ast.Load) and _is_sitemap_dirs_name(node.value)
+        return (
+            not isinstance(node.ctx, ast.Load)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in names
+        )
     if isinstance(node, (ast.Global, ast.Nonlocal)):
-        return _SITEMAP_DIRS_NAME in node.names
+        return any(name in node.names for name in names)
     if isinstance(node, ast.alias):
-        return (node.asname or node.name.partition(".")[0]) == _SITEMAP_DIRS_NAME
+        return (node.asname or node.name.partition(".")[0]) in names
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return node.name == _SITEMAP_DIRS_NAME
+        return node.name in names
     if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
-        return node.name == _SITEMAP_DIRS_NAME
+        return node.name in names
     if isinstance(node, ast.MatchMapping):
-        return node.rest == _SITEMAP_DIRS_NAME
+        return node.rest in names
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        return _is_sitemap_dirs_name(node.func.value) and _is_mutating_method(node.func.attr)
+        return (
+            isinstance(node.func.value, ast.Name)
+            and node.func.value.id in names
+            and _is_mutating_method(node.func.attr)
+        )
     return False
+
+
+def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]]:
+    """Return ``(target, value)`` for each binding that could alias the constant.
+
+    Plain-name assignment targets (including chained ``a = b = value``), annotated
+    assignments, walrus targets, and default arguments of functions and lambdas can
+    each bind another name to the very same list object.
+    """
+    bindings: list[tuple[ast.AST, ast.expr]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            bindings.extend((target, node.value) for target in node.targets)
+        elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+            bindings.append((node.target, node.value))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            args = node.args
+            positional = args.posonlyargs + args.args
+            first_defaulted = len(positional) - len(args.defaults)
+            bindings.extend(zip(positional[first_defaulted:], args.defaults, strict=False))
+            bindings.extend(
+                (arg, default)
+                for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+                if default is not None
+            )
+    return bindings
+
+
+def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[ast.AST]]:
+    """Return the names bound to the constant's list object and their binding targets.
+
+    Contract: an alias shares the list object, so any later rebind or mutation
+    through it changes what the script scans; the binding itself mutates nothing
+    and stays permitted, while the alias then fails closed like the constant.
+    Aliases of aliases are followed to a fixpoint.
+    """
+    known: set[str] = {_SITEMAP_DIRS_NAME}
+    creation_targets: set[ast.AST] = set()
+    bindings = _alias_candidate_bindings(tree)
+    changed = True
+    while changed:
+        changed = False
+        for target, value in bindings:
+            if not (isinstance(value, ast.Name) and value.id in known):
+                continue
+            if isinstance(target, ast.arg):
+                if target.arg not in known:
+                    known.add(target.arg)
+                    changed = True
+            elif isinstance(target, ast.Name):
+                if target.id not in known:
+                    known.add(target.id)
+                    changed = True
+                creation_targets.add(target)
+    return frozenset(known), frozenset(creation_targets)
 
 
 def _top_level_binding(node: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
@@ -194,9 +260,11 @@ def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
 
     The whole tree is walked, so a rebinding nested in ``if``/``try``/a function, a
     subscript or slice store, a tuple, walrus, ``for`` or ``with`` target, a
-    ``global`` assignment, an import alias, ``del``, or a mutating call (``append``,
-    ``__iadd__``, ...) is an error. The one permitted binding is a top-level
-    ``SITEMAP_CONTENT_DIRS = value`` with a bare-name target.
+    ``global`` assignment, an import alias, ``del``, a mutating call (``append``,
+    ``__iadd__``, ...), or a rebind or mutation through any alias of the list is an
+    error. The permitted bindings are the one top-level
+    ``SITEMAP_CONTENT_DIRS = value`` with a bare-name target and the plain-name
+    aliases that merely reference that same object without touching it.
     """
     bindings = [b for b in map(_top_level_binding, tree.body) if b is not None]
     if len(bindings) != 1:
@@ -205,8 +273,10 @@ def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
             f"found {len(bindings)}"
         )
     allowed_target, value = bindings[0]
+    names, alias_targets = _sitemap_dirs_aliases(tree)
+    permitted = {allowed_target, *alias_targets}
     for node in ast.walk(tree):
-        if node is not allowed_target and _rebinds_sitemap_dirs(node):
+        if node not in permitted and _rebinds_sitemap_dirs(node, names):
             line = getattr(node, "lineno", "?")
             raise ValueError(
                 f"{_SITEMAP_DIRS_NAME} must not be rebound, deleted, or mutated "
