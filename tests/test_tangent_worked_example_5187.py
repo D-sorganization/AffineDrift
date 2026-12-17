@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 from scipy.integrate import solve_ivp
 
 from scripts.verify_5187_tangent_worked_example import (
@@ -21,7 +22,7 @@ STATE_ORDER = ["q_shoulder", "q_wrist", "q_club", "qd_shoulder", "qd_wrist", "qd
 COMMIT_SHA = "a" * 40
 
 
-def _rhs(t: float, x: np.ndarray, scale: float = 1.0) -> np.ndarray:
+def _rhs(t: float, x: NDArray[np.float64], scale: float = 1.0) -> NDArray[np.float64]:
     q, qd = x[:3], x[3:]
     # Smoothly coupled 3DOF nonlinear swing surrogate (deterministic float64)
     qdd = np.array(
@@ -35,7 +36,7 @@ def _rhs(t: float, x: np.ndarray, scale: float = 1.0) -> np.ndarray:
     return np.concatenate([qd, qdd])
 
 
-def _jac_rhs(t: float, x: np.ndarray, scale: float = 1.0) -> np.ndarray:
+def _jac_rhs(t: float, x: NDArray[np.float64], scale: float = 1.0) -> NDArray[np.float64]:
     """Exact analytic Jacobian df/dx for the 3DOF swing surrogate."""
     q, qd = x[:3], x[3:]
     A = np.zeros((6, 6), dtype=np.float64)
@@ -67,7 +68,7 @@ def _build_bundle(
     dx0 = np.array([0.4, -0.3, 0.5, 0.2, -0.4, 0.5], dtype=np.float64)
     dx0 /= np.linalg.norm(dx0)
 
-    def aug_rhs(t: float, y: np.ndarray) -> np.ndarray:
+    def aug_rhs(t: float, y: NDArray[np.float64]) -> NDArray[np.float64]:
         x, phi = y[:6], y[6:].reshape(6, 6)
         return np.concatenate([_rhs(t, x, scale), (_jac_rhs(t, x, scale) @ phi).reshape(-1)])
 
@@ -230,4 +231,57 @@ def test_provenance_lock_rejects_bad_commit_and_bool(
 ) -> None:
     paths = _write_suite(tmp_path, mujoco={field: val})
     with pytest.raises(BundleProvenanceError):
+        verify_5187_bundle_suite(paths)
+
+
+def test_numeric_fields_reject_strings_and_ragged_input(tmp_path: Path) -> None:
+    """String-encoded numbers, non-numeric text and ragged arrays are contract errors."""
+    paths = _write_suite(tmp_path)
+    good = json.loads(paths[0].read_text(encoding="utf-8"))
+    bad_values = (
+        ["0.4", "-0.3", "0.5", "0.2", "-0.4", "0.5"],  # string-encoded floats
+        ["x", "y", "z", "w", "v", "u"],  # non-numeric strings
+        [[1.0, 2.0], [3.0]],  # ragged nested sequence
+    )
+    for bad in bad_values:
+        paths[0].write_text(json.dumps(dict(good, delta_x0=bad)), encoding="utf-8")
+        with pytest.raises(BundleProvenanceError):
+            verify_5187_bundle_suite(paths)
+
+
+def test_malformed_nested_containers_raise_contract_error(tmp_path: Path) -> None:
+    """A non-mapping tier, non-list rollouts or non-mapping rollout is a contract error."""
+    paths = _write_suite(tmp_path)
+    good = json.loads(paths[0].read_text(encoding="utf-8"))
+    tier = good["scaling_tiers"][0]
+    bad_tiers = (
+        [7],  # tier is not a mapping
+        [dict(tier, rollouts=5)],  # rollouts is not a sequence
+        [dict(tier, rollouts={"eps": 1e-5})],  # rollout is not a mapping
+    )
+    for bad in bad_tiers:
+        paths[0].write_text(json.dumps(dict(good, scaling_tiers=bad)), encoding="utf-8")
+        with pytest.raises(BundleProvenanceError):
+            verify_5187_bundle_suite(paths)
+
+
+@pytest.mark.parametrize("field", ["rtol", "atol"])
+@pytest.mark.parametrize("bad", [0.0, -1e-9])
+def test_tier_tolerances_must_be_positive(tmp_path: Path, field: str, bad: float) -> None:
+    paths = _write_suite(tmp_path)
+    good = json.loads(paths[0].read_text(encoding="utf-8"))
+    tiers = [dict(t, **{field: bad}) for t in good["scaling_tiers"]]
+    paths[0].write_text(json.dumps(dict(good, scaling_tiers=tiers)), encoding="utf-8")
+    with pytest.raises(ScalingContractError):
+        verify_5187_bundle_suite(paths)
+
+
+def test_each_tier_needs_three_distinct_eps(tmp_path: Path) -> None:
+    """A 2-point tier fits R^2 == 1.0 vacuously, so each tier needs >= 3 distinct eps."""
+    paths = _write_suite(tmp_path)
+    good = json.loads(paths[0].read_text(encoding="utf-8"))
+    tiers = [t for t in good["scaling_tiers"]]
+    tiers[0] = dict(tiers[0], rollouts=tiers[0]["rollouts"][:2])
+    paths[0].write_text(json.dumps(dict(good, scaling_tiers=tiers)), encoding="utf-8")
+    with pytest.raises(ScalingContractError):
         verify_5187_bundle_suite(paths)

@@ -16,9 +16,10 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
+from numpy.typing import NDArray
 
 _ENGINES = ("mujoco", "pinocchio", "drake")
 _SCHEMA = "upstreamdrift.tangent_bundle.v1"
@@ -73,7 +74,7 @@ class SaltationContractError(Verifier5187Error):
 
 @dataclass(frozen=True)
 class SaltationReport:
-    xi_matrix: np.ndarray
+    xi_matrix: NDArray[np.float64]
     jump_rank: int
     transversality_denom: float
     nullspace_max_err: float
@@ -116,23 +117,38 @@ def _key(mapping: Mapping[str, Any], key: str, label: str) -> Any:
     return mapping[key]
 
 
-def _num(value: Any, label: str) -> np.ndarray:
-    """Reject bool/np.bool_/complex/NaN/Inf before any float64 coercion."""
-    for item in np.asarray(value, dtype=object).ravel():
+def _num(value: Any, label: str) -> NDArray[np.float64]:
+    """Reject bool/np.bool_/complex/str/ragged/NaN/Inf before any float64 coercion."""
+    items = np.asarray(value, dtype=object).ravel()
+    for item in items:
         _require(
-            not isinstance(item, (bool, np.bool_, complex)),
+            isinstance(item, (int, float, np.integer, np.floating))
+            and not isinstance(item, (bool, np.bool_)),
             BundleProvenanceError,
             f"{label}: non-real scalar {item!r}",
         )
-    out = np.asarray(value, dtype=np.float64)
+    try:
+        out = np.asarray(value, dtype=np.float64)
+    except (TypeError, ValueError) as err:
+        raise BundleProvenanceError(f"{label}: not a numeric array ({err})") from err
     _require(bool(np.all(np.isfinite(out))), BundleProvenanceError, f"{label}: non-finite value")
     return out
 
 
-def _arr(value: Any, label: str, shape: tuple[int, ...]) -> np.ndarray:
+def _arr(value: Any, label: str, shape: tuple[int, ...]) -> NDArray[np.float64]:
     out = _num(value, label)
     _require(out.shape == shape, BundleProvenanceError, f"{label}: expected {shape}")
     return out
+
+
+def _mapping(value: Any, label: str) -> Mapping[str, Any]:
+    _require(isinstance(value, Mapping), BundleProvenanceError, f"{label}: not an object")
+    return cast(Mapping[str, Any], value)
+
+
+def _sequence(value: Any, label: str) -> Sequence[Any]:
+    _require(isinstance(value, list), BundleProvenanceError, f"{label}: not a list")
+    return cast(Sequence[Any], value)
 
 
 def _scalar(value: Any, label: str) -> float:
@@ -167,6 +183,47 @@ def _provenance(bundle: Mapping[str, Any]) -> None:
     _require(_scalar(bundle["timestep_s"], "timestep_s") > 0.0, BundleProvenanceError, "timestep")
 
 
+def _load_operating_point(value: Any, label: str) -> dict[str, Any]:
+    op = _mapping(value, f"{label}: operating_point")
+    t0 = _scalar(_key(op, "t_window_start_s", label), "t_window_start_s")
+    t_imp = _scalar(_key(op, "t_imp_s", label), "t_imp_s")
+    x0 = _arr(_key(op, "x_window_start", label), "x_window_start", (_DIM,))
+    _require(t_imp > t0, BundleProvenanceError, f"{label}: t_imp_s must exceed window start")
+    return {"t_window_start_s": t0, "t_imp_s": t_imp, "x_window_start": x0}
+
+
+def _load_rollout(value: Any, label: str) -> dict[str, Any]:
+    rollout = _mapping(value, f"{label}: rollout")
+    return {
+        "eps": _scalar(_key(rollout, "eps", label), "eps"),
+        "x_eps": _arr(_key(rollout, "x_eps", label), "x_eps", (_DIM,)),
+        "part4_bound": _scalar(_key(rollout, "part4_bound", label), "part4_bound"),
+    }
+
+
+def _load_tier(value: Any, label: str) -> dict[str, Any]:
+    tier = _mapping(value, f"{label}: scaling tier")
+    rollouts = _sequence(_key(tier, "rollouts", label), f"{label}: rollouts")
+    return {
+        "rtol": _scalar(_key(tier, "rtol", label), "rtol"),
+        "atol": _scalar(_key(tier, "atol", label), "atol"),
+        "x_nom": _arr(_key(tier, "x_nom", label), "x_nom", (_DIM,)),
+        "rollouts": [_load_rollout(r, label) for r in rollouts],
+    }
+
+
+def _load_impact(value: Any, label: str) -> dict[str, Any]:
+    impact = _mapping(value, f"{label}: impact")
+    return {
+        "D_x_R": _arr(_key(impact, "D_x_R", label), "D_x_R", (_DIM, _DIM)),
+        "f_minus": _arr(_key(impact, "f_minus", label), "f_minus", (_DIM,)),
+        "f_plus": _arr(_key(impact, "f_plus", label), "f_plus", (_DIM,)),
+        "n_guard": _arr(_key(impact, "n_guard", label), "n_guard", (_DIM,)),
+        "dt_g": _scalar(_key(impact, "dt_g", label), "dt_g"),
+        "dt_R": _arr(_key(impact, "dt_R", label), "dt_R", (_DIM,)),
+    }
+
+
 def load_engine_bundle(path: Path) -> dict[str, Any]:
     """Parse and validate one pinned UD#13789 bundle; fail closed on any defect."""
     try:
@@ -182,56 +239,26 @@ def load_engine_bundle(path: Path) -> dict[str, Any]:
     _require(set(raw) <= _KEYS, BundleProvenanceError, f"{label}: unknown fields")
     bundle = {key: _key(raw, key, label) for key in _KEYS}
     _provenance(bundle)
-    op = bundle["operating_point"]
-    _require(isinstance(op, dict), BundleProvenanceError, f"{label}: operating_point")
-    t0 = _scalar(_key(op, "t_window_start_s", label), "t_window_start_s")
-    t_imp = _scalar(_key(op, "t_imp_s", label), "t_imp_s")
-    x0 = _arr(_key(op, "x_window_start", label), "x_window_start", (_DIM,))
-    _require(t_imp > t0, BundleProvenanceError, f"{label}: t_imp_s must exceed window start")
-    steps = bundle["step_jacobians"]
-    _require(isinstance(steps, list), BundleProvenanceError, f"{label}: step_jacobians")
-    tiers = bundle["scaling_tiers"]
-    _require(isinstance(tiers, list), BundleProvenanceError, f"{label}: scaling_tiers")
-    impact = bundle["impact"]
-    _require(isinstance(impact, dict), BundleProvenanceError, f"{label}: impact")
+    steps = _sequence(bundle["step_jacobians"], f"{label}: step_jacobians")
+    tiers = _sequence(bundle["scaling_tiers"], f"{label}: scaling_tiers")
     return {
         "upstream_commit": bundle["upstream_commit"],
         "engine_name": bundle["engine_name"],
         "engine_version": bundle["engine_version"],
         "timestep_s": float(bundle["timestep_s"]),
         "state_order": list(bundle["state_order"]),
-        "operating_point": {"t_window_start_s": t0, "t_imp_s": t_imp, "x_window_start": x0},
+        "operating_point": _load_operating_point(bundle["operating_point"], label),
         "step_jacobians": [_arr(f, f"F[{k}]", (_DIM, _DIM)) for k, f in enumerate(steps)],
         "phi_window": _arr(bundle["phi_window"], "phi_window", (_DIM, _DIM)),
         "delta_x0": _arr(bundle["delta_x0"], "delta_x0", (_DIM,)),
-        "scaling_tiers": [
-            {
-                "rtol": _scalar(_key(t, "rtol", label), "rtol"),
-                "atol": _scalar(_key(t, "atol", label), "atol"),
-                "x_nom": _arr(_key(t, "x_nom", label), "x_nom", (_DIM,)),
-                "rollouts": [
-                    {
-                        "eps": _scalar(_key(r, "eps", label), "eps"),
-                        "x_eps": _arr(_key(r, "x_eps", label), "x_eps", (_DIM,)),
-                        "part4_bound": _scalar(_key(r, "part4_bound", label), "part4_bound"),
-                    }
-                    for r in _key(t, "rollouts", label)
-                ],
-            }
-            for t in tiers
-        ],
-        "impact": {
-            "D_x_R": _arr(_key(impact, "D_x_R", label), "D_x_R", (_DIM, _DIM)),
-            "f_minus": _arr(_key(impact, "f_minus", label), "f_minus", (_DIM,)),
-            "f_plus": _arr(_key(impact, "f_plus", label), "f_plus", (_DIM,)),
-            "n_guard": _arr(_key(impact, "n_guard", label), "n_guard", (_DIM,)),
-            "dt_g": _scalar(_key(impact, "dt_g", label), "dt_g"),
-            "dt_R": _arr(_key(impact, "dt_R", label), "dt_R", (_DIM,)),
-        },
+        "scaling_tiers": [_load_tier(t, label) for t in tiers],
+        "impact": _load_impact(bundle["impact"], label),
     }
 
 
-def verify_windowed_stm_and_ftle(bundle: dict[str, Any]) -> tuple[np.ndarray, float, float]:
+def verify_windowed_stm_and_ftle(
+    bundle: dict[str, Any],
+) -> tuple[NDArray[np.float64], float, float]:
     """Compose Phi_win = F_N-1 ... F_0, verify the cocycle and return (Phi, FTLE, err)."""
     steps, dt = bundle["step_jacobians"], float(bundle["timestep_s"])
     n_steps = len(steps)
@@ -251,8 +278,50 @@ def verify_windowed_stm_and_ftle(bundle: dict[str, Any]) -> tuple[np.ndarray, fl
     return phi, ftle, cocycle_err
 
 
+def _tier_slope(
+    tier: Mapping[str, Any], phi_win: NDArray[np.float64], dx0: NDArray[np.float64]
+) -> tuple[float, float]:
+    """Verify one (rtol, atol) tier's O(eps^2) fit; return (slope, R^2)."""
+    _require(
+        tier["rtol"] > 0.0 and tier["atol"] > 0.0,
+        ScalingContractError,
+        "tier tolerances must be positive",
+    )
+    _require(
+        max(tier["rtol"], tier["atol"]) <= _TIER_TOL,
+        ScalingContractError,
+        "tier tolerance too loose",
+    )
+    _require(
+        len({float(r["eps"]) for r in tier["rollouts"]}) >= 3,
+        ScalingContractError,
+        "each tier needs >= 3 distinct eps",
+    )
+    xs, ys = [], []
+    for rollout in tier["rollouts"]:
+        eps = float(rollout["eps"])
+        residual = (rollout["x_eps"] - tier["x_nom"]) - eps * (phi_win @ dx0)
+        norm = float(np.linalg.norm(residual))
+        _require(
+            norm <= float(rollout["part4_bound"]),
+            ScalingContractError,
+            f"Part-4 bound at eps={eps:.1e}: {norm:.3e}",
+        )
+        _require(norm > 0.0, ScalingContractError, f"zero residual at eps={eps:.1e}")
+        xs.append(math.log(eps))
+        ys.append(math.log(norm))
+    x, y = np.asarray(xs), np.asarray(ys)
+    slope, intercept = np.polyfit(x, y, 1)
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    _require(ss_tot > 0.0, ScalingContractError, "constant residuals")
+    r_squared = 1.0 - float(np.sum((y - slope * x - intercept) ** 2)) / ss_tot
+    _require(abs(slope - 2.0) <= 0.2, ScalingContractError, f"slope {slope:.4f} != 2 +/- 0.2")
+    _require(r_squared >= 0.995, ScalingContractError, f"R^2 {r_squared:.5f} < 0.995")
+    return float(slope), r_squared
+
+
 def verify_two_tolerance_eps_scaling(
-    bundle: dict[str, Any], phi_win: np.ndarray
+    bundle: dict[str, Any], phi_win: NDArray[np.float64]
 ) -> tuple[tuple[float, float], ...]:
     """Verify O(eps^2) residual scaling per (rtol, atol) tier; return (slope, R^2) pairs."""
     tiers, dx0 = bundle["scaling_tiers"], bundle["delta_x0"]
@@ -267,35 +336,7 @@ def verify_two_tolerance_eps_scaling(
     _require(
         all(_EPS_LO <= eps <= _EPS_HI for eps in epsilons), ScalingContractError, "eps out of range"
     )
-    slopes: list[tuple[float, float]] = []
-    for tier in tiers:
-        _require(
-            max(tier["rtol"], tier["atol"]) <= _TIER_TOL,
-            ScalingContractError,
-            "tier tolerance too loose",
-        )
-        xs, ys = [], []
-        for rollout in tier["rollouts"]:
-            eps = float(rollout["eps"])
-            residual = (rollout["x_eps"] - tier["x_nom"]) - eps * (phi_win @ dx0)
-            norm = float(np.linalg.norm(residual))
-            _require(
-                norm <= float(rollout["part4_bound"]),
-                ScalingContractError,
-                f"Part-4 bound at eps={eps:.1e}: {norm:.3e}",
-            )
-            _require(norm > 0.0, ScalingContractError, f"zero residual at eps={eps:.1e}")
-            xs.append(math.log(eps))
-            ys.append(math.log(norm))
-        x, y = np.asarray(xs), np.asarray(ys)
-        slope, intercept = np.polyfit(x, y, 1)
-        ss_tot = float(np.sum((y - y.mean()) ** 2))
-        _require(ss_tot > 0.0, ScalingContractError, "constant residuals")
-        r_squared = 1.0 - float(np.sum((y - slope * x - intercept) ** 2)) / ss_tot
-        _require(abs(slope - 2.0) <= 0.2, ScalingContractError, f"slope {slope:.4f} != 2 +/- 0.2")
-        _require(r_squared >= 0.995, ScalingContractError, f"R^2 {r_squared:.5f} < 0.995")
-        slopes.append((float(slope), r_squared))
-    return tuple(slopes)
+    return tuple(_tier_slope(tier, phi_win, dx0) for tier in tiers)
 
 
 def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
@@ -328,7 +369,7 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
 
 
 def compute_cross_engine_disagreement(
-    phis: dict[str, np.ndarray],
+    phis: dict[str, NDArray[np.float64]],
 ) -> dict[tuple[str, str], PairwiseDisagreement]:
     """Pairwise ||F_i - F_j||_F, ||F_i - F_j||_2 and relative Frobenius error."""
     _require(set(phis) == set(_ENGINES), BundleProvenanceError, f"engines {sorted(phis)}")
@@ -385,7 +426,7 @@ def verify_5187_bundle_suite(bundle_paths: Sequence[Path]) -> SuiteVerificationR
     )
     _check_engine_consistency(by_engine)
     engines: dict[str, EngineReport] = {}
-    phis: dict[str, np.ndarray] = {}
+    phis: dict[str, NDArray[np.float64]] = {}
     for name in _ENGINES:
         bundle = by_engine[name]
         phi, ftle, cocycle_err = verify_windowed_stm_and_ftle(bundle)
