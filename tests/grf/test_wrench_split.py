@@ -85,11 +85,11 @@ def test_a_non_positive_total_vertical_force_is_rejected() -> None:
 )
 def test_malformed_wrenches_fail_closed(bad: object) -> None:
     with pytest.raises(GRFContractError):
-        check_wrench_split(bad, LEFT, RIGHT)  # type: ignore[arg-type]
+        check_wrench_split(bad, LEFT, RIGHT)
     with pytest.raises(GRFContractError):
-        check_wrench_split(TOTAL, bad, RIGHT)  # type: ignore[arg-type]
+        check_wrench_split(TOTAL, bad, RIGHT)
     with pytest.raises(GRFContractError):
-        check_wrench_split(TOTAL, LEFT, bad)  # type: ignore[arg-type]
+        check_wrench_split(TOTAL, LEFT, bad)
 
 
 @pytest.mark.parametrize("atol", [-1.0, float("nan"), float("inf"), True, "x", None])
