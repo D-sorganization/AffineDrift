@@ -35,6 +35,14 @@ _EPS_LO, _EPS_HI = 1e-6, 1e-2
 # practical integrator floor is the enforced ceiling.
 _TIER_TOL = 1e-6
 _SALTATION_RTOL = 1e-12
+_MIN_WINDOW_STEPS = 30
+_COCYCLE_TOL = 1e-10
+_SLOPE_TARGET, _SLOPE_BAND, _MIN_R_SQUARED = 2.0, 0.2, 0.995
+_TRANSVERSALITY_FLOOR = 1e-6
+_RANK_REL_TOL = 1e-9
+_ZERO_JUMP_TOL = 1e-12
+_TIMESTEP_MATCH_TOL = 1e-15
+_OPERATING_POINT_TOL = 1e-12
 _KEYS = frozenset(
     {
         "schema_version",
@@ -283,7 +291,7 @@ def verify_windowed_stm_and_ftle(
     """Compose Phi_win = F_N-1 ... F_0, verify the cocycle and return (Phi, FTLE, err)."""
     steps, dt = bundle["step_jacobians"], float(bundle["timestep_s"])
     n_steps = len(steps)
-    _require(n_steps >= 30, BundleProvenanceError, "window needs N >= 30 steps")
+    _require(n_steps >= _MIN_WINDOW_STEPS, BundleProvenanceError, "window needs N >= 30 steps")
     _require(
         abs(n_steps * dt - _WINDOW) <= _TIME_TOL,
         BundleProvenanceError,
@@ -300,7 +308,7 @@ def verify_windowed_stm_and_ftle(
     for step in steps:
         phi = step @ phi
     cocycle_err = float(np.linalg.norm(phi - bundle["phi_window"]))
-    _require(cocycle_err <= 1e-10, BundleProvenanceError, f"cocycle error {cocycle_err:.3e}")
+    _require(cocycle_err <= _COCYCLE_TOL, BundleProvenanceError, f"cocycle error {cocycle_err:.3e}")
     sigma_max = float(np.linalg.svd(phi, compute_uv=False)[0])
     _require(math.isfinite(sigma_max) and sigma_max > 0.0, BundleProvenanceError, "singular Phi")
     ftle = math.log(sigma_max) / _WINDOW
@@ -348,8 +356,12 @@ def _tier_slope(
     ss_tot = float(np.sum((y - y.mean()) ** 2))
     _require(ss_tot > 0.0, ScalingContractError, "constant residuals")
     r_squared = 1.0 - float(np.sum((y - slope * x - intercept) ** 2)) / ss_tot
-    _require(abs(slope - 2.0) <= 0.2, ScalingContractError, f"slope {slope:.4f} != 2 +/- 0.2")
-    _require(r_squared >= 0.995, ScalingContractError, f"R^2 {r_squared:.5f} < 0.995")
+    _require(
+        abs(slope - _SLOPE_TARGET) <= _SLOPE_BAND,
+        ScalingContractError,
+        f"slope {slope:.4f} != 2 +/- 0.2",
+    )
+    _require(r_squared >= _MIN_R_SQUARED, ScalingContractError, f"R^2 {r_squared:.5f} < 0.995")
     return float(slope), r_squared
 
 
@@ -383,7 +395,7 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
     denom = float(dt_g + n_guard @ f_minus)
     _require(math.isfinite(denom), SaltationContractError, "non-finite transversality denom")
     _require(
-        abs(denom) >= 1e-6,
+        abs(denom) >= _TRANSVERSALITY_FLOOR,
         SaltationContractError,
         f"grazing impact: |d_t g + n^T f-| = {abs(denom):.3e}",
     )
@@ -396,9 +408,9 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
         "non-finite saltation jump or Xi (input products overflow float64)",
     )
     singular = np.linalg.svd(xi - d_x_r, compute_uv=False)
-    rank = int(np.sum(singular > 1e-9 * singular[0])) if singular[0] > 0.0 else 0
+    rank = int(np.sum(singular > _RANK_REL_TOL * singular[0])) if singular[0] > 0.0 else 0
     _require(rank <= 1, SaltationContractError, f"rank(Xi - D_x R) = {rank} > 1")
-    expected = 1 if float(np.linalg.norm(jump)) > 1e-12 else 0
+    expected = 1 if float(np.linalg.norm(jump)) > _ZERO_JUMP_TOL else 0
     _require(rank == expected, SaltationContractError, f"rank {rank} but jump implies {expected}")
     basis = np.linalg.svd(n_guard.reshape(1, -1))[2][1:].T  # SVD nullspace basis of n^T
     nullspace_err = float(np.linalg.norm(xi @ basis - d_x_r @ basis, 2))
@@ -415,6 +427,20 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
     return SaltationReport(xi, rank, denom, nullspace_err)
 
 
+def _scaled_norms(matrix: NDArray[np.float64]) -> tuple[float, float]:
+    """(Frobenius, spectral) norms of a finite matrix, scaled so squaring cannot overflow.
+
+    ``np.linalg.norm`` sums the squared entries, which overflows float64 once the entries pass
+    about 1e154 even though the norm itself is representable. Dividing by the largest magnitude
+    first keeps every intermediate in range; a power-of-two peak divides exactly.
+    """
+    peak = float(np.max(np.abs(matrix)))
+    if peak == 0.0:
+        return 0.0, 0.0
+    unit = matrix / peak
+    return peak * float(np.linalg.norm(unit)), peak * float(np.linalg.norm(unit, 2))
+
+
 def compute_cross_engine_disagreement(
     phis: dict[str, NDArray[np.float64]],
 ) -> dict[tuple[str, str], PairwiseDisagreement]:
@@ -424,12 +450,22 @@ def compute_cross_engine_disagreement(
     for index, first in enumerate(_ENGINES):
         for second in _ENGINES[index + 1 :]:
             diff = phis[first] - phis[second]
-            fro = float(np.linalg.norm(diff))
-            denom = max(float(np.linalg.norm(phis[first])), float(np.linalg.norm(phis[second])))
-            _require(denom > 0.0, BundleProvenanceError, "zero-norm engine Jacobian")
-            out[(first, second)] = PairwiseDisagreement(
-                fro, float(np.linalg.norm(diff, 2)), fro / denom
+            _require(
+                bool(np.all(np.isfinite(diff))),
+                BundleProvenanceError,
+                f"{first}-{second}: non-finite Phi difference (beyond float64)",
             )
+            fro, spectral = _scaled_norms(diff)
+            denom = max(_scaled_norms(phis[first])[0], _scaled_norms(phis[second])[0])
+            _require(denom > 0.0, BundleProvenanceError, "zero-norm engine Jacobian")
+            rel = fro / denom
+            for label, value in (("frobenius", fro), ("spectral", spectral), ("relative", rel)):
+                _require(
+                    math.isfinite(value),
+                    BundleProvenanceError,
+                    f"{first}-{second}: non-finite {label} disagreement (beyond float64)",
+                )
+            out[(first, second)] = PairwiseDisagreement(fro, spectral, rel)
     return out
 
 
@@ -443,7 +479,7 @@ def _check_engine_consistency(by_engine: dict[str, dict[str, Any]]) -> None:
             f"{name}: upstream_commit differs",
         )
         _require(
-            abs(bundle["timestep_s"] - reference["timestep_s"]) <= 1e-15,
+            abs(bundle["timestep_s"] - reference["timestep_s"]) <= _TIMESTEP_MATCH_TOL,
             TimestepMismatchError,
             f"{name}: timestep_s {bundle['timestep_s']!r} != {reference['timestep_s']!r}",
         )
@@ -457,7 +493,11 @@ def _check_engine_consistency(by_engine: dict[str, dict[str, Any]]) -> None:
                 np.asarray(bundle["operating_point"][key])
                 - np.asarray(reference["operating_point"][key])
             )
-            _require(float(delta) <= 1e-12, BundleProvenanceError, f"{name}: operating point {key}")
+            _require(
+                float(delta) <= _OPERATING_POINT_TOL,
+                BundleProvenanceError,
+                f"{name}: operating point {key}",
+            )
 
 
 def verify_5187_bundle_suite(bundle_paths: Sequence[Path]) -> SuiteVerificationReport:

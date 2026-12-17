@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, cast
 
@@ -414,4 +415,46 @@ def test_provenance_locks_reject_a_trailing_newline(
         bundle[field] = bundle[field] + suffix
         path.write_text(json.dumps(bundle), encoding="utf-8")
     with pytest.raises(BundleProvenanceError, match=field):
+        verify_5187_bundle_suite(paths)
+
+
+def _giant_phi_suite(tmp_path: Path, exponent: int, offsets: tuple[int, int, int]) -> list[Path]:
+    """Rewrite each bundle as Phi = sign * 2**(exponent + offset) * I, keeping its tiers valid.
+
+    Every factor is a power of two, so the composed product equals ``phi_window`` bit for bit and
+    the cocycle residual stays zero. ``delta_x0`` carries the reciprocal factor, which leaves
+    ``Phi_win @ delta_x0`` (the only place the verifier consumes it) unchanged.
+    """
+    paths = _write_suite(tmp_path)
+    for index, path in enumerate(paths):
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+        phi = np.asarray(bundle["phi_window"], dtype=np.float64)
+        travel = phi @ np.asarray(bundle["delta_x0"], dtype=np.float64)
+        power = exponent + offsets[index]
+        sign = -1.0 if index == 1 else 1.0
+        steps = len(bundle["step_jacobians"])
+        base, extra = divmod(power, steps)
+        factors = [2.0 ** (base + 1)] * extra + [2.0**base] * (steps - extra)
+        factors[0] *= sign
+        bundle["step_jacobians"] = [(f * np.eye(6)).tolist() for f in factors]
+        bundle["phi_window"] = (sign * 2.0**power * np.eye(6)).tolist()
+        bundle["delta_x0"] = ((sign * travel) / 2.0**power).tolist()
+        path.write_text(json.dumps(bundle, sort_keys=True), encoding="utf-8")
+    return paths
+
+
+def test_cross_engine_disagreement_of_huge_finite_phi_stays_finite(tmp_path: Path) -> None:
+    """||Phi_i - Phi_j||_F squares its entries, so a huge Phi must not report inf or NaN."""
+    paths = _giant_phi_suite(tmp_path, 600, (0, 1, 2))
+    report = verify_5187_bundle_suite(paths)
+    for metrics in report.pairwise_disagreement.values():
+        assert math.isfinite(metrics.frobenius_norm) and metrics.frobenius_norm > 0.0
+        assert math.isfinite(metrics.spectral_norm) and metrics.spectral_norm > 0.0
+        assert math.isfinite(metrics.rel_frobenius_norm) and metrics.rel_frobenius_norm > 0.0
+
+
+def test_disagreement_beyond_float64_fails_closed(tmp_path: Path) -> None:
+    """A difference that cannot be represented is a contract error, not a raw ValueError."""
+    paths = _giant_phi_suite(tmp_path, 1023, (0, 0, -1))
+    with pytest.raises(BundleProvenanceError, match="finite"):
         verify_5187_bundle_suite(paths)
