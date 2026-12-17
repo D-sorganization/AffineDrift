@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -71,10 +72,78 @@ def test_draft_including_patterns_would_publish_the_page(pattern: str) -> None:
     assert render_includes([pattern], PAGE_REL) is True
 
 
-@pytest.mark.parametrize("pattern", ["*.md", "articles/**/*.qmd", "research/*.md"])
+@pytest.mark.parametrize("pattern", ["/*.md", "articles/**/*.qmd", "research/*.md", "articles"])
 def test_non_matching_patterns_do_not_select_the_page(pattern: str) -> None:
-    """``*`` stays inside one directory, so root-level and sibling globs do not reach the page."""
+    """A root-anchored ``/`` glob, a sibling glob and a literal other path miss the page."""
     assert quarto_glob_matches(pattern, PAGE_REL) is False
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["*.md", "slack-management-*.md", "slack-management-linked-systems.md", ".", "./", "/"],
+)
+def test_auto_mode_globs_and_root_includes_select_the_page(pattern: str) -> None:
+    """Quarto auto mode prefixes a non-``/`` glob with ``**/``; ``.``/``/`` render everything.
+
+    A literal name without glob characters stays root-anchored, so only the glob forms and
+    the root include reach the nested research page.
+    """
+    expected = pattern != "slack-management-linked-systems.md"
+    assert render_includes([pattern], PAGE_REL) is expected
+
+
+def test_a_bare_name_exclude_removes_the_article_anywhere() -> None:
+    """Quarto always smart-globs excludes, so a bare file name removes it in any directory."""
+    patterns = ["**/*.qmd", "!slack-management-linked-systems.qmd"]
+    assert render_includes(patterns, ARTICLE_REL) is False
+    anchored = ["**/*.qmd", "!/slack-management-linked-systems.qmd"]
+    assert render_includes(anchored, ARTICLE_REL) is True
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "research/@(slack-management)/**",
+        "research/+(slack-management)/**",
+        "research/{slack-management}/**",
+        "research/slack-managemen[t]/**",
+        "research/slack\\-management/**",
+        "research//slack-management/**",
+        "",
+    ],
+)
+def test_unsupported_glob_syntax_fails_closed(pattern: str) -> None:
+    """Brace, bracket, extglob, escape and doubled-separator globs raise instead of missing."""
+    with pytest.raises(ValueError, match="glob"):
+        render_includes([pattern], PAGE_REL)
+    with pytest.raises(ValueError, match="glob"):
+        render_includes(["**", f"!{pattern}"], PAGE_REL)
+
+
+@pytest.mark.parametrize("patterns", ["*.md", [1], [None], ("*.md",), None])
+def test_render_includes_rejects_non_list_patterns(patterns: Any) -> None:
+    """A str would iterate its characters; non-str entries have no glob meaning."""
+    with pytest.raises(TypeError, match="patterns"):
+        render_includes(patterns, PAGE_REL)
+
+
+@pytest.mark.parametrize("rel_path", [None, 1, PAGE, b"research/x.md", ""])
+def test_rel_path_must_be_a_non_empty_str(rel_path: Any) -> None:
+    """``rel_path`` is a POSIX relative path string; anything else is a TypeError or ValueError."""
+    with pytest.raises((TypeError, ValueError), match="rel_path"):
+        render_includes(["**"], rel_path)
+    with pytest.raises((TypeError, ValueError), match="rel_path"):
+        quarto_glob_matches("**", rel_path)
+
+
+def test_config_readers_require_a_path() -> None:
+    """A str path is a TypeError, not an AttributeError from ``.is_file``."""
+    config: Any = str(QUARTO_YML)
+    script: Any = str(SITEMAP_SCRIPT)
+    with pytest.raises(TypeError, match="quarto_yml"):
+        render_patterns(config)
+    with pytest.raises(TypeError, match="sitemap_script"):
+        sitemap_content_dirs(script)
 
 
 def test_negation_removes_an_included_article() -> None:
