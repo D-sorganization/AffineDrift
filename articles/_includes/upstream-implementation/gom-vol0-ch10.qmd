@@ -6,5 +6,7 @@ AffineDrift's `forward_dynamics` teaching implementation follows the articulated
 - **Articulated Body Algorithm:** [`aba.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/aba.py) — joint acceleration solve given applied torques and bias forces.
 - **Spatial operators:** [`spatial_vectors.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/spatial_algebra/spatial_vectors.py) — fast motion/force cross products used inside the recursion.
 
+**6-D ordering:** this chapter uses angular-first motion $\mathcal V_i=(\omega_i,v_{O_i})$ and moment-first force $\mathcal F_i=(n_{O_i},F_i)$ (its planar example lists $(\omega_z,v_x,v_y)$); UpstreamDrift's `spatial_vectors.py` and the `aba.py` recursion use the same angular-first, moment-first layout.
+
 **Convention note:** bias-force accumulation uses `NEG_DEFAULT_GRAVITY` in this package so passive gravity enters with the same sign convention as the RNEA chapter's prepared-tree examples.
 :::

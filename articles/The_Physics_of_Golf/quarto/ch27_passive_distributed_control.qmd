@@ -232,6 +232,12 @@ An augmented closed-loop drift can be a useful comparison, but it is a different
 
 ZTCF denotes a counterfactual construction, not a fraction of the swing. If comparing trajectories, define an observable, time horizon, units, alignment and error statistic. A smaller trajectory error after adding fitted impedance does not uniquely identify the true mechanism or a percentage of motion caused by passive forces. It may also reflect additional fitting flexibility; evaluate prediction on held-out perturbations.
 
+::: {.callout-note appearance="simple"}
+## In UpstreamDrift
+
+UpstreamDrift writes the dynamics as $M(q)\ddot q+h(q,v)=\tau$, with the bias load $h$ (velocity products, gravity and any passive loads the provider reports) on the left. In [`ztcf_zvcf.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/simulation_backends/ztcf_zvcf.py), `ztcf_acceleration` returns the drift $M^{-1}(q)\bigl(-h(q,v)\bigr)$ and `drift_and_control_split` returns that drift together with the control part $M^{-1}(q)\tau$; the two sum to the full acceleration at the same state. The engine-agnostic [`ztcf.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/biomechanics/ztcf.py) entry point `compute_ztcf_accelerations` solves $M\ddot q=\tau_{\mathrm{passive}}-C(q,v)v-G(q)$ with the drive torque set to zero, so passive impedance enters with a plus sign, as $\tau_{\mathrm{imp}}$ does above. Every one of these is evaluated pointwise at a measured state; it is not a forward-integrated rollout, so it gives the instantaneous drift field, not the integrated forward counterfactual this section defines. Paths and the pinned commit are listed under [Where This Lives in UpstreamDrift](#sec-upstream-implementation-pog-ch27).
+:::
+
 ## Muscle Tone and Distributed Feedback {#muscle-tone-and-spinal-feedback}
 []{#sec-muscle_tone}
 
