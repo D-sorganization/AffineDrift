@@ -33,7 +33,7 @@ $$
 M(q)\ddot q=Q_u+Q_v+Q_g+Q_p+Q_e+Q_r.
 $$ {#eq-iaa_eom}
 
-Here $Q_u$ denotes applied control, $Q_v$ the velocity-dependent inertial terms, $Q_g$ gravity, $Q_p$ passive constitutive forces, $Q_e$ specified external loads, and $Q_r$ residual forces used to reconcile model and data. These categories must not overlap. If a conventional equation uses $M\ddot q+C(q,v)v+g(q)=Bu+Q_e$, then our convention has $Q_v=-Cv$, $Q_g=-g$, and $Q_u=Bu$.
+Here $Q_u$ denotes applied control, $Q_v$ the velocity-dependent inertial terms, $Q_g$ gravity, $Q_p$ passive constitutive forces, $Q_e$ specified external loads, and $Q_r$ residual forces used to reconcile model and data. These categories must not overlap. If a conventional equation uses $M\ddot q+C(q,v)v+g(q)=Bu+Q_e$, then our convention has $Q_v=-Cv$, $Q_g=-g(q)$, and $Q_u=Bu$.
 
 For a regular independent-coordinate model, $M$ is symmetric positive definite. Solving the coupled system gives
 
@@ -76,6 +76,8 @@ $$
 $$
 
 These formulas assume positive-definite $M$ and full row rank of $J_c$. Redundant constraints require a consistent rank treatment, not an unexplained inverse of a singular matrix. Quaternion coordinates also require their proper velocity map; the simplifying convention $v=\dot q$ is not universal.
+
+**In UpstreamDrift:** [`constrained_dynamics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/43911da1b429287407d11d2c0d947e9c856e169c/src/shared/python/loop_nullspace/constrained_dynamics.py) computes this operator. `kkt_projector` returns $\mathcal H_M$ and `constrained_acceleration` returns $(\ddot q,\lambda)$, with reactions $+J_c^{\mathsf T}\lambda$ and $b=-\dot J_cv$; see the "Where This Lives in UpstreamDrift" note at the end of this chapter.
 
 The force-to-acceleration map is **affine**, because $a_c$ need not vanish. The correct partition is $\ddot q=\sum_k \mathcal H_MQ_k+a_c$: count the baseline once. Each source increment satisfies $J_c(\mathcal H_MQ_k)=0$, whereas $J_ca_c=b$. Solving a full constrained problem for every isolated force and summing those solutions would count the curvature baseline repeatedly. Although $\mathcal H_M$ is symmetric positive semidefinite, it is not generally an idempotent Euclidean projection; it has inverse-inertia units.
 
@@ -236,14 +238,14 @@ IAA has also been applied to stiff-legged gait [@RileyKerrigan1999]. A decomposi
 ## A Worked Golf-Model Investigation {#sec-golf_implications}
 
 ### A Fully Specified Two-Link Calculation
-Use the uniform rods defined above, with gravity $g=9.81$ m/s$^2$, no damping, no other external loads and no additional constraints. This is a toy arm--club analogue, not anthropometry. Angles remain *relative joint coordinates*; do not substitute formulas for two absolute rod angles. The right-hand-side terms are
+Use the uniform rods defined above, with gravity $g_0=9.81$ m/s$^2$, no damping, no other external loads and no additional constraints. This is a toy arm--club analogue, not anthropometry. Angles remain *relative joint coordinates*; do not substitute formulas for two absolute rod angles. The right-hand-side terms are
 
 $$
 \begin{aligned}
  Q_v&=\begin{bmatrix}
  \tfrac12\sin q_2(2v_1v_2+v_2^2)\\-\tfrac12\sin q_2v_1^2
  \end{bmatrix},\\
- Q_g&=-g\begin{bmatrix}
+ Q_g&=-g_0\begin{bmatrix}
  \tfrac32\sin q_1+\tfrac12\sin(q_1+q_2)\\
  \tfrac12\sin(q_1+q_2)
  \end{bmatrix}.

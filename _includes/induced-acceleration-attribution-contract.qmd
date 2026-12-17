@@ -25,6 +25,13 @@ cross-engine comparison must report an unavailable state as unsupported or
 unqualified; agreement on one output, or silence about an unsupported state,
 does not establish solver parity.
 
+**In UpstreamDrift:** the constrained induced-acceleration operator for a fixed
+closure or contact mode is `kkt_projector` in
+[`constrained_dynamics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/43911da1b429287407d11d2c0d947e9c856e169c/src/shared/python/loop_nullspace/constrained_dynamics.py),
+and `constrained_acceleration` returns the closure-consistent acceleration and
+reaction. Record that entry point and its pinned revision under
+**Computation**.
+
 ## Counterexamples to Unique Attribution
 
 - **Coordinate representation:** under a constant change of generalized

@@ -25,7 +25,7 @@ First consider independent generalized coordinates \(q\), with generalized veloc
  M(q)\ddot q=Q_u+Q_v+Q_g+Q_p+Q_e+Q_r.
  \label{eq:iaa_eom}
 \end{equation}
-Here \(Q_u\) denotes applied control, \(Q_v\) the velocity-dependent inertial terms, \(Q_g\) gravity, \(Q_p\) passive constitutive forces, \(Q_e\) specified external loads, and \(Q_r\) residual forces used to reconcile model and data. These categories must not overlap. If a conventional equation uses \(M\ddot q+C(q,v)v+g(q)=Bu+Q_e\), then our convention has \(Q_v=-Cv\), \(Q_g=-g\), and \(Q_u=Bu\).
+Here \(Q_u\) denotes applied control, \(Q_v\) the velocity-dependent inertial terms, \(Q_g\) gravity, \(Q_p\) passive constitutive forces, \(Q_e\) specified external loads, and \(Q_r\) residual forces used to reconcile model and data. These categories must not overlap. If a conventional equation uses \(M\ddot q+C(q,v)v+g(q)=Bu+Q_e\), then our convention has \(Q_v=-Cv\), \(Q_g=-g(q)\), and \(Q_u=Bu\).
 
 For a regular independent-coordinate model, \(M\) is symmetric positive definite. Solving the coupled system gives
 \begin{equation}
@@ -189,13 +189,13 @@ IAA has also been applied to stiff-legged gait \citep{RileyKerrigan1999}. A deco
 \label{sec:golf_implications}
 
 \subsection{A Fully Specified Two-Link Calculation}
-Use the uniform rods defined above, with gravity \(g=9.81\) m/s\(^2\), no damping, no other external loads and no additional constraints. This is a toy arm--club analogue, not anthropometry. Angles remain \emph{relative joint coordinates}; do not substitute formulas for two absolute rod angles. The right-hand-side terms are
+Use the uniform rods defined above, with gravity \(g_0=9.81\) m/s\(^2\), no damping, no other external loads and no additional constraints. This is a toy arm--club analogue, not anthropometry. Angles remain \emph{relative joint coordinates}; do not substitute formulas for two absolute rod angles. The right-hand-side terms are
 \[
  \begin{aligned}
  Q_v&=\begin{bmatrix}
  \tfrac12\sin q_2(2v_1v_2+v_2^2)\\-\tfrac12\sin q_2v_1^2
  \end{bmatrix},\\
- Q_g&=-g\begin{bmatrix}
+ Q_g&=-g_0\begin{bmatrix}
  \tfrac32\sin q_1+\tfrac12\sin(q_1+q_2)\\
  \tfrac12\sin(q_1+q_2)
  \end{bmatrix}.
