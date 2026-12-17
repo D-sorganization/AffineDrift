@@ -52,17 +52,20 @@ class StmContractionBoundReport:
 
 
 def _require(condition: bool, message: str) -> None:
+    """Raise the fail-closed contract error unless ``condition`` holds."""
     if not condition:
         raise LieContractionContractError(message)
 
 
 def _freeze(arr: FloatArray) -> FloatArray:
+    """Return a private read-only float64 copy of ``arr``."""
     out = np.array(arr, dtype=np.float64, copy=True)
     out.flags.writeable = False
     return out
 
 
 def _scalar_f64(value: Any, name: str, *, strictly_pos: bool = False) -> float:
+    """Validate ``value`` as a finite real scalar and return it as ``float``."""
     _require(
         not isinstance(value, (bool, np.bool_, complex, np.complexfloating))
         and isinstance(value, (int, float, np.integer, np.floating)),
@@ -75,6 +78,7 @@ def _scalar_f64(value: Any, name: str, *, strictly_pos: bool = False) -> float:
 
 
 def _arr_f64(value: Any, name: str, shape: tuple[int, ...] | None) -> FloatArray:
+    """Validate ``value`` as a finite real array with optional required ``shape``."""
     try:
         raw = np.asarray(value)
     except (TypeError, ValueError) as exc:
@@ -95,15 +99,18 @@ def _arr_f64(value: Any, name: str, shape: tuple[int, ...] | None) -> FloatArray
 
 
 def _hat3(v: FloatArray) -> FloatArray:
+    """Return the skew-symmetric matrix of the 3-vector ``v``."""
     x, y, z = float(v[0]), float(v[1]), float(v[2])
     return np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]], dtype=np.float64)
 
 
 def _vee3(m: FloatArray) -> FloatArray:
+    """Return the 3-vector whose skew-symmetric matrix is the antisymmetric part of ``m``."""
     return np.array([m[2, 1], m[0, 2], m[1, 0]], dtype=np.float64)
 
 
 def _validate_so3(r_mat: FloatArray, name: str) -> float:
+    """Validate that ``r_mat`` is a proper rotation and return its orthogonality error."""
     ortho_err = float(np.linalg.norm(r_mat.T @ r_mat - np.eye(3), ord="fro"))
     _require(ortho_err < _ORTHO_TOL, f"{name} not orthonormal: {ortho_err}")
     _require(abs(float(np.linalg.det(r_mat)) - 1.0) < _ORTHO_TOL, f"{name} det != +1")
@@ -111,6 +118,7 @@ def _validate_so3(r_mat: FloatArray, name: str) -> float:
 
 
 def _validate_se3(x_mat: Any, name: str) -> FloatArray:
+    """Validate that ``x_mat`` is a homogeneous SE(3) transform and return it."""
     mat = _arr_f64(x_mat, name, (4, 4))
     _validate_so3(mat[:3, :3], f"{name}[:3,:3]")
     _require(
@@ -121,6 +129,7 @@ def _validate_se3(x_mat: Any, name: str) -> FloatArray:
 
 
 def _exp_so3(phi: FloatArray) -> FloatArray:
+    """Return the SO(3) exponential of the rotation vector ``phi``."""
     theta, skew = float(np.linalg.norm(phi)), _hat3(phi)
     if theta < _SMALL_RAD:
         t2 = theta * theta
@@ -131,6 +140,7 @@ def _exp_so3(phi: FloatArray) -> FloatArray:
 
 
 def _log_so3(r_mat: FloatArray) -> FloatArray:
+    """Return the SO(3) logarithm of the rotation ``r_mat`` as a rotation vector."""
     theta = math.acos(max(-1.0, min(1.0, 0.5 * (float(np.trace(r_mat)) - 1.0))))
     if theta < _SMALL_RAD:
         t2 = theta * theta
@@ -206,6 +216,7 @@ def log_se3(x_mat: Any) -> FloatArray:
 
 
 def _se3_q_left(phi: FloatArray, rho: FloatArray) -> FloatArray:
+    """Return the SE(3) left-trivialized second-order coupling block Q(phi, rho)."""
     theta, sp, sr = float(np.linalg.norm(phi)), _hat3(phi), _hat3(rho)
     sp2 = sp @ sp
     t1 = sp @ sr + sr @ sp + sp @ sr @ sp
@@ -246,6 +257,7 @@ def se3_retraction_step_jacobians(x_k: Any, xi_k: Any, *, dt_s: float) -> StepJa
 
 
 def _validate_spd_seq(m_arr: FloatArray) -> tuple[float, float]:
+    """Validate an SPD metric sequence and return its extreme eigenvalues."""
     alpha_min, alpha_max = math.inf, 0.0
     for k in range(m_arr.shape[0]):
         mk = m_arr[k]
