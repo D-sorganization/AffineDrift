@@ -129,7 +129,7 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
     """Return True when the render list selects ``rel_path`` and no ``!`` pattern removes it."""
     if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
         raise TypeError(
-            f"patterns must be a list of str, got {type(patterns).__name__}" f" ({patterns!r})"
+            f"patterns must be a list of str, got {type(patterns).__name__} ({patterns!r})"
         )
     includes = [p for p in patterns if not p.startswith("!")]
     excludes = [p[1:] for p in patterns if p.startswith("!")]
@@ -143,42 +143,76 @@ def _is_sitemap_dirs_name(node: ast.expr) -> bool:
     return isinstance(node, ast.Name) and node.id == _SITEMAP_DIRS_NAME
 
 
-def _reject_sitemap_dirs_mutations(tree: ast.Module) -> None:
-    """Raise when ``SITEMAP_CONTENT_DIRS`` is rebound or mutated after its binding."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AugAssign) and _is_sitemap_dirs_name(node.target):
-            raise ValueError(
-                f"{_SITEMAP_DIRS_NAME} must not be rebound with an augmented assignment"
-            )
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and _is_sitemap_dirs_name(node.func.value)
-            and node.func.attr in _MUTATING_LIST_METHODS
-        ):
-            raise ValueError(f"{_SITEMAP_DIRS_NAME} must not be mutated with .{node.func.attr}()")
+def _is_mutating_method(attr: str) -> bool:
+    """Return True for list-mutating method names, including any dunder such as ``__iadd__``."""
+    return attr in _MUTATING_LIST_METHODS or (attr.startswith("__") and attr.endswith("__"))
+
+
+def _rebinds_sitemap_dirs(node: ast.AST) -> bool:
+    """Return True when ``node`` binds, deletes, or mutates ``SITEMAP_CONTENT_DIRS``.
+
+    Covers every way Python can bind a name: ``Store``/``Del`` names (assignment,
+    tuple, walrus, ``for``, ``with``, comprehension targets, ``del``), subscript and
+    attribute stores, ``global``/``nonlocal``, import aliases, ``def``/``class``
+    names, ``except ... as`` and ``match`` captures, plus mutating method calls.
+    """
+    if isinstance(node, ast.Name):
+        return node.id == _SITEMAP_DIRS_NAME and not isinstance(node.ctx, ast.Load)
+    if isinstance(node, (ast.Subscript, ast.Attribute)):
+        return not isinstance(node.ctx, ast.Load) and _is_sitemap_dirs_name(node.value)
+    if isinstance(node, (ast.Global, ast.Nonlocal)):
+        return _SITEMAP_DIRS_NAME in node.names
+    if isinstance(node, ast.alias):
+        return (node.asname or node.name.partition(".")[0]) == _SITEMAP_DIRS_NAME
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return node.name == _SITEMAP_DIRS_NAME
+    if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return node.name == _SITEMAP_DIRS_NAME
+    if isinstance(node, ast.MatchMapping):
+        return node.rest == _SITEMAP_DIRS_NAME
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        return _is_sitemap_dirs_name(node.func.value) and _is_mutating_method(node.func.attr)
+    return False
+
+
+def _top_level_binding(node: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
+    """Return ``(target, value)`` for a plain top-level ``SITEMAP_CONTENT_DIRS = value``."""
+    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+        target: ast.expr = node.targets[0]
+        value: ast.expr | None = node.value
+    elif isinstance(node, ast.AnnAssign):
+        target, value = node.target, node.value
+    else:
+        return None
+    if value is not None and isinstance(target, ast.Name) and _is_sitemap_dirs_name(target):
+        return target, value
+    return None
 
 
 def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
-    """Return the value of the only module-level ``SITEMAP_CONTENT_DIRS`` binding."""
-    bindings: list[ast.expr] = []
-    for node in tree.body:
-        targets: list[ast.expr]
-        value: ast.expr
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets, value = [node.target], node.value
-        else:
-            continue
-        if any(_is_sitemap_dirs_name(target) for target in targets):
-            bindings.append(value)
+    """Return the value of the single binding of ``SITEMAP_CONTENT_DIRS``.
+
+    The whole tree is walked, so a rebinding nested in ``if``/``try``/a function, a
+    subscript or slice store, a tuple, walrus, ``for`` or ``with`` target, a
+    ``global`` assignment, an import alias, ``del``, or a mutating call (``append``,
+    ``__iadd__``, ...) is an error. The one permitted binding is a top-level
+    ``SITEMAP_CONTENT_DIRS = value`` with a bare-name target.
+    """
+    bindings = [b for b in map(_top_level_binding, tree.body) if b is not None]
     if len(bindings) != 1:
         raise ValueError(
-            f"generate_sitemap.py must bind {_SITEMAP_DIRS_NAME} exactly once, "
+            f"generate_sitemap.py must bind {_SITEMAP_DIRS_NAME} exactly once at top level, "
             f"found {len(bindings)}"
         )
-    return bindings[0]
+    allowed_target, value = bindings[0]
+    for node in ast.walk(tree):
+        if node is not allowed_target and _rebinds_sitemap_dirs(node):
+            line = getattr(node, "lineno", "?")
+            raise ValueError(
+                f"{_SITEMAP_DIRS_NAME} must not be rebound, deleted, or mutated "
+                f"(generate_sitemap.py line {line})"
+            )
+    return value
 
 
 def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
@@ -196,7 +230,6 @@ def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
     except SyntaxError as exc:
         raise ValueError(f"generate_sitemap.py is not valid Python: {exc}") from exc
 
-    _reject_sitemap_dirs_mutations(tree)
     dirs = ast.literal_eval(_sitemap_dirs_binding_value(tree))
     if isinstance(dirs, (list, tuple)) and all(isinstance(d, str) for d in dirs):
         return list(dirs)

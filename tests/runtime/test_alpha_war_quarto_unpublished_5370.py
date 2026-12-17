@@ -400,6 +400,80 @@ def test_sitemap_constant_rebound_or_mutated_is_an_error(tmp_path: Path, sitemap
         extract_sitemap_content_dirs(script)
 
 
+_BASE_SITEMAP = 'SITEMAP_CONTENT_DIRS = ["pages"]\n'
+
+
+@pytest.mark.parametrize(
+    "rebinding",
+    [
+        pytest.param('if True:\n    SITEMAP_CONTENT_DIRS = ["research"]\n', id="nested-if"),
+        pytest.param(
+            'try:\n    SITEMAP_CONTENT_DIRS = ["research"]\nexcept OSError:\n    pass\n',
+            id="nested-try",
+        ),
+        pytest.param('SITEMAP_CONTENT_DIRS[0] = "research"\n', id="subscript-store"),
+        pytest.param('SITEMAP_CONTENT_DIRS[:] = ["research"]\n', id="slice-store"),
+        pytest.param('SITEMAP_CONTENT_DIRS, other = ["research"], 1\n', id="tuple-target"),
+        pytest.param('(SITEMAP_CONTENT_DIRS := ["research"])\n', id="walrus"),
+        pytest.param('for SITEMAP_CONTENT_DIRS in [["research"]]:\n    pass\n', id="for-target"),
+        pytest.param('with open("x") as SITEMAP_CONTENT_DIRS:\n    pass\n', id="with-target"),
+        pytest.param(
+            "def reset():\n    global SITEMAP_CONTENT_DIRS\n"
+            '    SITEMAP_CONTENT_DIRS = ["research"]\n\n\nreset()\n',
+            id="global-in-function",
+        ),
+        pytest.param("from os import sep as SITEMAP_CONTENT_DIRS\n", id="import-alias"),
+        pytest.param('SITEMAP_CONTENT_DIRS.__iadd__(["research"])\n', id="dunder-iadd"),
+        pytest.param("del SITEMAP_CONTENT_DIRS[0]\n", id="subscript-delete"),
+        pytest.param("del SITEMAP_CONTENT_DIRS\n", id="name-delete"),
+        pytest.param('SITEMAP_CONTENT_DIRS[0] += "/research"\n', id="subscript-augassign"),
+        pytest.param(
+            "try:\n    pass\nexcept OSError as SITEMAP_CONTENT_DIRS:\n    pass\n",
+            id="except-as",
+        ),
+        pytest.param("def SITEMAP_CONTENT_DIRS():\n    pass\n", id="def-name"),
+    ],
+)
+def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
+    tmp_path: Path, rebinding: str
+) -> None:
+    """Any second binding, delete, or mutating call, at any depth, is rejected (#6125)."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(_BASE_SITEMAP + rebinding, encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
+
+
+@pytest.mark.parametrize(
+    "sitemap",
+    [
+        pytest.param('if True:\n    SITEMAP_CONTENT_DIRS = ["pages"]\n', id="only-nested"),
+        pytest.param('SITEMAP_CONTENT_DIRS = other = ["pages"]\n', id="chained-target"),
+    ],
+)
+def test_sitemap_constant_without_a_single_top_level_binding_is_an_error(
+    tmp_path: Path, sitemap: str
+) -> None:
+    """The one binding must be a plain top-level ``NAME = literal`` assignment."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(sitemap, encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
+
+
+def test_sitemap_constant_read_only_uses_are_accepted(tmp_path: Path) -> None:
+    """Reading, passing, and non-mutating calls on the constant stay allowed."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(
+        _BASE_SITEMAP
+        + "def scan(dirs):\n    return dirs\n\n\n"
+        + 'scan(SITEMAP_CONTENT_DIRS)\nSITEMAP_CONTENT_DIRS.index("pages")\n'
+        + "def local():\n    other = SITEMAP_CONTENT_DIRS\n    return other\n",
+        encoding="utf-8",
+    )
+    assert extract_sitemap_content_dirs(script) == ["pages"]
+
+
 def test_sitemap_script_syntax_error_is_a_value_error(tmp_path: Path) -> None:
     """A syntax error surfaces as the module's ValueError, never a raw SyntaxError."""
     script = tmp_path / "generate_sitemap.py"
