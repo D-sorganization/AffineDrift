@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import warnings
 from pathlib import Path
 from typing import Any, cast
 
@@ -396,7 +397,11 @@ def test_overflowing_impact_products_fail_closed(
     good = json.loads(paths[0].read_text(encoding="utf-8"))
     good["impact"].update(overrides)
     paths[0].write_text(json.dumps(good), encoding="utf-8")
-    with pytest.warns(RuntimeWarning):
+    # Overflow-to-inf raises the contract error on every build, but the NumPy RuntimeWarning is
+    # BLAS-dependent (np.linalg.norm can return inf silently), so assert only the fail-closed
+    # contract and keep the optional warning from leaking into the suite's warnings summary.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
         with pytest.raises(SaltationContractError, match="non-finite"):
             verify_5187_bundle_suite(paths)
 
