@@ -42,8 +42,8 @@ SEARCH_ROOTS = ("articles", "books", "content", "critiques", "models", "pages", 
 ROOT_FILES = ("index.qmd",)
 SUFFIXES = {".tex", ".qmd", ".md"}
 
-# (compiled regex, human-readable rule, what to use instead)
-Rule = tuple[re.Pattern[str], str, str]
+# (compiled regex, the registry rule it came from)
+Rule = tuple[re.Pattern[str], ForbiddenPattern]
 
 
 def registry_rules(path: Path = SYMBOL_REGISTRY_PATH) -> tuple[ForbiddenPattern, ...]:
@@ -66,7 +66,7 @@ def registry_rules(path: Path = SYMBOL_REGISTRY_PATH) -> tuple[ForbiddenPattern,
 @functools.lru_cache(maxsize=8)
 def _compiled(path: Path) -> tuple[Rule, ...]:
     """Compile the registry rules once per registry path."""
-    return tuple((re.compile(rule.pattern), rule.rule, rule.fix) for rule in registry_rules(path))
+    return tuple((re.compile(rule.pattern), rule) for rule in registry_rules(path))
 
 
 BANNED: tuple[tuple[str, str, str], ...] = tuple(
@@ -97,16 +97,19 @@ def scan(root: Path, registry: Path = SYMBOL_REGISTRY_PATH) -> list[dict[str, ob
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             text = path.read_text(encoding="utf-8-sig")
+        rules = [
+            (pattern, rule) for pattern, rule in _compiled(registry) if rule.applies_to(relative)
+        ]
         for number, line in enumerate(text.splitlines(), start=1):
-            for pattern, rule, fix in _compiled(registry):
+            for pattern, rule in rules:
                 if pattern.search(line):
                     findings.append(
                         {
                             "file": relative,
                             "line": number,
-                            "rule": rule,
+                            "rule": rule.rule,
                             "term": pattern.pattern,
-                            "fix": fix,
+                            "fix": rule.fix,
                         }
                     )
     return findings

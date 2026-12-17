@@ -155,7 +155,9 @@
       "paths": [
         "src/shared/urdf/simple_humanoid.urdf",
         "src/engines/physics_engines/drake/models/generated/golfer.urdf",
-        "src/shared/python/model_generation/library/bundled/simple_humanoid/humanoid.urdf"
+        "src/shared/python/model_generation/library/bundled/simple_humanoid/humanoid.urdf",
+        "scripts/research/proximal_distal_energy/spatial_full_body.py",
+        "scripts/research/proximal_distal_energy/subject_scaled_closed_contact.py"
       ]
     },
     {
@@ -169,11 +171,12 @@
       "id": "pog-ch30b-iaa",
       "chapter": "articles/The_Physics_of_Golf/quarto/ch30b_induced_acceleration.qmd",
       "include": "articles/_includes/upstream-implementation/pog-ch30b.qmd",
-      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "commit": "43911da1b429287407d11d2c0d947e9c856e169c",
       "paths": [
         "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/induced_acceleration.py",
         "src/shared/python/spatial_algebra/indexed_acceleration.py",
-        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/counterfactuals.py"
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/counterfactuals.py",
+        "src/shared/python/loop_nullspace/constrained_dynamics.py"
       ]
     },
     {
@@ -507,6 +510,33 @@
         "src/research/mpc/controller.py",
         "src/shared/python/physics/_friction_laws.py",
         "src/shared/python/physics/impact_model/solver.py"
+      ]
+    },
+    {
+      "id": "gom-ch02-variational",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch02_variational.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch02-variational.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/engines/pendulum_models/python/double_pendulum_model/physics/_rk4.py",
+        "src/tools/contraction/verifier.py",
+        "src/shared/python/analysis/nonlinear_dynamics.py",
+        "src/shared/python/physics/energy_monitor.py",
+        "src/engines/physics_engines/mujoco/python/motion_matching/jacobians.py",
+        "src/engines/physics_engines/pinocchio/python/pinocchio_physics_engine.py",
+        "src/engines/physics_engines/putting_green/python/ball_roll_physics.py"
+      ]
+    },
+    {
+      "id": "gom-ch03-superposition",
+      "chapter": "articles/The_Geometry_of_Motion/quarto/ch03_superposition.qmd",
+      "include": "articles/_includes/upstream-implementation/gom-ch03-superposition.qmd",
+      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "paths": [
+        "src/shared/python/simulation_backends/ztcf_zvcf.py",
+        "src/shared/python/analysis/affine_drift_coupling.py",
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/drift_control.py",
+        "src/shared/python/analysis/power_work_metrics.py"
       ]
     }
   ]

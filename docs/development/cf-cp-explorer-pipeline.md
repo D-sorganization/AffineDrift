@@ -1,0 +1,93 @@
+# CF/CP Explorer Pipeline Reference (#5917, WP-6)
+
+This page maps the code that carries a MORAD CF vs. CP result from the upstream
+reproducibility bundle to the self-hosted explorer, for anyone writing the WP-6
+Quarto article or changing one of the stages. It describes code that is already on
+`main`; it does not publish anything, and it is not an article.
+
+`tests/test_cf_cp_pipeline_doc_5917.py` checks the stage table below against the
+code, in both directions. A renamed function, a removed error class, a changed exit
+code or a new CF/CP module fails that test until this page is updated.
+
+## Stages
+
+Each stage reads only what the previous stage has already accepted, and each one
+fails closed: a refusal raises a typed error (or, in the browser, shows a closed or
+error state) instead of falling back to illustrative numbers.
+
+<!-- cf-cp-stages:begin -->
+| Stage | Module | Entry point | Fails closed with | CLI | Exit codes |
+| --- | --- | --- | --- | --- | --- |
+| 1. Ingest the pinned bundle | `src/tools/morad_cf_cp_bundle.py` | `ingest_bundle` | `MoradIngestError` | `scripts/ingest_morad_cf_cp_bundle.py` | 0, 1, 2 |
+| 2. Bind claims to the bundle | `scripts/cf_cp/verify_claim_evidence_gate.py` | `verify_claim_evidence_gate` | `ClaimEvidenceGateError` | `scripts/cf_cp/verify_claim_evidence_gate.py` | 0, 1, 2 |
+| 3. Project the explorer payload | `src/tools/build_cf_cp_explorer_payload.py` | `build_explorer_payload` | `ExplorerPayloadError` | `scripts/build_cf_cp_explorer_payload.py` | 0, 1, 2 |
+| 4. Mount the payload on the gated bundle | `scripts/cf_cp/verify_explorer_bundle_mount.py` | `verify_explorer_bundle_mount` | `ExplorerMountError` | `scripts/cf_cp/verify_explorer_bundle_mount.py` | 0, 1, 2 |
+| 5. Browser view model | `js/cf-cp-explorer.js` | `assertExplorerPayload` | `Error` | — | — |
+| 6. Browser DOM binding | `js/cf-cp-explorer-ui.js` | `mountExplorer` | — | — | — |
+<!-- cf-cp-stages:end -->
+
+The Python CLIs share one exit-code convention: 0 means the stage accepted its
+input, and 1 and 2 are two kinds of refusal. Which refusal maps to which code
+differs by stage, so read each `main` docstring rather than assuming:
+
+- **Ingest** and **payload projection** return 2 when no bundle or pin is staged
+  yet (`BundleNotIngestedError`), and 1 for any other refusal.
+- **Claim gate** and **mount verifier** return 2 for a malformed contract or
+  unreadable input, and 1 when a well-formed input fails the gate.
+
+## What Each Stage Guarantees
+
+1. **Ingest.** `ingest_bundle` runs the #5916 verifier
+   (`scripts/verify_reproducibility_bundle.py`) on the staged bundle, then requires
+   the bundle identity, protocol and upstream repository and commit to equal the
+   owner-approved pin. The default locations are `DEFAULT_BUNDLE_ROOT` and
+   `DEFAULT_PIN_PATH` in the same module; neither is staged on `main` yet, so the
+   stage currently refuses with `BundleNotIngestedError`.
+2. **Claim gate.** `verify_claim_evidence_gate` locks every published claim to the
+   bundle manifest digest and upstream commit, checks numeric parity against the
+   bundle's evidence, checks the Holm-corrected inference binding, and rejects
+   panel identifiers and the retired `zvcf/1` and unary `zvcf(` spellings in
+   claim summaries.
+3. **Payload projection.** `build_explorer_payload` projects the ingested facts
+   into the `affinedrift/cf-cp-explorer/v1` document. The only derived numbers are
+   the differences between paired CF and CP results. `assert_explorer_payload` is
+   the executable contract; it runs as a postcondition here and before
+   serialisation, and `serialize_payload` emits strict JSON (no `NaN` or
+   `Infinity`).
+4. **Mount verification.** `verify_explorer_bundle_mount` runs the claim gate
+   first, so the payload is never read for a refused bundle. It then checks the
+   payload contract, string hygiene, provenance and each result against the
+   gated bundle. The relative tolerance for that comparison is the `result_rtol`
+   setting in `config/cf_cp_explorer_mount.json`, which records its own rationale.
+5. **Browser view model.** `assertExplorerPayload` and `comparisonRows` turn the
+   payload into display rows; values are formatted only with their declared unit.
+6. **Browser DOM binding.** `mountExplorer` reads the embedded
+   `script[type="application/json"]` payload. With no payload it shows the closed
+   state; a payload that is not JSON, or that the view model rejects, shows the
+   error state. Both states show no numbers.
+
+## Known Gaps
+
+These are facts about the current code, recorded so the article work does not
+assume more than exists:
+
+- **The browser check is weaker than the Python contract.** `assertExplorerPayload`
+  checks the schema id, that `results` and `comparisons` are arrays, and that each
+  comparison has `metric`, `cf` and `cp`. It does not re-check provenance, the
+  declared results or the arithmetic. Treat the Python contract and the mount
+  verifier as the gate, and the browser check as a guard against a wrong document.
+- **No page mounts the explorer yet.** No `.qmd` page carries the `#cfcp-app`
+  markup, so stages 5 and 6 are exercised only by the Jest suites
+  (`tests/cf-cp-explorer.test.js`, `tests/cf-cp-explorer-ui.test.js` and
+  `tests/cf-cp-explorer-parity.test.js`).
+- **The article is held.** The WP-6 article and a mounted explorer wait on #5915
+  recording the approved bundle, and an `articles/` publication needs owner
+  sign-off. Nothing on this page changes that hold.
+
+## Related Tests
+
+- `tests/test_cf_cp_explorer_payload.py`, `tests/test_cf_cp_explorer_payload_contract.py`
+  and `tests/test_cf_cp_explorer_parity.py` cover the payload projection and its
+  Python/Jest parity.
+- `tests/test_cf_cp_claim_evidence_gate_5915.py` covers the claim gate.
+- `tests/test_cf_cp_explorer_mount_5915.py` covers mount verification.

@@ -7,5 +7,10 @@ The downloadable [`teaching_arm.urdf`](../../The_Physics_of_Golf/models/teaching
 - **Generated golfer (Drake export):** [`golfer.urdf`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/engines/physics_engines/drake/models/generated/golfer.urdf)
 - **Bundled humanoid library entry:** [`humanoid.urdf`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/model_generation/library/bundled/simple_humanoid/humanoid.urdf)
 
+- **20-DOF reduced golfer-plus-club tree:** [`spatial_full_body.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/scripts/research/proximal_distal_energy/spatial_full_body.py) — `build_spatial_model()` returns the deterministic 20-DOF tree; `club_dof_indices` is `14..19`, so the first 14 coordinates are the body and the last six are the free club.
+- **Grip closure on that tree:** [`subject_scaled_closed_contact.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/scripts/research/proximal_distal_energy/subject_scaled_closed_contact.py) — `solve_closed_contact_configuration()` closes both hands on the grip with the club coordinates held fixed, and `engineering_joint_bounds()` requires the canonical 20-DOF tree.
+
+**Count note:** this 20/14 split (14 body plus six club coordinates) is not the same bookkeeping as the chapter's nine-body upper-body count in the exercises, and the code does not reproduce that count. Compare the joint list in `_default_spatial_joints()` with your own model before treating the two numbers as one.
+
 **Convention note:** compare `nq`, `nv`, and body ordering in each asset's MJCF/URDF header before matching the numeric accelerations printed in this chapter; MuJoCo 3.3.x versus 3.4.x releases differ only in patch semantics, not in the joint-index contract for a pinned file.
 :::

@@ -130,7 +130,7 @@ For $v=[\omega;v_O]$,
  \qquad [a]_\times b=a\times b.
  \label{eq:spatial_cross_operators}
 \end{equation}
-Set $v_0=0$ and $a_0=[0;-g]$ to incorporate uniform gravity through this
+Set $v_0=0$ and $a_0=[0;-\bm g_0]$ to incorporate uniform gravity through this
 recursion; do not then subtract gravity again as an external wrench. With this
 convention the recursively stored acceleration includes the gravity offset.
 For more general joints, include the appropriate joint bias acceleration.
@@ -283,7 +283,7 @@ The club's net hand wrench is
 \begin{equation}
  \begin{bmatrix}
  I_C\alpha+\omega\times(I_C\omega)-m_{\rm other}^C\\
- m_c(a_C-g)-F_{\rm other}
+ m_c(a_C-g_0)-F_{\rm other}
  \end{bmatrix}
  =G\begin{bmatrix}w_L\\w_R\end{bmatrix},
  \qquad G=\begin{bmatrix}X_L^*&X_R^*\end{bmatrix}.
@@ -517,7 +517,7 @@ unknown proximal wrench $(F_p,m_p)$ at point $p$, all acting on the segment in
 inertial axes, the balances are
 \begin{equation}
  \begin{aligned}
- F_p&=m(a_C-g)-F_d-F_o,\\
+ F_p&=m(a_C-g_0)-F_d-F_o,\\
  m_p&=I_C\alpha+\omega\times(I_C\omega)-m_d-m_o^C\\
     &\hspace{1em}-(p_d-p_C)\times F_d-(p_p-p_C)\times F_p.
  \end{aligned}
@@ -558,7 +558,7 @@ must be distinguished from the free moment after moving the resultant to COP.
 Vendor signs and whether the wrench is force-on-plate or force-on-golfer must
 be converted consistently.
 
-For a 100 kg system, 1400 N is about 1.43 body weights using $g=9.81$ m/s$^2$.
+For a 100 kg system, 1400 N is about 1.43 body weights using $g_0=9.81$ m/s$^2$.
 If it is the only nongravitational vertical force on that system, its COM
 vertical acceleration is $1400/100-9.81=4.19$ m/s$^2$. Neither this force nor
 an 80 N m free moment alone determines pelvis acceleration. Dividing 80 N m

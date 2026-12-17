@@ -1,0 +1,66 @@
+{
+  "provenance": {
+    "source_repository": "D-sorganization/AffineDrift",
+    "source_ref": "research/alpha-war-thesis (PR #5327)",
+    "source_commit": "7913da9857dd422a62b0bf4194003bea829c50af",
+    "source_path": "research/alpha-war/calcs/alpha_war_calculations.json",
+    "source_key": "study_6_shaft_flex_contribution",
+    "source_blob_sha1": "0e67a860d27284540776d12b91e61c3f0e1e0372",
+    "source_file_sha256": "92ae01e7b2dd55266ff2d37ef4747d2e2adfde3cb8aaf2131caa798b9a43570f",
+    "extraction": "verbatim copy of the source_key subtree; no values edited or rounded"
+  },
+  "study_6_shaft_flex_contribution": {
+    "upstream_drift_matched_3link_study": {
+      "model": "UpstreamDrift reduced planar 3-link with lumped shaft-bending coordinate (FlexibleShaftParams.reference); gravity on; shoulder/wrist damping on",
+      "sample_time_s": 0.4275,
+      "shaft_deflection_deg": -3.5791729236945047,
+      "shaft_elastic_moment_nm": 4.99746816133607,
+      "shaft_damping_moment_nm": -0.08326019457155094,
+      "shaft_interface_force_xy_n": [8.725711164527151, 55.69147164755206],
+      "shaft_interface_force_norm_n": 56.3708971863749,
+      "distal_angular_accel_contributions_flexible_rad_s2": {
+        "control": -401.5533362381442,
+        "momentum": 57.05151844088546,
+        "gravity": 1.8621578063940536,
+        "joint_damping": 47.55412330839652,
+        "shaft_elastic": 325.2762423737137,
+        "shaft_damping": -5.419256782678103,
+        "total": 24.771448908567404
+      },
+      "distal_angular_accel_contributions_rigid_rad_s2": {
+        "control": 58.83827519951244,
+        "momentum": -22.82582051696625,
+        "gravity": -3.2076713145038975,
+        "joint_damping": -7.792137040568801,
+        "shaft_elastic": 0.0,
+        "shaft_damping": 0.0,
+        "total": 25.01264632747349
+      },
+      "rigid_wrist_angle_at_same_time_rad": 0.3561863964205145,
+      "flexible_wrist_angle_at_same_time_rad": 0.3768046621468738,
+      "model_parameters": {
+        "shaft_stiffness_nm_rad": 80.0,
+        "distal_head_mass_kg": 0.2,
+        "distal_shaft_length_m": 0.55,
+        "gravity_planar_m_s2": 8.033,
+        "swing_plane_tilt_from_vertical_deg": 35.0,
+        "standard_gravity_m_s2": 9.81,
+        "planar_gravity_from_tilt_m_s2": 8.03588155447501,
+        "lumped_shaft_natural_frequency_hz": 5.787452476068921,
+        "lumped_shaft_equivalent_cpm": 347.2471485641353,
+        "cpm_formula": "sqrt(k/(m_head*b^2))/(2*pi)*60; oracle 3 clamped-proximal small deflection",
+        "gravity_projection_note": "g_planar = 8.033 m/s^2 in UpstreamDrift reference; interpreted as g·cos(35.0°) ≈ 8.036 m/s^2"
+      }
+    },
+    "two_hand_beam_rebound_wrench_model": {
+      "scenario": "standalone hypothetical scaling — not derived from the matched 3-link rollout above; no stated EI, lever length, or boundary conditions; do not infer population shaft behavior",
+      "inputs_are_uncited": true,
+      "lead_deflection_deg": 11.0,
+      "grip_separation_m": 0.0762,
+      "opposed_hand_force_magnitude_n_assumed": 465.0,
+      "force_couple_from_assumed_opposed_forces_nm": -35.433,
+      "active_right_wrist_torque_nm_assumed": 10.0,
+      "net_scalar_sum_of_assumed_nm": -25.433
+    }
+  }
+}

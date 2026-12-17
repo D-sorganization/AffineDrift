@@ -77,10 +77,10 @@ Let $\bm q$ describe a configuration, $\bm v$ its independent generalized veloci
 A count that mixes bilateral joints with aggregate trunk or lower-limb coordinates is incomplete until each coordinate and constraint is specified. A defensible report supplies the actual joints, axes, constraints and retained states so that another reader can reproduce the count.
 
 \begin{principle}{Count Schedules, Dimensions and Feasible Motions Separately}{box:ch26_numbers}
-Suppose, purely for a combinatorial illustration, that a controller chooses among seven command levels for each of 200 channels over 30 intervals. The number of discrete command schedules is
+Suppose, purely for a combinatorial illustration, that a controller chooses among seven command levels for each of 200 channels over 30 intervals. The number $N_{\text{sched}}$ of discrete command schedules is
 \[
-N=(7^{200})^{30}=7^{6000},\qquad
-\log_{10}N=6000\log_{10}7\approx5070.58824.
+N_{\text{sched}}=(7^{200})^{30}=7^{6000},\qquad
+\log_{10}N_{\text{sched}}=6000\log_{10}7\approx5070.58824.
 \]
 There are $6000$ scalar command entries, not $10^{5070}$ dimensions. The continuous command cube would be $[0,1]^{6000}$; at one instant it is $[0,1]^{200}$, a set with a boundary and corners. Neither number is an empirical count of neural commands or distinct successful swings. Activation dynamics, force limits, collisions and contacts make many schedules infeasible, and different schedules can produce indistinguishable observations.
 
