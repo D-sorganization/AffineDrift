@@ -299,3 +299,58 @@ def test_each_tier_needs_three_distinct_eps(tmp_path: Path) -> None:
     paths[0].write_text(json.dumps(dict(good, scaling_tiers=tiers)), encoding="utf-8")
     with pytest.raises(ScalingContractError):
         verify_5187_bundle_suite(paths)
+
+
+def test_ftle_window_must_be_the_operating_point_span(tmp_path: Path) -> None:
+    """The 150 ms FTLE window must end at impact, not be any 150 ms of the swing."""
+    paths = _write_suite(tmp_path)
+    for path in paths:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["operating_point"]["t_window_start_s"] = 0.0
+        payload["operating_point"]["t_imp_s"] = 2.0
+        path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    with pytest.raises(BundleProvenanceError):
+        verify_5187_bundle_suite(paths)
+
+
+def test_near_grazing_impact_still_verifies(tmp_path: Path) -> None:
+    """A denom just above the grazing floor must pass despite rounding residuals."""
+    paths = _write_suite(tmp_path)
+    for path in paths:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        impact = payload["impact"]
+        n_guard = np.asarray(impact["n_guard"], dtype=np.float64)
+        f_minus = np.asarray(impact["f_minus"], dtype=np.float64)
+        impact["dt_g"] = 1e-4 - float(n_guard @ f_minus)
+        path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    rep = verify_5187_bundle_suite(paths)
+    for eng in ("mujoco", "pinocchio", "drake"):
+        assert abs(rep.engines[eng].saltation.transversality_denom) == pytest.approx(1e-4, rel=1e-9)
+
+
+def test_duplicate_json_keys_are_rejected(tmp_path: Path) -> None:
+    """A repeated JSON key must not silently let the last value win."""
+    paths = _write_suite(tmp_path)
+    text = paths[0].read_text(encoding="utf-8")
+    duplicated = text.replace(
+        '"engine_name": "mujoco"', '"engine_name": "drake", "engine_name": "mujoco"', 1
+    )
+    assert duplicated != text
+    paths[0].write_text(duplicated, encoding="utf-8")
+    with pytest.raises(BundleProvenanceError):
+        verify_5187_bundle_suite(paths)
+
+
+@pytest.mark.parametrize("bad", ["missing", "directory", "bare-string"])
+def test_bundle_paths_fail_closed_on_os_errors_and_strings(tmp_path: Path, bad: str) -> None:
+    """Missing paths, directories and a bare string are contract errors, not raw OSError."""
+    paths = _write_suite(tmp_path)
+    target: object
+    if bad == "missing":
+        target = [tmp_path / "absent_bundle.json"]
+    elif bad == "directory":
+        target = [tmp_path]
+    else:
+        target = str(paths[0])
+    with pytest.raises(BundleProvenanceError):
+        verify_5187_bundle_suite(target)  # type: ignore[arg-type]

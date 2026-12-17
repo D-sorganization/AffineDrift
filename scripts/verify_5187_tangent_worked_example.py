@@ -26,12 +26,14 @@ _SCHEMA = "upstreamdrift.tangent_bundle.v1"
 _SOURCE = "UpstreamDrift#13789"
 _ORDER = ("q_shoulder", "q_wrist", "q_club", "qd_shoulder", "qd_wrist", "qd_club")
 _DIM, _WINDOW = 6, 0.150
+_TIME_TOL = 1e-12
 _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 _EPS_LO, _EPS_HI = 1e-6, 1e-2
 # A literal 1e-3 * min(eps^2) tier ceiling is unreachable (1e-13 at eps = 1e-5), so the
 # practical integrator floor is the enforced ceiling.
 _TIER_TOL = 1e-6
+_SALTATION_RTOL = 1e-12
 _KEYS = frozenset(
     {
         "schema_version",
@@ -164,6 +166,15 @@ def _reject_constant(token: str) -> Any:
     raise BundleProvenanceError(f"non-finite JSON constant {token!r} is not allowed")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject repeated JSON keys instead of silently keeping the last value."""
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        _require(key not in out, BundleProvenanceError, f"duplicate JSON key {key!r}")
+        out[key] = value
+    return out
+
+
 def _provenance(bundle: Mapping[str, Any]) -> None:
     fixed = {"schema_version": _SCHEMA, "source_issue": _SOURCE, "state_order": list(_ORDER)}
     for key, expected in fixed.items():
@@ -235,8 +246,10 @@ def load_engine_bundle(path: Path) -> dict[str, Any]:
         text = Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError as err:
         raise BundleProvenanceError(f"{path}: not strict UTF-8 ({err})") from err
+    except OSError as err:
+        raise BundleProvenanceError(f"{path}: cannot read bundle ({err})") from err
     try:
-        raw = json.loads(text, parse_constant=_reject_constant)
+        raw = json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
     except json.JSONDecodeError as err:
         raise BundleProvenanceError(f"{path}: invalid JSON ({err})") from err
     label = str(path)
@@ -269,7 +282,16 @@ def verify_windowed_stm_and_ftle(
     n_steps = len(steps)
     _require(n_steps >= 30, BundleProvenanceError, "window needs N >= 30 steps")
     _require(
-        abs(n_steps * dt - _WINDOW) <= 1e-12, BundleProvenanceError, f"N*dt = {n_steps * dt!r} s"
+        abs(n_steps * dt - _WINDOW) <= _TIME_TOL,
+        BundleProvenanceError,
+        f"N*dt = {n_steps * dt!r} s",
+    )
+    operating_point = bundle["operating_point"]
+    span = float(operating_point["t_imp_s"]) - float(operating_point["t_window_start_s"])
+    _require(
+        abs(span - n_steps * dt) <= _TIME_TOL,
+        BundleProvenanceError,
+        f"impact-window span {span!r} s != N*dt = {n_steps * dt!r} s",
     )
     phi = np.eye(_DIM)
     for step in steps:
@@ -365,10 +387,12 @@ def verify_impact_saltation(bundle: dict[str, Any]) -> SaltationReport:
     _require(rank == expected, SaltationContractError, f"rank {rank} but jump implies {expected}")
     basis = np.linalg.svd(n_guard.reshape(1, -1))[2][1:].T  # SVD nullspace basis of n^T
     nullspace_err = float(np.linalg.norm(xi @ basis - d_x_r @ basis, 2))
+    rounding_scale = float(np.linalg.norm(jump)) * float(np.linalg.norm(n_guard)) / abs(denom)
+    nullspace_tol = _SALTATION_RTOL * max(1.0, rounding_scale)
     _require(
-        nullspace_err <= 1e-12,
+        nullspace_err <= nullspace_tol,
         SaltationContractError,
-        f"||Xi V - D_x R V||_2 = {nullspace_err:.3e} on ker(n^T)",
+        f"||Xi V - D_x R V||_2 = {nullspace_err:.3e} > {nullspace_tol:.3e} on ker(n^T)",
     )
     return SaltationReport(xi, rank, denom, nullspace_err)
 
@@ -420,6 +444,11 @@ def _check_engine_consistency(by_engine: dict[str, dict[str, Any]]) -> None:
 
 def verify_5187_bundle_suite(bundle_paths: Sequence[Path]) -> SuiteVerificationReport:
     """Verify a 3-engine bundle suite end to end without writing to disk."""
+    _require(
+        isinstance(bundle_paths, Sequence) and not isinstance(bundle_paths, (str, bytes)),
+        BundleProvenanceError,
+        "bundle_paths must be a non-string sequence of paths",
+    )
     by_engine: dict[str, dict[str, Any]] = {}
     for path in bundle_paths:
         bundle = load_engine_bundle(Path(path))
