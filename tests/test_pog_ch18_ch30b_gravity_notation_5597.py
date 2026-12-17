@@ -41,6 +41,12 @@ SCALAR_GRAVITY = re.compile(r"(?<![A-Za-z_\\])g\s*=\s*9\.8(?:1|0665)?")
 BASE_ACCELERATION_BARE_G = "a_0=[0;-g]"
 BASE_ACCELERATION_G0 = r"a_0=[0;-\bm g_0]"
 
+# The COM-acceleration gravity term appears twice per Ch. 18 source:
+# eq-club_inverse_wrench and eq-distal_proximal_balance.
+COM_ACCELERATION_BARE_G = re.compile(r"a_C-g\)")
+COM_ACCELERATION_G0 = "a_C-g_0)"
+COM_ACCELERATION_G0_COUNT = 2
+
 
 def _text(path: Path) -> str:
     """Return a chapter source, failing loudly when it is missing.
@@ -66,6 +72,14 @@ def test_ch18_base_acceleration_uses_the_g0_vector(path: Path) -> None:
     text = _text(path)
     assert BASE_ACCELERATION_BARE_G not in text
     assert BASE_ACCELERATION_G0 in text
+
+
+@pytest.mark.parametrize("path", CH18, ids=lambda p: p.name)
+def test_ch18_com_acceleration_gravity_uses_g0(path: Path) -> None:
+    """Every COM-acceleration gravity term is g_0, never the reserved bare g."""
+    text = _text(path)
+    assert COM_ACCELERATION_BARE_G.search(text) is None
+    assert text.count(COM_ACCELERATION_G0) == COM_ACCELERATION_G0_COUNT
 
 
 @pytest.mark.parametrize("path", CH30B, ids=lambda p: p.name)

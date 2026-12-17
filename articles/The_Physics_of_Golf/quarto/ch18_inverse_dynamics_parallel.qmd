@@ -263,7 +263,7 @@ The club's net hand wrench is
 $$
 \begin{bmatrix}
  I_C\alpha+\omega\times(I_C\omega)-m_{\rm other}^C\\
- m_c(a_C-g)-F_{\rm other}
+ m_c(a_C-g_0)-F_{\rm other}
  \end{bmatrix}
  =G\begin{bmatrix}w_L\\w_R\end{bmatrix},
  \qquad G=\begin{bmatrix}X_L^*&X_R^*\end{bmatrix}.
@@ -483,7 +483,7 @@ unknown proximal wrench $(F_p,m_p)$ at point $p$, all acting on the segment in
 inertial axes, the balances are
 $$
 \begin{aligned}
- F_p&=m(a_C-g)-F_d-F_o,\\
+ F_p&=m(a_C-g_0)-F_d-F_o,\\
  m_p&=I_C\alpha+\omega\times(I_C\omega)-m_d-m_o^C\\
     &\hspace{1em}-(p_d-p_C)\times F_d-(p_p-p_C)\times F_p.
  \end{aligned}
