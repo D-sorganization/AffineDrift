@@ -246,11 +246,13 @@ def load_engine_bundle(path: Path) -> dict[str, Any]:
         text = Path(path).read_text(encoding="utf-8")
     except UnicodeDecodeError as err:
         raise BundleProvenanceError(f"{path}: not strict UTF-8 ({err})") from err
-    except OSError as err:
+    except (OSError, ValueError) as err:  # ValueError: e.g. a NUL byte in the path
         raise BundleProvenanceError(f"{path}: cannot read bundle ({err})") from err
     try:
         raw = json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_unique_object)
-    except json.JSONDecodeError as err:
+    except Verifier5187Error:
+        raise
+    except (ValueError, RecursionError) as err:  # JSONDecodeError, int-digit limit, depth
         raise BundleProvenanceError(f"{path}: invalid JSON ({err})") from err
     label = str(path)
     _require(isinstance(raw, dict), BundleProvenanceError, f"{label}: not a JSON object")
@@ -451,6 +453,11 @@ def verify_5187_bundle_suite(bundle_paths: Sequence[Path]) -> SuiteVerificationR
     )
     by_engine: dict[str, dict[str, Any]] = {}
     for path in bundle_paths:
+        _require(
+            isinstance(path, (str, Path)),
+            BundleProvenanceError,
+            f"bundle_paths entries must be str or Path, got {type(path).__name__}",
+        )
         bundle = load_engine_bundle(Path(path))
         name = bundle["engine_name"]
         _require(name not in by_engine, BundleProvenanceError, f"duplicate bundle {name!r}")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -354,3 +355,25 @@ def test_bundle_paths_fail_closed_on_os_errors_and_strings(tmp_path: Path, bad: 
         target = str(paths[0])
     with pytest.raises(BundleProvenanceError):
         verify_5187_bundle_suite(target)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad", ["oversized-int", "deep-nesting", "nul-in-path"])
+def test_undecodable_bundles_fail_closed(tmp_path: Path, bad: str) -> None:
+    """Decoder and path errors that are not JSONDecodeError/OSError still fail closed."""
+    paths = _write_suite(tmp_path)
+    target = tmp_path / "bad.json"
+    if bad == "oversized-int":
+        target.write_text('{"state_dim": 1' + "0" * 5000 + "}", encoding="utf-8")
+    elif bad == "deep-nesting":
+        target.write_text("[" * 100_000, encoding="utf-8")
+    else:
+        target = tmp_path / "bad\x00.json"
+    with pytest.raises(BundleProvenanceError):
+        verify_5187_bundle_suite([target, *paths[1:]])
+
+
+@pytest.mark.parametrize("entry", [7, None, b"mujoco_bundle.json"])
+def test_bundle_path_entries_must_be_str_or_path(tmp_path: Path, entry: object) -> None:
+    paths = _write_suite(tmp_path)
+    with pytest.raises(BundleProvenanceError, match="entries"):
+        verify_5187_bundle_suite(cast(Any, [entry, *paths[1:]]))
