@@ -110,6 +110,26 @@ def test_object_array_holding_a_nested_bool_list_is_rejected() -> None:
         signed_distance_to_convex_polygon(_NESTED_OBJECT, SQUARE)
 
 
+def _self_referential_list() -> list[object]:
+    loop: list[object] = []
+    loop.append(loop)
+    return loop
+
+
+@pytest.mark.parametrize(
+    "opaque",
+    [{}, {"a": True}, {True}, (x for x in [True]), _self_referential_list()],
+    ids=["empty-dict", "bool-dict", "bool-set", "generator", "self-referential-list"],
+)
+def test_opaque_container_is_rejected_without_recursing(opaque: object) -> None:
+    # np.asarray wraps a dict, set, generator or scalar in a 0-d object array that
+    # holds the value itself; the bool walk must not follow that self-wrap forever.
+    with pytest.raises(GRFContractError):
+        compute_cop([0.0, 0.0, 800.0, opaque, 0.0, 0.0])  # type: ignore[list-item]
+    with pytest.raises(InvalidSupportPolygonError):
+        two_foot_support_polygon([opaque, [0.2, 0.0], [0.2, 0.2]], FOOT)
+
+
 def test_mixed_numeric_sequences_without_bool_still_pass() -> None:
     assert compute_cop([0, 0, 800, 0.0, 0.0, 0.0]).tolist() == [-0.0, 0.0]  # type: ignore[arg-type]
     hull = two_foot_support_polygon([(0, 0), [0.2, 0], np.array([0.2, 0.2])], FOOT)

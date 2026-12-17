@@ -43,7 +43,7 @@ class CoPCheckResult:
     margin_m: float
 
 
-def _holds_bool(value: object) -> bool:
+def _holds_bool(value: object, _seen: frozenset[int] = frozenset()) -> bool:
     """True if ``value`` is a bool scalar or an array/sequence holding bool data.
 
     Lists, tuples and object arrays are walked element by element before any
@@ -52,14 +52,20 @@ def _holds_bool(value: object) -> bool:
     if isinstance(value, bool | np.bool_):
         return True
     if isinstance(value, list | tuple):
-        return any(_holds_bool(item) for item in value)
+        if id(value) in _seen:
+            return False
+        return any(_holds_bool(item, _seen | {id(value)}) for item in value)
     try:
         raw = np.asarray(value)
     except (TypeError, ValueError):
         return False
     if raw.dtype.kind == "b":
         return True
-    return raw.dtype.kind == "O" and any(_holds_bool(item) for item in raw.flat)
+    if raw.dtype.kind != "O":
+        return False
+    # np.asarray wraps an opaque scalar (dict, set, generator) in a 0-d object
+    # array holding the value itself; do not follow that self-wrap.
+    return any(item is not value and _holds_bool(item, _seen) for item in raw.flat)
 
 
 def _as_float64(
