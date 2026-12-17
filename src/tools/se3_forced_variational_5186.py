@@ -30,6 +30,7 @@ class LieMidpointRollout:
 
 
 def _as_f64(x: object, shape: tuple[int, ...] | None, name: str) -> MatF:
+    """Return a fresh float64 copy of ``x``; reject bool/complex/non-finite or a shape breach."""
     if isinstance(x, (bool, np.bool_)):
         raise ForcedVariationalError(f"{name} must be numeric, not bool")
     raw = np.asarray(x)
@@ -46,6 +47,7 @@ def _as_f64(x: object, shape: tuple[int, ...] | None, name: str) -> MatF:
 
 
 def _as_mat2d(x: object, rows: int, name: str) -> MatF:
+    """Return ``x`` as a finite float64 2D array with ``rows`` rows and at least one column."""
     arr = _as_f64(x, None, name)
     if arr.ndim != 2 or arr.shape[0] != rows or arr.shape[1] < 1:
         raise ForcedVariationalError(f"{name} must have shape ({rows}, m>=1), got {arr.shape}")
@@ -53,6 +55,7 @@ def _as_mat2d(x: object, rows: int, name: str) -> MatF:
 
 
 def _cho_spd6(spatial_inertia: object) -> tuple[MatF, ChoFactor]:
+    """Return ``(I_b, Cholesky factor)``; pre: symmetric positive definite 6x6, else raise."""
     i_b = _as_f64(spatial_inertia, (6, 6), "spatial_inertia")
     if float(np.linalg.norm(i_b - i_b.T, ord="fro")) > 1.0e-12:
         raise ForcedVariationalError("spatial_inertia must be symmetric")
@@ -64,6 +67,7 @@ def _cho_spd6(spatial_inertia: object) -> tuple[MatF, ChoFactor]:
 
 
 def _validate_pose(pose: object) -> MatF:
+    """Return ``pose`` as a proper SE(3) matrix; contract breaches raise the module error."""
     try:
         return validate_se3(_as_f64(pose, (4, 4), "pose"))
     except ValueError as exc:
@@ -135,6 +139,7 @@ def transform_forced_se3_variational(
 
 
 def _midpoint_step(i_b: MatF, xi_k: MatF, dt: float, tau_k: MatF) -> MatF:
+    """Advance one implicit Lie-midpoint twist step via damped exact-Newton iteration."""
     xi_next = xi_k.copy()
     for _ in range(20):
         xi_mid = 0.5 * (xi_k + xi_next)
@@ -164,6 +169,7 @@ def _midpoint_step(i_b: MatF, xi_k: MatF, dt: float, tau_k: MatF) -> MatF:
 def _validate_forcing(
     control_matrix: object | None, u_schedule: object | None, n_steps: int
 ) -> MatF | None:
+    """Return per-step body torques ``(n_steps, 6)``, or ``None`` for the free-rotation case."""
     if control_matrix is None and u_schedule is None:
         return None
     if control_matrix is None or u_schedule is None:

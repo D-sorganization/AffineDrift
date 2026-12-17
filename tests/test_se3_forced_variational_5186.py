@@ -10,6 +10,7 @@ import pytest
 from scipy.linalg import expm
 
 import src.tools.se3_forced_variational_5186 as fv
+from src.tools.code_quality import check_file
 from src.tools.se3_variational import adjoint_se3, exp_se3, hat_se3, log_se3
 
 
@@ -184,3 +185,14 @@ def test_dbc_rejects_invalid_inputs_and_is_python_o_safe() -> None:
         isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
         for n in ast.walk(tree)
     )
+
+
+def test_code_quality_gate_accepts_the_relocated_module() -> None:
+    """Regression for the red "Verify Code Quality" step exposed by the move.
+
+    Once inside ``src/tools`` the module is scanned by
+    ``src.tools.code_quality_check``, which requires docstrings on private
+    helpers as well; this pins the gate at the new location.
+    """
+    mod_path = Path(__file__).resolve().parents[1] / "src/tools/se3_forced_variational_5186.py"
+    assert check_file(mod_path) == []
