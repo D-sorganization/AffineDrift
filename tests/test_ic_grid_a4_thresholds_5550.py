@@ -1,0 +1,159 @@
+# Refs #5550
+from __future__ import annotations
+
+import ast
+import inspect
+import math
+from typing import Any
+
+import numpy as np
+import pytest
+
+from src.option_a.ic_grid_a4_thresholds import (
+    A4ThresholdContractError,
+    ICGridBoundsError,
+    PlanarTwoLinkKinematics,
+    SpaceTransferError,
+    build_canonical_ic_grid,
+    compute_space_disagreement_rate,
+    evaluate_a4_thresholds,
+    export_ic_fk_manifest,
+)
+
+
+def _kin() -> PlanarTwoLinkKinematics:
+    return PlanarTwoLinkKinematics(link1_m=0.45, link2_m=0.55)
+
+
+def _eval(
+    x_k: np.ndarray,
+    x_next: np.ndarray,
+    u_k: np.ndarray,
+    mode: str,
+    cert: bool,
+    board: str,
+    rem: float | None = None,
+) -> Any:
+    a_k = np.broadcast_to(np.eye(4), (2, 4, 4)).copy()
+    b_k = np.broadcast_to(np.array([[0.0], [0.0], [1.0], [-1.0]]), (2, 4, 1)).copy()
+    return evaluate_a4_thresholds(
+        fixture_id="fixture_opt_a_01",
+        kinematics=_kin(),
+        x_k=x_k,
+        x_next_fixture=x_next,
+        a_k=a_k,
+        b_k=b_k,
+        u_k=u_k,
+        q_ref_rad=np.zeros((2, 2)),
+        t_flag_s=0.120,
+        t_failure_s=0.185,
+        recovery_threshold_rad=0.05,
+        readout_threshold_m=0.04,
+        space_transfer_mode=mode,
+        metre_bound_certified=cert,
+        adr0003_board_status=board,
+        remainder_bound_m=rem,
+    )
+
+
+def test_ic_grid_canonical_sorting_and_sha256_invariance() -> None:
+    amps = np.linspace(-0.09, 0.09, 12, dtype=np.float64)
+    kw: dict[str, Any] = {
+        "fixture_id": "f1",
+        "x_nominal": np.array([0.10, -0.10, 0.0, 0.0]),
+        "unit_direction": np.array([0.6, 0.8, 0.0, 0.0]),
+        "recovery_threshold_rad": 0.15,
+        "lower_bounds": np.array([-0.30, -0.30, -0.50, -0.50]),
+        "upper_bounds": np.array([0.30, 0.30, 0.50, 0.50]),
+    }
+    grid_a = build_canonical_ic_grid(**kw, amplitudes_rad=amps)
+    grid_b = build_canonical_ic_grid(**kw, amplitudes_rad=amps[::-1].copy())
+    assert grid_a.n_ic == 12 and grid_a.state_dim == 4
+    assert grid_a.single_fixture_only is True and grid_a.rng_used is False
+    assert np.array_equal(grid_a.amplitudes_rad, amps)
+    assert np.array_equal(grid_a.states, grid_b.states)
+
+    kin = _kin()
+    man_a = export_ic_fk_manifest(grid=grid_a, kinematics=kin, amendment_sha256="a" * 64)
+    man_b = export_ic_fk_manifest(grid=grid_b, kinematics=kin, amendment_sha256="a" * 64)
+    assert man_a["schema_version"] == "affinedrift.option-a-ic-fk-grid/v1"
+    assert man_a["units"] == "m" and man_a["state_dim"] == 4
+    assert (
+        man_a["manifest_sha256"] == man_b["manifest_sha256"] and len(man_a["manifest_sha256"]) == 64
+    )
+
+
+@pytest.mark.parametrize(
+    "bad_amps",
+    [
+        np.linspace(-0.05, 0.05, 9),
+        np.linspace(-0.05, 0.05, 21),
+        np.array([0.0] * 10),
+        np.array([True] * 10),
+        np.array([np.nan] + [0.01 * i for i in range(9)]),
+    ],
+)
+def test_ic_grid_rejects_cardinality_duplicates_bool_and_nan(bad_amps: np.ndarray) -> None:
+    z, e, lo, hi = np.zeros(4), np.array([1.0, 0.0, 0.0, 0.0]), np.full(4, -0.5), np.full(4, 0.5)
+    with pytest.raises((ICGridBoundsError, A4ThresholdContractError)):
+        build_canonical_ic_grid(
+            fixture_id="f1",
+            x_nominal=z,
+            unit_direction=e,
+            amplitudes_rad=bad_amps,
+            lower_bounds=lo,
+            upper_bounds=hi,
+            recovery_threshold_rad=0.20,
+        )
+
+
+def test_a4_three_frozen_inputs_and_sci_fourth_clause() -> None:
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    x_next = np.array([[0.021, -0.009, 0.105, -0.095], [0.042, -0.018, 0.11, -0.09]])
+    u_k = np.array([[0.005], [0.010]])
+    with pytest.raises(SpaceTransferError):
+        _eval(x_k, x_next, u_k, "rad_space_only", True, "PENDING")
+    res = _eval(x_k, x_next, u_k, "rad_space_only", False, "PENDING")
+    b0 = np.array([[0.0], [0.0], [1.0], [-1.0]])
+    np.testing.assert_allclose(res.p_k_m[0], np.array([1.0, 0.0, 0.0]), atol=1e-12, rtol=0.0)
+    np.testing.assert_allclose(res.d_k[0], x_next[0] - (x_k[0] + b0 @ u_k[0]), atol=1e-12, rtol=0.0)
+    assert math.isclose(res.lead_time_s, 0.065, rel_tol=0.0, abs_tol=1e-12)
+    assert res.flag_precedes_failure is True and res.is_measured_residual is True
+    assert res.single_fixture_only is True
+    assert res.generalizable_claim_allowed is False and res.public_claim_unlocked is False
+    with pytest.raises(SpaceTransferError):
+        _eval(x_k, x_next, u_k, "jacobian_linearized_metre", True, "PENDING", 1e-9)
+    res_j = _eval(x_k, x_next, u_k, "jacobian_linearized_metre", True, "APPROVED", 1e-2)
+    assert res_j.metre_bound_certified is True and res_j.public_claim_unlocked is True
+
+
+def test_honest_joint_vs_distal_tip_disagreement_rate() -> None:
+    kin = _kin()
+    rad_pass = np.array([True] * 10, dtype=bool)
+    metre_pass = np.array([True] * 6 + [False] * 4, dtype=bool)
+    report = compute_space_disagreement_rate(rad_space_pass=rad_pass, metre_readout_pass=metre_pass)
+    assert report.n_ic == 10 and report.disagreement_count == 4
+    assert report.rad_pass_metre_fail_count == 4 and report.rad_fail_metre_pass_count == 0
+    assert math.isclose(report.disagreement_rate, 0.40, rel_tol=0.0, abs_tol=1e-12)
+    assert np.array_equal(report.rad_space_pass, rad_pass) and np.array_equal(
+        report.metre_readout_pass, metre_pass
+    )
+    dq_s = np.linalg.norm(kin.forward([0.10, 0.0]) - kin.forward([0.0, 0.0]))
+    dq_f = np.linalg.norm(kin.forward([0.10, 2.5]) - kin.forward([0.0, 2.6]))
+    assert dq_s > 0.09 and dq_f < 0.06
+
+
+def test_ast_hygiene_no_bare_assert_print_or_rng_in_module() -> None:
+    import src.option_a.ic_grid_a4_thresholds as mod
+
+    nodes = list(ast.walk(ast.parse(inspect.getsource(mod))))
+    assert not any(isinstance(n, ast.Assert) for n in nodes)
+    assert not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
+        for n in nodes
+    )
+    assert not any(
+        isinstance(n, ast.Import) and any(a.name.split(".")[0] == "random" for a in n.names)
+        for n in nodes
+    )
+    assert not any(isinstance(n, ast.Attribute) and n.attr == "random" for n in nodes)
