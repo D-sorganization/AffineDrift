@@ -1,0 +1,141 @@
+"""Failing-first zero-mock TDD suite for Wave 2 verification & promotion gate (#5565)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from src.affine_control.wave2_verification_gate import (
+    BatchCapacityError,
+    DraftFinding,
+    HeldReproReceiptError,
+    MergeMapEntry,
+    MergeMapOrderError,
+    ReproReceipt,
+    UnverifiedPromotionError,
+    Wave2GateContractError,
+    authorize_draft_promotion,
+    authorize_held_issue_filing,
+    validate_verification_batch,
+)
+
+GATE_SRC = (
+    Path(__file__).resolve().parents[2] / "src" / "affine_control" / "wave2_verification_gate.py"
+)
+
+
+def _sample_merge_map(n: int = 3) -> dict[str, MergeMapEntry]:
+    entries: dict[str, MergeMapEntry] = {}
+    for idx in range(1, n + 1):
+        did = f"W2-{idx:02d}"
+        deps = (f"W2-{idx - 1:02d}",) if idx > 1 else ()
+        entries[did] = MergeMapEntry(draft_id=did, merge_rank=idx, depends_on=deps)
+    return entries
+
+
+def test_ac01_batch_accepts_25_and_rejects_empty_26_or_duplicates() -> None:
+    mm25 = _sample_merge_map(25)
+    drafts25 = tuple(
+        DraftFinding(
+            draft_id=f"W2-{i:02d}",
+            verification_status="PANEL_VERIFIED",
+            panel_thread_id="th_53ea4f35295b",
+            confidence_score=0.95,
+        )
+        for i in range(1, 26)
+    )
+    report = validate_verification_batch(drafts25, mm25)
+    assert report.batch_size == 25
+    assert report.ordered_draft_ids[0] == "W2-01"
+    assert report.ordered_draft_ids[-1] == "W2-25"
+    assert len(report.batch_sha256) == 64
+    with pytest.raises(BatchCapacityError):
+        validate_verification_batch((), mm25)
+    mm26 = _sample_merge_map(26)
+    drafts26 = drafts25 + (DraftFinding("W2-26", "PANEL_VERIFIED", "th_53ea4f35295b", 0.90),)
+    with pytest.raises(BatchCapacityError):
+        validate_verification_batch(drafts26, mm26)
+    with pytest.raises(BatchCapacityError):
+        validate_verification_batch((drafts25[0], drafts25[0]), mm25)
+
+
+def test_ac02_merge_map_ordering_and_dependency_monotonicity() -> None:
+    mm = _sample_merge_map(3)
+    d1 = DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", 0.92)
+    d2 = DraftFinding("W2-02", "PANEL_VERIFIED", "th_53ea4f35295b", 0.88)
+    with pytest.raises(MergeMapOrderError):
+        validate_verification_batch((d2, d1), mm)
+    bad_mm = {
+        "W2-01": MergeMapEntry("W2-01", merge_rank=2, depends_on=("W2-02",)),
+        "W2-02": MergeMapEntry("W2-02", merge_rank=1, depends_on=("W2-01",)),
+    }
+    with pytest.raises(MergeMapOrderError):
+        validate_verification_batch((d2, d1), bad_mm)
+
+
+def test_ac03_draft_promotion_blocks_unverified_and_held() -> None:
+    mm = _sample_merge_map(3)
+    verified = DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", 0.875)
+    unverified = DraftFinding("W2-02", "UNVERIFIED", None, 0.50)
+    held = DraftFinding("W2-03", "HELD", "th_53ea4f35295b", 0.80)
+    batch = validate_verification_batch((verified, unverified, held), mm)
+    promo = authorize_draft_promotion(batch, "W2-01")
+    assert promo.promoted is True
+    assert promo.merge_rank == 1
+    assert np.isclose(promo.confidence_score, np.float64(0.875), atol=1e-15, rtol=0.0)
+    for blocked_id in ("W2-02", "W2-03", "W2-99"):
+        with pytest.raises(UnverifiedPromotionError):
+            authorize_draft_promotion(batch, blocked_id)
+
+
+def test_ac04_held_item_requires_validated_repro_receipt() -> None:
+    held = DraftFinding("W2-03", "HELD", "th_53ea4f35295b", 0.80)
+    valid_receipt = ReproReceipt(
+        draft_id="W2-03",
+        reproduced=True,
+        artifact_sha256="a" * 64,
+        verifier_gate="ts_ev_repro_gate",
+        observed_residual=1.25e-6,
+        tolerance=1.0e-9,
+    )
+    auth = authorize_held_issue_filing(held, valid_receipt)
+    assert auth.filing_authorized is True
+    assert np.isclose(auth.excess_residual, np.float64(1.249e-6), atol=1e-15, rtol=0.0)
+    with pytest.raises(HeldReproReceiptError):
+        authorize_held_issue_filing(held, None)
+    non_exceeding = ReproReceipt(
+        draft_id="W2-03",
+        reproduced=True,
+        artifact_sha256="a" * 64,
+        verifier_gate="ts_ev_repro_gate",
+        observed_residual=5.0e-13,
+        tolerance=1.0e-12,
+    )
+    with pytest.raises(HeldReproReceiptError):
+        authorize_held_issue_filing(held, non_exceeding)
+
+
+@pytest.mark.parametrize(
+    "bad_val",
+    [True, False, np.bool_(True), float("nan"), float("inf"), -float("inf"), 1 + 0j],
+)
+def test_ac05_rejects_bool_complex_and_nonfinite_before_float64_coercion(bad_val: object) -> None:
+    with pytest.raises(Wave2GateContractError):
+        DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", bad_val)  # type: ignore[arg-type]
+    with pytest.raises(Wave2GateContractError):
+        ReproReceipt("W2-03", True, "b" * 64, "gate", bad_val, 1e-9)  # type: ignore[arg-type]
+
+
+def test_ac05_ast_zero_bare_assert_and_zero_print_in_src() -> None:
+    tree = ast.parse(GATE_SRC.read_text(encoding="utf-8"))
+    asserts = [n for n in ast.walk(tree) if isinstance(n, ast.Assert)]
+    prints = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
+    ]
+    assert asserts == []
+    assert prints == []
