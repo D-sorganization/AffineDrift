@@ -127,9 +127,14 @@ def _num(value: Any, label: str) -> NDArray[np.float64]:
             BundleProvenanceError,
             f"{label}: non-real scalar {item!r}",
         )
+        try:
+            representable = math.isfinite(float(item))
+        except OverflowError as err:
+            raise BundleProvenanceError(f"{label}: magnitude beyond float64") from err
+        _require(representable, BundleProvenanceError, f"{label}: non-finite value {item!r}")
     try:
         out = np.asarray(value, dtype=np.float64)
-    except (TypeError, ValueError) as err:
+    except (TypeError, ValueError, OverflowError) as err:
         raise BundleProvenanceError(f"{label}: not a numeric array ({err})") from err
     _require(bool(np.all(np.isfinite(out))), BundleProvenanceError, f"{label}: non-finite value")
     return out

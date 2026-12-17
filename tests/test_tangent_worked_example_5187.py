@@ -276,6 +276,20 @@ def test_tier_tolerances_must_be_positive(tmp_path: Path, field: str, bad: float
         verify_5187_bundle_suite(paths)
 
 
+def test_astronomical_integer_magnitude_is_a_contract_error(tmp_path: Path) -> None:
+    """A JSON integer beyond float64 range must not escape as a raw OverflowError."""
+    paths = _write_suite(tmp_path)
+    good = json.loads(paths[0].read_text(encoding="utf-8"))
+    huge = 10**400
+    for field, bad in (
+        ("delta_x0", [huge] + good["delta_x0"][1:]),
+        ("timestep_s", huge),
+    ):
+        paths[0].write_text(json.dumps(dict(good, **{field: bad})), encoding="utf-8")
+        with pytest.raises(BundleProvenanceError):
+            verify_5187_bundle_suite(paths)
+
+
 def test_each_tier_needs_three_distinct_eps(tmp_path: Path) -> None:
     """A 2-point tier fits R^2 == 1.0 vacuously, so each tier needs >= 3 distinct eps."""
     paths = _write_suite(tmp_path)
