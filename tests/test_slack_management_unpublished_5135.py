@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,11 @@ CLAIM_AUDIT_FILES = (
     REPO_ROOT / "data" / "trust" / "claim_audit_inventory.json",
     REPO_ROOT / "data" / "trust" / "generated" / "claim_audit_report.json",
     REPO_ROOT / "reports" / "scientific-claim-audit.md",
+)
+CONTENT_INVENTORY_FILES = (
+    REPO_ROOT / "data" / "content" / "inventory.json",
+    REPO_ROOT / "data" / "content" / "inventory.csv",
+    REPO_ROOT / "pages" / "content-inventory.qmd",
 )
 ARTICLE_ROUTE = "/articles/slack-management-linked-systems.html"
 PAGE_REL = PAGE.relative_to(REPO_ROOT).as_posix()
@@ -206,3 +212,14 @@ def test_unpublished_article_has_no_claim_audit_record() -> None:
     for path in CLAIM_AUDIT_FILES:
         assert ARTICLE_ROUTE not in path.read_text(encoding="utf-8"), path
     assert ARTICLE_ROUTE not in APPLIED_ARTICLE_ROUTES
+
+
+def test_unpublished_article_has_no_content_inventory_record() -> None:
+    """The content-inventory snapshot must stop booking a page the site no longer renders (#5135)."""
+    for path in CONTENT_INVENTORY_FILES:
+        assert ARTICLE_ROUTE not in path.read_text(encoding="utf-8"), path
+    for path in CONTENT_INVENTORY_FILES[:2]:
+        assert ARTICLE_REL not in path.read_text(encoding="utf-8"), path
+    payload = json.loads(CONTENT_INVENTORY_FILES[0].read_text(encoding="utf-8"))
+    assert ARTICLE_ROUTE not in {page["route"] for page in payload["pages"]}
+    assert payload["page_count"] == len(payload["pages"])
