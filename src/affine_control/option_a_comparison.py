@@ -159,7 +159,7 @@ def _median_or_none(values: tuple[float, ...]) -> float | None:
     if not values:
         return None
     median_value = np.median(np.asarray(values, dtype=np.float64))
-    return cast(float, float(median_value))
+    return float(median_value)
 
 
 def _evaluate_trial(trace: OptionATrace, trial: int) -> TrialDetectionRecord:
