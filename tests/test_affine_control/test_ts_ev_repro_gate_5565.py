@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -74,7 +75,9 @@ def test_ts01_rejects_asymmetric_or_near_singular_metric(bad_P: np.ndarray) -> N
         (np.ones((2, 3)), np.eye(2), 0.8),
     ],
 )
-def test_ts01_pre_coercion_rejects_bool_nan_inf_and_invalid_rho(bad_A, bad_P, bad_rho) -> None:
+def test_ts01_pre_coercion_rejects_bool_nan_inf_and_invalid_rho(
+    bad_A: Any, bad_P: Any, bad_rho: Any
+) -> None:
     with pytest.raises(Ts01InputError):
         verify_ts01_contraction_metric(bad_A, bad_P, rho=bad_rho)
     eye = np.eye(2, dtype=np.float64)
@@ -124,7 +127,7 @@ def test_ev01_rejects_tampered_hash_and_path_traversal(tmp_path: Path) -> None:
         {"artifacts": [{"path": "trust/missing.json", "sha256": "0" * 64}]},
     ],
 )
-def test_ev01_rejects_malformed_manifests(tmp_path: Path, manifest_obj: dict) -> None:
+def test_ev01_rejects_malformed_manifests(tmp_path: Path, manifest_obj: dict[str, object]) -> None:
     _write_artifact(tmp_path, "trust/a.json", b"data\n")
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps(manifest_obj), encoding="utf-8")
@@ -149,3 +152,71 @@ def test_ev01_rejects_duplicate_paths_empty_and_non_strict_json(tmp_path: Path) 
 
     with pytest.raises(Ev01ManifestError):
         verify_ev01_manifest_non_aliasing(tmp_path / "nope.json", tmp_path)
+
+
+#: Nesting deeper than the JSON decoder's recursion limit.
+DEEP_NESTING = 100_000
+
+
+def _good_manifest(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    root = tmp_path / "root"
+    entry = _write_artifact(root, "t/a.json", b'{"a": 1}')
+    return tmp_path / "manifest.json", root, entry
+
+
+def _duplicate_key_manifests(entry: dict[str, str]) -> dict[str, str]:
+    """Manifests whose last duplicate key would hide a tampered earlier value."""
+    good, tampered = entry["sha256"], "0" * 64
+    return {
+        "sha256": (
+            f'{{"artifacts": [{{"path": "t/a.json", "sha256": "{tampered}", "sha256": "{good}"}}]}}'
+        ),
+        "path": f'{{"artifacts": [{{"path": "../x", "path": "t/a.json", "sha256": "{good}"}}]}}',
+        "artifacts": (
+            f'{{"artifacts": [{{"path": "t/a.json", "sha256": "{tampered}"}}], '
+            f'"artifacts": [{json.dumps(entry)}]}}'
+        ),
+    }
+
+
+@pytest.mark.parametrize("key", ["sha256", "path", "artifacts"])
+def test_ev01_rejects_duplicate_json_keys(tmp_path: Path, key: str) -> None:
+    manifest, root, entry = _good_manifest(tmp_path)
+    manifest.write_text(_duplicate_key_manifests(entry)[key], encoding="utf-8")
+    with pytest.raises(Ev01ManifestError, match="duplicate key"):
+        verify_ev01_manifest_non_aliasing(manifest, root)
+
+
+def test_ev01_rejects_nul_in_artifact_path(tmp_path: Path) -> None:
+    manifest, root, entry = _good_manifest(tmp_path)
+    bad = dict(entry, path="t/a\u0000.json")
+    manifest.write_text(json.dumps({"artifacts": [bad]}), encoding="utf-8")
+    with pytest.raises(Ev01ManifestError, match="relative/normalized"):
+        verify_ev01_manifest_non_aliasing(manifest, root)
+
+
+@pytest.mark.parametrize("bad_root", ["", "   ", "root\u0000x"])
+def test_ev01_rejects_empty_or_nul_artifact_root(tmp_path: Path, bad_root: str) -> None:
+    manifest, _, entry = _good_manifest(tmp_path)
+    manifest.write_text(json.dumps({"artifacts": [entry]}), encoding="utf-8")
+    with pytest.raises(Ev01ManifestError, match="artifact_root"):
+        verify_ev01_manifest_non_aliasing(manifest, bad_root)
+
+
+def test_ev01_rejects_nul_in_manifest_path(tmp_path: Path) -> None:
+    _, root, _ = _good_manifest(tmp_path)
+    with pytest.raises(Ev01ManifestError, match="manifest_path"):
+        verify_ev01_manifest_non_aliasing("m\u0000.json", root)
+
+
+def test_ev01_rejects_deeply_nested_manifest(tmp_path: Path) -> None:
+    manifest, root, _ = _good_manifest(tmp_path)
+    manifest.write_text("[" * DEEP_NESTING, encoding="utf-8")
+    with pytest.raises(Ev01ManifestError, match="nested"):
+        verify_ev01_manifest_non_aliasing(manifest, root)
+
+
+def test_ts01_rejects_a_zero_eigenvalue_floor() -> None:
+    singular = np.diag([1.0, 0.0])
+    with pytest.raises(Ts01InputError, match="min_eig_floor"):
+        verify_ts01_contraction_metric(0.5 * np.eye(2), singular, rho=0.8, min_eig_floor=0.0)

@@ -15,6 +15,7 @@ import math
 import numbers
 import os
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -83,12 +84,14 @@ class Ev01NonAliasingReport:
 
 
 def _is_real_scalar(value: object) -> bool:
+    """Return whether ``value`` is a real scalar (bool and complex excluded)."""
     if isinstance(value, bool | np.bool_ | complex | np.complexfloating):
         return False
     return isinstance(value, numbers.Real) or isinstance(value, np.integer | np.floating)
 
 
 def _as_finite_float64_scalar(value: object, name: str) -> float:
+    """Return ``value`` as a finite float; ``Ts01InputError`` otherwise."""
     if not _is_real_scalar(value):
         raise Ts01InputError(f"{name} must be a finite real number, got {value!r}")
     number = float(value)  # type: ignore[arg-type]
@@ -98,6 +101,7 @@ def _as_finite_float64_scalar(value: object, name: str) -> float:
 
 
 def _as_finite_float64_array(value: Any, name: str, ndim: int) -> FloatArray:
+    """Return a finite, non-empty ``ndim``-D float64 copy checked before coercion."""
     if isinstance(value, np.ndarray):
         if value.dtype.kind not in "fiu":
             raise Ts01InputError(f"{name} must be real numeric, got dtype {value.dtype}")
@@ -120,12 +124,14 @@ def _as_finite_float64_array(value: Any, name: str, ndim: int) -> FloatArray:
 
 
 def _as_strict_int(value: object, name: str) -> int:
+    """Return ``value`` as an int, refusing bool and non-integral numbers."""
     if isinstance(value, bool | np.bool_) or not isinstance(value, numbers.Integral):
         raise Ts01InputError(f"{name} must be an integer, got {value!r}")
     return int(value)
 
 
 def _sym_eigvals(matrix: FloatArray, error_type: type[Ts01GateError]) -> NDArray[np.float64]:
+    """Return the ascending eigenvalues of the symmetric part of ``matrix``."""
     sym = np.asarray(0.5 * (matrix + matrix.T), dtype=np.float64)
     try:
         return np.asarray(np.linalg.eigvalsh(sym), dtype=np.float64)
@@ -136,6 +142,7 @@ def _sym_eigvals(matrix: FloatArray, error_type: type[Ts01GateError]) -> NDArray
 def _rollout_values(
     a_mat: FloatArray, p_mat: FloatArray, rho: float, x0: FloatArray, n_steps: int
 ) -> tuple[float, ...]:
+    """Roll ``x0`` forward ``n_steps`` and check ``V(x+) <= rho^2 V(x)`` each step."""
     values: list[float] = []
     state = x0.copy()
     prev = float(state @ p_mat @ state)
@@ -165,7 +172,8 @@ def verify_ts01_contraction_metric(
     """Verify the TS-01 discrete contraction metric ``(A, P, rho)``.
 
     Preconditions: finite real square ``A``/``P`` of shape ``(n, n)``,
-    ``0 < rho < 1``, optional ``delta_x0`` of shape ``(n,)``, ``n_steps >= 1``;
+    ``0 < rho < 1``, ``min_eig_floor > 0``, optional ``delta_x0`` of shape
+    ``(n,)``, ``n_steps >= 1``;
     bool/complex/NaN/inf rejected pre-coercion. Postconditions: ``P`` symmetric
     within ``1e-12`` relative Frobenius with ``lambda_min >= min_eig_floor``,
     ``lambda_max(A^T P A - rho^2 P) <= 1e-12``, finite-step decrease holds, and
@@ -175,8 +183,8 @@ def verify_ts01_contraction_metric(
     if not 0.0 < rho_val < 1.0:
         raise Ts01InputError(f"rho must satisfy 0 < rho < 1, got {rho_val!r}")
     floor = _as_finite_float64_scalar(min_eig_floor, "min_eig_floor")
-    if floor < 0.0:
-        raise Ts01InputError(f"min_eig_floor must be >= 0, got {floor!r}")
+    if floor <= 0.0:
+        raise Ts01InputError(f"min_eig_floor must be > 0, got {floor!r}")
     steps = _as_strict_int(n_steps, "n_steps")
     if steps < 1:
         raise Ts01InputError(f"n_steps must be >= 1, got {steps!r}")
@@ -214,17 +222,32 @@ def verify_ts01_contraction_metric(
 
 
 def _require_path(value: object, name: str) -> Path:
+    """Return ``value`` as a ``Path``; refuse non-paths, empty text and NUL bytes."""
     if isinstance(value, bool) or not isinstance(value, str | os.PathLike):
         raise Ev01ManifestError(f"{name} must be a path, got {value!r}")
-    return Path(value)
+    text = os.fspath(value)
+    if not isinstance(text, str) or not text.strip() or "\x00" in text:
+        raise Ev01ManifestError(f"{name} must be a non-empty path without NUL: {value!r}")
+    return Path(text)
 
 
 def _reject_constant(name: str) -> Any:
+    """``parse_constant`` hook: refuse ``NaN`` and ``Infinity``."""
     raise Ev01ManifestError(f"manifest contains non-strict JSON constant {name!r}")
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """``object_pairs_hook``: refuse a repeated key instead of keeping the last."""
+    counts = Counter(key for key, _ in pairs)
+    repeated = sorted(key for key, count in counts.items() if count > 1)
+    if repeated:
+        raise Ev01ManifestError(f"manifest object has duplicate key(s): {repeated}")
+    return dict(pairs)
+
+
 def _resolve_confined_path(rel: str, root: Path) -> Path:
-    if not rel or "\\" in rel or rel.startswith("/") or ":" in rel.split("/")[0]:
+    """Resolve a normalized relative ``rel`` strictly inside ``root``."""
+    if not rel or "\x00" in rel or "\\" in rel or rel.startswith("/") or ":" in rel.split("/")[0]:
         raise Ev01ManifestError(f"artifact path must be relative/normalized: {rel!r}")
     pure = Path(rel)
     if pure.is_absolute() or pure.drive or rel != pure.as_posix():
@@ -238,6 +261,7 @@ def _resolve_confined_path(rel: str, root: Path) -> Path:
 
 
 def _sha256_file(path: Path) -> str:
+    """Return the lowercase hex SHA-256 of the file at ``path``."""
     digest = hashlib.sha256()
     try:
         with path.open("rb") as handle:
@@ -249,6 +273,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def _read_strict_json(manifest: Path) -> tuple[Any, bytes]:
+    """Return the parsed manifest and its bytes; strict UTF-8 JSON only."""
     if not manifest.is_file():
         raise Ev01ManifestError(f"manifest_path must be an existing file: {manifest}")
     try:
@@ -259,14 +284,20 @@ def _read_strict_json(manifest: Path) -> tuple[Any, bytes]:
     except OSError as exc:
         raise Ev01ManifestError(f"cannot read manifest {manifest}: {exc}") from exc
     try:
-        return json.loads(text, parse_constant=_reject_constant), raw
+        parsed = json.loads(
+            text, parse_constant=_reject_constant, object_pairs_hook=_reject_duplicate_keys
+        )
     except Ev01ManifestError:
         raise
+    except RecursionError as exc:
+        raise Ev01ManifestError("manifest is too deeply nested to parse") from exc
     except (json.JSONDecodeError, ValueError) as exc:
         raise Ev01ManifestError(f"manifest must be strict JSON: {exc}") from exc
+    return parsed, raw
 
 
 def _parse_artifact_entries(parsed: Any) -> list[tuple[str, str]]:
+    """Return the manifest's ``(path, sha256)`` pairs after shape checks."""
     if not isinstance(parsed, dict):
         raise Ev01ManifestError("manifest top level must be a JSON object")
     artifacts = parsed.get("artifacts")
@@ -286,7 +317,7 @@ def _parse_artifact_entries(parsed: Any) -> list[tuple[str, str]]:
 
 
 def verify_ev01_manifest_non_aliasing(
-    manifest_path: Path, artifact_root: Path
+    manifest_path: Path | str, artifact_root: Path | str
 ) -> Ev01NonAliasingReport:
     """Verify EV-01 confinement, disk integrity, and digest non-aliasing.
 
