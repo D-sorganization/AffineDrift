@@ -366,6 +366,48 @@ def test_sitemap_entries_are_compared_as_paths(tmp_path: Path, sitemap: str) -> 
     assert report.sitemap_excluded is False
 
 
+@pytest.mark.parametrize(
+    "sitemap",
+    [
+        'SITEMAP_CONTENT_DIRS = ["/"]\n',
+        'SITEMAP_CONTENT_DIRS = ["/home/u/repo"]\n',
+        'SITEMAP_CONTENT_DIRS = [".."]\n',
+        'SITEMAP_CONTENT_DIRS = ["../repo"]\n',
+        r'SITEMAP_CONTENT_DIRS = ["research\\notes"]',
+    ],
+)
+def test_path_like_sitemap_entries_flip_the_flag(tmp_path: Path, sitemap: str) -> None:
+    """Absolute, parent, and Windows-separator entries scan research/, so report False."""
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path, sitemap=sitemap), sample_markdown=SAMPLE_DRAFT
+    )
+    assert report.sitemap_excluded is False
+
+
+@pytest.mark.parametrize(
+    "sitemap",
+    [
+        'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS = ["research"]\n',
+        'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS += ["research"]\n',
+        'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS.append("research")\n',
+    ],
+)
+def test_sitemap_constant_rebound_or_mutated_is_an_error(tmp_path: Path, sitemap: str) -> None:
+    """A second binding, ``+=``, or ``append`` changes what the script scans."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(sitemap, encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
+
+
+def test_sitemap_script_syntax_error_is_a_value_error(tmp_path: Path) -> None:
+    """A syntax error surfaces as the module's ValueError, never a raw SyntaxError."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text('SITEMAP_CONTENT_DIRS = ["pages"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="generate_sitemap.py"):
+        extract_sitemap_content_dirs(script)
+
+
 @pytest.mark.parametrize("bad", ["**/*.md", [1], None])
 def test_render_includes_requires_a_list_of_strings(bad: object) -> None:
     """A str, a non-str element, or None is a TypeError, not a silent True or AttributeError."""

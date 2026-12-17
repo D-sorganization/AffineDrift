@@ -23,6 +23,11 @@ _DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 _CALLOUT_RE: Final[re.Pattern[str]] = re.compile(r"^:::\s*\{\.callout-[a-z]+\}", re.MULTILINE)
 _TABLE_RE: Final[re.Pattern[str]] = re.compile(r"^\|.+\|\n\|[\s:-]+\|", re.MULTILINE)
 _BIB_ENTRY_RE: Final[re.Pattern[str]] = re.compile(r"^@\w+\{([^,\s]+),", re.MULTILINE)
+_WINDOWS_DRIVE_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z]:")
+_SITEMAP_DIRS_NAME: Final[str] = "SITEMAP_CONTENT_DIRS"
+_MUTATING_LIST_METHODS: Final[frozenset[str]] = frozenset(
+    {"append", "extend", "insert", "remove", "pop", "clear", "sort", "reverse"}
+)
 
 
 @dataclass(frozen=True)
@@ -133,26 +138,69 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
     return not any(quarto_glob_matches(p, rel_path, is_exclude=True) for p in excludes)
 
 
-def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
-    """Return the ``SITEMAP_CONTENT_DIRS`` literal assigned in ``generate_sitemap.py``."""
-    if not isinstance(sitemap_script, Path):
-        raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
-    if not sitemap_script.is_file():
-        raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
-    tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
+def _is_sitemap_dirs_name(node: ast.expr) -> bool:
+    """Return True when ``node`` is a reference to ``SITEMAP_CONTENT_DIRS``."""
+    return isinstance(node, ast.Name) and node.id == _SITEMAP_DIRS_NAME
+
+
+def _reject_sitemap_dirs_mutations(tree: ast.Module) -> None:
+    """Raise when ``SITEMAP_CONTENT_DIRS`` is rebound or mutated after its binding."""
     for node in ast.walk(tree):
+        if isinstance(node, ast.AugAssign) and _is_sitemap_dirs_name(node.target):
+            raise ValueError(
+                f"{_SITEMAP_DIRS_NAME} must not be rebound with an augmented assignment"
+            )
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and _is_sitemap_dirs_name(node.func.value)
+            and node.func.attr in _MUTATING_LIST_METHODS
+        ):
+            raise ValueError(f"{_SITEMAP_DIRS_NAME} must not be mutated with .{node.func.attr}()")
+
+
+def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
+    """Return the value of the only module-level ``SITEMAP_CONTENT_DIRS`` binding."""
+    bindings: list[ast.expr] = []
+    for node in tree.body:
+        targets: list[ast.expr]
+        value: ast.expr
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
             targets, value = [node.target], node.value
         else:
             continue
-        if any(isinstance(t, ast.Name) and t.id == "SITEMAP_CONTENT_DIRS" for t in targets):
-            dirs = ast.literal_eval(value)
-            if isinstance(dirs, (list, tuple)) and all(isinstance(d, str) for d in dirs):
-                return list(dirs)
-            raise ValueError("SITEMAP_CONTENT_DIRS must be a list of strings")
-    raise ValueError("generate_sitemap.py missing SITEMAP_CONTENT_DIRS")
+        if any(_is_sitemap_dirs_name(target) for target in targets):
+            bindings.append(value)
+    if len(bindings) != 1:
+        raise ValueError(
+            f"generate_sitemap.py must bind {_SITEMAP_DIRS_NAME} exactly once, "
+            f"found {len(bindings)}"
+        )
+    return bindings[0]
+
+
+def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
+    """Return the single ``SITEMAP_CONTENT_DIRS`` literal assigned in ``generate_sitemap.py``.
+
+    Fails closed: a second binding, an augmented assignment, or a mutating method
+    call could change the directories the script actually scans.
+    """
+    if not isinstance(sitemap_script, Path):
+        raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
+    if not sitemap_script.is_file():
+        raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
+    try:
+        tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
+    except SyntaxError as exc:
+        raise ValueError(f"generate_sitemap.py is not valid Python: {exc}") from exc
+
+    _reject_sitemap_dirs_mutations(tree)
+    dirs = ast.literal_eval(_sitemap_dirs_binding_value(tree))
+    if isinstance(dirs, (list, tuple)) and all(isinstance(d, str) for d in dirs):
+        return list(dirs)
+    raise ValueError(f"{_SITEMAP_DIRS_NAME} must be a list of strings")
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
@@ -193,11 +241,18 @@ def _sitemap_dir_exposes_research(entry: str) -> bool:
     """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``.
 
     ``collect_qmd_files`` scans the literal ``"."`` non-recursively and every other
-    entry with ``Path(entry).rglob("*.qmd")``, so any entry that normalises to the
-    root while not being that literal scans the whole tree.
+    entry with ``Path(entry).rglob("*.qmd")``, so an absolute path, a parent
+    directory, or anything that normalises to the root while not being that literal
+    scans beyond the repository. Backslashes separate paths on the fleet's Windows
+    runners, so they are normalised before the check.
     """
-    normalized = posixpath.normpath(entry)
+    path = entry.replace("\\", "/")
+    if posixpath.isabs(path) or _WINDOWS_DRIVE_RE.match(path):
+        return True
+    normalized = posixpath.normpath(path)
     if entry != "." and normalized == ".":
+        return True
+    if normalized == ".." or normalized.startswith("../"):
         return True
     parts = [part for part in normalized.split("/") if part not in ("", ".")]
     first = parts[0].casefold() if parts else ""
