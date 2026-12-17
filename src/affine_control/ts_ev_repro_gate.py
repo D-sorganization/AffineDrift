@@ -18,7 +18,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, SupportsFloat, TypeGuard
 
 import numpy as np
 from numpy.typing import NDArray
@@ -83,7 +83,7 @@ class Ev01NonAliasingReport:
     manifest_sha256: str
 
 
-def _is_real_scalar(value: object) -> bool:
+def _is_real_scalar(value: object) -> TypeGuard[SupportsFloat]:
     """Return whether ``value`` is a real scalar (bool and complex excluded)."""
     if isinstance(value, bool | np.bool_ | complex | np.complexfloating):
         return False
@@ -94,7 +94,7 @@ def _as_finite_float64_scalar(value: object, name: str) -> float:
     """Return ``value`` as a finite float; ``Ts01InputError`` otherwise."""
     if not _is_real_scalar(value):
         raise Ts01InputError(f"{name} must be a finite real number, got {value!r}")
-    number = float(value)  # type: ignore[arg-type]
+    number = float(value)
     if not math.isfinite(number):
         raise Ts01InputError(f"{name} must be finite, got {number!r}")
     return number

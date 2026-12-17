@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, SupportsFloat, TypeGuard, get_type_hints
 
 import numpy as np
 import pytest
@@ -220,3 +221,13 @@ def test_ts01_rejects_a_zero_eigenvalue_floor() -> None:
     singular = np.diag([1.0, 0.0])
     with pytest.raises(Ts01InputError, match="min_eig_floor"):
         verify_ts01_contraction_metric(0.5 * np.eye(2), singular, rho=0.8, min_eig_floor=0.0)
+
+
+def test_scalar_guard_is_a_type_guard_without_a_suppression() -> None:
+    """The real-scalar guard narrows to a float-coercible type on its own."""
+    module = importlib.import_module("src.affine_control.ts_ev_repro_gate")
+    hints = get_type_hints(module._is_real_scalar)
+    assert hints["return"] == TypeGuard[SupportsFloat]
+    assert module.__file__ is not None
+    source = Path(module.__file__).read_text(encoding="utf-8")
+    assert "# type: ignore" not in source
