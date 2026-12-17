@@ -7,7 +7,9 @@ w = [Fx, Fy, Fz, Mx, My, Mz] the CoP is (-My/Fz, Mx/Fz).
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -43,29 +45,69 @@ class CoPCheckResult:
     margin_m: float
 
 
-def _holds_bool(value: object, _seen: frozenset[int] = frozenset()) -> bool:
-    """True if ``value`` is a bool scalar or an array/sequence holding bool data.
+def _array_holds_bool(value: NDArray[Any], _seen: frozenset[int]) -> bool:
+    """True if an ndarray is bool-typed or an object array holding bool data."""
+    if value.dtype.kind == "b":
+        return True
+    if value.dtype.kind != "O":
+        return False
+    # np.asarray wraps an opaque scalar (dict, set, generator) in a 0-d object
+    # array holding the value itself; do not follow that self-wrap.
+    return any(item is not value and _holds_bool(item, _seen) for item in value.flat)
 
-    Lists, tuples and object arrays are walked element by element before any
-    coercion: ``np.asarray([True, 0.5])`` upcasts to float64 and would hide the bool.
+
+def _mapping_holds_bool(value: Mapping[object, object], _seen: frozenset[int]) -> bool:
+    """True if a mapping key or value holds bool data, bounded against cycles."""
+    if id(value) in _seen:
+        return False
+    seen = _seen | {id(value)}
+    return any(_holds_bool(key, seen) or _holds_bool(item, seen) for key, item in value.items())
+
+
+def _iterator_holds_bool(value: object, iterator: Iterator[object], _seen: frozenset[int]) -> bool:
+    """True if a re-iterable container holds bool data, bounded against cycles.
+
+    One-shot iterators are not walked: numpy cannot coerce them to a float
+    array anyway, and walking would consume them or hang on infinite ones.
+    """
+    if iterator is value or id(value) in _seen:
+        return False
+    seen = _seen | {id(value)}
+    return any(_holds_bool(item, seen) for item in iterator)
+
+
+def _holds_bool(value: object, _seen: frozenset[int] = frozenset()) -> bool:
+    """True if ``value`` is a bool scalar or an array/container holding bool data.
+
+    Containers are walked element by element before any coercion:
+    ``np.asarray([True, 0.5])`` upcasts to float64 and would hide the bool.
+    The walk covers every re-iterable container numpy can coerce (lists,
+    tuples, deques, UserList, sequence-protocol objects), not just list/tuple.
     """
     if isinstance(value, bool | np.bool_):
         return True
-    if isinstance(value, list | tuple):
-        if id(value) in _seen:
-            return False
-        return any(_holds_bool(item, _seen | {id(value)}) for item in value)
+    if isinstance(value, np.ndarray):
+        return _array_holds_bool(value, _seen)
+    if isinstance(value, str | bytes | bytearray):
+        return False
+    if isinstance(value, Mapping):
+        return _mapping_holds_bool(value, _seen)
+    # Any other container numpy can coerce may be iterable directly or via
+    # the sequence protocol (__len__/__getitem__ without __iter__), which
+    # isinstance(..., Iterable) does not detect; iter() covers both.
+    try:
+        # cast: iter() accepts sequence-protocol objects at runtime that the
+        # Iterable overload excludes; non-iterables raise TypeError below.
+        iterator = iter(cast(Iterable[object], value))
+    except (TypeError, ValueError):
+        iterator = None
+    if iterator is not None:
+        return _iterator_holds_bool(value, iterator, _seen)
     try:
         raw = np.asarray(value)
     except (TypeError, ValueError):
         return False
-    if raw.dtype.kind == "b":
-        return True
-    if raw.dtype.kind != "O":
-        return False
-    # np.asarray wraps an opaque scalar (dict, set, generator) in a 0-d object
-    # array holding the value itself; do not follow that self-wrap.
-    return any(item is not value and _holds_bool(item, _seen) for item in raw.flat)
+    return _array_holds_bool(raw, _seen)
 
 
 def _as_float64(

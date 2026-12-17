@@ -6,6 +6,9 @@ polygon, ``min_fz_n`` or ``tol_m`` silently passed the GRF contracts.
 
 from __future__ import annotations
 
+import itertools
+from collections import UserList, deque
+
 import numpy as np
 import pytest
 
@@ -134,3 +137,61 @@ def test_mixed_numeric_sequences_without_bool_still_pass() -> None:
     assert compute_cop([0, 0, 800, 0.0, 0.0, 0.0]).tolist() == [-0.0, 0.0]  # type: ignore[arg-type]
     hull = two_foot_support_polygon([(0, 0), [0.2, 0], np.array([0.2, 0.2])], FOOT)
     assert hull.shape[1] == 2
+
+
+class _SequenceProbe:
+    """Sequence-protocol container (``__len__``/``__getitem__`` only) holding mixed data."""
+
+    def __init__(self, values: list[object]) -> None:
+        self._values = values
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    def __getitem__(self, index: int) -> object:
+        return self._values[index]
+
+
+_MIXED_WRENCH_VALUES: list[object] = [0.0, 0.0, True, 0.0, 0.0, 0.0]
+_MIXED_FOOT_VALUES: list[object] = [[0.0, True], [0.2, 0.0], [0.2, 0.2]]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        deque(_MIXED_WRENCH_VALUES),
+        UserList(_MIXED_WRENCH_VALUES),
+        _SequenceProbe(_MIXED_WRENCH_VALUES),
+        [0.0, 0.0, 800.0, deque([True, 0.5]), 0.0, 0.0],
+    ],
+    ids=["deque", "userlist", "sequence-protocol", "nested-deque"],
+)
+def test_mixed_bool_in_other_containers_is_rejected(bad: object) -> None:
+    # deque/UserList/sequence-protocol containers are not list/tuple, and numpy
+    # upcasts their mixed bool elements to float64 exactly as for lists.
+    with pytest.raises(GRFContractError, match="boolean"):
+        compute_cop(bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [deque(_MIXED_FOOT_VALUES), UserList(_MIXED_FOOT_VALUES), _SequenceProbe(_MIXED_FOOT_VALUES)],
+    ids=["deque", "userlist", "sequence-protocol"],
+)
+def test_mixed_bool_foot_in_other_containers_is_rejected(bad: object) -> None:
+    with pytest.raises(InvalidSupportPolygonError, match="boolean"):
+        two_foot_support_polygon(bad, FOOT)
+
+
+def test_numeric_other_containers_still_pass() -> None:
+    values: list[object] = [0, 0, 800, 0.0, 0.0, 0.0]
+    assert compute_cop(deque(values)).tolist() == [-0.0, 0.0]  # type: ignore[arg-type]
+    assert compute_cop(UserList(values)).tolist() == [-0.0, 0.0]  # type: ignore[arg-type]
+    assert compute_cop(_SequenceProbe(values)).tolist() == [-0.0, 0.0]  # type: ignore[arg-type]
+
+
+def test_infinite_iterator_is_rejected_without_walk_hanging() -> None:
+    # One-shot iterators cannot be coerced by numpy; the bool walk must not
+    # consume them element by element (count() never ends).
+    with pytest.raises(GRFContractError):
+        compute_cop(itertools.count())  # type: ignore[arg-type]
