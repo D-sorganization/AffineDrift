@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from scipy.linalg import expm
 
-import src.affine_control.se3_forced_variational_5186 as fv
+import src.tools.se3_forced_variational_5186 as fv
 from src.tools.se3_variational import adjoint_se3, exp_se3, hat_se3, log_se3
 
 
@@ -177,9 +177,7 @@ def test_dbc_rejects_invalid_inputs_and_is_python_o_safe() -> None:
     with pytest.raises(fv.ForcedVariationalError):
         fv.rollout_se3_lie_midpoint(np.eye(4), xi, i_b, dt=0.0, n_steps=5)
 
-    mod_path = (
-        Path(__file__).resolve().parents[1] / "src/affine_control/se3_forced_variational_5186.py"
-    )
+    mod_path = Path(__file__).resolve().parents[1] / "src/tools/se3_forced_variational_5186.py"
     tree = ast.parse(mod_path.read_text(encoding="utf-8"))
     assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))
     assert not any(
