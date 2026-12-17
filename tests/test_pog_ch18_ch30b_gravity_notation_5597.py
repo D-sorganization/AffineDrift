@@ -3,10 +3,10 @@
 ``NOTATION.md`` reserves bare ``g`` for the gravity generalized-force vector
 ``g(q)`` and requires ``g_0`` for the scalar gravitational-acceleration
 magnitude. The inverse-dynamics chapter (body-weight scale in sec. instrumented
-clubs and ground loads) and the induced-acceleration chapter (worked two-link
-example) still wrote that scalar as bare ``g``, so the notation gate carried all
-four files (web and print) in its baseline. This module pins the harmonised form
-and the tightened baseline.
+clubs and ground loads, plus the RNEA base-acceleration vector) and the
+induced-acceleration chapter (worked two-link example) still wrote that scalar
+as bare ``g``, so the notation gate carried all four files (web and print) in
+its baseline. This module pins the harmonised form and the tightened baseline.
 """
 
 from __future__ import annotations
@@ -36,6 +36,11 @@ CH30B = (
 # The registry rule the notation gate fails on (data/agent/symbol_registry.json).
 SCALAR_GRAVITY = re.compile(r"(?<![A-Za-z_\\])g\s*=\s*9\.8(?:1|0665)?")
 
+# Gravity enters the RNEA recursion through the base acceleration, where the
+# scalar magnitude is a vector component and must carry the reserved subscript.
+BASE_ACCELERATION_BARE_G = "a_0=[0;-g]"
+BASE_ACCELERATION_G0 = r"a_0=[0;-\bm g_0]"
+
 
 def _text(path: Path) -> str:
     """Return a chapter source, failing loudly when it is missing.
@@ -53,6 +58,14 @@ def test_no_scalar_gravity_written_as_bare_g(path: Path) -> None:
     text = _text(path)
     assert SCALAR_GRAVITY.search(text) is None
     assert G0_LITERAL in text
+
+
+@pytest.mark.parametrize("path", CH18, ids=lambda p: p.name)
+def test_ch18_base_acceleration_uses_the_g0_vector(path: Path) -> None:
+    """The RNEA base acceleration carries the reserved g_0 vector, not bare g."""
+    text = _text(path)
+    assert BASE_ACCELERATION_BARE_G not in text
+    assert BASE_ACCELERATION_G0 in text
 
 
 @pytest.mark.parametrize("path", CH30B, ids=lambda p: p.name)
