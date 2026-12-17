@@ -83,10 +83,12 @@ class NotationLinkReport:
 
 
 def _fail(message: str) -> NoReturn:
+    """Raise :class:`ZtcfNotationGateError` with ``message``."""
     raise ZtcfNotationGateError(message)
 
 
 def _check_number(value: Any, path: str) -> None:
+    """Reject bool, complex and non-finite values at ``path``."""
     if isinstance(value, (bool, np.bool_, complex, np.complexfloating)):
         _fail(f"{path}: {type(value).__name__} is not a real float64 value")
     if not math.isfinite(float(np.float64(value))):
@@ -113,6 +115,7 @@ def validate_float64_payload(payload: Any, *, path: str = "$") -> int:
 
 
 def _resolve_inside(repo_root: Path, relpath: str) -> Path:
+    """Resolve ``relpath`` under ``repo_root``, refusing any escape from it."""
     root = repo_root.resolve()
     if not root.is_dir():
         _fail(f"repo root is not a directory: {repo_root}")
@@ -123,10 +126,12 @@ def _resolve_inside(repo_root: Path, relpath: str) -> Path:
 
 
 def _reject_constant(name: str) -> NoReturn:
+    """``json`` hook that refuses NaN, Infinity and -Infinity."""
     _fail(f"non-standard JSON constant {name}")
 
 
 def _load_strict_json(repo_root: Path, relpath: str) -> dict[str, Any]:
+    """Load a JSON object under ``repo_root`` with non-standard constants refused."""
     path = _resolve_inside(repo_root, relpath)
     if not path.is_file():
         _fail(f"missing required file {relpath}")
@@ -137,12 +142,14 @@ def _load_strict_json(repo_root: Path, relpath: str) -> dict[str, Any]:
 
 
 def _check_schema(schema: dict[str, Any], fixture: dict[str, Any]) -> None:
+    """Raise if ``fixture`` violates ``schema``, naming the first error."""
     errors = sorted(Draft202012Validator(schema).iter_errors(fixture), key=str)
     if errors:
         _fail(f"fixture violates schema: {errors[0].message}")
 
 
 def _check_link_parameters(parameters: dict[str, Any]) -> None:
+    """Require each link parameter to be a positive finite float64."""
     for key in LINK_PARAMETER_KEYS:
         values = parameters.get(key)
         if not isinstance(values, list) or len(values) != RIGID_LINK_COUNT:
@@ -194,6 +201,7 @@ def _iter_unmasked_lines(text: str) -> Iterator[tuple[int, str]]:
 
 
 def _scan_file(path: Path, relpath: str) -> list[NotationLinkFinding]:
+    """Return the raw ``NOTATION.md`` link findings in one file."""
     return [
         NotationLinkFinding(RULE_RAW_NOTATION_MD, relpath, number, target)
         for number, line in _iter_unmasked_lines(path.read_text(encoding="utf-8"))

@@ -177,3 +177,20 @@ def test_live_physics_of_golf_chapters_have_no_raw_notation_links() -> None:
 def test_live_reader_surfaces_do_not_grow_raw_notation_links() -> None:
     report = audit_rendered_notation_links(REPO_ROOT)
     assert len(report.findings) <= LIVE_RAW_NOTATION_LINK_CEILING, report.findings
+
+
+def test_every_function_in_the_gate_module_has_a_docstring() -> None:
+    """The CI readability check requires a docstring on every function."""
+    import ast
+
+    import src.tools.ztcf_fixture_notation_gate as gate
+
+    tree = ast.parse(Path(gate.__file__).read_text(encoding="utf-8"))
+    missing = [
+        f"{node.name}:{node.lineno}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and ast.get_docstring(node) is None
+    ]
+    if missing:
+        pytest.fail(f"functions without a docstring: {missing}")
