@@ -7,7 +7,9 @@ w = [Fx, Fy, Fz, Mx, My, Mz] the CoP is (-My/Fz, Mx/Fz).
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -43,10 +45,80 @@ class CoPCheckResult:
     margin_m: float
 
 
+def _array_holds_bool(value: NDArray[Any], _seen: frozenset[int]) -> bool:
+    """True if an ndarray is bool-typed or an object array holding bool data."""
+    if value.dtype.kind == "b":
+        return True
+    if value.dtype.kind != "O":
+        return False
+    # np.asarray wraps an opaque scalar (dict, set, generator) in a 0-d object
+    # array holding the value itself; do not follow that self-wrap.
+    return any(item is not value and _holds_bool(item, _seen) for item in value.flat)
+
+
+def _mapping_holds_bool(value: Mapping[object, object], _seen: frozenset[int]) -> bool:
+    """True if a mapping key or value holds bool data, bounded against cycles."""
+    if id(value) in _seen:
+        return False
+    seen = _seen | {id(value)}
+    return any(_holds_bool(key, seen) or _holds_bool(item, seen) for key, item in value.items())
+
+
+def _iterator_holds_bool(value: object, iterator: Iterator[object], _seen: frozenset[int]) -> bool:
+    """True if a re-iterable container holds bool data, bounded against cycles.
+
+    One-shot iterators are not walked: numpy cannot coerce them to a float
+    array anyway, and walking would consume them or hang on infinite ones.
+    """
+    if iterator is value or id(value) in _seen:
+        return False
+    seen = _seen | {id(value)}
+    return any(_holds_bool(item, seen) for item in iterator)
+
+
+def _holds_bool(value: object, _seen: frozenset[int] = frozenset()) -> bool:
+    """True if ``value`` is a bool scalar or an array/container holding bool data.
+
+    Containers are walked element by element before any coercion:
+    ``np.asarray([True, 0.5])`` upcasts to float64 and would hide the bool.
+    The walk covers every re-iterable container numpy can coerce (lists,
+    tuples, deques, UserList, sequence-protocol objects), not just list/tuple.
+    """
+    if isinstance(value, bool | np.bool_):
+        return True
+    if isinstance(value, np.ndarray):
+        return _array_holds_bool(value, _seen)
+    if isinstance(value, str | bytes | bytearray):
+        return False
+    if isinstance(value, Mapping):
+        return _mapping_holds_bool(value, _seen)
+    # Any other container numpy can coerce may be iterable directly or via
+    # the sequence protocol (__len__/__getitem__ without __iter__), which
+    # isinstance(..., Iterable) does not detect; iter() covers both.
+    try:
+        # cast: iter() accepts sequence-protocol objects at runtime that the
+        # Iterable overload excludes; non-iterables raise TypeError below.
+        iterator = iter(cast(Iterable[object], value))
+    except (TypeError, ValueError):
+        iterator = None
+    if iterator is not None:
+        return _iterator_holds_bool(value, iterator, _seen)
+    try:
+        raw = np.asarray(value)
+    except (TypeError, ValueError):
+        return False
+    return _array_holds_bool(raw, _seen)
+
+
 def _as_float64(
     value: object, name: str, exc: type[GRFContractError] = GRFContractError
 ) -> FloatArray:
-    """Coerce ``value`` to a finite float64 array or raise ``exc``."""
+    """Coerce ``value`` to a finite float64 array or raise ``exc``.
+
+    Boolean data is rejected: numpy would read ``True`` as 1.0 metre or newton.
+    """
+    if _holds_bool(value):
+        raise exc(f"{name} must be numeric, not boolean")
     try:
         arr = np.array(value, dtype=np.float64, copy=True)
     except (TypeError, ValueError, OverflowError) as err:
@@ -58,6 +130,8 @@ def _as_float64(
 
 def _validate_positive(name: str, value: float) -> float:
     """Return ``value`` as a float, requiring it to be finite and > 0."""
+    if _holds_bool(value):
+        raise GRFContractError(f"{name} must be numeric, not boolean")
     val = float(value)
     if not np.isfinite(val) or val <= 0.0:
         raise GRFContractError(f"{name} must be finite and > 0, got {value!r}")
@@ -133,6 +207,8 @@ def assert_cop_in_support_polygon(
     tol_m: float = 1e-9,
 ) -> CoPCheckResult:
     """Assert CoP(wrench) is inside polygon_xy within tol_m; return the check."""
+    if _holds_bool(tol_m):
+        raise GRFContractError(f"tol_m must be numeric, not boolean, got {tol_m!r}")
     tol = float(tol_m)
     if not np.isfinite(tol) or tol < 0.0:
         raise GRFContractError(f"tol_m must be finite and >= 0, got {tol_m!r}")
