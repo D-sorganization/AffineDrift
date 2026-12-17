@@ -8,6 +8,7 @@ publish a draft, or a sitemap directory that would list it, must flip the flag.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -134,6 +135,42 @@ def test_extended_glob_syntax_fails_closed(pattern: str) -> None:
         quarto_glob_matches(pattern, DRAFT)
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "research/@(alpha-war)/**",
+        "research/+(alpha-war)/**",
+        "research/?(alpha-war)/**",
+        "research/*(alpha-war)/**",
+        "research/!(x)/**",
+        "research/alpha\\-war/**",
+    ],
+)
+def test_extglob_groups_and_escapes_fail_closed(pattern: str) -> None:
+    """Deno's extended groups and backslash escapes raise instead of matching literally."""
+    with pytest.raises(ValueError, match="unsupported glob"):
+        quarto_glob_matches(pattern, DRAFT)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["research/@(alpha-war)/**", "research/alpha\\-war/**"],
+)
+def test_extglob_fails_closed_through_the_contract(tmp_path: Path, pattern: str) -> None:
+    """A render entry with extended syntax raises; it never reports the drafts excluded."""
+    quarto = f"project:\n  render:\n    - '*.qmd'\n    - '{pattern}'\n"
+    with pytest.raises(ValueError, match="unsupported glob"):
+        check_unpublished_render_contract(
+            repo_root=_make_repo(tmp_path, quarto=quarto), sample_markdown=SAMPLE_DRAFT
+        )
+
+
+def test_doubled_separator_fails_closed() -> None:
+    """``research//alpha-war/**`` is rejected rather than assumed to miss the draft."""
+    with pytest.raises(ValueError, match="separator"):
+        quarto_glob_matches("research//alpha-war/**", DRAFT)
+
+
 def test_negated_render_pattern_excludes_a_draft_again() -> None:
     """A later smart ``!`` pattern removes the draft, while ``!..research/**`` does not."""
     assert render_includes(["research/**/*.md"], DRAFT) is True
@@ -152,6 +189,9 @@ def test_negated_render_pattern_excludes_a_draft_again() -> None:
         '"*.md"',
         '"draft/*.md"',
         '"alpha-war-v?.md"',
+        '"."',
+        '"./"',
+        '"/"',
     ],
 )
 def test_draft_including_render_pattern_flips_the_flag(tmp_path: Path, item: str) -> None:
@@ -308,6 +348,39 @@ def test_root_recursive_sitemap_directory_flips_the_flag(tmp_path: Path, sitemap
         repo_root=_make_repo(tmp_path, sitemap=sitemap), sample_markdown=SAMPLE_DRAFT
     )
     assert report.sitemap_excluded is False
+
+
+@pytest.mark.parametrize(
+    "sitemap",
+    [
+        'SITEMAP_CONTENT_DIRS = [".//"]\n',
+        'SITEMAP_CONTENT_DIRS = ["pages/../research"]\n',
+        'SITEMAP_CONTENT_DIRS = ["Research"]\n',
+    ],
+)
+def test_sitemap_entries_are_compared_as_paths(tmp_path: Path, sitemap: str) -> None:
+    """Root-normalising, parent-traversing, or case-folded entries report False."""
+    report = check_unpublished_render_contract(
+        repo_root=_make_repo(tmp_path, sitemap=sitemap), sample_markdown=SAMPLE_DRAFT
+    )
+    assert report.sitemap_excluded is False
+
+
+@pytest.mark.parametrize("bad", ["**/*.md", [1], None])
+def test_render_includes_requires_a_list_of_strings(bad: object) -> None:
+    """A str, a non-str element, or None is a TypeError, not a silent True or AttributeError."""
+    with pytest.raises(TypeError, match="patterns"):
+        render_includes(bad, DRAFT)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "helper",
+    [extract_quarto_render_patterns, extract_sitemap_content_dirs],
+)
+def test_extractors_require_path_arguments(helper: Callable[[Path], list[str]]) -> None:
+    """A str path is a TypeError with a clear message, not AttributeError."""
+    with pytest.raises(TypeError, match="Path"):
+        helper("_quarto.yml")  # type: ignore[arg-type]
 
 
 def test_frontmatter_closing_delimiter_must_end_line() -> None:

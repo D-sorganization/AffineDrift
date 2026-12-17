@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,8 +17,8 @@ DEFAULT_V1_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v1.
 _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
     r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
-_GLOB_META_CHARS: Final[frozenset[str]] = frozenset("*?[]{}")
-_UNSUPPORTED_GLOB_CHARS: Final[frozenset[str]] = frozenset("{}[]")
+_GLOB_META_CHARS: Final[frozenset[str]] = frozenset("*?[]{}(")
+_UNSUPPORTED_GLOB_CHARS: Final[frozenset[str]] = frozenset("{}[]()\\")
 _DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 _CALLOUT_RE: Final[re.Pattern[str]] = re.compile(r"^:::\s*\{\.callout-[a-z]+\}", re.MULTILINE)
 _TABLE_RE: Final[re.Pattern[str]] = re.compile(r"^\|.+\|\n\|[\s:-]+\|", re.MULTILINE)
@@ -39,6 +40,8 @@ class UnpublishedRenderReport:
 
 def extract_quarto_render_patterns(quarto_yml: Path) -> list[str]:
     """Return the ``project.render`` entries of ``_quarto.yml``, ``!`` negations included."""
+    if not isinstance(quarto_yml, Path):
+        raise TypeError(f"quarto_yml must be a Path, got {type(quarto_yml).__name__}")
     if not quarto_yml.is_file():
         raise FileNotFoundError(f"missing _quarto.yml: {quarto_yml}")
     try:
@@ -81,6 +84,8 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
     """Normalize a Quarto render glob using ``resolveGlobs`` auto-mode semantics."""
     if not isinstance(pattern, str):
         raise TypeError(f"pattern must be a str, got {type(pattern).__name__}")
+    if "//" in pattern:
+        raise ValueError(f"repeated path separator in pattern: {pattern!r}")
     cleaned = re.sub(r"^\./+", "", pattern)
     anchored = cleaned.startswith("/")
     if anchored:
@@ -88,6 +93,10 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
     cleaned = cleaned.rstrip("/")
     if any(ch in _UNSUPPORTED_GLOB_CHARS for ch in cleaned):
         raise ValueError(f"unsupported glob syntax in pattern: {pattern!r}")
+    if not is_exclude and cleaned in ("", "."):
+        # The project root is an ancestor of every file, so an include naming it
+        # renders everything, drafts included.
+        return "**"
     is_glob = any(ch in _GLOB_META_CHARS for ch in cleaned)
     if not anchored and (is_exclude or is_glob) and not cleaned.startswith("**/"):
         cleaned = f"**/{cleaned}" if cleaned else "**"
@@ -113,6 +122,10 @@ def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False
 
 def render_includes(patterns: list[str], rel_path: str) -> bool:
     """Return True when the render list selects ``rel_path`` and no ``!`` pattern removes it."""
+    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+        raise TypeError(
+            f"patterns must be a list of str, got {type(patterns).__name__}" f" ({patterns!r})"
+        )
     includes = [p for p in patterns if not p.startswith("!")]
     excludes = [p[1:] for p in patterns if p.startswith("!")]
     if not any(quarto_glob_matches(p, rel_path, is_exclude=False) for p in includes):
@@ -122,6 +135,8 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
 
 def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
     """Return the ``SITEMAP_CONTENT_DIRS`` literal assigned in ``generate_sitemap.py``."""
+    if not isinstance(sitemap_script, Path):
+        raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
     if not sitemap_script.is_file():
         raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
     tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
@@ -175,11 +190,18 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
 
 
 def _sitemap_dir_exposes_research(entry: str) -> bool:
-    """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``."""
-    if entry in ("", "./"):
+    """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``.
+
+    ``collect_qmd_files`` scans the literal ``"."`` non-recursively and every other
+    entry with ``Path(entry).rglob("*.qmd")``, so any entry that normalises to the
+    root while not being that literal scans the whole tree.
+    """
+    normalized = posixpath.normpath(entry)
+    if entry != "." and normalized == ".":
         return True
-    cleaned = re.sub(r"^\./+", "", entry).lstrip("/")
-    return cleaned.split("/")[0] == "research" or "alpha-war" in entry
+    parts = [part for part in normalized.split("/") if part not in ("", ".")]
+    first = parts[0].casefold() if parts else ""
+    return first == "research" or "alpha-war" in normalized.casefold()
 
 
 def check_unpublished_render_contract(
