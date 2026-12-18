@@ -25,17 +25,13 @@ from src.affine_control.gravity_counterfactual_notation_audit import (
 )
 
 MODULE_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "src"
-    / "affine_control"
-    / "gravity_counterfactual_notation_audit.py"
+    Path(__file__).parents[2] / "src/affine_control/gravity_counterfactual_notation_audit.py"
 )
 
 
 def _canonical_plant(g0_mps2: float = 9.80665) -> GravityAuditPlant:
-    return GravityAuditPlant(
-        "z_up_rh", 1.2, 0.6, 0.4, 1.0, g0_mps2, np.array([0.0, 0.0, -g0_mps2], dtype=np.float64)
-    )
+    vec = np.array([0.0, 0.0, -g0_mps2], dtype=np.float64)
+    return GravityAuditPlant("z_up_rh", 1.2, 0.6, 0.4, 1.0, g0_mps2, vec)
 
 
 def _canonical_state(q=(0.0, 0.0), v=(1.5, -0.8), u=(4.0, -1.2)) -> GravityAuditState:
@@ -98,23 +94,19 @@ def test_ac03_single_gravity_attribution_and_zero_gravity_canon() -> None:
 
 def test_ac04_si_units_buckingham_pi_and_notation_markdown_audit() -> None:
     state = _canonical_state(q=(0.4, -0.3), v=(2.0, -1.1), u=(5.0, -0.7))
-    scaled = verify_si_unit_scaling(
-        _canonical_plant(), state, alpha_m=2.5, alpha_l=1.5, alpha_t=0.5
-    )
+    plant = _canonical_plant()
+    scaled = verify_si_unit_scaling(plant, state, alpha_m=2.5, alpha_l=1.5, alpha_t=0.5)
     assert scaled.ok is True
     assert scaled.max_rel_error <= 1e-12
-    mass_only = verify_si_unit_scaling(
-        _canonical_plant(), state, alpha_m=3.0, alpha_l=1.0, alpha_t=1.0
-    )
+    mass_only = verify_si_unit_scaling(plant, state, alpha_m=3.0, alpha_l=1.0, alpha_t=1.0)
     assert mass_only.a_grav_scale_ratio == pytest.approx(1.0, rel=0.0, abs=1e-12)
     bad_units = dict(CANONICAL_SI_UNITS)
     bad_units["a_grav_rad_s2"] = "deg/s^2"
     with pytest.raises(GravityUnitViolationError):
         audit_gravity_sign_and_units(_canonical_plant(), state, units=bad_units)
     good_md = (
-        "Frame: `z_up_rh` (+Z up, gravity along -Z).\n"
-        "Scalar gravity: `g_0 = 9.80665` m/s^2; units: `N*m`, `J`, `W`, `rad/s^2`.\n"
-        "Canonical control operator: `zvcf/2` (gravity stays in `ztcf/1` and `zvbl/1`).\n"
+        "Frame: `z_up_rh` (+Z up).\nScalar: `g_0 = 9.80665` m/s^2; `N*m`, `J`, `W`, `rad/s^2`.\n"
+        "Canonical: `zvcf/2` (in `ztcf/1`, `zvbl/1`).\n"
     )
     md_rep = audit_notation_markdown_gravity(good_md)
     assert md_rep.ok is True
