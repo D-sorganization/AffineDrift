@@ -422,7 +422,7 @@ def _reject_indirect_escapes(
 
     Returning or yielding the constant itself hands the object to a caller
     (``def f(): return SITEMAP_CONTENT_DIRS``), ``globals()[...]`` reaches it
-    through the module namespace, and ``eval("...SITEMAP_CONTENT_DIRS...")``
+    through the module namespace, and evaluating a string that names it
     reaches it by name at runtime. A copy on the way out (``return
     list(SITEMAP_CONTENT_DIRS)``) stays permitted because it hands over a new
     list. Returning an alias variable is the pinned read-only use and stays
