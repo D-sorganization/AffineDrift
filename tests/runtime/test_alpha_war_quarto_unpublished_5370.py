@@ -278,16 +278,53 @@ def test_frontmatter_validator_rejects_each_flag(old: str, new: str, key: str) -
 @pytest.mark.parametrize(
     "good",
     [
-        GOOD_FRONTMATTER.replace("draft: true", 'draft: "true"'),
-        GOOD_FRONTMATTER.replace("draft: true", "draft: true # keep unpublished"),
         GOOD_FRONTMATTER.replace("status: do-not-publish", 'status: "do-not-publish"'),
-        GOOD_FRONTMATTER.replace("listing: false", "listing: 'false'"),
+        GOOD_FRONTMATTER.replace("draft: true", "draft: true # keep unpublished"),
         GOOD_FRONTMATTER.replace("\n", "\r\n"),
     ],
 )
 def test_frontmatter_parser_reads_valid_yaml(good: str) -> None:
-    """Quoted values, inline comments and CRLF line endings are valid YAML."""
+    """A quoted string status, an inline comment and CRLF line endings are valid YAML."""
     validate_unpublished_frontmatter(good)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "key"),
+    [
+        ("draft: true", 'draft: "true"', "draft"),
+        ("listing: false", "listing: 'false'", "listing"),
+    ],
+)
+def test_frontmatter_rejects_quoted_bool_spellings(old: str, new: str, key: str) -> None:
+    """Quarto reads a quoted true/false as a string, so only a real YAML boolean passes."""
+    with pytest.raises(ValueError, match=key):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER.replace(old, new))
+
+
+def test_later_metadata_block_cannot_flip_unpublished_flags() -> None:
+    """Quarto merges every metadata block last-wins, so a forged later block must fail.
+
+    The first block is fully unpublished, then a second ``---`` block in the body
+    sets ``draft: false`` / ``listing: true`` / ``status: published``. Pandoc and
+    Quarto merge the blocks with the later one winning, so validating only the
+    first block would report ``frontmatter_unpublished=True`` on rendered
+    metadata that publishes the draft.
+    """
+    forged = (
+        GOOD_FRONTMATTER
+        + "\nBody text.\n\n---\ndraft: false\nlisting: true\nstatus: published\n---\n"
+    )
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(forged)
+
+
+def test_later_metadata_block_merges_its_own_keys_last_wins() -> None:
+    """A later block that only sets other keys merges without breaking the flags."""
+    text = GOOD_FRONTMATTER + "\nBody text.\n\n---\ntitle: Later Title\n---\n"
+    flags = parse_frontmatter_flags(text)
+    assert flags["title"] == "Later Title"
+    assert flags["draft"] is True
+    validate_unpublished_frontmatter(text)
 
 
 @pytest.mark.parametrize("text", ["title: no block\n", "---\ndraft: [unclosed\n---\n"])

@@ -17,6 +17,10 @@ DEFAULT_V1_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v1.
 _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
     r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
+_LATER_METADATA_BLOCK_RE: Final[re.Pattern[str]] = re.compile(
+    r"^---[ \t]*\r?\n(.*?)^(?:---|\.\.\.)(?:[ \t]*\r?\n|\Z)",
+    re.DOTALL | re.MULTILINE,
+)
 _GLOB_META_CHARS: Final[frozenset[str]] = frozenset("*?[]{}(")
 _UNSUPPORTED_GLOB_CHARS: Final[frozenset[str]] = frozenset("{}[]()\\")
 _DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
@@ -552,7 +556,14 @@ def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
-    """Parse the YAML frontmatter block at the top of ``text`` into a mapping."""
+    """Parse the YAML frontmatter block at the top of ``text`` into a mapping.
+
+    Pandoc and Quarto merge every metadata block of the document with the later
+    one winning, so a second ``---`` block in the body can override the flags of
+    the first. Later blocks are therefore merged last-wins here; only a block
+    that parses as a mapping can carry such an override, and one that does not
+    parse cannot override keys for the renderer either, so it is ignored.
+    """
     match = _FRONTMATTER_RE.match(text)
     if match is None:
         raise ValueError("missing YAML frontmatter block")
@@ -562,12 +573,20 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
         raise ValueError(f"frontmatter is not valid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError("frontmatter must be a YAML mapping")
-    return data
+    merged = dict(data)
+    for block in _LATER_METADATA_BLOCK_RE.finditer(text, match.end()):
+        try:
+            extra = yaml.safe_load(block.group(1))
+        except yaml.YAMLError:
+            continue
+        if isinstance(extra, dict):
+            merged.update(extra)
+    return merged
 
 
 def _flag_is(actual: object, wanted: bool) -> bool:
-    """Accept a YAML boolean or its quoted ``"true"``/``"false"`` spelling."""
-    return actual is wanted or actual == str(wanted).lower()
+    """Accept only a real YAML boolean; a quoted ``"true"`` is a string in YAML 1.2."""
+    return actual is wanted
 
 
 def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
