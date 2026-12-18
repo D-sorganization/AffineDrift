@@ -77,7 +77,7 @@ This distinction matters when discussing a wrist release. A freely moving wrist,
 ### Mathematical Definition and Frames
 []{#subsec-articulated_inertia_math}
 
-Use angular-first spatial motion $\mathcal V_i=(\omega_i,v_{O_i})$ and moment-first spatial force $\mathcal F_i=(n_{O_i},F_i)$, expressed in body frame $i$. Their pairing $\mathcal F_i^T \mathcal V_i$ is power. Let $X_i$ map motion coordinates from parent $\lambda(i)$ into child $i$ for the same physical motion. Consequently a child wrench contributes $X_i^T \mathcal F_i$ to its parent, and a child inertia contributes $X_i^T \mathcal I_i X_i$. The transpose direction follows power invariance, not a visual resemblance between matrices. Here $\mathcal V_i$ and $\mathcal F_i$ are the canonical twist and wrench from [NOTATION.md](../../../NOTATION.md); the subtree bias $p_i^A$ is a wrench, not a parent map. In the contact section, $\lambda_n$ and $\lambda_t$ are normal and tangential multipliers, distinct from the parent index $\lambda(i)$.
+Use angular-first spatial motion $\mathcal V_i=(\omega_i,v_{O_i})$ and moment-first spatial force $\mathcal F_i=(n_{O_i},F_i)$, expressed in body frame $i$. Their pairing $\mathcal F_i^T \mathcal V_i$ is power. Let $X_i$ map motion coordinates from parent $\lambda(i)$ into child $i$ for the same physical motion. Consequently a child wrench contributes $X_i^T \mathcal F_i$ to its parent, and a child inertia contributes $X_i^T \mathcal I_i X_i$. The transpose direction follows power invariance, not a visual resemblance between matrices. Here $\mathcal V_i$ and $\mathcal F_i$ are the canonical twist and wrench from [NOTATION.md](../../../pages/notation.html); the subtree bias $p_i^A$ is a wrench, not a parent map. In the contact section, $\lambda_n$ and $\lambda_t$ are normal and tangential multipliers, distinct from the parent index $\lambda(i)$.
 
 After eliminating all joints strictly below body $i$, its subtree obeys
 []{#eq-articulated_inertia}
@@ -801,7 +801,7 @@ $$
 $$
 
 
-where $P_M=I-M^{-1}J^T(JM^{-1}J^T)^{-1}J$ is the mass-metric projector onto $\ker J$ ([NOTATION.md](../../../NOTATION.md)). The operator $\mathcal{H}_M$ is not itself a projector: premultiplying by $M^{-1}$ gives it units of inverse inertia and removes idempotence.
+where $P_M=I-M^{-1}J^T(JM^{-1}J^T)^{-1}J$ is the mass-metric projector onto $\ker J$ ([NOTATION.md](../../../pages/notation.html)). The operator $\mathcal{H}_M$ is not itself a projector: premultiplying by $M^{-1}$ gives it units of inverse inertia and removes idempotence.
 
 
 The reaction changes when a torque changes. Holding the old contact force fixed would answer a different question and can violate the constraint. Both hands on a rigid club close a kinematic loop through the arms and torso; a cut-tree ABA calculation must restore that loop through constraints or an explicitly compliant grip model.
