@@ -157,3 +157,11 @@ def test_ac06_fail_closed_dbc_and_python_o_ast_safety() -> None:
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
     ]
     assert not prints
+
+
+def test_huge_python_integers_raise_the_contract_error() -> None:
+    """A beyond-float integer is a contract violation, not a raw OverflowError."""
+    with pytest.raises(LieContractionContractError, match="dt_s"):
+        se3_retraction_step_jacobians(np.eye(4), np.zeros(6), dt_s=10**400)
+    with pytest.raises(LieContractionContractError, match="phi_rad"):
+        so3_right_jacobian([10**400, 0, 0])

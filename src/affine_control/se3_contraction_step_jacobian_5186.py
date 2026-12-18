@@ -71,7 +71,10 @@ def _scalar_f64(value: Any, name: str, *, strictly_pos: bool = False) -> float:
         and isinstance(value, (int, float, np.integer, np.floating)),
         f"{name} must be a real finite scalar",
     )
-    val = float(value)
+    try:
+        val = float(value)
+    except OverflowError as exc:
+        raise LieContractionContractError(f"{name} is out of float64 range") from exc
     _require(math.isfinite(val), f"{name} must be finite")
     _require(val > 0.0 if strictly_pos else val >= 0.0, f"{name} out of range: {val}")
     return val
@@ -91,7 +94,10 @@ def _arr_f64(value: Any, name: str, shape: tuple[int, ...] | None) -> FloatArray
                 and isinstance(item, (int, float, np.integer, np.floating)),
                 f"{name} contains non-real or boolean element",
             )
-    arr = np.asarray(raw, dtype=np.float64)
+    try:
+        arr = np.asarray(raw, dtype=np.float64)
+    except OverflowError as exc:
+        raise LieContractionContractError(f"{name} is out of float64 range") from exc
     _require(bool(np.all(np.isfinite(arr))), f"{name} must be finite")
     if shape is not None:
         _require(arr.shape == shape, f"{name} must have shape {shape}")
