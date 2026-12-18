@@ -1,9 +1,12 @@
 ## Where This Lives in UpstreamDrift {#sec-upstream-implementation-pog-ch28}
 
 ::: {.callout-note appearance="simple"}
-The scalar impact illustration in this chapter is analytic. UpstreamDrift's shared impact helpers used in swing replay and equipment studies are pinned at commit [`27b6eead`](https://github.com/D-sorganization/UpstreamDrift/commit/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da).
+The scalar impact illustration in this chapter is analytic. UpstreamDrift's impact model, as used in swing replay and equipment studies, is pinned at the site's active revision [`d56e3709`](https://github.com/D-sorganization/UpstreamDrift/commit/d56e3709e65a01f70dbd1a8db86856a160a8559d).
 
-- **Impact physics utilities:** [`_impact_physics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da/src/shared/python/physics/_impact_physics.py) — restitution and impulse helpers referenced across engine replay tooling.
+- **Suite impact model:** [`impact_model/models.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/impact_model/models.py) — `RigidBodyImpactModel`, an instantaneous coefficient-of-restitution impulse with a scalar effective club mass at the contact point. `SpringDamperImpactModel` and `FiniteTimeImpactModel` are opt-in alternatives.
+- **Default selection:** [`impact_model/solver.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/impact_model/solver.py) — `ImpactSolverAPI` defaults to `ImpactModelType.RIGID_BODY` and adds the heuristic `compute_gear_effect_spin` term for off-centre strikes.
+- **Callers:** [`swing_ball_flight_pipeline.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/swing_ball_flight_pipeline.py) and [`shot_pattern_analysis/physics.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/tools/shot_pattern_analysis/physics.py) construct `ImpactSolverAPI` with that default.
+- **Capability matrix:** [`impact_model_capabilities.py`](https://github.com/D-sorganization/UpstreamDrift/blob/d56e3709e65a01f70dbd1a8db86856a160a8559d/src/shared/python/physics/impact_model_capabilities.py) — what each model can report (duration mode, tangential spin, passivity bound).
 
-**Convention note:** multi-contact impact in production models still requires the coupled complementarity or engine-specific contact solver documented for that run; this module does not replace those solves.
+**Convention note:** UpstreamDrift's impact frame is X forward, Y left, Z up, not this chapter's y-up target frame; convert before comparing. Multi-contact impact in production models still requires the coupled complementarity or engine-specific contact solver documented for that run; the rigid model does not replace those solves.
 :::
