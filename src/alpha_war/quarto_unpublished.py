@@ -430,6 +430,7 @@ def _reject_indirect_escapes(
     """
 
     def fail(node: ast.AST) -> ValueError:
+        """Build the fail-closed error for an escaping use of the sitemap list."""
         return ValueError(
             f"{_SITEMAP_DIRS_NAME} must not escape through a return, namespace, or "
             f"dynamic lookup (generate_sitemap.py line {getattr(node, 'lineno', '?')})"
