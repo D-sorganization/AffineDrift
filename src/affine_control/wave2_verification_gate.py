@@ -72,6 +72,7 @@ class MergeMapEntry:
     depends_on: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        """Enforce rank/dependency contract fields at construction time."""
         _require_draft_id(self.draft_id)
         ok_rank = type(self.merge_rank) is int and self.merge_rank >= 1
         _require(ok_rank, Wave2GateContractError, f"merge_rank invalid: {self.merge_rank!r}")
@@ -91,6 +92,7 @@ class DraftFinding:
     confidence_score: float
 
     def __post_init__(self) -> None:
+        """Validate status, thread id and confidence range, freezing the score."""
         _require_draft_id(self.draft_id)
         ok_status = (
             isinstance(self.verification_status, str)
@@ -119,6 +121,7 @@ class ReproReceipt:
     tolerance: float
 
     def __post_init__(self) -> None:
+        """Validate the witness fields and coerce residuals to finite float64."""
         _require_draft_id(self.draft_id)
         _require(type(self.reproduced) is bool, Wave2GateContractError, "reproduced must be bool")
         ok_sha = isinstance(self.artifact_sha256, str) and bool(
