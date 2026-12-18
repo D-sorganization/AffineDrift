@@ -119,6 +119,13 @@ class PlanarTwoLinkKinematics:
         return j
 
 
+def _min_pairwise_separation(states: npt.NDArray[np.float64]) -> float:
+    """Return the smallest distance between distinct rows of ``states``."""
+    dists = np.linalg.norm(states[:, None, :] - states[None, :, :], axis=-1)
+    np.fill_diagonal(dists, np.inf)
+    return float(np.min(dists))
+
+
 @dataclass(frozen=True)
 class CanonicalICGrid:
     """Canonical, deterministic initial-condition perturbation grid."""
@@ -139,11 +146,18 @@ class CanonicalICGrid:
         flags = self.single_fixture_only is True and self.rng_used is False
         if not (ok and flags and self.state_dim == STATE_DIM):
             raise ICGridBoundsError("CanonicalICGrid header violates the grid contract")
-        _scalar(self.recovery_threshold_rad, "recovery_threshold_rad", ICGridBoundsError, True)
+        rec_rad = _scalar(
+            self.recovery_threshold_rad, "recovery_threshold_rad", ICGridBoundsError, True
+        )
         amps = _f64(self.amplitudes_rad, (self.n_ic,), "amplitudes_rad", ICGridBoundsError)
-        _f64(self.states, (self.n_ic, STATE_DIM), "states", ICGridBoundsError)
+        states = _f64(self.states, (self.n_ic, STATE_DIM), "states", ICGridBoundsError)
         if float(np.min(np.diff(amps))) <= SEPARATION_TOL:
             raise ICGridBoundsError("amplitudes_rad must be strictly increasing")
+        if _min_pairwise_separation(states) <= SEPARATION_TOL:
+            raise ICGridBoundsError("Duplicate or near-duplicate grid points")
+        object.__setattr__(self, "recovery_threshold_rad", rec_rad)
+        object.__setattr__(self, "amplitudes_rad", amps)
+        object.__setattr__(self, "states", states)
 
 
 @dataclass(frozen=True)
@@ -212,9 +226,10 @@ def build_canonical_ic_grid(
     )
     s_amps = np.array(amps[order], dtype=np.float64)
     s_states = np.array(raw[order], dtype=np.float64)
-    dists = np.linalg.norm(s_states[:, None, :] - s_states[None, :, :], axis=-1)
-    np.fill_diagonal(dists, np.inf)
-    if float(np.min(np.diff(s_amps))) <= SEPARATION_TOL or float(np.min(dists)) <= SEPARATION_TOL:
+    if (
+        float(np.min(np.diff(s_amps))) <= SEPARATION_TOL
+        or _min_pairwise_separation(s_states) <= SEPARATION_TOL
+    ):
         raise ICGridBoundsError("Duplicate or near-duplicate grid points")
     if not bool(np.all(s_states >= lo[None, :]) and np.all(s_states <= hi[None, :])):
         raise ICGridBoundsError("Grid states violate box bounds")
@@ -309,6 +324,8 @@ def evaluate_a4_thresholds(
     """Evaluate frozen A-4 inputs and enforce Sci 4th clause & ADR-0003 gate."""
     if not isinstance(fixture_id, str) or not fixture_id.strip():
         raise A4ThresholdContractError("fixture_id must be a non-empty string")
+    if not isinstance(kinematics, PlanarTwoLinkKinematics):
+        raise A4ThresholdContractError("kinematics must be PlanarTwoLinkKinematics")
     t_flag, t_fail = _scalar(t_flag_s, "t_flag_s"), _scalar(t_failure_s, "t_failure_s")
     rec_rad = _scalar(recovery_threshold_rad, "recovery_threshold_rad", pos=True)
     read_m = _scalar(readout_threshold_m, "readout_threshold_m", pos=True)

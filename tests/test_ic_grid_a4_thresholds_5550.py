@@ -23,6 +23,8 @@ from src.option_a.ic_grid_a4_thresholds import (
     export_ic_fk_manifest,
 )
 
+pytestmark = pytest.mark.unit
+
 
 def _kin() -> PlanarTwoLinkKinematics:
     return PlanarTwoLinkKinematics(link1_m=0.45, link2_m=0.55)
@@ -271,4 +273,56 @@ def test_huge_python_integers_raise_the_contract_error_not_overflow() -> None:
             cert=False,
             board="APPROVED",
             t_failure_s=10**400,
+        )
+
+
+def _hand_built_grid(states: np.ndarray) -> CanonicalICGrid:
+    amps = np.linspace(0.01, 0.12, 12)
+    return CanonicalICGrid("f", 12, 4, 0.1, True, False, amps, states)
+
+
+def test_hand_built_grid_with_duplicate_states_is_rejected() -> None:
+    """Duplicate states break the grid separation invariant build_canonical_ic_grid enforces."""
+    with pytest.raises(ICGridBoundsError):
+        _hand_built_grid(np.zeros((12, 4)))
+    near = np.zeros((12, 4))
+    near[:, 0] = np.linspace(0.0, 1e-13, 12)
+    with pytest.raises(ICGridBoundsError):
+        _hand_built_grid(near)
+
+
+def test_hand_built_grid_stores_read_only_copies() -> None:
+    """Mutating the caller's arrays after construction must not change the grid."""
+    amps = np.linspace(0.01, 0.12, 12)
+    states = np.zeros((12, 4))
+    states[:, 0] = np.linspace(0.0, 1.1, 12)
+    grid = CanonicalICGrid("f", 12, 4, 0.1, True, False, amps, states)
+    amps[0] = 99.0
+    states[0, 0] = 99.0
+    assert float(grid.amplitudes_rad[0]) != 99.0
+    assert float(grid.states[0, 0]) != 99.0
+    with pytest.raises(ValueError, match="read-only"):
+        grid.amplitudes_rad[0] = 99.0
+
+
+def test_evaluate_rejects_a_non_kinematics_with_the_contract_error() -> None:
+    """A wrong-typed kinematics must fail closed, not escape as AttributeError."""
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    with pytest.raises(A4ThresholdContractError):
+        evaluate_a4_thresholds(
+            fixture_id="fixture_opt_a_01",
+            kinematics=cast(Any, object()),
+            x_k=x_k,
+            x_next_fixture=x_k,
+            a_k=np.broadcast_to(np.eye(4), (2, 4, 4)).copy(),
+            b_k=np.zeros((2, 4, 1)),
+            u_k=np.zeros((2, 1)),
+            q_ref_rad=np.zeros((2, 2)),
+            t_flag_s=0.0,
+            t_failure_s=1.0,
+            recovery_threshold_rad=0.1,
+            readout_threshold_m=0.1,
+            space_transfer_mode="rad_space_only",
+            metre_bound_certified=False,
+            adr0003_board_status="APPROVED",
         )
