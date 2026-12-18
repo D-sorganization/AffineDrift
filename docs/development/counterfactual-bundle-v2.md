@@ -69,6 +69,7 @@ claims muscle intent.
 | Ledger conservation | `src/affine_control/rollout_ledger_conservation.py` | `verify_rollout_ledger_conservation` | `RolloutLedgerError` |
 | Ledger row parity | `src/affine_control/shaft_flex_ledger_parity.py` | `verify_ledger_rollout_parity` | `LedgerParityContractError` |
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
+| Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
 <!-- cfb-v2-stages:end -->
 
 The stages work as follows:

@@ -33,11 +33,13 @@ _Err = type[GravityNotationAuditError]
 
 
 def _req(cond: bool, msg: str, exc: _Err = GravityNotationAuditError) -> None:
+    """Raise *exc* with *msg* when *cond* is false (survives ``python -O``)."""
     if not cond:
         raise exc(msg)
 
 
 def _num(value: object, name: str, size: int = 0, positive: bool = False) -> float | Float64Array:
+    """Coerce a real scalar/vector input to read-only float64, failing closed."""
     _req(not isinstance(value, (bool, np.bool_, complex, np.complexfloating)), f"{name} bad type")
     if size:
         raw = np.asarray(value)
@@ -53,6 +55,7 @@ def _num(value: object, name: str, size: int = 0, positive: bool = False) -> flo
 
 
 def _cz(value: Any) -> Any:
+    """Canonicalize -0.0 to +0.0, returning read-only arrays unchanged in shape."""
     if isinstance(value, np.ndarray):
         out = np.where(value == 0.0, 0.0, value).astype(np.float64, copy=True)
         out.setflags(write=False)
@@ -65,11 +68,14 @@ _cza = _cz
 
 
 def _inf(values: Float64Array) -> float:
+    """Infinity norm of *values*, canonicalizing -0.0 to +0.0."""
     return _czs(float(np.linalg.norm(values, ord=np.inf))) if values.size else 0.0
 
 
 @dataclass(frozen=True, eq=False)
 class GravityAuditPlant:
+    """Frozen double-pendulum plant with the z_up_rh gravity convention."""
+
     coordinate_frame: str
     m1_kg: float
     l1_m: float
@@ -79,6 +85,7 @@ class GravityAuditPlant:
     gravity_vec_mps2: Float64Array
 
     def __post_init__(self) -> None:
+        """Validate and canonicalize plant fields, failing closed."""
         _req(isinstance(self.coordinate_frame, str), "coordinate_frame must be str")
         for name in ("m1_kg", "l1_m", "m2_kg", "l2_m"):
             object.__setattr__(self, name, _num(getattr(self, name), name, positive=True))
@@ -93,16 +100,20 @@ class GravityAuditPlant:
 
 @dataclass(frozen=True, eq=False)
 class GravityAuditState:
+    """Frozen (q, v, u) state with per-field float64 vector validation."""
+
     q_rad: Float64Array
     v_rad_s: Float64Array
     u_nm: Float64Array
 
     def __post_init__(self) -> None:
+        """Validate and canonicalize state fields, failing closed."""
         for name in ("q_rad", "v_rad_s", "u_nm"):
             object.__setattr__(self, name, _num(getattr(self, name), name, 2))
 
 
 def _report(name: str, fields: str) -> Any:
+    """Build a frozen report dataclass named *name* from space-separated *fields*."""
     return make_dataclass(name, fields.split(), frozen=True, eq=False)
 
 
@@ -123,7 +134,10 @@ NotationMarkdownAuditReport = _report(
 
 
 def _operators(plant: GravityAuditPlant, state: GravityAuditState) -> Any:
+    """Return (ztcf, zvcf, zvbl, a_total, V_g, g(q)) for *plant*/*state*."""
+
     def _solve(matrix: Float64Array, rhs: Float64Array) -> Float64Array:
+        """Solve via Cholesky factors; LinAlgError propagates if not SPD."""
         factor = np.linalg.cholesky(matrix)  # SPD-verified; LinAlgError propagates
         return np.linalg.solve(factor.T, np.linalg.solve(factor, rhs))
 
@@ -206,9 +220,11 @@ def verify_si_unit_scaling(
     """Buckingham-Pi parity under (aM, aL, aT) scaling of (m, l, g0, v) per INV-03."""
 
     def _ratio(scaled: float, base: float) -> float:
+        """Scaled/base ratio with the canonical 0/0 -> 1 and x/0 -> inf rules."""
         return 1.0 if base == 0.0 and scaled == 0.0 else _czs(scaled / base) if base else math.inf
 
     def _rel_err(scaled: Float64Array, expected: Float64Array) -> float:
+        """Max elementwise relative error of *scaled* against *expected*."""
         return float(np.max(np.abs(scaled - expected) / (np.abs(expected) + atol_f)))
 
     am = cast(float, _num(alpha_m, "alpha_m", positive=True))
