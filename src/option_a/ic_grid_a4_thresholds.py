@@ -38,6 +38,7 @@ def _f64(
     name: str,
     err: type[A4ThresholdContractError] = A4ThresholdContractError,
 ) -> npt.NDArray[np.float64]:
+    """Coerce ``val`` to a float64 array and check its shape and finiteness."""
     raw = np.asarray(val)
     if raw.dtype == np.bool_ or not (
         np.issubdtype(raw.dtype, np.floating) or np.issubdtype(raw.dtype, np.integer)
@@ -61,6 +62,7 @@ def _scalar(
     err: type[A4ThresholdContractError] = A4ThresholdContractError,
     pos: bool = False,
 ) -> float:
+    """Return ``val`` as a finite float, optionally required to be positive."""
     if isinstance(val, (bool, np.bool_, complex, np.complexfloating)):
         raise err(f"{name} must be a real scalar")
     try:
@@ -80,6 +82,7 @@ class PlanarTwoLinkKinematics:
     link2_m: float
 
     def __post_init__(self) -> None:
+        """Validate and normalise the two link lengths."""
         object.__setattr__(self, "link1_m", _scalar(self.link1_m, "link1_m", pos=True))
         object.__setattr__(self, "link2_m", _scalar(self.link2_m, "link2_m", pos=True))
 
@@ -240,6 +243,7 @@ def _validate_transfer(
     x_k: npt.NDArray[np.float64],
     p_k_m: npt.NDArray[np.float64],
 ) -> None:
+    """Check the rad-space to metre-space transfer mode against its certification."""
     if mode not in _VALID_MODES:
         raise SpaceTransferError(f"Unsupported space_transfer_mode: {mode}")
     if mode == "rad_space_only":
