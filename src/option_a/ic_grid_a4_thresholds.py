@@ -325,6 +325,8 @@ def evaluate_a4_thresholds(
     remainder_bound_m: float | None = None,
 ) -> A4ThresholdEvaluation:
     """Evaluate frozen A-4 inputs and enforce Sci 4th clause & ADR-0003 gate."""
+    if type(adr0003_board_status) is not str:
+        raise A4ThresholdContractError("adr0003_board_status must be an exact str")
     if not isinstance(fixture_id, str) or not fixture_id.strip():
         raise A4ThresholdContractError("fixture_id must be a non-empty string")
     if not isinstance(kinematics, PlanarTwoLinkKinematics):

@@ -193,9 +193,18 @@ def test_transfer_mode_and_certification_require_strict_types() -> None:
     x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
     u_k = np.zeros((2, 1))
     with pytest.raises(SpaceTransferError):
-        _eval(x_k, x_k.copy(), u_k, "jacobian_linearized_metre", 1, "APPROVED", 1e-2)  # type: ignore[arg-type]
+        _eval(x_k, x_k.copy(), u_k, "jacobian_linearized_metre", cast(Any, 1), "APPROVED", 1e-2)
     with pytest.raises(SpaceTransferError):
-        _eval(x_k, x_k.copy(), u_k, ["rad_space_only"], False, "APPROVED")  # type: ignore[arg-type]
+        _eval(x_k, x_k.copy(), u_k, cast(Any, ["rad_space_only"]), False, "APPROVED")
+
+
+def test_non_string_board_status_fails_closed() -> None:
+    """A non-str board status must not unlock the claim via array truthiness."""
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    u_k = np.zeros((2, 1))
+    for bad_status in (np.array(["APPROVED"]), ["APPROVED"]):
+        with pytest.raises(A4ThresholdContractError):
+            _eval(x_k, x_k.copy(), u_k, "rad_space_only", False, cast(Any, bad_status))
 
 
 def test_fk_matches_the_option_a_amendment_task_coordinate() -> None:
@@ -313,10 +322,10 @@ def test_hand_built_grid_with_numpy_state_dim_is_rejected() -> None:
         CanonicalICGrid(
             "f",
             12,
-            np.int64(4),
+            cast(Any, np.int64(4)),
             0.1,
             True,
-            False,  # type: ignore[arg-type]
+            False,
             np.linspace(0.01, 0.12, 12),
             states,
         )
