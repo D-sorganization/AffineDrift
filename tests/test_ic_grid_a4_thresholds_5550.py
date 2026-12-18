@@ -305,6 +305,23 @@ def test_hand_built_grid_stores_read_only_copies() -> None:
         grid.amplitudes_rad[0] = 99.0
 
 
+def test_hand_built_grid_with_numpy_state_dim_is_rejected() -> None:
+    """A numpy-integer state_dim must fail closed, not escape as a JSON TypeError."""
+    states = np.zeros((12, 4))
+    states[:, 0] = np.linspace(0.01, 0.12, 12)
+    with pytest.raises(ICGridBoundsError):
+        CanonicalICGrid(
+            "f",
+            12,
+            np.int64(4),
+            0.1,
+            True,
+            False,  # type: ignore[arg-type]
+            np.linspace(0.01, 0.12, 12),
+            states,
+        )
+
+
 def test_evaluate_rejects_a_non_kinematics_with_the_contract_error() -> None:
     """A wrong-typed kinematics must fail closed, not escape as AttributeError."""
     x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])

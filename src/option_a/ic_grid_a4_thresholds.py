@@ -144,7 +144,7 @@ class CanonicalICGrid:
         n_ok = type(self.n_ic) is int and MIN_IC_COUNT <= self.n_ic <= MAX_IC_COUNT
         ok = isinstance(self.fixture_id, str) and bool(self.fixture_id.strip()) and n_ok
         flags = self.single_fixture_only is True and self.rng_used is False
-        if not (ok and flags and self.state_dim == STATE_DIM):
+        if not (ok and flags and type(self.state_dim) is int and self.state_dim == STATE_DIM):
             raise ICGridBoundsError("CanonicalICGrid header violates the grid contract")
         rec_rad = _scalar(
             self.recovery_threshold_rad, "recovery_threshold_rad", ICGridBoundsError, True
