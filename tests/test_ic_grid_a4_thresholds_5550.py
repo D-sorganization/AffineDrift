@@ -33,6 +33,8 @@ def _eval(
     cert: bool,
     board: str,
     rem: float | None = None,
+    t_flag_s: float = 0.120,
+    t_failure_s: float = 0.185,
 ) -> Any:
     a_k = np.broadcast_to(np.eye(4), (2, 4, 4)).copy()
     b_k = np.broadcast_to(np.array([[0.0], [0.0], [1.0], [-1.0]]), (2, 4, 1)).copy()
@@ -45,8 +47,8 @@ def _eval(
         b_k=b_k,
         u_k=u_k,
         q_ref_rad=np.zeros((2, 2)),
-        t_flag_s=0.120,
-        t_failure_s=0.185,
+        t_flag_s=t_flag_s,
+        t_failure_s=t_failure_s,
         recovery_threshold_rad=0.05,
         readout_threshold_m=0.04,
         space_transfer_mode=mode,
@@ -157,3 +159,35 @@ def test_ast_hygiene_no_bare_assert_print_or_rng_in_module() -> None:
         for n in nodes
     )
     assert not any(isinstance(n, ast.Attribute) and n.attr == "random" for n in nodes)
+
+
+def test_public_claim_stays_locked_when_thresholds_fail_despite_board_approval() -> None:
+    x_k = np.array([[2.0, 2.0, 0.0, 0.0], [2.0, 2.0, 0.0, 0.0]])
+    res = _eval(x_k, x_k.copy(), np.zeros((2, 1)), "rad_space_only", False, "APPROVED")
+    assert res.rad_space_pass is False and res.metre_readout_pass is False
+    assert res.public_claim_unlocked is False
+
+
+def test_public_claim_stays_locked_when_flag_does_not_precede_failure() -> None:
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    res = _eval(
+        x_k,
+        x_k.copy(),
+        np.zeros((2, 1)),
+        "rad_space_only",
+        False,
+        "APPROVED",
+        t_flag_s=0.185,
+        t_failure_s=0.120,
+    )
+    assert res.flag_precedes_failure is False
+    assert res.public_claim_unlocked is False
+
+
+def test_transfer_mode_and_certification_require_strict_types() -> None:
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    u_k = np.zeros((2, 1))
+    with pytest.raises(SpaceTransferError):
+        _eval(x_k, x_k.copy(), u_k, "jacobian_linearized_metre", 1, "APPROVED", 1e-2)  # type: ignore[arg-type]
+    with pytest.raises(SpaceTransferError):
+        _eval(x_k, x_k.copy(), u_k, ["rad_space_only"], False, "APPROVED")  # type: ignore[arg-type]

@@ -242,14 +242,17 @@ def _validate_transfer(
     kin: PlanarTwoLinkKinematics,
     x_k: npt.NDArray[np.float64],
     p_k_m: npt.NDArray[np.float64],
-) -> None:
+) -> bool:
     """Check the rad-space to metre-space transfer mode against its certification."""
-    if mode not in _VALID_MODES:
-        raise SpaceTransferError(f"Unsupported space_transfer_mode: {mode}")
+    if not isinstance(mode, str) or mode not in _VALID_MODES:
+        raise SpaceTransferError(f"Unsupported space_transfer_mode: {mode!r}")
+    if not isinstance(certified, (bool, np.bool_)):
+        raise SpaceTransferError("metre_bound_certified must be a boolean")
+    certified = bool(certified)
     if mode == "rad_space_only":
         if certified:
             raise SpaceTransferError("rad_space_only forbids metre_bound_certified=True")
-        return
+        return certified
     if not certified or rem_m is None:
         raise SpaceTransferError("jacobian_linearized_metre requires certification & remainder")
     rem = _scalar(rem_m, "remainder_bound_m", SpaceTransferError, pos=True)
@@ -257,6 +260,7 @@ def _validate_transfer(
         dq, dp = x_k[k + 1, :2] - x_k[k, :2], p_k_m[k + 1] - p_k_m[k]
         if float(np.linalg.norm(dp - kin.jacobian(x_k[k, :2]) @ dq)) > rem + PARITY_TOL:
             raise SpaceTransferError(f"Taylor closure failed at step {k}")
+    return certified
 
 
 def evaluate_a4_thresholds(
@@ -295,7 +299,7 @@ def evaluate_a4_thresholds(
     bk = _f64(b_k, (k_n, STATE_DIM, int(uk.shape[1])), "b_k")
     qref = _f64(q_ref_rad, (k_n, 2), "q_ref_rad")
     p_k = np.vstack([kinematics.forward(xk[k, :2]) for k in range(k_n)])
-    _validate_transfer(
+    certified = _validate_transfer(
         space_transfer_mode, metre_bound_certified, remainder_bound_m, kinematics, xk, p_k
     )
     d_k = xnext - (np.einsum("kij,kj->ki", ak, xk) + np.einsum("kij,kj->ki", bk, uk))
@@ -305,7 +309,7 @@ def evaluate_a4_thresholds(
     p_ref = np.vstack([kinematics.forward(qref[k]) for k in range(k_n)])
     rad_ok = bool(float(np.max(np.linalg.norm(xk[:, :2] - qref, axis=1))) <= rec_rad)
     m_ok = bool(float(np.max(np.linalg.norm(p_k - p_ref, axis=1))) <= read_m)
-    unlocked = adr0003_board_status == "APPROVED"
+    unlocked = adr0003_board_status == "APPROVED" and rad_ok and m_ok and lead_s > 0.0
     return A4ThresholdEvaluation(
         fixture_id,
         p_k,
@@ -315,7 +319,7 @@ def evaluate_a4_thresholds(
         rad_ok,
         m_ok,
         space_transfer_mode,
-        metre_bound_certified,
+        certified,
         True,
         True,
         False,
