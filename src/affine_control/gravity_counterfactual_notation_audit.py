@@ -14,6 +14,7 @@ Float64Array = NDArray[np.float64]
 CANONICAL_G0_MPS2: Final[float] = 9.80665
 _EPS_MACH: Final[float] = float(np.finfo(np.float64).eps)
 _MAX_VERIFIER_TOL: Final[float] = 1e-9
+_MAX_COND_M: Final[float] = 1e6  # ceiling: _rel_tol <= 1e-5 * scale; worse M is rejected
 _REPORT_SCALARS: Final[tuple[str, ...]] = ("g0_mps2", "v_grav_J", "v_grav_dot_W", "p_grav_W")
 _REPORT_RESIDUALS: Final[tuple[str, ...]] = (
     "grad_fd_residual_Nm",
@@ -217,7 +218,7 @@ def _operators(plant: GravityAuditPlant, state: GravityAuditState) -> Any:
         zvbl, a_total = _solve(mass, -torque), _solve(mass, -bias - torque + state.u_nm)
         cond_m = float(np.linalg.cond(mass))
     all_fin = all(bool(np.all(np.isfinite(a))) for a in (mass, torque, ztcf, zvcf, zvbl, a_total))
-    _req(math.isfinite(cond_m) and all_fin, "non-finite dynamics")
+    _req(all_fin and cond_m <= _MAX_COND_M, f"non-finite or ill-conditioned M (cond {cond_m:.3g})")
     return ztcf, zvcf, zvbl, a_total, potential, torque, mass, cond_m
 
 

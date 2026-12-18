@@ -262,3 +262,22 @@ def test_ac06_ast_no_assert_no_print_no_linalg_inv() -> None:
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
     assert not any(isinstance(c.func, ast.Name) and c.func.id == "print" for c in calls)
     assert not any(isinstance(c.func, ast.Attribute) and c.func.attr == "inv" for c in calls)
+
+
+@pytest.mark.parametrize("m2_kg", [1e-300, 1e-12])
+def test_ill_conditioned_mass_matrix_is_rejected_not_certified(m2_kg: float) -> None:
+    """cond(M) ~4.3e299 / ~4.3e11 must not widen the residual tolerance into a pass."""
+    with pytest.raises(GravityNotationAuditError, match="cond"):
+        audit_gravity_sign_and_units(replace(_canonical_plant(), m2_kg=m2_kg), _canonical_state())
+
+
+def test_ill_conditioned_mass_matrix_fails_unit_scaling_check_too() -> None:
+    plant, state = replace(_canonical_plant(), m2_kg=1e-12), _canonical_state()
+    with pytest.raises(GravityNotationAuditError, match="cond"):
+        verify_si_unit_scaling(plant, state, alpha_m=2.0, alpha_l=1.0, alpha_t=1.0)
+
+
+def test_well_conditioned_light_link_still_passes() -> None:
+    """m2_kg=1e-3 gives cond(M) ~4.4e2, inside the declared ceiling."""
+    plant = replace(_canonical_plant(), m2_kg=1e-3)
+    assert audit_gravity_sign_and_units(plant, _canonical_state()).ok is True
