@@ -3,17 +3,13 @@
 
 # AGENTS.md
 
-Entry point for AI agents working in AffineDrift, a Quarto-rendered textbook. This file
-is injected into every agent run, so it stays short by convention: rules that change what
-you type live here; everything explanatory lives in the owned docs linked below and is
-read on demand. Treat a stale line here as a defect — verify against the current source
-before relying on it, and prefer fixing the doc to working around it.
+Entry point for AI agents working in AffineDrift, a Quarto-rendered textbook. Rules that
+change what you type live here; explanatory detail lives in the linked owned docs. Treat
+a stale line here as a defect — verify against current source and fix the doc.
 
 ## Pre-Push Quality Gate (Mandatory)
 
-Nothing is pushed until these pass locally, from a clean checkout, after the final
-commit. CI runs the same checks on the self-hosted fleet, and a red required check
-blocks the merge queue for every other lane, so an ungated push is not a free attempt:
+Nothing is pushed until these pass locally, from a clean checkout, after the final commit:
 
 ```bash
 pre-commit run --hook-stage pre-push --all-files      # the repo's whole hook chain
@@ -25,10 +21,10 @@ python3 scripts/check_title_case.py                   # if headings or captions 
 python3 -m scripts.regenerate_claim_audit_evidence    # if a data/trust binding changed
 ```
 
-`make check` verifies the `css/` and `js/` mirrors, `python3 -m pytest tests/unit -m "not slow"`
-is the fast subset, and `python3 scripts/check_root_hygiene.py --check` guards the root
-allowlist. Add `python3 -m pytest --cov` before any push that touches `src/`. Never
-substitute a green local run for a check you did not actually run.
+`make check` verifies the `css/` and `js/` mirrors; `python3 -m pytest tests/unit -m "not slow"`
+is the fast subset; `python3 scripts/check_root_hygiene.py --check` guards the root allowlist.
+Add `python3 -m pytest --cov` before any push that touches `src/`. Never substitute a green
+local run for a check you did not actually run.
 
 ## Hard Invariants (Never Relaxed)
 
@@ -105,47 +101,20 @@ with `python3 shared_scripts/changes_fragment.py new --issue N --summary "..."` 
 editing `HANDOFF.md`, `DEVELOPMENT_LOG.md`, or the `SPEC.md` change log; `collate-changes.yml`
 applies fragments after merge, and a commit that changes nothing material records that.
 
-Use the `gh` CLI for pull requests (never another client), and check `gh pr list --state open`
-before creating one. Triage CI with `gh pr checks <n>` and `gh run view <id>`, and never edit a
-workflow without reading the Actions section of `docs/development/git-workflow-guide.md` first.
+Use the `gh` CLI for pull requests (never another client); check `gh pr list --state open`
+before creating one, triage CI with `gh pr checks <n>` and `gh run view <id>`, and read the
+Actions section of `docs/development/git-workflow-guide.md` before editing a workflow.
 
 ## Fleet Policy Pack
 
-The blocks below were previously pasted into this file from Repository_Management. Their
-canonical text is `fleet-rules/<name>.md` in that repository: **edit there, never here**, so
-this file stops drifting from the pack. These are the parts that bind an AffineDrift lane:
-
-- **Git safety:** work in your own worktree; never push or force-push `main`; never commit
-  conflict markers; rebase when the remote branch moved rather than overwriting it.
-  Consolidating PR queues is disabled by the owner — never consolidate.
-- **PR lifecycle:** run the local gate above, push once, open the PR ready, arm it, then end
-  the session. Do not poll a PR, schedule check-ins, or revive a session to babysit it; if CI
-  goes red a separate fix lane handles it. Rebase only for a real conflict, never to chase
-  `main`. Include `Closes #N` on its own line only when the issue is yours to close.
-- **Merge queue:** fleet repositories merge through GitHub's merge queue; let the repository
-  select the method and never pass a merge-method flag.
-- **Identity:** act as the fleet App bot, never as the owner's personal login, and never
-  impersonate a human. No metered model API keys in the repository — subscriptions only.
-- **Rate limits:** prefer local context over `gh`; use one API call at a breakpoint
-  (`gh run watch <id>`), never a tight polling loop, and on a rate-limit error stop network
-  work, report it, and continue locally.
-- **Coordination:** claim before coding, one issue or PR per lane, and never touch another
-  session's PR state. Presence is advisory, not a lock.
-- **Work you cannot execute:** acceptance that needs a physical measurement, lab run, or
-  human trial is deferred in the deferred-validation catalog, never faked or silently closed.
-- **Remote cleanup:** never run an inline delete or cleanup one-liner on another host; use a
-  reviewed script that defaults to dry-run and caps deletions.
-- **Architecture budgets and progressive principles** apply to the active diff, not as a
-  backfill mandate on untouched legacy.
-- **Context:** use `docs/codemap.md` for navigation and do not commit scratch trees such as
-  `.codemap/`.
+The synced blocks below are canonical in `fleet-rules/<name>.md` in Repository_Management:
+**edit there, never here**. They bind an AffineDrift lane and are not repeated here.
 
 ## Retired
 
-The overnight Jules "Control Tower" agent roster and its `Jules-*.yml` scheduled workflows no
-longer exist in this repository; automation now runs through `.github/workflows/ci-standard.yml`
-and `collate-changes.yml`, with governance state in `docs/GOVERNANCE.md`. C++ standards were
-dropped because the repository contains no C++.
+The overnight Jules "Control Tower" roster and its `Jules-*.yml` workflows no longer exist;
+automation runs through `.github/workflows/ci-standard.yml` and `collate-changes.yml`, with
+governance in `docs/GOVERNANCE.md`. C++ standards were dropped because there is no C++ here.
 
 ---
 
