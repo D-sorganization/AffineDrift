@@ -50,7 +50,10 @@ def _as_finite_float64(value: object, name: str) -> float:
     """Reject bool, np.bool_, complex, NaN, and +/-Inf prior to float64 coercion."""
     if isinstance(value, bool | np.bool_) or not isinstance(value, numbers.Real):
         raise Wave2GateContractError(f"{name} must be a real number, got {value!r}")
-    coerced = float(np.float64(value))
+    try:
+        coerced = float(np.float64(value))
+    except OverflowError as exc:
+        raise Wave2GateContractError(f"{name} is out of float64 range") from exc
     if not math.isfinite(coerced):
         raise Wave2GateContractError(f"{name} must be finite, got {value!r}")
     return coerced
@@ -245,6 +248,22 @@ def validate_verification_batch(
     )
 
 
+def _require_consistent_report(report: VerificationBatchReport) -> None:
+    """Fail closed unless ``report`` is self-consistent and its digest recomputes."""
+    n = len(report.drafts)
+    ok_shape = n == report.batch_size and n == len(report.merge_ranks)
+    _require(ok_shape, Wave2GateContractError, "report size fields disagree with drafts")
+    ids = tuple(d.draft_id for d in report.drafts)
+    _require(ids == report.ordered_draft_ids, Wave2GateContractError, "ordered ids mismatch")
+    verified = tuple(d.draft_id for d in report.drafts if d.verification_status == "PANEL_VERIFIED")
+    _require(verified == report.verified_draft_ids, Wave2GateContractError, "verified ids mismatch")
+    ranks = report.merge_ranks
+    ok_ranks = all(a < b for a, b in zip((0, *ranks), ranks, strict=False))
+    _require(ok_ranks, Wave2GateContractError, "merge ranks must be positive and increasing")
+    digest = _compute_batch_sha256(report.drafts, ranks)
+    _require(digest == report.batch_sha256, Wave2GateContractError, "batch_sha256 mismatch")
+
+
 def authorize_draft_promotion(
     batch_report: VerificationBatchReport,
     draft_id: str,
@@ -255,6 +274,7 @@ def authorize_draft_promotion(
         Wave2GateContractError,
         "expected VerificationBatchReport",
     )
+    _require_consistent_report(batch_report)
     _require(isinstance(draft_id, str), UnverifiedPromotionError, f"bad draft_id: {draft_id!r}")
     found = batch_report.draft_with_rank(draft_id)
     _require(found is not None, UnverifiedPromotionError, f"draft_id {draft_id!r} not in batch")

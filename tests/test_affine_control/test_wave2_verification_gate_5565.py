@@ -139,3 +139,42 @@ def test_ac05_ast_zero_bare_assert_and_zero_print_in_src() -> None:
     ]
     assert asserts == []
     assert prints == []
+
+
+def test_huge_integers_raise_the_gate_contract_error() -> None:
+    """A beyond-float integer must not escape as a raw OverflowError."""
+    with pytest.raises(Wave2GateContractError):
+        DraftFinding("ab", "UNVERIFIED", None, 10**400)
+    with pytest.raises(Wave2GateContractError):
+        ReproReceipt("ab", True, "a" * 64, "g", 1.0, 10**400)
+
+
+def _verified_report():
+    drafts = tuple(
+        DraftFinding(f"W2-{i:02d}", "PANEL_VERIFIED", "th_53ea4f35295b", 0.95) for i in (1, 2)
+    )
+    return validate_verification_batch(drafts, _sample_merge_map(2))
+
+
+def test_promotion_refuses_a_tampered_or_hand_built_report() -> None:
+    import dataclasses
+
+    good = _verified_report()
+    assert authorize_draft_promotion(good, "W2-01").promoted is True
+    swapped_digest = dataclasses.replace(good, batch_sha256="0" * 64)
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(swapped_digest, "W2-01")
+    forged = dataclasses.replace(
+        good, ordered_draft_ids=("zz", "W2-02"), batch_sha256="not-a-digest"
+    )
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(forged, "W2-01")
+    short_ranks = dataclasses.replace(good, merge_ranks=(1,))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(short_ranks, "W2-01")
+    wrong_size = dataclasses.replace(good, batch_size=5)
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(wrong_size, "W2-01")
+    wrong_verified = dataclasses.replace(good, verified_draft_ids=())
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(wrong_verified, "W2-01")
