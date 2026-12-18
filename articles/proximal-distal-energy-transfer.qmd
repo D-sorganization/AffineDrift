@@ -114,7 +114,7 @@ That interpretation leaves a first-order question unanswered:
 
 For experimental contrast, the finite model inputs are labeled "early drive" and "retain early/release late." They are not a survey of coaching doctrine or coaching cues. The comparison tests a behavior established in double-pendulum studies since the 1960s: higher modeled clubhead speeds can occur when distal drive is delayed [@cochran1968; @jorgensen1970; @milburn1982; @pickering1999; @sprigings2000; @sprigings2002]. The contribution here is a reproducible force, power, work, and counterfactual audit rather than a claim of novelty for delayed release.
 
-This study approaches the question with *counterfactual dynamics*. A **pointwise ZTCF sample**, or pointwise drift vector, is the acceleration the model evaluates at one achieved state with applied control removed. A **stitched pointwise ZTCF trace** collects those same-state samples without integrating them. A **forward or branched ZTCF trajectory** integrates the drift after a torque killswitch and is required to test persistence. The **same-state control contribution** is the generalized-force image of declared control. Under the canonical **Zero-Velocity Counterfactual (ZVCF)** protocol it is the **pointwise ZVCF (control) acceleration**: torques on, velocities reset for evaluation, and gravity excluded from the ZVCF operand so gravity is counted once in drift (see [NOTATION](../NOTATION.md)). **Same-state control matches pointwise ZVCF (control)**; do not abbreviate the separate static zero-velocity bias $-M^{-1}h(q,0,\cdot)$ as ZVCF.
+This study approaches the question with *counterfactual dynamics*. A **pointwise ZTCF sample**, or pointwise drift vector, is the acceleration the model evaluates at one achieved state with applied control removed. A **stitched pointwise ZTCF trace** collects those same-state samples without integrating them. A **forward or branched ZTCF trajectory** integrates the drift after a torque killswitch and is required to test persistence. The **same-state control contribution** is the generalized-force image of declared control. Under the canonical **Zero-Velocity Counterfactual (ZVCF)** protocol it is the **pointwise ZVCF (control) acceleration**: torques on, velocities reset for evaluation, and gravity excluded from the ZVCF operand so gravity is counted once in drift (see [NOTATION](../pages/notation.html)). **Same-state control matches pointwise ZVCF (control)**; do not abbreviate the separate static zero-velocity bias $-M^{-1}h(q,0,\cdot)$ as ZVCF.
 
 ::: {.callout-important}
 ### Definition Alignment & Cross-Reference
@@ -902,7 +902,7 @@ maintained in the [open research epic](https://github.com/D-sorganization/Upstre
 
 Changing the axes used to express a physical vector does not change its meaning. In particular, rotating components into club-attached axes while retaining the same inertial observer is different from replacing absolute velocity by velocity relative to the club. This monograph block uses force-first wrench
 $\mathsf W_A=[\mathbf F^T\;\mathbf M_A^T]^T$ and linear-first twist
-$\mathsf V_A=[\mathbf v_A^T\;\boldsymbol\omega^T]^T$ (site [NOTATION](../NOTATION.md) is angular-first; swap the two three-blocks when combining with site chapters). Transport from point
+$\mathsf V_A=[\mathbf v_A^T\;\boldsymbol\omega^T]^T$ (site [NOTATION](../pages/notation.html) is angular-first; swap the two three-blocks when combining with site chapters). Transport from point
 $A$ to point $B$ requires
 
 $$

@@ -128,7 +128,7 @@ The panel replays the three-link teaching-model integrator named in `data/core_t
 
 ## Reconciling Both With ZTCF and ZVCF {#sec-reconciliation}
 
-We can now state the canonical definitions established for the AffineDrift framework (per [`NOTATION.md`](../NOTATION.md)):
+We can now state the canonical definitions established for the AffineDrift framework (per [`NOTATION.md`](../pages/notation.html)):
 
 - **ZTCF (`ztcf/1`, pointwise Zero-Torque Counterfactual) = Drift:** The complete autonomous acceleration $a(x, 0)$ of the golfer-club model when declared net joint torques are set to zero **in the model**. This includes all velocity-dependent Coriolis and centrifugal coupling folded into $h$, gravity evaluated at the current posture, and any modeled passive elasticity, preload, damping, or shaft loads kept out of $\tau$.
 - **ZVCF (`zvcf/2`, Zero-Velocity Counterfactual) = Control:** The canonical same-state control increment $a(x, u) - a(x, 0) = H B \tau$ (reducing to $M(q)^{-1}\tau$ when unconstrained with $B = I$), produced purely by the declared net joint torques acting through the current posture's inverse-inertia operator. Merely setting velocity to zero and switching off gravity in a forward-dynamics call does **not** isolate `zvcf/2` whenever elastic, preload, damping, or other autonomous bias loads remain in the model—all such loads remain in the autonomous baseline (drift) rather than the control channel.
