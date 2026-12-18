@@ -11,9 +11,6 @@ from numpy.typing import NDArray
 from scipy.linalg import expm
 
 from src.affine_control.so3_representations import quat_to_rotmat
-from src.tools.se3_variational import exp_se3 as _exp_se3
-from src.tools.se3_variational import log_se3 as _log_se3
-from src.tools.se3_variational import right_jacobian_se3
 
 _SMALL_RAD = 1.0e-4
 _MAX_JR_INV_RAD = 2.0 * math.pi - 1.0e-3
@@ -115,6 +112,11 @@ def _hat3(v: FloatArray) -> FloatArray:
     return np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]], dtype=np.float64)
 
 
+def _vee3(m: FloatArray) -> FloatArray:
+    """Return the 3-vector whose skew-symmetric matrix is the antisymmetric part of ``m``."""
+    return np.array([m[2, 1], m[0, 2], m[1, 0]], dtype=np.float64)
+
+
 def _validate_so3(r_mat: FloatArray, name: str) -> float:
     """Validate that ``r_mat`` is a proper rotation and return its orthogonality error."""
     ortho_err = float(np.linalg.norm(r_mat.T @ r_mat - np.eye(3), ord="fro"))
@@ -132,6 +134,31 @@ def _validate_se3(x_mat: Any, name: str) -> FloatArray:
         f"{name} bottom row must be [0, 0, 0, 1]",
     )
     return mat
+
+
+def _exp_so3(phi: FloatArray) -> FloatArray:
+    """Return the SO(3) exponential of the rotation vector ``phi``."""
+    theta, skew = float(np.linalg.norm(phi)), _hat3(phi)
+    if theta < _SMALL_RAD:
+        t2 = theta * theta
+        c1, c2 = 1.0 - t2 / 6.0 + t2 * t2 / 120.0, 0.5 - t2 / 24.0 + t2 * t2 / 720.0
+    else:
+        c1, c2 = math.sin(theta) / theta, (1.0 - math.cos(theta)) / (theta * theta)
+    return np.eye(3, dtype=np.float64) + c1 * skew + c2 * (skew @ skew)
+
+
+def _log_so3(r_mat: FloatArray) -> FloatArray:
+    """Return the SO(3) logarithm of the rotation ``r_mat`` as a rotation vector."""
+    theta = math.acos(max(-1.0, min(1.0, 0.5 * (float(np.trace(r_mat)) - 1.0))))
+    if theta < _SMALL_RAD:
+        t2 = theta * theta
+        return 0.5 * (1.0 + t2 / 6.0 + 7.0 * t2 * t2 / 360.0) * _vee3(r_mat - r_mat.T)
+    if math.pi - theta < 1.0e-5:
+        idx = int(np.argmax(np.diag(r_mat)))
+        col = r_mat[:, idx].copy()
+        col[idx] += 1.0
+        return theta * (col / float(np.linalg.norm(col)))
+    return (theta / (2.0 * math.sin(theta))) * _vee3(r_mat - r_mat.T)
 
 
 def unit_quat_to_so3(q_wxyz: Any) -> FloatArray:
@@ -176,10 +203,9 @@ def so3_right_jacobian_inv(phi_rad: Any) -> FloatArray:
 def exp_se3(xi_ang_first: Any) -> FloatArray:
     """Compute SE(3) exponential map for angular-first twist [omega; v]."""
     xi = _arr_f64(xi_ang_first, "xi_ang_first", (6,))
-    try:
-        x_mat = np.array(_exp_se3(xi), dtype=np.float64)
-    except ValueError as exc:
-        raise LieContractionContractError(f"exp_se3 rejected: {exc}") from exc
+    x_mat = np.eye(4, dtype=np.float64)
+    x_mat[:3, :3] = _exp_so3(xi[:3])
+    x_mat[:3, 3] = np.asarray(so3_right_jacobian(-xi[:3]), dtype=np.float64) @ xi[3:]
     _validate_se3(x_mat, "exp_se3")
     return _freeze(x_mat)
 
@@ -187,10 +213,28 @@ def exp_se3(xi_ang_first: Any) -> FloatArray:
 def log_se3(x_mat: Any) -> FloatArray:
     """Compute SE(3) logarithm map returning angular-first twist [omega; v]."""
     mat = _validate_se3(x_mat, "x_mat")
-    try:
-        return _freeze(np.asarray(_log_se3(mat), dtype=np.float64))
-    except ValueError as exc:
-        raise LieContractionContractError(f"log_se3 rejected: {exc}") from exc
+    omega = _log_so3(mat[:3, :3])
+    v_lin = np.asarray(so3_right_jacobian_inv(-omega), dtype=np.float64) @ mat[:3, 3]
+    return _freeze(np.concatenate([omega, v_lin]))
+
+
+def _se3_q_left(phi: FloatArray, rho: FloatArray) -> FloatArray:
+    """Return the SE(3) left-trivialized second-order coupling block Q(phi, rho)."""
+    theta, sp, sr = float(np.linalg.norm(phi)), _hat3(phi), _hat3(rho)
+    sp2 = sp @ sp
+    t1 = sp @ sr + sr @ sp + sp @ sr @ sp
+    t2_mat = sp2 @ sr + sr @ sp2 - 3.0 * (sp @ sr @ sp)
+    t3 = sp @ sr @ sp2 + sp2 @ sr @ sp
+    t2 = theta * theta
+    if theta < _SMALL_RAD:
+        c1 = 1.0 / 6.0 - t2 / 120.0 + t2 * t2 / 5040.0
+        c2 = 1.0 / 24.0 - t2 / 720.0 + t2 * t2 / 40320.0
+        c3 = 1.0 / 120.0 - t2 / 2520.0 + t2 * t2 / 120960.0
+    else:
+        s_t, c_t = math.sin(theta), math.cos(theta)
+        c1, c2 = (theta - s_t) / (t2 * theta), (t2 + 2.0 * c_t - 2.0) / (2.0 * t2 * t2)
+        c3 = (2.0 * theta - 3.0 * s_t + theta * c_t) / (2.0 * t2 * t2 * theta)
+    return 0.5 * sr + c1 * t1 + c2 * t2_mat + c3 * t3
 
 
 def se3_retraction_step_jacobians(x_k: Any, xi_k: Any, *, dt_s: float) -> StepJacobianReport:
@@ -208,10 +252,10 @@ def se3_retraction_step_jacobians(x_k: Any, xi_k: Any, *, dt_s: float) -> StepJa
     f_state[:3, :3], f_state[3:, 3:] = g_inv[:3, :3], g_inv[:3, :3]
     f_state[3:, :3] = _hat3(g_inv[:3, 3]) @ g_inv[:3, :3]
     _require(abs(float(np.linalg.det(f_state)) - 1.0) < _ORTHO_TOL, "det(F_X) != 1")
-    try:
-        jr_se3 = np.asarray(right_jacobian_se3(psi), dtype=np.float64)
-    except ValueError as exc:
-        raise LieContractionContractError(f"right Jacobian rejected: {exc}") from exc
+    jr_so3 = np.asarray(so3_right_jacobian(psi[:3]), dtype=np.float64)
+    jr_se3 = np.zeros((6, 6), dtype=np.float64)
+    jr_se3[:3, :3], jr_se3[3:, 3:] = jr_so3, jr_so3
+    jr_se3[3:, :3] = _se3_q_left(-psi[:3], -psi[3:])
     return StepJacobianReport(_freeze(x_next), _freeze(f_state), _freeze(dt * jr_se3), ortho_err)
 
 

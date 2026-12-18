@@ -169,8 +169,13 @@ def test_huge_python_integers_raise_the_contract_error() -> None:
         so3_right_jacobian([10**400, 0, 0])
 
 
-def test_primitives_are_reused_not_reimplemented() -> None:
-    """The SE(3) exp/log, right Jacobian and quaternion map live on main (DRY)."""
+def test_quaternion_conversion_reuses_the_so3_representations_module() -> None:
+    """The quaternion map lives in ``so3_representations`` (DRY, same package).
+
+    SE(3) exp/log and the right Jacobian stay local: ``src.tools`` holds the other
+    copies, and ``scripts/check_dependency_boundaries.py`` forbids
+    ``src.affine_control`` from importing it.
+    """
     tree = ast.parse(SRC_FILE.read_text(encoding="utf-8"))
     imported = {
         alias.name
@@ -178,6 +183,5 @@ def test_primitives_are_reused_not_reimplemented() -> None:
         if isinstance(node, ast.ImportFrom)
         for alias in node.names
     }
-    defined = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    assert {"exp_se3", "log_se3", "right_jacobian_se3", "quat_to_rotmat"} <= imported
-    assert not defined & {"_se3_q_left", "_exp_so3", "_log_so3", "_vee3"}
+    assert "quat_to_rotmat" in imported
+    assert "2.0 * (x * y - w * z)" not in SRC_FILE.read_text(encoding="utf-8")
