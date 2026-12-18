@@ -1,0 +1,129 @@
+"""Coulomb friction-cone gate for a ground wrench (#5968).
+
+Third of the article's one-sided contact checks, next to ``Fz >= 0`` and the
+centre of pressure inside the support polygon (``cop_bounds``). A foot wrench
+is admissible only if its tangential force fits inside the cone
+``hypot(Fx, Fy) <= mu * Fz``. Like the other checks it bounds the indeterminate
+loop family without reducing its dimension.
+
+SI units: forces in N, moments in N*m; ``w = [Fx, Fy, Fz, Mx, My, Mz]``. The
+cone ignores the moments; the free moment ``Mz`` is a separate, declared limit.
+Guards are ``if ...: raise`` (never ``assert``), so ``python -O`` cannot elide them.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from .cop_bounds import (
+    FloatArray,
+    GRFContractError,
+    VerticalGRFPositivityError,
+    _as_float64,
+    _holds_bool,
+)
+
+__all__ = [
+    "DEFAULT_MIN_FZ_N",
+    "FrictionConeError",
+    "FrictionConeResult",
+    "check_friction_cone",
+    "check_friction_cone_trajectory",
+]
+
+DEFAULT_MIN_FZ_N = 1e-6
+_WRENCH_DIM = 6
+_FX, _FY, _FZ = 0, 1, 2
+
+
+class FrictionConeError(GRFContractError):
+    """Raised when the tangential ground force leaves the Coulomb cone."""
+
+
+@dataclass(frozen=True)
+class FrictionConeResult:
+    """Shear, cone limit ``mu * Fz``, signed margin (>= -tol) and shear/limit ratio."""
+
+    shear_n: float
+    limit_n: float
+    margin_n: float
+    utilisation: float
+
+
+def _real(value: object, name: str, *, positive: bool) -> float:
+    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``."""
+    if _holds_bool(value) or not isinstance(value, int | float):
+        raise GRFContractError(f"{name} must be a real number, got {value!r}")
+    number = float(value)
+    if not math.isfinite(number) or number < 0.0 or (positive and number == 0.0):
+        bound = "> 0" if positive else ">= 0"
+        raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
+    return number
+
+
+def _check_row(wrench: FloatArray, mu: float, min_fz: float, tol: float) -> FrictionConeResult:
+    fz = float(wrench[_FZ])
+    if fz < min_fz:
+        raise VerticalGRFPositivityError(
+            f"Fz must be >= min_fz_n ({min_fz} N) before the friction cone applies, got {fz} N"
+        )
+    shear = math.hypot(float(wrench[_FX]), float(wrench[_FY]))
+    limit = mu * fz
+    margin = limit - shear
+    if margin < -tol:
+        raise FrictionConeError(
+            f"tangential force {shear} N leaves the friction cone mu*Fz = {limit} N "
+            f"(margin {margin} N, tol_n {tol} N)"
+        )
+    return FrictionConeResult(
+        shear_n=shear, limit_n=limit, margin_n=margin, utilisation=shear / limit
+    )
+
+
+def check_friction_cone(
+    wrench: object,
+    mu: float,
+    *,
+    min_fz_n: float = DEFAULT_MIN_FZ_N,
+    tol_n: float = 0.0,
+) -> FrictionConeResult:
+    """Verify ``hypot(Fx, Fy) <= mu * Fz + tol_n`` for one ground wrench.
+
+    Preconditions: a finite numeric 6-wrench (bool rejected), ``mu > 0``,
+    ``min_fz_n > 0`` and ``tol_n >= 0``, all finite. ``Fz < min_fz_n`` raises
+    ``VerticalGRFPositivityError`` first. Postcondition: ``margin_n >= -tol_n``.
+    The input is not mutated.
+    """
+    friction = _real(mu, "mu", positive=True)
+    min_fz = _real(min_fz_n, "min_fz_n", positive=True)
+    tol = _real(tol_n, "tol_n", positive=False)
+    row = _as_float64(wrench, "wrench")
+    if row.shape != (_WRENCH_DIM,):
+        raise GRFContractError(f"wrench must have shape ({_WRENCH_DIM},), got {row.shape}")
+    return _check_row(row, friction, min_fz, tol)
+
+
+def check_friction_cone_trajectory(
+    wrenches: object,
+    mu: float,
+    *,
+    min_fz_n: float = DEFAULT_MIN_FZ_N,
+    tol_n: float = 0.0,
+) -> list[FrictionConeResult]:
+    """Check every row of a ``(T, 6)`` wrench series in order; fail on the first breach."""
+    friction = _real(mu, "mu", positive=True)
+    min_fz = _real(min_fz_n, "min_fz_n", positive=True)
+    tol = _real(tol_n, "tol_n", positive=False)
+    series = _as_float64(wrenches, "wrenches")
+    if series.ndim != 2 or series.shape[1] != _WRENCH_DIM or series.shape[0] < 1:
+        raise GRFContractError(
+            f"wrenches must have shape (T, {_WRENCH_DIM}) with T >= 1, got {series.shape}"
+        )
+    results: list[FrictionConeResult] = []
+    for frame, row in enumerate(series):
+        try:
+            results.append(_check_row(row, friction, min_fz, tol))
+        except GRFContractError as err:
+            raise type(err)(f"frame {frame}: {err}") from err
+    return results
