@@ -13,6 +13,7 @@ Wrench ``w = [Fx, Fy, Fz, Mx, My, Mz]`` in N and N*m; the cone is
 from __future__ import annotations
 
 import math
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -82,13 +83,13 @@ def test_unloaded_or_pulling_foot_is_rejected_before_the_cone(fz: float) -> None
 )
 def test_invalid_mu_is_rejected(mu: object) -> None:
     with pytest.raises(GRFContractError):
-        check_friction_cone(INSIDE, mu)  # type: ignore[arg-type]
+        check_friction_cone(INSIDE, cast(Any, mu))
 
 
 @pytest.mark.parametrize("tol", [-1e-9, math.nan, math.inf, True, np.False_])
 def test_invalid_tolerance_is_rejected(tol: object) -> None:
     with pytest.raises(GRFContractError):
-        check_friction_cone(INSIDE, MU, tol_n=tol)  # type: ignore[arg-type]
+        check_friction_cone(INSIDE, MU, tol_n=cast(Any, tol))
 
 
 @pytest.mark.parametrize(
@@ -108,7 +109,7 @@ def test_invalid_tolerance_is_rejected(tol: object) -> None:
 )
 def test_malformed_wrench_is_rejected(bad: object) -> None:
     with pytest.raises(GRFContractError):
-        check_friction_cone(bad, MU)  # type: ignore[arg-type]
+        check_friction_cone(cast(Any, bad), MU)
 
 
 def test_input_wrench_is_not_mutated() -> None:
@@ -146,6 +147,35 @@ def test_guards_survive_python_optimise_flag() -> None:
     assert "assert " not in inspect.getsource(friction_cone)
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"mu": 10**400},
+        {"mu": MU, "tol_n": 10**400},
+        {"mu": MU, "min_fz_n": 10**400},
+    ],
+    ids=["mu_huge_int", "tol_huge_int", "min_fz_huge_int"],
+)
+def test_huge_int_scalars_raise_contract_error_not_overflow(kwargs: dict[str, object]) -> None:
+    """A huge int is out of float range; it must not escape as OverflowError."""
+    with pytest.raises(GRFContractError):
+        check_friction_cone(INSIDE, cast(Any, kwargs.pop("mu")), **cast(Any, kwargs))
+
+
+def test_limit_underflowing_to_zero_is_a_contract_error() -> None:
+    """mu * Fz underflowing to 0.0 must not divide by zero for utilisation."""
+    wrench = np.array([0.0, 0.0, 1e-6, 0.0, 0.0, 0.0])
+    with pytest.raises(GRFContractError):
+        check_friction_cone(wrench, 5e-324)
+
+
+def test_limit_overflowing_to_inf_is_a_contract_error() -> None:
+    """mu * Fz overflowing to inf must fail closed, not pass with margin inf."""
+    wrench = np.array([3e307, 4e307, 1e308, 0.0, 0.0, 0.0])
+    with pytest.raises(GRFContractError):
+        check_friction_cone(wrench, 1e308)
+
+
 @pytest.mark.parametrize("opaque", [None, object()], ids=["none", "object"])
 def test_opaque_scalar_wrench_raises_a_contract_error_not_recursion(opaque: object) -> None:
     """Regression: ``_holds_bool`` recursed forever on a non-iterable scalar.
@@ -156,6 +186,6 @@ def test_opaque_scalar_wrench_raises_a_contract_error_not_recursion(opaque: obje
     from src.affinedrift.grf.cop_bounds import compute_cop
 
     with pytest.raises(GRFContractError):
-        compute_cop(opaque)  # type: ignore[arg-type]
+        compute_cop(cast(Any, opaque))
     with pytest.raises(GRFContractError):
-        check_friction_cone(opaque, MU)
+        check_friction_cone(cast(Any, opaque), MU)

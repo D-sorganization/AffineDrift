@@ -55,7 +55,10 @@ def _real(value: object, name: str, *, positive: bool) -> float:
     """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``."""
     if _holds_bool(value) or not isinstance(value, int | float):
         raise GRFContractError(f"{name} must be a real number, got {value!r}")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError as err:
+        raise GRFContractError(f"{name} must be finite, got {value!r}") from err
     if not math.isfinite(number) or number < 0.0 or (positive and number == 0.0):
         bound = "> 0" if positive else ">= 0"
         raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
@@ -71,6 +74,10 @@ def _check_row(wrench: FloatArray, mu: float, min_fz: float, tol: float) -> Fric
         )
     shear = math.hypot(float(wrench[_FX]), float(wrench[_FY]))
     limit = mu * fz
+    if not math.isfinite(shear) or not math.isfinite(limit) or limit == 0.0:
+        raise GRFContractError(
+            f"friction cone limit must be finite and > 0, got shear {shear} N, limit {limit} N"
+        )
     margin = limit - shear
     if margin < -tol:
         raise FrictionConeError(
