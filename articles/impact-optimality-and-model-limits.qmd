@@ -57,11 +57,20 @@ for the shipped distributed model.
 
 What changes: the shipped model is no longer tip-concentrated, so its
 impact-optimality coefficient is negative (hands move backward) rather than zero,
-and the zero survives only in the head-only limit. Golf presets were re-derived
-(Tools reports roughly 40% lower distal inertia about the wrist and 26 to 29%
-higher peak tip speed for the GUI preset). Re-running the swing-objective and
-impact-optimality results is tracked in
-[Tools #5523](https://github.com/D-sorganization/Tools/issues/5523).
+and the zero survives only in the head-only limit. Golf presets were re-derived;
+the Tools pull request states an "Expected GUI-preset impact" of about 40% lower
+distal inertia about the wrist and 26 to 29% higher peak tip speed, which is an
+expectation written before the re-run, not a measurement made for this article.
+
+The re-run was requested in
+[Tools #5523](https://github.com/D-sorganization/Tools/issues/5523), which was
+completed and closed by the merged
+[Tools PR #5576](https://github.com/D-sorganization/Tools/pull/5576). It reports
+the shipped-club impact bracket as $-0.0217$ (hands backward), and says some rows
+published here did not reproduce on the re-run (the 0.320 kg lumped row, the
+5 m/s "marginal" frontier row, the weak-brake-only variant, and the 184° wrist
+cock). Those values are kept as historical and should not be cited as current.
+This page's tables have not been refreshed from the re-run.
 :::
 
 ## The Observation and the Three Questions
