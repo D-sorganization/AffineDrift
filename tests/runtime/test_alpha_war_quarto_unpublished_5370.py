@@ -471,6 +471,57 @@ def test_sitemap_constant_mutated_through_an_alias_is_an_error(
 
 
 @pytest.mark.parametrize(
+    "rebinding",
+    [
+        pytest.param(
+            '_d, = (SITEMAP_CONTENT_DIRS,)\n_d.append("research")\n', id="tuple-unpack-alias"
+        ),
+        pytest.param('[_d] = [SITEMAP_CONTENT_DIRS]\n_d.append("research")\n', id="list-unpack"),
+        pytest.param(
+            '_a, _d = 0, SITEMAP_CONTENT_DIRS\n_d.append("research")\n', id="nested-unpack"
+        ),
+        pytest.param(
+            'for _d in [SITEMAP_CONTENT_DIRS]:\n    _d.append("research")\n', id="for-alias"
+        ),
+        pytest.param(
+            '[_d for _d in [SITEMAP_CONTENT_DIRS]][0].append("research")\n',
+            id="comprehension-alias",
+        ),
+    ],
+)
+def test_sitemap_constant_mutated_through_a_destructured_alias_is_an_error(
+    tmp_path: Path, rebinding: str
+) -> None:
+    """Unpacking and display iteration bind the same list object, not a copy (#6125)."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(_BASE_SITEMAP + rebinding, encoding="utf-8")
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
+
+
+def test_sitemap_constant_destructured_rebind_stays_an_error(tmp_path: Path) -> None:
+    """Alias tracking must not whitelist a destructured rebinding of the constant itself."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(
+        _BASE_SITEMAP + "if True:\n    SITEMAP_CONTENT_DIRS, _a = SITEMAP_CONTENT_DIRS, 0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
+        extract_sitemap_content_dirs(script)
+
+
+def test_sitemap_constant_iterated_entries_are_not_aliases(tmp_path: Path) -> None:
+    """Looping over the constant yields its strings, so the loop variable is not an alias."""
+    script = tmp_path / "generate_sitemap.py"
+    script.write_text(
+        _BASE_SITEMAP + "for entry in SITEMAP_CONTENT_DIRS:\n    entry = entry.strip()\n"
+        "    print(entry)\n",
+        encoding="utf-8",
+    )
+    assert extract_sitemap_content_dirs(script) == ["pages"]
+
+
+@pytest.mark.parametrize(
     "copy",
     [
         pytest.param('_d = [*SITEMAP_CONTENT_DIRS]\n_d.append("research")\n', id="star-copy"),

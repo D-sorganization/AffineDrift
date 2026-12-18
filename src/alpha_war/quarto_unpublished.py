@@ -186,19 +186,63 @@ def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
     return False
 
 
+def _destructured_bindings(target: ast.expr, value: ast.expr) -> list[tuple[ast.AST, ast.expr]]:
+    """Pair each name in ``target`` with the display element assigned to it.
+
+    ``_d, = (SITEMAP_CONTENT_DIRS,)`` and ``_a, _d = 0, SITEMAP_CONTENT_DIRS`` bind the
+    constant's list object to ``_d``; pairing catches both. A tuple target filled
+    from the bare constant unpacks its entries instead, so it yields nothing.
+    """
+    if isinstance(target, ast.Starred):
+        return []
+    if isinstance(target, (ast.Tuple, ast.List)):
+        if not isinstance(value, (ast.Tuple, ast.List)):
+            return []
+        return [
+            pair
+            for item, element in zip(target.elts, value.elts, strict=False)
+            for pair in _destructured_bindings(item, element)
+        ]
+    return [(target, value)]
+
+
+def _iterated_element_bindings(
+    target: ast.AST, iterable: ast.expr
+) -> list[tuple[ast.AST, ast.expr]]:
+    """Pair a loop or comprehension target with each element of a display it walks.
+
+    ``for _d in [SITEMAP_CONTENT_DIRS]:`` binds the list object to ``_d``, while
+    ``for entry in SITEMAP_CONTENT_DIRS:`` only yields its strings, so the latter
+    contributes no alias.
+    """
+    if not isinstance(iterable, (ast.Tuple, ast.List, ast.Set)):
+        return []
+    return [(target, element) for element in iterable.elts if not isinstance(element, ast.Starred)]
+
+
 def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]]:
     """Return ``(target, value)`` for each binding that could alias the constant.
 
     Plain-name assignment targets (including chained ``a = b = value``), annotated
     assignments, walrus targets, and default arguments of functions and lambdas can
-    each bind another name to the very same list object.
+    each bind another name to the very same list object. Destructuring targets and
+    loop or comprehension targets over a display are paired elementwise, because
+    unpacking a display hands over the element object itself rather than a copy.
     """
     bindings: list[tuple[ast.AST, ast.expr]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
-            bindings.extend((target, node.value) for target in node.targets)
+            bindings.extend(
+                pair
+                for target in node.targets
+                for pair in _destructured_bindings(target, node.value)
+            )
         elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
-            bindings.append((node.target, node.value))
+            bindings.extend(_destructured_bindings(node.target, node.value))
+        elif isinstance(node, (ast.For, ast.AsyncFor)):
+            bindings.extend(_iterated_element_bindings(node.target, node.iter))
+        elif isinstance(node, ast.comprehension):
+            bindings.extend(_iterated_element_bindings(node.target, node.iter))
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             args = node.args
             positional = args.posonlyargs + args.args
@@ -218,7 +262,8 @@ def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[a
     Contract: an alias shares the list object, so any later rebind or mutation
     through it changes what the script scans; the binding itself mutates nothing
     and stays permitted, while the alias then fails closed like the constant.
-    Aliases of aliases are followed to a fixpoint.
+    Aliases of aliases are followed to a fixpoint. The constant's own name is never
+    whitelisted as an alias target, so a destructured rebinding still fails.
     """
     known: set[str] = {_SITEMAP_DIRS_NAME}
     creation_targets: set[ast.AST] = set()
@@ -234,6 +279,8 @@ def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[a
                     known.add(target.arg)
                     changed = True
             elif isinstance(target, ast.Name):
+                if target.id == _SITEMAP_DIRS_NAME:
+                    continue
                 if target.id not in known:
                     known.add(target.id)
                     changed = True
@@ -253,6 +300,32 @@ def _top_level_binding(node: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
     if value is not None and isinstance(target, ast.Name) and _is_sitemap_dirs_name(target):
         return target, value
     return None
+
+
+def _reject_container_escapes(tree: ast.Module, names: frozenset[str]) -> None:
+    """Reject a container literal that holds the list object itself.
+
+    ``[_d for _d in [SITEMAP_CONTENT_DIRS]][0].append("research")`` mutates the
+    constant without ever naming it in a store, so no binding check sees it. A
+    spread copy (``[*SITEMAP_CONTENT_DIRS]``) is fine because it builds a new list.
+    """
+    parents: dict[ast.AST, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parents[child] = parent
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Name) and node.id in names and isinstance(node.ctx, ast.Load)):
+            continue
+        owner = parents.get(node)
+        escapes = isinstance(owner, (ast.List, ast.Tuple, ast.Set)) or (
+            isinstance(owner, ast.Dict) and node in owner.values
+        )
+        if escapes:
+            line = getattr(node, "lineno", "?")
+            raise ValueError(
+                f"{_SITEMAP_DIRS_NAME} must not be placed in a container literal; spread or "
+                f"copy it instead (generate_sitemap.py line {line})"
+            )
 
 
 def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
@@ -282,6 +355,7 @@ def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
                 f"{_SITEMAP_DIRS_NAME} must not be rebound, deleted, or mutated "
                 f"(generate_sitemap.py line {line})"
             )
+    _reject_container_escapes(tree, names)
     return value
 
 
