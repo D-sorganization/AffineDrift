@@ -39,7 +39,10 @@ def _f64(
     err: type[A4ThresholdContractError] = A4ThresholdContractError,
 ) -> npt.NDArray[np.float64]:
     """Coerce ``val`` to a float64 array and check its shape and finiteness."""
-    raw = np.asarray(val)
+    try:
+        raw = np.asarray(val)
+    except (TypeError, ValueError):
+        raise err(f"{name} must be a rectangular numeric array") from None
     if raw.dtype == np.bool_ or not (
         np.issubdtype(raw.dtype, np.floating) or np.issubdtype(raw.dtype, np.integer)
     ):
@@ -372,8 +375,11 @@ def compute_space_disagreement_rate(
     *, rad_space_pass: npt.ArrayLike, metre_readout_pass: npt.ArrayLike
 ) -> SpaceDisagreementReport:
     """Compute honest disagreement counts and rate between rad-space and metre-space."""
-    rad = np.array(np.asarray(rad_space_pass), copy=True)
-    metre = np.array(np.asarray(metre_readout_pass), copy=True)
+    try:
+        rad = np.array(np.asarray(rad_space_pass), copy=True)
+        metre = np.array(np.asarray(metre_readout_pass), copy=True)
+    except (TypeError, ValueError):
+        raise A4ThresholdContractError("Boolean vectors must be rectangular arrays") from None
     if rad.dtype != np.bool_ or metre.dtype != np.bool_:
         raise A4ThresholdContractError("rad_space_pass and metre_readout_pass must be boolean")
     if rad.ndim != 1 or metre.ndim != 1 or rad.shape != metre.shape:

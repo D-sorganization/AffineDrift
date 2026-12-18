@@ -343,3 +343,21 @@ def test_evaluate_rejects_a_non_kinematics_with_the_contract_error() -> None:
             metre_bound_certified=False,
             adr0003_board_status="APPROVED",
         )
+
+
+def test_ragged_array_inputs_raise_the_contract_error_not_numpy_value_error() -> None:
+    """Ragged sequences must fail closed with the declared contract error."""
+    with pytest.raises(A4ThresholdContractError):
+        compute_space_disagreement_rate(
+            rad_space_pass=cast(Any, [[True], [True, False]]),
+            metre_readout_pass=cast(Any, [True] * 10),
+        )
+    with pytest.raises(A4ThresholdContractError):
+        _eval(
+            cast(Any, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]]),
+            np.zeros((2, 4)),
+            np.zeros((2, 1)),
+            "rad_space_only",
+            False,
+            "APPROVED",
+        )
