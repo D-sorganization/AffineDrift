@@ -458,6 +458,31 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             "def leak(_d=SITEMAP_CONTENT_DIRS):\n" '    _d.append("research")\n\n\n' "leak()\n",
             id="default-arg",
         ),
+        pytest.param(
+            '_d = SITEMAP_CONTENT_DIRS if True else []\n_d.append("research")\n',
+            id="ifexp-alias",
+        ),
+        pytest.param('_d = SITEMAP_CONTENT_DIRS or []\n_d.append("research")\n', id="boolop-alias"),
+        pytest.param(
+            'if (_d := SITEMAP_CONTENT_DIRS if True else []):\n    _d.append("research")\n',
+            id="walrus-ifexp-alias",
+        ),
+        pytest.param(
+            '(_d := SITEMAP_CONTENT_DIRS if True else []).append("research")\n',
+            id="conditional-call",
+        ),
+        pytest.param(
+            'def _f():\n    return SITEMAP_CONTENT_DIRS\n\n\n_f().append("research")\n',
+            id="function-return",
+        ),
+        pytest.param(
+            '_f = lambda: SITEMAP_CONTENT_DIRS\n_f().append("research")\n',
+            id="lambda-return",
+        ),
+        pytest.param(
+            'globals()["SITEMAP_CONTENT_DIRS"].append("research")\n', id="globals-subscript"
+        ),
+        pytest.param('_d = eval("SITEMAP_CONTENT_DIRS")\n_d.append("research")\n', id="eval-alias"),
     ],
 )
 def test_sitemap_constant_mutated_through_an_alias_is_an_error(
@@ -527,6 +552,14 @@ def test_sitemap_constant_iterated_entries_are_not_aliases(tmp_path: Path) -> No
         pytest.param('_d = [*SITEMAP_CONTENT_DIRS]\n_d.append("research")\n', id="star-copy"),
         pytest.param('_d = list(SITEMAP_CONTENT_DIRS)\n_d.append("research")\n', id="list-copy"),
         pytest.param('_d = SITEMAP_CONTENT_DIRS[:]\n_d.append("research")\n', id="slice-copy"),
+        pytest.param(
+            '_d = list(SITEMAP_CONTENT_DIRS) if True else []\n_d.append("research")\n',
+            id="ifexp-copy",
+        ),
+        pytest.param(
+            'def _f():\n    return list(SITEMAP_CONTENT_DIRS)\n\n\n_f().append("research")\n',
+            id="function-return-copy",
+        ),
     ],
 )
 def test_sitemap_constant_copies_may_mutate_freely(tmp_path: Path, copy: str) -> None:

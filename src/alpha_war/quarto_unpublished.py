@@ -162,11 +162,7 @@ def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
     if isinstance(node, ast.Name):
         return node.id in names and not isinstance(node.ctx, ast.Load)
     if isinstance(node, (ast.Subscript, ast.Attribute)):
-        return (
-            not isinstance(node.ctx, ast.Load)
-            and isinstance(node.value, ast.Name)
-            and node.value.id in names
-        )
+        return not isinstance(node.ctx, ast.Load) and bool(_receiver_names(node.value) & names)
     if isinstance(node, (ast.Global, ast.Nonlocal)):
         return any(name in node.names for name in names)
     if isinstance(node, ast.alias):
@@ -178,12 +174,53 @@ def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
     if isinstance(node, ast.MatchMapping):
         return node.rest in names
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        return (
-            isinstance(node.func.value, ast.Name)
-            and node.func.value.id in names
-            and _is_mutating_method(node.func.attr)
+        return _is_mutating_method(node.func.attr) and bool(
+            _receiver_names(node.func.value) & names
         )
     return False
+
+
+def _receiver_names(node: ast.expr) -> frozenset[str]:
+    """Return the names a receiver expression may evaluate to, unwrapping conditionals.
+
+    ``(_d := SITEMAP_CONTENT_DIRS if c else []).append(...)`` mutates through a
+    walrus/conditional receiver, so ``NamedExpr``, ``IfExp``, and ``BoolOp``
+    wrappers are unwrapped to the names they can hand over.
+    """
+    if isinstance(node, ast.Name):
+        return frozenset({node.id})
+    if isinstance(node, ast.NamedExpr):
+        return _receiver_names(node.value)
+    if isinstance(node, ast.IfExp):
+        return _receiver_names(node.body) | _receiver_names(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        names: frozenset[str] = frozenset()
+        for value in node.values:
+            names |= _receiver_names(value)
+        return names
+    return frozenset()
+
+
+def _alias_source_names(value: ast.expr) -> list[ast.Name]:
+    """Return the bare names a binding value may alias, unwrapping conditionals.
+
+    ``_d = SITEMAP_CONTENT_DIRS if c else []`` and ``_d = SITEMAP_CONTENT_DIRS
+    or []`` bind the same list object on the branch that selects it, exactly
+    like a plain assignment; a copy call such as ``list(SITEMAP_CONTENT_DIRS)``
+    stays a copy and yields nothing.
+    """
+    if isinstance(value, ast.Name):
+        return [value]
+    if isinstance(value, ast.NamedExpr):
+        return _alias_source_names(value.value)
+    if isinstance(value, ast.IfExp):
+        return _alias_source_names(value.body) + _alias_source_names(value.orelse)
+    if isinstance(value, ast.BoolOp):
+        sources: list[ast.Name] = []
+        for item in value.values:
+            sources.extend(_alias_source_names(item))
+        return sources
+    return []
 
 
 def _destructured_bindings(target: ast.expr, value: ast.expr) -> list[tuple[ast.AST, ast.expr]]:
@@ -215,9 +252,25 @@ def _iterated_element_bindings(
     ``for entry in SITEMAP_CONTENT_DIRS:`` only yields its strings, so the latter
     contributes no alias.
     """
-    if not isinstance(iterable, (ast.Tuple, ast.List, ast.Set)):
-        return []
-    return [(target, element) for element in iterable.elts if not isinstance(element, ast.Starred)]
+    displays: list[ast.expr] = []
+    pending = [iterable]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, (ast.Tuple, ast.List, ast.Set)):
+            displays.append(current)
+        elif isinstance(current, ast.IfExp):
+            pending.extend([current.body, current.orelse])
+        elif isinstance(current, ast.BoolOp):
+            pending.extend(current.values)
+        elif isinstance(current, ast.NamedExpr):
+            pending.append(current.value)
+    return [
+        (target, element)
+        for display in displays
+        if isinstance(display, (ast.Tuple, ast.List, ast.Set))
+        for element in display.elts
+        if not isinstance(element, ast.Starred)
+    ]
 
 
 def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]]:
@@ -272,7 +325,7 @@ def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[a
     while changed:
         changed = False
         for target, value in bindings:
-            if not (isinstance(value, ast.Name) and value.id in known):
+            if not any(source.id in known for source in _alias_source_names(value)):
                 continue
             if isinstance(target, ast.arg):
                 if target.arg not in known:
@@ -303,11 +356,13 @@ def _top_level_binding(node: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
 
 
 def _reject_container_escapes(tree: ast.Module, names: frozenset[str]) -> None:
-    """Reject a container literal that holds the list object itself.
+    """Reject container literals and indirect escapes of the list object itself.
 
     ``[_d for _d in [SITEMAP_CONTENT_DIRS]][0].append("research")`` mutates the
     constant without ever naming it in a store, so no binding check sees it. A
     spread copy (``[*SITEMAP_CONTENT_DIRS]``) is fine because it builds a new list.
+    Returns, namespace lookups, and dynamic evaluation are covered by
+    ``_reject_indirect_escapes``.
     """
     parents: dict[ast.AST, ast.AST] = {}
     for parent in ast.walk(tree):
@@ -326,6 +381,121 @@ def _reject_container_escapes(tree: ast.Module, names: frozenset[str]) -> None:
                 f"{_SITEMAP_DIRS_NAME} must not be placed in a container literal; spread or "
                 f"copy it instead (generate_sitemap.py line {line})"
             )
+    _reject_indirect_escapes(tree, names, parents)
+
+
+_COPY_CALL_NAMES: Final[frozenset[str]] = frozenset({"list", "tuple", "set", "frozenset", "sorted"})
+_NAMESPACE_CALL_NAMES: Final[frozenset[str]] = frozenset({"globals", "locals", "vars"})
+_DYNAMIC_CALL_NAMES: Final[frozenset[str]] = frozenset({"eval", "exec"})
+
+
+def _namespace_string(node: ast.AST) -> str | None:
+    """Return the name string used to reach ``node`` through a namespace dict, if any."""
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+        owner = node.value
+        if (
+            isinstance(owner, ast.Call)
+            and isinstance(owner.func, ast.Name)
+            and owner.func.id in _NAMESPACE_CALL_NAMES
+            and isinstance(node.slice.value, str)
+        ):
+            return node.slice.value
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        owner = node.func.value
+        if (
+            node.func.attr == "get"
+            and isinstance(owner, ast.Call)
+            and isinstance(owner.func, ast.Name)
+            and owner.func.id in _NAMESPACE_CALL_NAMES
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            return str(node.args[0].value)
+    return None
+
+
+def _reject_indirect_escapes(
+    tree: ast.Module, names: frozenset[str], parents: dict[ast.AST, ast.AST]
+) -> None:
+    """Reject reaching the list object without naming it in a store or container.
+
+    Returning or yielding the constant itself hands the object to a caller
+    (``def f(): return SITEMAP_CONTENT_DIRS``), ``globals()[...]`` reaches it
+    through the module namespace, and ``eval("...SITEMAP_CONTENT_DIRS...")``
+    reaches it by name at runtime. A copy on the way out (``return
+    list(SITEMAP_CONTENT_DIRS)``) stays permitted because it hands over a new
+    list. Returning an alias variable is the pinned read-only use and stays
+    permitted; only the constant itself is rejected here.
+    """
+
+    def fail(node: ast.AST) -> ValueError:
+        return ValueError(
+            f"{_SITEMAP_DIRS_NAME} must not escape through a return, namespace, or "
+            f"dynamic lookup (generate_sitemap.py line {getattr(node, 'lineno', '?')})"
+        )
+
+    for node in ast.walk(tree):
+        if _is_dynamic_escape(node, names):
+            raise fail(node)
+        if _escapes_via_return(node, parents):
+            raise fail(node)
+
+
+def _is_dynamic_escape(node: ast.AST, names: frozenset[str]) -> bool:
+    """Return True when ``node`` reaches a tracked name by string lookup or evaluation."""
+    namespace_name = _namespace_string(node)
+    if namespace_name is not None and namespace_name in names:
+        return True
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+        return False
+    if node.func.id in _DYNAMIC_CALL_NAMES:
+        return any(
+            isinstance(arg, ast.Constant)
+            and isinstance(arg.value, str)
+            and any(name in arg.value for name in names)
+            for arg in node.args
+        )
+    return (
+        node.func.id == "getattr"
+        and len(node.args) >= 2
+        and isinstance(node.args[1], ast.Constant)
+        and isinstance(node.args[1].value, str)
+        and node.args[1].value in names
+    )
+
+
+def _escapes_via_return(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    """Return True when ``node`` hands the constant itself to a caller, uncopied."""
+    if not (
+        isinstance(node, ast.Name)
+        and node.id == _SITEMAP_DIRS_NAME
+        and isinstance(node.ctx, ast.Load)
+    ):
+        return False
+    ancestor = parents.get(node)
+    while ancestor is not None:
+        if isinstance(ancestor, ast.Starred):
+            return False
+        if isinstance(ancestor, ast.Subscript) and ancestor.value is node:
+            return False
+        if isinstance(ancestor, ast.Call) and _is_copy_call(ancestor, node):
+            return False
+        if isinstance(ancestor, (ast.Return, ast.Yield, ast.YieldFrom, ast.Lambda)):
+            return True
+        ancestor = parents.get(ancestor)
+    return False
+
+
+def _is_copy_call(call: ast.Call, node: ast.Name) -> bool:
+    """Return True when ``call`` builds a copy of ``node`` (``list(NAME)``, ``NAME.copy()``)."""
+    if isinstance(call.func, ast.Name):
+        return call.func.id in _COPY_CALL_NAMES and node in call.args
+    return (
+        isinstance(call.func, ast.Attribute)
+        and call.func.attr == "copy"
+        and call.func.value is node
+    )
 
 
 def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
