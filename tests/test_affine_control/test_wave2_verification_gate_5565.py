@@ -20,6 +20,7 @@ from src.affine_control.wave2_verification_gate import (
     UnverifiedPromotionError,
     VerificationBatchReport,
     Wave2GateContractError,
+    _compute_batch_sha256,
     authorize_draft_promotion,
     authorize_held_issue_filing,
     validate_verification_batch,
@@ -208,3 +209,43 @@ def test_promotion_rejects_wrong_type_forged_report_parts_with_contract_error() 
     nan_report = dataclasses.replace(good, drafts=(nan_draft, good.drafts[1]))
     with pytest.raises(Wave2GateContractError):
         authorize_draft_promotion(nan_report, "W2-01")
+
+
+def test_promotion_rejects_forged_duplicate_ids_with_recomputed_digest() -> None:
+    good = _verified_report()
+    dup = (good.drafts[0], good.drafts[0])
+    forged = dataclasses.replace(
+        good,
+        drafts=dup,
+        ordered_draft_ids=("W2-01", "W2-01"),
+        verified_draft_ids=("W2-01", "W2-01"),
+        batch_sha256=_compute_batch_sha256(dup, (1, 2)),
+    )
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(forged, "W2-01")
+
+
+def test_tampered_confidence_out_of_range_rejected_by_both_paths() -> None:
+    tampered = DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", 0.95)
+    object.__setattr__(tampered, "confidence_score", 5.0)
+    with pytest.raises(Wave2GateContractError):
+        validate_verification_batch((tampered, _verified_report().drafts[1]), _sample_merge_map(2))
+    good = _verified_report()
+    forged = dataclasses.replace(good, drafts=(tampered, good.drafts[1]))
+    # Recompute digest so only the range check can fail closed.
+    forged = dataclasses.replace(
+        forged, batch_sha256=_compute_batch_sha256(forged.drafts, forged.merge_ranks)
+    )
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(forged, "W2-01")
+
+
+def test_list_draft_id_tamper_raises_contract_not_type_error() -> None:
+    tampered = DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", 0.95)
+    object.__setattr__(tampered, "draft_id", ["W2-01"])
+    with pytest.raises(Wave2GateContractError):
+        validate_verification_batch((tampered,), _sample_merge_map(2))
+    good = _verified_report()
+    forged = dataclasses.replace(good, drafts=(tampered, good.drafts[1]))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(forged, "W2-01")

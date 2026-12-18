@@ -66,6 +66,29 @@ def _require_draft_id(value: object, name: str = "draft_id") -> str:
     return str(value)
 
 
+def _validate_draft_fields(
+    draft_id: object, status: object, thread_id: object, confidence: object
+) -> float:
+    """Re-run DraftFinding invariants; return the coerced finite confidence."""
+    _require_draft_id(draft_id)
+    ok_status = isinstance(status, str) and status in _VALID_STATUSES
+    _require(ok_status, Wave2GateContractError, f"bad status: {status!r}")
+    if thread_id is not None:
+        ok_tid = isinstance(thread_id, str) and bool(_THREAD_ID_RE.fullmatch(thread_id))
+        _require(ok_tid, Wave2GateContractError, f"bad thread_id: {thread_id!r}")
+    conf = _as_finite_float64(confidence, "confidence_score")
+    _require(0.0 <= conf <= 1.0, Wave2GateContractError, f"confidence out of range: {conf!r}")
+    return conf
+
+
+def _validate_draft(draft: DraftFinding) -> None:
+    """Fail closed if a (possibly post-construction tampered) draft is invalid."""
+    _require(isinstance(draft, DraftFinding), Wave2GateContractError, "expected DraftFinding")
+    _validate_draft_fields(
+        draft.draft_id, draft.verification_status, draft.panel_thread_id, draft.confidence_score
+    )
+
+
 @dataclass(frozen=True)
 class MergeMapEntry:
     """Declared merge-map rank and transitive predecessor dependencies."""
@@ -96,19 +119,12 @@ class DraftFinding:
 
     def __post_init__(self) -> None:
         """Validate status, thread id and confidence range, freezing the score."""
-        _require_draft_id(self.draft_id)
-        ok_status = (
-            isinstance(self.verification_status, str)
-            and self.verification_status in _VALID_STATUSES
+        conf = _validate_draft_fields(
+            self.draft_id,
+            self.verification_status,
+            self.panel_thread_id,
+            self.confidence_score,
         )
-        _require(ok_status, Wave2GateContractError, f"bad status: {self.verification_status!r}")
-        if self.panel_thread_id is not None:
-            ok_tid = isinstance(self.panel_thread_id, str) and bool(
-                _THREAD_ID_RE.fullmatch(self.panel_thread_id)
-            )
-            _require(ok_tid, Wave2GateContractError, f"bad thread_id: {self.panel_thread_id!r}")
-        conf = _as_finite_float64(self.confidence_score, "confidence_score")
-        _require(0.0 <= conf <= 1.0, Wave2GateContractError, f"confidence out of range: {conf!r}")
         object.__setattr__(self, "confidence_score", conf)
 
 
@@ -235,6 +251,7 @@ def validate_verification_batch(
     prev_rank = 0
     for draft in drafts:
         _require(isinstance(draft, DraftFinding), Wave2GateContractError, "expected DraftFinding")
+        _validate_draft(draft)
         _require(draft.draft_id not in seen_ids, BatchCapacityError, f"dup {draft.draft_id}")
         seen_ids.add(draft.draft_id)
         _require(draft.draft_id in merge_map, MergeMapOrderError, f"missing {draft.draft_id!r}")
@@ -278,10 +295,13 @@ def _require_consistent_report(report: VerificationBatchReport) -> None:
         Wave2GateContractError,
         "report summary fields have invalid types",
     )
+    for draft in report.drafts:
+        _validate_draft(draft)
     n = len(report.drafts)
     ok_shape = n == report.batch_size and n == len(report.merge_ranks)
     _require(ok_shape, Wave2GateContractError, "report size fields disagree with drafts")
     ids = tuple(d.draft_id for d in report.drafts)
+    _require(len(set(ids)) == n, Wave2GateContractError, "duplicate draft_id in report")
     _require(ids == report.ordered_draft_ids, Wave2GateContractError, "ordered ids mismatch")
     verified = tuple(d.draft_id for d in report.drafts if d.verification_status == "PANEL_VERIFIED")
     _require(verified == report.verified_draft_ids, Wave2GateContractError, "verified ids mismatch")
@@ -335,6 +355,7 @@ def authorize_held_issue_filing(
 ) -> HeldIssueAuthorization:
     """Authorize issue filing for a HELD draft iff a valid witness receipt exists."""
     _require(isinstance(draft, DraftFinding), Wave2GateContractError, "expected DraftFinding")
+    _validate_draft(draft)
     _require(draft.verification_status == "HELD", HeldReproReceiptError, "draft status != HELD")
     _require(isinstance(repro_receipt, ReproReceipt), HeldReproReceiptError, "missing receipt")
     if repro_receipt is None:  # pragma: no cover - unreachable type narrowing
