@@ -21,7 +21,7 @@ import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final, NoReturn
 
 import numpy as np
@@ -285,7 +285,11 @@ def _heading_anchor(title: str) -> str:
 
 def _anchors_in_markdown(text: str) -> set[str]:
     """Collect the anchor that each heading in ``text`` renders to."""
-    return {_heading_anchor(m.group(2)) for m in map(_HEADING.match, text.splitlines()) if m}
+    return {
+        _heading_anchor(m.group(2))
+        for m in map(_HEADING.match, (line for _, line in _iter_unmasked_lines(text)))
+        if m
+    }
 
 
 def notation_page_anchors(repo_root: Path) -> frozenset[str]:
@@ -318,10 +322,37 @@ def notation_page_anchors(repo_root: Path) -> frozenset[str]:
     return frozenset(anchors)
 
 
-def _is_notation_page_link(target: str) -> bool:
-    """True when ``target`` points at the rendered notation page itself."""
+def _is_notation_page_link(target: str, source_relpath: str) -> bool:
+    """True when ``target`` points at the rendered notation page itself.
+
+    Relative targets resolve against the source file's directory, so a bare
+    ``notation.html`` links the page only from inside ``pages/``; beside any
+    other source it names a sibling file. The ``/pages/notation.*`` suffix
+    fallback keeps ``_includes/`` fragments, whose links are authored at the
+    depth of the including host page, recognisable.
+    """
     path = target.split("#", 1)[0].replace("\\", "/")
-    return path.lstrip("./") in NOTATION_PAGE_TARGETS or path.endswith("/pages/notation.html")
+    if "://" in path:
+        return path.endswith("/pages/notation.html") or path.endswith("/pages/notation.qmd")
+    if path.startswith("/"):
+        joined = PurePosixPath(path.lstrip("/"))
+    else:
+        joined = PurePosixPath(source_relpath).parent / path
+    parts: list[str] = []
+    for part in joined.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts and parts[-1] != "..":
+                parts.pop()
+            else:
+                parts.append(part)
+        else:
+            parts.append(part)
+    resolved = "/".join(parts)
+    return resolved in NOTATION_PAGE_TARGETS or resolved.endswith(
+        ("/pages/notation.html", "/pages/notation.qmd")
+    )
 
 
 def _scan_anchors(path: Path, relpath: str, known: frozenset[str]) -> list[NotationAnchorFinding]:
@@ -329,7 +360,7 @@ def _scan_anchors(path: Path, relpath: str, known: frozenset[str]) -> list[Notat
     findings: list[NotationAnchorFinding] = []
     for number, line in _iter_unmasked_lines(path.read_text(encoding="utf-8")):
         for target in _LINK_TARGET.findall(line):
-            if not _is_notation_page_link(target) or "#" not in target:
+            if not _is_notation_page_link(target, relpath) or "#" not in target:
                 continue
             anchor = target.rsplit("#", 1)[1]
             if anchor and anchor not in known:

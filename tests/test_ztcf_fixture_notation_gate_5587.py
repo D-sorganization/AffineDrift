@@ -192,7 +192,8 @@ def _seed_notation_page(root: Path) -> Path:
         "## Drift and Control {#drift-and-control}\n\n"
         "## DCR and DgCR {#term-dcr}\n\n"
         "## Coordinate Frame Conventions\n\n"
-        "### Volume II: Transverse Coordinates Along a Curve\n\n",
+        "### Volume II: Transverse Coordinates Along a Curve\n\n"
+        "```markdown\n# Fenced Heading\n```\n",
     )
     _write_qmd(
         root,
@@ -210,6 +211,8 @@ def test_anchor_ids_prefer_explicit_id_over_heading_slug(tmp_path: Path) -> None
     assert "dcr-and-dgcr" not in anchors
     assert "coordinate-frame-conventions" in anchors
     assert "volume-ii-transverse-coordinates-along-a-curve" in anchors
+    # A heading inside a fenced code block renders as code, not a heading.
+    assert "fenced-heading" not in anchors
 
 
 def test_anchor_ids_refuse_a_missing_page(tmp_path: Path) -> None:
@@ -246,6 +249,38 @@ def test_anchor_audit_passes_when_every_anchor_resolves(tmp_path: Path) -> None:
         "[frames](../pages/notation.html#coordinate-frame-conventions)\n",
     )
     report = audit_notation_anchor_links(tmp_path, scan_roots=("articles",))
+    assert report.ok is True
+    assert report.findings == ()
+
+
+def test_anchor_audit_resolves_sibling_notation_links_from_pages(tmp_path: Path) -> None:
+    _seed_notation_page(tmp_path)
+    _write_qmd(
+        tmp_path,
+        "pages/demo.qmd",
+        "Live [DCR](notation.html#term-dcr) and dead "
+        "[DCR](notation.html#dcr-and-dgcr) and "
+        "[fenced](notation.html#fenced-heading).\n",
+    )
+
+    report = audit_notation_anchor_links(tmp_path, scan_roots=("pages",))
+
+    assert [(f.source_path, f.anchor) for f in report.findings] == [
+        ("pages/demo.qmd", "dcr-and-dgcr"),
+        ("pages/demo.qmd", "fenced-heading"),
+    ]
+
+
+def test_anchor_audit_ignores_bare_notation_html_outside_pages(tmp_path: Path) -> None:
+    _seed_notation_page(tmp_path)
+    _write_qmd(
+        tmp_path,
+        "articles/demo/ch01.qmd",
+        "[Sibling](notation.html#nope) resolves beside the source, not to pages/.\n",
+    )
+
+    report = audit_notation_anchor_links(tmp_path, scan_roots=("articles",))
+
     assert report.ok is True
     assert report.findings == ()
 
