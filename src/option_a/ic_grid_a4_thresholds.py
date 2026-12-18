@@ -63,12 +63,10 @@ def _scalar(
     pos: bool = False,
 ) -> float:
     """Return ``val`` as a finite float, optionally required to be positive."""
-    if isinstance(val, (bool, np.bool_, complex, np.complexfloating)):
-        raise err(f"{name} must be a real scalar")
-    try:
-        out = float(val)
-    except (TypeError, ValueError) as exc:
-        raise err(f"{name} must be float-convertible") from exc
+    real = isinstance(val, (int, float, np.integer, np.floating))
+    if isinstance(val, (bool, np.bool_)) or not real:
+        raise err(f"{name} must be a real scalar, got {type(val).__name__}")
+    out = float(val)
     if not math.isfinite(out) or (pos and out <= 0.0):
         raise err(f"{name} must be finite{' and > 0' if pos else ''}")
     return out
@@ -76,7 +74,11 @@ def _scalar(
 
 @dataclass(frozen=True)
 class PlanarTwoLinkKinematics:
-    """Planar 2-link forward kinematics in Z=0 plane (output in metres)."""
+    """Planar 2-link FK in the Z=0 plane (metres), angles measured from +y.
+
+    Matches the Option A amendment task coordinate
+    (``option_a_comparison._planar_tip_xy``): q = 0 puts the tip at (0, l1 + l2).
+    """
 
     link1_m: float
     link2_m: float
@@ -92,8 +94,8 @@ class PlanarTwoLinkKinematics:
         q1, q2, l1, l2 = float(q[0]), float(q[1]), self.link1_m, self.link2_m
         p = np.array(
             [
-                l1 * math.cos(q1) + l2 * math.cos(q1 + q2),
                 l1 * math.sin(q1) + l2 * math.sin(q1 + q2),
+                l1 * math.cos(q1) + l2 * math.cos(q1 + q2),
                 0.0,
             ],
             dtype=np.float64,
@@ -107,7 +109,7 @@ class PlanarTwoLinkKinematics:
         q1, q2, l1, l2 = float(q[0]), float(q[1]), self.link1_m, self.link2_m
         s1, c1, s12, c12 = math.sin(q1), math.cos(q1), math.sin(q1 + q2), math.cos(q1 + q2)
         j = np.array(
-            [[-l1 * s1 - l2 * s12, -l2 * s12], [l1 * c1 + l2 * c12, l2 * c12], [0.0, 0.0]],
+            [[l1 * c1 + l2 * c12, l2 * c12], [-l1 * s1 - l2 * s12, -l2 * s12], [0.0, 0.0]],
             dtype=np.float64,
         )
         j.setflags(write=False)
@@ -126,6 +128,19 @@ class CanonicalICGrid:
     rng_used: bool
     amplitudes_rad: npt.NDArray[np.float64]
     states: npt.NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        """Re-check the grid invariants so a hand-built grid cannot reach a manifest."""
+        n_ok = type(self.n_ic) is int and MIN_IC_COUNT <= self.n_ic <= MAX_IC_COUNT
+        ok = isinstance(self.fixture_id, str) and bool(self.fixture_id.strip()) and n_ok
+        flags = self.single_fixture_only is True and self.rng_used is False
+        if not (ok and flags and self.state_dim == STATE_DIM):
+            raise ICGridBoundsError("CanonicalICGrid header violates the grid contract")
+        _scalar(self.recovery_threshold_rad, "recovery_threshold_rad", ICGridBoundsError, True)
+        amps = _f64(self.amplitudes_rad, (self.n_ic,), "amplitudes_rad", ICGridBoundsError)
+        _f64(self.states, (self.n_ic, STATE_DIM), "states", ICGridBoundsError)
+        if float(np.min(np.diff(amps))) <= SEPARATION_TOL:
+            raise ICGridBoundsError("amplitudes_rad must be strictly increasing")
 
 
 @dataclass(frozen=True)
@@ -209,6 +224,10 @@ def export_ic_fk_manifest(
     *, grid: CanonicalICGrid, kinematics: PlanarTwoLinkKinematics, amendment_sha256: str
 ) -> dict[str, Any]:
     """Export deterministic FK distal-tip manifest and SHA-256 digest."""
+    if not isinstance(grid, CanonicalICGrid) or not isinstance(kinematics, PlanarTwoLinkKinematics):
+        raise A4ThresholdContractError(
+            "grid/kinematics must be CanonicalICGrid/PlanarTwoLinkKinematics"
+        )
     if not isinstance(amendment_sha256, str) or not _SHA256_RE.fullmatch(amendment_sha256):
         raise A4ThresholdContractError("amendment_sha256 must be 64-char hex")
     members = [
@@ -255,6 +274,8 @@ def _validate_transfer(
         return certified
     if not certified or rem_m is None:
         raise SpaceTransferError("jacobian_linearized_metre requires certification & remainder")
+    if x_k.shape[0] < 2:
+        raise SpaceTransferError("jacobian_linearized_metre needs >= 2 steps for Taylor closure")
     rem = _scalar(rem_m, "remainder_bound_m", SpaceTransferError, pos=True)
     for k in range(x_k.shape[0] - 1):
         dq, dp = x_k[k + 1, :2] - x_k[k, :2], p_k_m[k + 1] - p_k_m[k]

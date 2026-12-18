@@ -4,13 +4,15 @@ from __future__ import annotations
 import ast
 import inspect
 import math
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
 
+from src.affine_control.option_a_amendment_contract import check_task_coordinate
 from src.option_a.ic_grid_a4_thresholds import (
     A4ThresholdContractError,
+    CanonicalICGrid,
     ICGridBoundsError,
     PlanarTwoLinkKinematics,
     SpaceTransferError,
@@ -117,7 +119,7 @@ def test_a4_three_frozen_inputs_and_sci_fourth_clause() -> None:
         _eval(x_k, x_next, u_k, "rad_space_only", True, "PENDING")
     res = _eval(x_k, x_next, u_k, "rad_space_only", False, "PENDING")
     b0 = np.array([[0.0], [0.0], [1.0], [-1.0]])
-    np.testing.assert_allclose(res.p_k_m[0], np.array([1.0, 0.0, 0.0]), atol=1e-12, rtol=0.0)
+    np.testing.assert_allclose(res.p_k_m[0], np.array([0.0, 1.0, 0.0]), atol=1e-12, rtol=0.0)
     np.testing.assert_allclose(res.d_k[0], x_next[0] - (x_k[0] + b0 @ u_k[0]), atol=1e-12, rtol=0.0)
     assert math.isclose(res.lead_time_s, 0.065, rel_tol=0.0, abs_tol=1e-12)
     assert res.flag_precedes_failure is True and res.is_measured_residual is True
@@ -191,3 +193,60 @@ def test_transfer_mode_and_certification_require_strict_types() -> None:
         _eval(x_k, x_k.copy(), u_k, "jacobian_linearized_metre", 1, "APPROVED", 1e-2)  # type: ignore[arg-type]
     with pytest.raises(SpaceTransferError):
         _eval(x_k, x_k.copy(), u_k, ["rad_space_only"], False, "APPROVED")  # type: ignore[arg-type]
+
+
+def test_fk_matches_the_option_a_amendment_task_coordinate() -> None:
+    kin = PlanarTwoLinkKinematics(link1_m=1.0, link2_m=1.0)
+    assert check_task_coordinate(lambda q: kin.forward(q)[:2]) == ()
+    q, h = np.array([0.3, -0.7]), 1e-6
+    fd = np.column_stack(
+        [(kin.forward(q + h * e) - kin.forward(q - h * e)) / (2 * h) for e in np.eye(2)]
+    )
+    np.testing.assert_allclose(kin.jacobian(q), fd, atol=1e-8, rtol=0.0)
+
+
+def test_jacobian_transfer_needs_two_steps_to_certify() -> None:
+    with pytest.raises(SpaceTransferError):
+        evaluate_a4_thresholds(
+            fixture_id="f",
+            kinematics=_kin(),
+            x_k=[[0.1, 0.2, 0.0, 0.0]],
+            x_next_fixture=[[0.1, 0.2, 0.0, 0.0]],
+            a_k=np.eye(4)[None],
+            b_k=np.zeros((1, 4, 1)),
+            u_k=[[0.0]],
+            q_ref_rad=[[0.1, 0.2]],
+            t_flag_s=0.0,
+            t_failure_s=1.0,
+            recovery_threshold_rad=0.1,
+            readout_threshold_m=0.1,
+            space_transfer_mode="jacobian_linearized_metre",
+            metre_bound_certified=True,
+            adr0003_board_status="APPROVED",
+            remainder_bound_m=1e-30,
+        )
+
+
+@pytest.mark.parametrize("field", ["t_flag_s", "t_failure_s"])
+def test_frozen_scalars_reject_numeric_strings(field: str) -> None:
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    with pytest.raises(A4ThresholdContractError):
+        _eval(
+            x_k,
+            x_k.copy(),
+            np.zeros((2, 1)),
+            "rad_space_only",
+            False,
+            "APPROVED",
+            **{field: cast(Any, "1e3")},
+        )
+    with pytest.raises(A4ThresholdContractError):
+        PlanarTwoLinkKinematics(link1_m=cast(Any, "0.45"), link2_m=0.55)
+
+
+def test_hand_built_grid_cannot_reach_the_manifest() -> None:
+    amps = np.array([0.3, 0.1, 0.2])
+    with pytest.raises(ICGridBoundsError):
+        CanonicalICGrid("f", 3, 4, 0.1, False, True, amps, np.zeros((3, 4)))
+    with pytest.raises(A4ThresholdContractError):
+        export_ic_fk_manifest(grid=cast(Any, "x"), kinematics=_kin(), amendment_sha256="a" * 64)
