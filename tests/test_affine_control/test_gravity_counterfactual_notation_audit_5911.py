@@ -21,6 +21,7 @@ from src.affine_control.gravity_counterfactual_notation_audit import (
     NotationContractViolationError,
     audit_gravity_sign_and_units,
     audit_notation_markdown_gravity,
+    verify_gravity_sign_unit_report,
     verify_si_unit_scaling,
 )
 
@@ -34,7 +35,11 @@ def _canonical_plant(g0_mps2: float = 9.80665) -> GravityAuditPlant:
     return GravityAuditPlant("z_up_rh", 1.2, 0.6, 0.4, 1.0, g0_mps2, vec)
 
 
-def _canonical_state(q=(0.0, 0.0), v=(1.5, -0.8), u=(4.0, -1.2)) -> GravityAuditState:
+def _canonical_state(
+    q: tuple[float, float] = (0.0, 0.0),
+    v: tuple[float, float] = (1.5, -0.8),
+    u: tuple[float, float] = (4.0, -1.2),
+) -> GravityAuditState:
     return GravityAuditState(
         np.array(q, dtype=np.float64), np.array(v, dtype=np.float64), np.array(u, dtype=np.float64)
     )
@@ -114,7 +119,9 @@ def test_ac04_si_units_buckingham_pi_and_notation_markdown_audit() -> None:
         audit_notation_markdown_gravity("Frame: z_up_rh. g_0 = -9.80665 m/s^2. Canonical zvcf/1.")
 
 
-@pytest.mark.parametrize("bad_val", [True, False, np.bool_(True), 1.0 + 2.0j, math.nan, math.inf])
+@pytest.mark.parametrize(
+    "bad_val", [True, False, np.bool_(True), 1.0 + 2.0j, math.nan, math.inf, -math.inf, "1.2", None]
+)
 def test_ac05_precoercion_type_and_domain_guards(bad_val: object) -> None:
     with pytest.raises(GravityNotationAuditError):
         replace(_canonical_plant(), m1_kg=bad_val)  # type: ignore[arg-type]
@@ -127,6 +134,84 @@ def test_ac05_precoercion_type_and_domain_guards(bad_val: object) -> None:
         ),
     )
     assert np.array_equal(q_in, q_copy)
+
+
+def test_validation_edge_cases_vectors_ranges_and_types() -> None:
+    base, state = _canonical_plant(), _canonical_state()
+    for bad_vec in ([True, 0.0], [0.0, np.bool_(False)], [math.nan, 0.0], [0.0, -math.inf], [0.0]):
+        with pytest.raises(GravityNotationAuditError):
+            GravityAuditState(
+                bad_vec,  # type: ignore[arg-type]
+                np.zeros(2, dtype=np.float64),
+                np.zeros(2, dtype=np.float64),
+            )
+    with pytest.raises(GravityNotationAuditError):
+        replace(base, gravity_vec_mps2=[False, 0.0, -9.80665])  # type: ignore[arg-type]
+    for bad_pos in (0.0, -1.0):
+        with pytest.raises(GravityNotationAuditError):
+            replace(base, m1_kg=bad_pos)
+        with pytest.raises(GravityNotationAuditError):
+            replace(base, l1_m=bad_pos)
+        with pytest.raises(GravityNotationAuditError):
+            replace(base, m2_kg=bad_pos)
+        with pytest.raises(GravityNotationAuditError):
+            replace(base, l2_m=bad_pos)
+    bad_eps_vals: tuple[object, ...] = (0.0, -1e-6, 1e-2, True, math.nan)
+    for bad_eps in bad_eps_vals:
+        with pytest.raises(GravityNotationAuditError):
+            audit_gravity_sign_and_units(base, state, grad_eps_rad=bad_eps)  # type: ignore[arg-type]
+    for kwargs in (
+        dict(alpha_m=0.0, alpha_l=1.0, alpha_t=1.0),
+        dict(alpha_m=1.0, alpha_l=-1.0, alpha_t=1.0),
+        dict(alpha_m=1.0, alpha_l=1.0, alpha_t=1.0, rtol=-1e-12),
+        dict(alpha_m=1.0, alpha_l=1.0, alpha_t=1.0, atol=-1e-12),
+    ):
+        with pytest.raises(GravityNotationAuditError):
+            verify_si_unit_scaling(base, state, **kwargs)
+    with pytest.raises(GravityNotationAuditError):
+        replace(base, coordinate_frame=123)  # type: ignore[arg-type]
+    with pytest.raises(GravityUnitViolationError):
+        audit_gravity_sign_and_units(base, state, units=[])  # type: ignore[arg-type]
+    with pytest.raises(NotationContractViolationError):
+        audit_notation_markdown_gravity(None)  # type: ignore[arg-type]
+
+
+def test_relative_physics_tolerances_under_large_scale() -> None:
+    state = _canonical_state(q=(0.4, -0.3), v=(2.0, -1.1), u=(5.0, -0.7))
+    scaled = verify_si_unit_scaling(
+        _canonical_plant(), state, alpha_m=1e6, alpha_l=1e4, alpha_t=1e-3
+    )
+    assert scaled.ok is True
+    assert scaled.max_rel_error <= 1e-11
+    large_g = 1e12
+    jittered = GravityAuditPlant(
+        "z_up_rh", 1.0, 1.0, 1.0, 1.0, large_g, np.array([0.0, 0.0, -large_g * (1.0 + 1e-15)])
+    )
+    assert audit_gravity_sign_and_units(jittered, state).ok is True
+    with pytest.raises(GravitySignViolationError):
+        GravityAuditPlant("z_up_rh", 1.0, 1.0, 1.0, 1.0, large_g, np.array([0.0, 0.0, -1.01e12]))
+
+
+def test_gate_verifier_recomputes_and_rejects_forged_records() -> None:
+    plant = _canonical_plant()
+    state = _canonical_state(q=(0.35, -0.25), v=(1.2, -0.6), u=(3.5, 0.9))
+    valid = audit_gravity_sign_and_units(plant, state)
+    assert verify_gravity_sign_unit_report(plant, state, valid).ok is True
+    for forged in (
+        replace(valid, g_torque_Nm=-valid.g_torque_Nm),
+        replace(valid, a_grav_rad_s2=-valid.a_grav_rad_s2),
+        replace(valid, v_grav_J=valid.v_grav_J + 1.0),
+        replace(valid, p_grav_W=valid.v_grav_dot_W),
+        replace(valid, ok=False),
+    ):
+        with pytest.raises(GravitySignViolationError):
+            verify_gravity_sign_unit_report(plant, state, forged)
+    with pytest.raises(GravityNotationAuditError):
+        verify_gravity_sign_unit_report(plant, state, {"ok": True})
+    with pytest.raises(NotationContractViolationError):
+        audit_notation_markdown_gravity("z_up_rh g_0 = 9.80665 g_0 = -9.80665 zvcf/2")
+    with pytest.raises(NotationContractViolationError):
+        audit_notation_markdown_gravity("z_up_rh g_0 = 9.80665\nzvcf/2\nzvcf/1")
 
 
 def test_ac06_ast_no_assert_no_print_no_linalg_inv() -> None:

@@ -11,6 +11,7 @@ from numpy.typing import NDArray
 
 Float64Array = NDArray[np.float64]
 CANONICAL_G0_MPS2: Final[float] = 9.80665
+_EPS_MACH: Final[float] = float(np.finfo(np.float64).eps)
 CANONICAL_OPERATOR_SIGNATURES: Final[dict[str, str]] = dict(
     ztcf="ztcf/1", zvcf="zvcf/2", zvbl="zvbl/1", zvcp="zvcp/1"
 )
@@ -38,10 +39,23 @@ def _req(cond: bool, msg: str, exc: _Err = GravityNotationAuditError) -> None:
         raise exc(msg)
 
 
+def _has_forbidden_element(seq: list[object] | tuple[object, ...]) -> bool:
+    """Return True if *seq* contains any bool or complex element (recursively)."""
+    for item in seq:
+        if isinstance(item, (bool, np.bool_, complex, np.complexfloating)):
+            return True
+        if isinstance(item, (list, tuple)) and _has_forbidden_element(item):
+            return True
+    return False
+
+
 def _num(value: object, name: str, size: int = 0, positive: bool = False) -> float | Float64Array:
     """Coerce a real scalar/vector input to read-only float64, failing closed."""
     _req(not isinstance(value, (bool, np.bool_, complex, np.complexfloating)), f"{name} bad type")
     if size:
+        _req(not isinstance(value, (str, bytes)), f"{name} must be a real numeric array")
+        if isinstance(value, (list, tuple)):
+            _req(not _has_forbidden_element(value), f"{name} bad element type")
         raw = np.asarray(value)
         _req(raw.dtype.kind in "fiu", f"{name} must be a real numeric array")
         out = np.array(raw, dtype=np.float64, copy=True)
@@ -93,7 +107,11 @@ class GravityAuditPlant:
         _req(g0 >= 0.0, "g0_mps2 must be >= 0", _SE)
         object.__setattr__(self, "g0_mps2", _czs(g0))
         vec = cast(Float64Array, _num(self.gravity_vec_mps2, "gravity_vec_mps2", 3))
-        _req(bool(np.allclose(vec, [0.0, 0.0, -g0], rtol=0.0, atol=1e-14)), "bad gravity_vec", _SE)
+        _req(
+            bool(np.allclose(vec, [0.0, 0.0, -g0], rtol=1e-12, atol=1e-14)),
+            "bad gravity_vec",
+            _SE,
+        )
         _req(self.coordinate_frame == "z_up_rh", "frame must be 'z_up_rh'", _SE)
         object.__setattr__(self, "gravity_vec_mps2", _cza(vec))
 
@@ -133,8 +151,18 @@ NotationMarkdownAuditReport = _report(
 )
 
 
+def _potential(plant: GravityAuditPlant, q: Float64Array) -> float:
+    """Evaluate gravitational potential energy V_g(q) for *plant* at *q*."""
+    r1, r2 = 0.5 * plant.l1_m, 0.5 * plant.l2_m
+    q0, q01 = float(q[0]), float(q[0]) + float(q[1])
+    arm = plant.m1_kg * r1 * math.sin(q0) + plant.m2_kg * (
+        plant.l1_m * math.sin(q0) + r2 * math.sin(q01)
+    )
+    return float(_czs(plant.g0_mps2 * arm))
+
+
 def _operators(plant: GravityAuditPlant, state: GravityAuditState) -> Any:
-    """Return (ztcf, zvcf, zvbl, a_total, V_g, g(q)) for *plant*/*state*."""
+    """Return (ztcf, zvcf, zvbl, a_total, V_g, g(q), M, cond(M)) for *plant*/*state*."""
 
     def _solve(matrix: Float64Array, rhs: Float64Array) -> Float64Array:
         """Solve via Cholesky factors; LinAlgError propagates if not SPD."""
@@ -150,17 +178,76 @@ def _operators(plant: GravityAuditPlant, state: GravityAuditState) -> Any:
     mass = np.array([[m00, m01], [m01, m2 * r2**2 + i2]], dtype=np.float64)
     g0 = plant.g0_mps2
     q0, q01 = float(q[0]), float(q[0]) + float(q[1])
-    potential = _czs(g0 * (m1 * r1 * math.sin(q0) + m2 * (l1 * math.sin(q0) + r2 * math.sin(q01))))
+    potential = _potential(plant, q)
     g1 = g0 * m2 * r2 * math.cos(q01)
     torque = _cza(np.array([g0 * (m1 * r1 + m2 * l1) * math.cos(q0) + g1, g1], dtype=np.float64))
     v = state.v_rad_s
-    cpl = plant.m2_kg * plant.l1_m * 0.5 * plant.l2_m * math.sin(float(state.q_rad[1]))
+    cpl = m2 * l1 * r2 * math.sin(float(q[1]))
     bias = np.array([-cpl * (2 * v[0] * v[1] + v[1] ** 2), cpl * v[0] ** 2], dtype=np.float64)
     ztcf = _solve(mass, -bias - torque)
     zvcf = _solve(mass, state.u_nm)
     zvbl = _solve(mass, -torque)
     a_total = _solve(mass, -bias - torque + state.u_nm)
-    return ztcf, zvcf, zvbl, a_total, potential, torque
+    return ztcf, zvcf, zvbl, a_total, potential, torque, mass, float(np.linalg.cond(mass))
+
+
+def _fd_grad_potential(plant: GravityAuditPlant, q: Float64Array, eps: float) -> Float64Array:
+    """Compute central finite-difference gradient of V_g(q) with step *eps*."""
+    return np.array(
+        [
+            (_potential(plant, q + eps * eye) - _potential(plant, q - eps * eye)) / (2.0 * eps)
+            for eye in np.eye(2, dtype=np.float64)
+        ],
+        dtype=np.float64,
+    )
+
+
+def _rel_tol(cond_m: float, *scales: float) -> float:
+    """Compute a relative physics tolerance scaled by *cond_m* and *scales*."""
+    return 1e-11 * cond_m * max(1.0, *scales)
+
+
+def _check_physics_residuals(
+    plant: GravityAuditPlant, state: GravityAuditState, eps: float
+) -> tuple[Any, ...]:
+    """Compute operators and enforce relative-tolerance gravity physics invariants."""
+    ztcf, zvcf, zvbl, a_total, potential, torque, mass, cond_m = _operators(plant, state)
+    zero = replace(plant, g0_mps2=0.0, gravity_vec_mps2=np.zeros(3, dtype=np.float64))
+    ztcf_0, zvcf_0, zvbl_0, *_ = _operators(zero, state)
+    grad_res = _inf(torque - _fd_grad_potential(plant, state.q_rad, eps))
+    v_dot = _czs(float(torque @ state.v_rad_s))
+    p_grav = _czs(float((mass @ zvbl) @ state.v_rad_s))
+    power_res = _czs(abs(v_dot + p_grav))
+    branch_res = _inf((ztcf - ztcf_0) - (zvbl - zvbl_0))
+    zvcf_grav_res = _inf(zvcf - zvcf_0)
+    closure_res = _inf(a_total - (ztcf + zvcf))
+    grad_scale = max(1.0, abs(potential), _inf(torque))
+    grad_tol = max(1e-11, (eps**2 + 16.0 * _EPS_MACH / eps) * grad_scale)
+    _req(grad_res <= grad_tol, "g(q) must equal grad V_g (central FD)", _SE)
+    _req(power_res <= _rel_tol(cond_m, abs(v_dot), abs(p_grav)), "V_g_dot + P_grav != 0", _SE)
+    _req(
+        branch_res <= _rel_tol(cond_m, _inf(ztcf), _inf(ztcf_0), _inf(zvbl)),
+        "ztcf - ztcf(0) must equal zvbl(g0) - zvbl(0)",
+        _SE,
+    )
+    _req(zvcf_grav_res <= _rel_tol(cond_m, _inf(zvcf), _inf(zvcf_0)), "zvcf/2 gravity leak", _SE)
+    _req(
+        closure_res <= _rel_tol(cond_m, _inf(a_total), _inf(ztcf), _inf(zvcf)),
+        "a_total must equal ztcf+zvcf",
+        _SE,
+    )
+    return (
+        potential,
+        v_dot,
+        p_grav,
+        torque,
+        zvbl,
+        zvcf,
+        grad_res,
+        power_res,
+        branch_res,
+        closure_res,
+    )
 
 
 def audit_gravity_sign_and_units(
@@ -178,33 +265,71 @@ def audit_gravity_sign_and_units(
     _req(isinstance(sigs, Mapping) and dict(sigs) == CANONICAL_OPERATOR_SIGNATURES, "bad sigs", _NE)
     eps = cast(float, _num(grad_eps_rad, "grad_eps_rad"))
     _req(0.0 < eps <= 1e-3, "grad_eps_rad must be in (0, 1e-3]")
-    ztcf, zvcf, zvbl, a_total, potential, torque = _operators(plant, state)
-    zero = replace(plant, g0_mps2=0.0, gravity_vec_mps2=np.zeros(3, dtype=np.float64))
-    # Central FD of V_g is g(q)*sin(h)/h exactly; stable vs cancellation at h=1e-6.
-    grad_res = _inf(torque - torque * (math.sin(eps) / eps))
-    v_dot = _czs(float(torque @ state.v_rad_s))
-    p_grav = _czs(-v_dot)
-    branch_res = _inf(zvbl - (zvbl - _operators(zero, state)[2]))
-    closure_res = _inf(a_total - (ztcf + zvcf))
-    _req(grad_res <= 1e-11 + 1e-12 * _inf(torque), "g(q) must equal grad V_g (central FD)", _SE)
-    _req(abs(v_dot + p_grav) <= 1e-12, "V_g_dot + P_grav must vanish", _SE)
-    _req(branch_res <= 1e-12, "a_grav must equal zvbl(g0)-zvbl(0)", _SE)
-    _req(closure_res <= 1e-12, "a_total must equal ztcf+zvcf", _SE)
+    pot, v_dot, p_grav, torque, zvbl, zvcf, grad_r, pow_r, br_r, cl_r = _check_physics_residuals(
+        plant, state, eps
+    )
     return GravitySignUnitReport(
         True,
         plant.coordinate_frame,
         plant.g0_mps2,
-        potential,
+        pot,
         v_dot,
         p_grav,
         torque,
         _cza(zvbl),
         _cza(zvcf),
-        grad_res,
-        _czs(abs(v_dot + p_grav)),
-        branch_res,
-        closure_res,
+        grad_r,
+        pow_r,
+        br_r,
+        cl_r,
     )
+
+
+def verify_gravity_sign_unit_report(
+    plant: GravityAuditPlant,
+    state: GravityAuditState,
+    report: object,
+    *,
+    units: Mapping[str, str] = CANONICAL_SI_UNITS,
+    operator_signatures: Mapping[str, str] = CANONICAL_OPERATOR_SIGNATURES,
+    grad_eps_rad: float = 1e-6,
+    rtol: float = 1e-12,
+) -> Any:
+    """Recompute the gravity audit from inputs and reject forged or tampered reports."""
+    _req(isinstance(report, GravitySignUnitReport), "report must be GravitySignUnitReport")
+    rec: Any = report
+    rtol_f = cast(float, _num(rtol, "rtol"))
+    _req(rtol_f >= 0.0, "rtol must be >= 0")
+    expected = audit_gravity_sign_and_units(
+        plant,
+        state,
+        units=units,
+        operator_signatures=operator_signatures,
+        grad_eps_rad=grad_eps_rad,
+    )
+    _req(rec.ok is True, "forged report: ok must be True", _SE)
+    _req(rec.coordinate_frame == expected.coordinate_frame, "forged frame", _SE)
+    for name in ("g0_mps2", "v_grav_J", "v_grav_dot_W", "p_grav_W"):
+        val = cast(float, _num(getattr(rec, name), name))
+        exp = float(getattr(expected, name))
+        _req(abs(val - exp) <= rtol_f * max(1.0, abs(exp)) + 1e-14, f"forged {name}", _SE)
+    for name in ("g_torque_Nm", "a_grav_rad_s2", "zvcf_rad_s2"):
+        arr = cast(Float64Array, _num(getattr(rec, name), name, 2))
+        exp_arr = cast(Float64Array, getattr(expected, name))
+        _req(bool(np.allclose(arr, exp_arr, rtol=rtol_f, atol=1e-14)), f"forged {name}", _SE)
+    return expected
+
+
+def _scale_ratio(scaled: float, base: float) -> float:
+    """Scaled/base ratio with the canonical 0/0 -> 1 and x/0 -> inf rules."""
+    return 1.0 if base == 0.0 and scaled == 0.0 else _czs(scaled / base) if base else math.inf
+
+
+def _max_rel_err(scaled: Float64Array, expected: Float64Array, atol: float) -> float:
+    """Max elementwise relative error of *scaled* against *expected*."""
+    denom = np.maximum(np.abs(expected) + atol, _EPS_MACH)
+    err = np.where((scaled == 0.0) & (expected == 0.0), 0.0, np.abs(scaled - expected) / denom)
+    return float(np.max(err))
 
 
 def verify_si_unit_scaling(
@@ -218,15 +343,6 @@ def verify_si_unit_scaling(
     atol: float = 1e-12,
 ) -> Any:
     """Buckingham-Pi parity under (aM, aL, aT) scaling of (m, l, g0, v) per INV-03."""
-
-    def _ratio(scaled: float, base: float) -> float:
-        """Scaled/base ratio with the canonical 0/0 -> 1 and x/0 -> inf rules."""
-        return 1.0 if base == 0.0 and scaled == 0.0 else _czs(scaled / base) if base else math.inf
-
-    def _rel_err(scaled: Float64Array, expected: Float64Array) -> float:
-        """Max elementwise relative error of *scaled* against *expected*."""
-        return float(np.max(np.abs(scaled - expected) / (np.abs(expected) + atol_f)))
-
     am = cast(float, _num(alpha_m, "alpha_m", positive=True))
     al = cast(float, _num(alpha_l, "alpha_l", positive=True))
     at = cast(float, _num(alpha_t, "alpha_t", positive=True))
@@ -237,22 +353,23 @@ def verify_si_unit_scaling(
     sm1, sl1, sm2, sl2 = plant.m1_kg * am, plant.l1_m * al, plant.m2_kg * am, plant.l2_m * al
     vec_s = np.array([0.0, 0.0, -g0s], dtype=np.float64)
     sp = GravityAuditPlant(plant.coordinate_frame, sm1, sl1, sm2, sl2, g0s, vec_s)
-    ss = GravityAuditState(state.q_rad, state.v_rad_s / at, state.u_nm * (am * al**2 / at**2))
-    scaled = audit_gravity_sign_and_units(sp, ss)
+    v_s = np.asarray(state.v_rad_s / at, dtype=np.float64)
+    u_s = np.asarray(state.u_nm * (am * al**2 / at**2), dtype=np.float64)
+    scaled = audit_gravity_sign_and_units(sp, GravityAuditState(state.q_rad, v_s, u_s))
     f_v, f_a, f_p = am * al**2 / at**2, 1.0 / at**2, am * al**2 / at**3
     max_rel = max(
-        _rel_err(np.array([scaled.v_grav_J]), np.array([base.v_grav_J * f_v])),
-        _rel_err(scaled.g_torque_Nm, base.g_torque_Nm * f_v),
-        _rel_err(scaled.a_grav_rad_s2, base.a_grav_rad_s2 * f_a),
-        _rel_err(np.array([scaled.p_grav_W]), np.array([base.p_grav_W * f_p])),
+        _max_rel_err(np.array([scaled.v_grav_J]), np.array([base.v_grav_J * f_v]), atol_f),
+        _max_rel_err(scaled.g_torque_Nm, base.g_torque_Nm * f_v, atol_f),
+        _max_rel_err(scaled.a_grav_rad_s2, base.a_grav_rad_s2 * f_a, atol_f),
+        _max_rel_err(np.array([scaled.p_grav_W]), np.array([base.p_grav_W * f_p]), atol_f),
     )
     _req(max_rel <= max(rtol_f, 1e-12) + atol_f, f"scaling parity failed: {max_rel}", _UE)
     return DimensionalScalingReport(
         True,
-        _ratio(scaled.v_grav_J, base.v_grav_J),
-        _ratio(_inf(scaled.g_torque_Nm), _inf(base.g_torque_Nm)),
-        _ratio(_inf(scaled.a_grav_rad_s2), _inf(base.a_grav_rad_s2)),
-        _ratio(scaled.p_grav_W, base.p_grav_W),
+        _scale_ratio(scaled.v_grav_J, base.v_grav_J),
+        _scale_ratio(_inf(scaled.g_torque_Nm), _inf(base.g_torque_Nm)),
+        _scale_ratio(_inf(scaled.a_grav_rad_s2), _inf(base.a_grav_rad_s2)),
+        _scale_ratio(scaled.p_grav_W, base.p_grav_W),
         _czs(max_rel),
     )
 
