@@ -67,6 +67,8 @@ def _has_forbidden_element(seq: list[object] | tuple[object, ...]) -> bool:
     for item in seq:
         if isinstance(item, (bool, np.bool_, complex, np.complexfloating)):
             return True
+        if isinstance(item, np.ndarray) and item.dtype.kind in "bc":
+            return True
         if isinstance(item, (list, tuple)) and _has_forbidden_element(item):
             return True
     return False
@@ -281,7 +283,7 @@ def audit_gravity_sign_and_units(
     sigs = operator_signatures
     _req(isinstance(sigs, Mapping) and dict(sigs) == CANONICAL_OPERATOR_SIGNATURES, "bad sigs", _NE)
     eps = cast(float, _num(grad_eps_rad, "grad_eps_rad"))
-    _req(0.0 < eps <= 1e-3, "grad_eps_rad must be in (0, 1e-3]")
+    _req(1e-8 <= eps <= 1e-3, "grad_eps_rad must be in [1e-8, 1e-3]")
     res = _check_physics_residuals(plant, state, eps)
     return GravitySignUnitReport(True, plant.coordinate_frame, plant.g0_mps2, *res)
 

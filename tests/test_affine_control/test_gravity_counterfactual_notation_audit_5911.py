@@ -281,3 +281,33 @@ def test_well_conditioned_light_link_still_passes() -> None:
     """m2_kg=1e-3 gives cond(M) ~4.4e2, inside the declared ceiling."""
     plant = replace(_canonical_plant(), m2_kg=1e-3)
     assert audit_gravity_sign_and_units(plant, _canonical_state()).ok is True
+
+
+@pytest.mark.parametrize("eps", [1e-20, 5e-324, 1e-9, 0.0, -1e-6, True, math.nan, math.inf])
+def test_grad_eps_lower_bound_rejects_tiny_steps(eps: object) -> None:
+    """Tiny eps inflates grad_tol (16*eps_mach/eps) and fails the FD check open."""
+    plant = _canonical_plant()
+    state = _canonical_state(q=(0.35, -0.25), v=(1.2, -0.6), u=(3.5, 0.9))
+    with pytest.raises(GravityNotationAuditError):
+        audit_gravity_sign_and_units(plant, state, grad_eps_rad=cast(Any, eps))
+    valid = audit_gravity_sign_and_units(plant, state)
+    with pytest.raises(GravityNotationAuditError):
+        verify_gravity_sign_unit_report(plant, state, valid, grad_eps_rad=cast(Any, eps))
+
+
+def test_grad_eps_lower_boundary_is_accepted() -> None:
+    plant = _canonical_plant()
+    state = _canonical_state(q=(0.35, -0.25), v=(1.2, -0.6), u=(3.5, 0.9))
+    assert audit_gravity_sign_and_units(plant, state, grad_eps_rad=1e-8).ok is True
+
+
+@pytest.mark.parametrize(
+    "bad_q", [[np.array(True), 0.0], [np.array(1.0 + 2.0j), 0.0], [0.0, np.array(False)]]
+)
+def test_zero_dimensional_bool_and_complex_elements_are_rejected(bad_q: object) -> None:
+    with pytest.raises(GravityNotationAuditError):
+        GravityAuditState(
+            cast(Any, bad_q),
+            np.zeros(2, dtype=np.float64),
+            np.zeros(2, dtype=np.float64),
+        )
