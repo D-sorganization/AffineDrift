@@ -210,7 +210,10 @@ def _compute_batch_sha256(drafts: tuple[DraftFinding, ...], ranks: tuple[int, ..
         }
         for d, r in zip(drafts, ranks, strict=True)
     ]
-    encoded = json.dumps(payload, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    try:
+        encoded = json.dumps(payload, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    except (TypeError, ValueError) as exc:
+        raise Wave2GateContractError(f"failed to serialize batch payload: {exc}") from exc
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
@@ -219,6 +222,11 @@ def validate_verification_batch(
     merge_map: Mapping[str, MergeMapEntry],
 ) -> VerificationBatchReport:
     """Validate batch capacity, uniqueness, and merge-map rank ordering."""
+    _require(
+        isinstance(drafts, Sequence) and not isinstance(drafts, str | bytes),
+        Wave2GateContractError,
+        "drafts must be a Sequence",
+    )
     ok_size = 1 <= len(drafts) <= MAX_VERIFICATION_BATCH_SIZE
     _require(ok_size, BatchCapacityError, f"batch size {len(drafts)} outside [1, 25]")
     _validate_merge_map(merge_map)
@@ -250,6 +258,26 @@ def validate_verification_batch(
 
 def _require_consistent_report(report: VerificationBatchReport) -> None:
     """Fail closed unless ``report`` is self-consistent and its digest recomputes."""
+    _require(
+        isinstance(report.drafts, tuple)
+        and all(isinstance(d, DraftFinding) for d in report.drafts),
+        Wave2GateContractError,
+        "report drafts must be a tuple of DraftFinding",
+    )
+    _require(
+        isinstance(report.merge_ranks, tuple)
+        and all(type(r) is int and r >= 1 for r in report.merge_ranks),
+        Wave2GateContractError,
+        "report merge_ranks must be a tuple of positive int",
+    )
+    _require(type(report.batch_size) is int, Wave2GateContractError, "batch_size must be int")
+    _require(
+        isinstance(report.ordered_draft_ids, tuple)
+        and isinstance(report.verified_draft_ids, tuple)
+        and isinstance(report.batch_sha256, str),
+        Wave2GateContractError,
+        "report summary fields have invalid types",
+    )
     n = len(report.drafts)
     ok_shape = n == report.batch_size and n == len(report.merge_ranks)
     _require(ok_shape, Wave2GateContractError, "report size fields disagree with drafts")

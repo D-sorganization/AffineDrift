@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import dataclasses
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
@@ -16,6 +18,7 @@ from src.affine_control.wave2_verification_gate import (
     MergeMapOrderError,
     ReproReceipt,
     UnverifiedPromotionError,
+    VerificationBatchReport,
     Wave2GateContractError,
     authorize_draft_promotion,
     authorize_held_issue_filing,
@@ -124,9 +127,9 @@ def test_ac04_held_item_requires_validated_repro_receipt() -> None:
 )
 def test_ac05_rejects_bool_complex_and_nonfinite_before_float64_coercion(bad_val: object) -> None:
     with pytest.raises(Wave2GateContractError):
-        DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", bad_val)  # type: ignore[arg-type]
+        DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", cast(float, bad_val))
     with pytest.raises(Wave2GateContractError):
-        ReproReceipt("W2-03", True, "b" * 64, "gate", bad_val, 1e-9)  # type: ignore[arg-type]
+        ReproReceipt("W2-03", True, "b" * 64, "gate", cast(float, bad_val), 1e-9)
 
 
 def test_ac05_ast_zero_bare_assert_and_zero_print_in_src() -> None:
@@ -149,7 +152,7 @@ def test_huge_integers_raise_the_gate_contract_error() -> None:
         ReproReceipt("ab", True, "a" * 64, "g", 1.0, 10**400)
 
 
-def _verified_report():
+def _verified_report() -> VerificationBatchReport:
     drafts = tuple(
         DraftFinding(f"W2-{i:02d}", "PANEL_VERIFIED", "th_53ea4f35295b", 0.95) for i in (1, 2)
     )
@@ -157,8 +160,6 @@ def _verified_report():
 
 
 def test_promotion_refuses_a_tampered_or_hand_built_report() -> None:
-    import dataclasses
-
     good = _verified_report()
     assert authorize_draft_promotion(good, "W2-01").promoted is True
     swapped_digest = dataclasses.replace(good, batch_sha256="0" * 64)
@@ -178,3 +179,32 @@ def test_promotion_refuses_a_tampered_or_hand_built_report() -> None:
     wrong_verified = dataclasses.replace(good, verified_draft_ids=())
     with pytest.raises(Wave2GateContractError):
         authorize_draft_promotion(wrong_verified, "W2-01")
+
+
+@pytest.mark.parametrize("bad_drafts", [None, 5, "W2-01"])
+def test_validate_batch_rejects_wrong_type_drafts_with_contract_error(
+    bad_drafts: object,
+) -> None:
+    with pytest.raises(Wave2GateContractError):
+        validate_verification_batch(cast(tuple[DraftFinding, ...], bad_drafts), {})
+
+
+def test_promotion_rejects_wrong_type_forged_report_parts_with_contract_error() -> None:
+    good = _verified_report()
+    bad_drafts = dataclasses.replace(good, drafts=cast(tuple[DraftFinding, ...], (1, 2)))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(bad_drafts, "W2-01")
+    none_drafts = dataclasses.replace(good, drafts=cast(tuple[DraftFinding, ...], None))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(none_drafts, "W2-01")
+    bad_ranks = dataclasses.replace(good, merge_ranks=cast(tuple[int, ...], ("a", "b")))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(bad_ranks, "W2-01")
+    bool_ranks = dataclasses.replace(good, merge_ranks=cast(tuple[int, ...], (True, 2)))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(bool_ranks, "W2-01")
+    nan_draft = DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", 0.95)
+    object.__setattr__(nan_draft, "confidence_score", float("nan"))
+    nan_report = dataclasses.replace(good, drafts=(nan_draft, good.drafts[1]))
+    with pytest.raises(Wave2GateContractError):
+        authorize_draft_promotion(nan_report, "W2-01")
