@@ -63,6 +63,7 @@ def _real(value: object, name: str, *, positive: bool) -> float:
 
 
 def _check_row(wrench: FloatArray, mu: float, min_fz: float, tol: float) -> FrictionConeResult:
+    """Check one validated wrench against the Coulomb cone; caller validates inputs."""
     fz = float(wrench[_FZ])
     if fz < min_fz:
         raise VerticalGRFPositivityError(
