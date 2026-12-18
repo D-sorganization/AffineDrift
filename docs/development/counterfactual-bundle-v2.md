@@ -83,6 +83,11 @@ The stages work as follows:
 - **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.
   It throws on any contract deviation and labels every view
   "Model-conditioned · Matched-input u(t)".
+- **Gravity notation audit:** `audit_gravity_sign_and_units` is the physics gate.
+  `audit_notation_markdown_gravity` is a future gate on notation prose: it requires
+  `z_up_rh`, `g_0 = 9.80665` and `zvcf/2`, and rejects any negative `g_0` and any `zvcf/1`
+  not worded as the legacy alias. `NOTATION.md` does not yet conform (it has no `z_up_rh`
+  token and gives `g_0` as 9.81); a test pins that, and conforming it is a scoped follow-up.
 
 ## Ledger Conservation Checks
 

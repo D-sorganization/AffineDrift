@@ -29,7 +29,9 @@ CANONICAL_OPERATOR_SIGNATURES: Final[dict[str, str]] = dict(
 _SI_KEYS = ("g0_mps2", "gravity_vec_mps2", "V_grav_J", "g_torque_Nm", "a_grav_rad_s2", "p_grav_W")
 _SI_VALS = ("m/s^2", "m/s^2", "J", "N*m", "rad/s^2", "W")
 CANONICAL_SI_UNITS: Final[dict[str, str]] = dict(zip(_SI_KEYS, _SI_VALS, strict=True))
-_LEGACY: Final[tuple[str, ...]] = ("legacy", "forbidden", "read-only", "deprecated")
+_LEGACY_ALIAS: Final = re.compile(r"legacy\s+alias|legacy\s+`?zvcf/1", re.IGNORECASE)
+_NEG_G0: Final = re.compile(r"g_0\s*=\s*-\s*\d")
+_POS_G0: Final = re.compile(r"g_0\s*=\s*\+?" + re.escape(repr(CANONICAL_G0_MPS2)) + r"(?!\d)")
 
 
 class GravityNotationAuditError(ValueError):
@@ -386,16 +388,13 @@ def verify_si_unit_scaling(
 
 
 def audit_notation_markdown_gravity(markdown_text: str) -> Any:
-    """Require z_up_rh + positive g_0 + zvcf/2; reject g_0=-9.80665 / canonical zvcf/1."""
+    """Future gate (#5911), NOTATION.md not yet conformant: z_up_rh, g_0 > 0, zvcf/2 only."""
     _req(isinstance(markdown_text, str), "markdown_text must be str", _NE)
-    _req(
-        re.search(r"g_0\s*=\s*-\s*9\.80665", markdown_text) is None,
-        "must not declare g_0 = -9.80665",
-        _NE,
-    )
+    _req(_NEG_G0.search(markdown_text) is None, "must not declare a negative g_0", _NE)
     for line in markdown_text.splitlines():
-        if "zvcf/1" in line and not any(w in line.lower() for w in _LEGACY):
-            raise _NE("must not declare canonical zvcf/1 (canonical: zvcf/2)")
-    has_g0 = re.search(r"g_0\s*=\s*\+?9\.80665", markdown_text) is not None
-    _req("z_up_rh" in markdown_text and has_g0 and "zvcf/2" in markdown_text, "missing decl", _NE)
+        if "zvcf/1" in line and _LEGACY_ALIAS.search(line) is None:
+            raise _NE("zvcf/1 only as the legacy alias (canonical: zvcf/2)")
+    has = {"z_up_rh": "z_up_rh" in markdown_text, "g_0": bool(_POS_G0.search(markdown_text))}
+    missing = [k for k, ok in {**has, "zvcf/2": "zvcf/2" in markdown_text}.items() if not ok]
+    _req(not missing, f"missing decl: {', '.join(missing)}", _NE)
     return NotationMarkdownAuditReport(True, True, True, True)

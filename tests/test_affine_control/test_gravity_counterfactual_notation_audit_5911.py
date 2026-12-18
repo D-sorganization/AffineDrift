@@ -311,3 +311,33 @@ def test_zero_dimensional_bool_and_complex_elements_are_rejected(bad_q: object) 
             np.zeros(2, dtype=np.float64),
             np.zeros(2, dtype=np.float64),
         )
+
+
+@pytest.mark.parametrize(
+    "bad_md",
+    [
+        "Frame: z_up_rh. g_0 = 9.80665 m/s^2. g_0 = -9.81 m/s^2. Canonical zvcf/2.",
+        "Frame: z_up_rh. g_0 = -1 m/s^2; g_0 = 9.80665. Canonical zvcf/2.",
+        "Frame: z_up_rh. g_0 = 9.80665.\nCanonical zvcf/2.\nCanonical zvcf/1 (not deprecated).",
+        "Frame: z_up_rh. g_0 = 9.80665.\nCanonical zvcf/2.\nzvcf/1 is not legacy; use it.",
+    ],
+)
+def test_markdown_rejects_any_negative_g0_and_unqualified_zvcf1(bad_md: str) -> None:
+    with pytest.raises(NotationContractViolationError):
+        audit_notation_markdown_gravity(bad_md)
+
+
+def test_markdown_accepts_zvcf1_only_in_legacy_alias_wording() -> None:
+    md = (
+        "Frame: `z_up_rh`. Scalar: `g_0 = 9.80665` m/s^2. Canonical ZVCF is `zvcf/2`.\n"
+        "| `zvcf/1` | Read-only legacy alias of `zvbl/1` | Never written by new code |\n"
+        "Do not abbreviate that diagnostic (or legacy `zvcf/1`) as canonical.\n"
+    )
+    assert audit_notation_markdown_gravity(md).ok is True
+
+
+def test_repo_notation_md_is_not_yet_conformant_future_gate() -> None:
+    """NOTATION.md lacks `z_up_rh` and gives g_0 as 9.81: the gate names both gaps."""
+    text = (Path(__file__).resolve().parents[2] / "NOTATION.md").read_text(encoding="utf-8")
+    with pytest.raises(NotationContractViolationError, match=r"z_up_rh.*g_0"):
+        audit_notation_markdown_gravity(text)
