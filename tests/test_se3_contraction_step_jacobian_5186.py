@@ -20,6 +20,8 @@ from src.affine_control.se3_contraction_step_jacobian_5186 import (
     verify_tangent_contraction_metric,
 )
 
+pytestmark = pytest.mark.unit
+
 SRC_FILE = (
     Path(__file__).resolve().parents[1]
     / "src"
@@ -165,3 +167,17 @@ def test_huge_python_integers_raise_the_contract_error() -> None:
         se3_retraction_step_jacobians(np.eye(4), np.zeros(6), dt_s=10**400)
     with pytest.raises(LieContractionContractError, match="phi_rad"):
         so3_right_jacobian([10**400, 0, 0])
+
+
+def test_primitives_are_reused_not_reimplemented() -> None:
+    """The SE(3) exp/log, right Jacobian and quaternion map live on main (DRY)."""
+    tree = ast.parse(SRC_FILE.read_text(encoding="utf-8"))
+    imported = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    defined = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    assert {"exp_se3", "log_se3", "right_jacobian_se3", "quat_to_rotmat"} <= imported
+    assert not defined & {"_se3_q_left", "_exp_so3", "_log_so3", "_vee3"}
