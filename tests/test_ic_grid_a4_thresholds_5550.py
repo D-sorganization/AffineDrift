@@ -16,6 +16,7 @@ from src.option_a.ic_grid_a4_thresholds import (
     ICGridBoundsError,
     PlanarTwoLinkKinematics,
     SpaceTransferError,
+    _scalar,
     build_canonical_ic_grid,
     compute_space_disagreement_rate,
     evaluate_a4_thresholds,
@@ -250,3 +251,24 @@ def test_hand_built_grid_cannot_reach_the_manifest() -> None:
         CanonicalICGrid("f", 3, 4, 0.1, False, True, amps, np.zeros((3, 4)))
     with pytest.raises(A4ThresholdContractError):
         export_ic_fk_manifest(grid=cast(Any, "x"), kinematics=_kin(), amendment_sha256="a" * 64)
+
+
+def test_huge_python_integers_raise_the_contract_error_not_overflow() -> None:
+    """A 10**400 scalar must fail closed with the declared contract error."""
+    with pytest.raises(A4ThresholdContractError):
+        PlanarTwoLinkKinematics(10**400, 1.0)
+    with pytest.raises(A4ThresholdContractError):
+        PlanarTwoLinkKinematics(1.0, -(10**400))
+    with pytest.raises(ICGridBoundsError):
+        _scalar(10**400, "recovery_threshold_rad", ICGridBoundsError, True)
+    x_k = np.array([[0.0, 0.0, 0.1, -0.1], [0.02, -0.01, 0.1, -0.1]])
+    with pytest.raises(A4ThresholdContractError):
+        _eval(
+            x_k,
+            x_k,
+            np.zeros((2, 1)),
+            mode="rad_space_only",
+            cert=False,
+            board="APPROVED",
+            t_failure_s=10**400,
+        )

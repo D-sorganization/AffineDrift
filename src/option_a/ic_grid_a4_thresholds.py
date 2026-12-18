@@ -66,7 +66,10 @@ def _scalar(
     real = isinstance(val, (int, float, np.integer, np.floating))
     if isinstance(val, (bool, np.bool_)) or not real:
         raise err(f"{name} must be a real scalar, got {type(val).__name__}")
-    out = float(val)
+    try:
+        out = float(val)
+    except OverflowError:
+        raise err(f"{name} is out of float64 range") from None
     if not math.isfinite(out) or (pos and out <= 0.0):
         raise err(f"{name} must be finite{' and > 0' if pos else ''}")
     return out
