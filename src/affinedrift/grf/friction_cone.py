@@ -26,6 +26,8 @@ from .cop_bounds import (
 
 __all__ = [
     "DEFAULT_MIN_FZ_N",
+    "MAX_MU",
+    "MAX_TOL_N",
     "FrictionConeError",
     "FrictionConeResult",
     "check_friction_cone",
@@ -33,6 +35,12 @@ __all__ = [
 ]
 
 DEFAULT_MIN_FZ_N = 1e-6
+# ``tol_n`` is numerical slack for a wrench on the cone, never a physical
+# relaxation: above 1 mN a tolerance could admit any shear and switch the gate off.
+MAX_TOL_N = 1e-3
+# Shoe/turf and shoe/mat friction coefficients sit well below 2; 10 bounds any
+# plausible contact while still refusing a cone wide enough to accept all shear.
+MAX_MU = 10.0
 _WRENCH_DIM = 6
 _FX, _FY, _FZ = 0, 1, 2
 
@@ -51,8 +59,8 @@ class FrictionConeResult:
     utilisation: float
 
 
-def _real(value: object, name: str, *, positive: bool) -> float:
-    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``."""
+def _real(value: object, name: str, *, positive: bool, upper: float | None = None) -> float:
+    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``; ``<= upper``."""
     if _holds_bool(value) or not isinstance(value, int | float):
         raise GRFContractError(f"{name} must be a real number, got {value!r}")
     try:
@@ -62,7 +70,18 @@ def _real(value: object, name: str, *, positive: bool) -> float:
     if not math.isfinite(number) or number < 0.0 or (positive and number == 0.0):
         bound = "> 0" if positive else ">= 0"
         raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
+    if upper is not None and number > upper:
+        raise GRFContractError(f"{name} must be <= {upper}, got {value!r}")
     return number
+
+
+def _scalars(mu: object, min_fz_n: object, tol_n: object) -> tuple[float, float, float]:
+    """Validate ``(mu, min_fz_n, tol_n)`` once for both entry points."""
+    return (
+        _real(mu, "mu", positive=True, upper=MAX_MU),
+        _real(min_fz_n, "min_fz_n", positive=True),
+        _real(tol_n, "tol_n", positive=False, upper=MAX_TOL_N),
+    )
 
 
 def _check_row(wrench: FloatArray, mu: float, min_fz: float, tol: float) -> FrictionConeResult:
@@ -84,8 +103,13 @@ def _check_row(wrench: FloatArray, mu: float, min_fz: float, tol: float) -> Fric
             f"tangential force {shear} N leaves the friction cone mu*Fz = {limit} N "
             f"(margin {margin} N, tol_n {tol} N)"
         )
+    utilisation = shear / limit
+    if not math.isfinite(utilisation):
+        raise GRFContractError(
+            f"friction cone utilisation must be finite, got shear {shear} N, limit {limit} N"
+        )
     return FrictionConeResult(
-        shear_n=shear, limit_n=limit, margin_n=margin, utilisation=shear / limit
+        shear_n=shear, limit_n=limit, margin_n=margin, utilisation=utilisation
     )
 
 
@@ -98,14 +122,13 @@ def check_friction_cone(
 ) -> FrictionConeResult:
     """Verify ``hypot(Fx, Fy) <= mu * Fz + tol_n`` for one ground wrench.
 
-    Preconditions: a finite numeric 6-wrench (bool rejected), ``mu > 0``,
-    ``min_fz_n > 0`` and ``tol_n >= 0``, all finite. ``Fz < min_fz_n`` raises
-    ``VerticalGRFPositivityError`` first. Postcondition: ``margin_n >= -tol_n``.
+    Preconditions: a finite numeric 6-wrench (bool rejected), ``0 < mu <= MAX_MU``,
+    ``min_fz_n > 0`` and ``0 <= tol_n <= MAX_TOL_N``, all finite. ``Fz < min_fz_n``
+    raises ``VerticalGRFPositivityError`` first. Postconditions: ``margin_n >= -tol_n``
+    and every result field is finite.
     The input is not mutated.
     """
-    friction = _real(mu, "mu", positive=True)
-    min_fz = _real(min_fz_n, "min_fz_n", positive=True)
-    tol = _real(tol_n, "tol_n", positive=False)
+    friction, min_fz, tol = _scalars(mu, min_fz_n, tol_n)
     row = _as_float64(wrench, "wrench")
     if row.shape != (_WRENCH_DIM,):
         raise GRFContractError(f"wrench must have shape ({_WRENCH_DIM},), got {row.shape}")
@@ -120,9 +143,7 @@ def check_friction_cone_trajectory(
     tol_n: float = 0.0,
 ) -> list[FrictionConeResult]:
     """Check every row of a ``(T, 6)`` wrench series in order; fail on the first breach."""
-    friction = _real(mu, "mu", positive=True)
-    min_fz = _real(min_fz_n, "min_fz_n", positive=True)
-    tol = _real(tol_n, "tol_n", positive=False)
+    friction, min_fz, tol = _scalars(mu, min_fz_n, tol_n)
     series = _as_float64(wrenches, "wrenches")
     if series.ndim != 2 or series.shape[1] != _WRENCH_DIM or series.shape[0] < 1:
         raise GRFContractError(

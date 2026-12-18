@@ -189,3 +189,43 @@ def test_opaque_scalar_wrench_raises_a_contract_error_not_recursion(opaque: obje
         compute_cop(cast(Any, opaque))
     with pytest.raises(GRFContractError):
         check_friction_cone(cast(Any, opaque), MU)
+
+
+def test_tolerance_ceiling_is_declared_and_pinned() -> None:
+    """tol_n is numerical slack only: a declared 1 mN ceiling, not a gate switch."""
+    from src.affinedrift.grf import friction_cone as fc
+
+    assert fc.MAX_TOL_N == 1e-3
+    assert check_friction_cone(INSIDE, MU, tol_n=fc.MAX_TOL_N).margin_n == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize("tol", [1.0000001e-3, 1.0, 1e300, 1e301])
+def test_tolerance_above_the_ceiling_is_rejected_in_both_entry_points(tol: float) -> None:
+    huge_shear = np.array([1e9, 0.0, 1.0, 0.0, 0.0, 0.0])
+    for call in (
+        lambda: check_friction_cone(huge_shear, 0.5, tol_n=tol),
+        lambda: check_friction_cone_trajectory(huge_shear[None, :], 0.5, tol_n=tol),
+    ):
+        with pytest.raises(GRFContractError, match="tol_n must be") as info:
+            call()
+        assert not isinstance(info.value, FrictionConeError)
+
+
+def test_mu_above_the_ceiling_is_rejected_in_both_entry_points() -> None:
+    from src.affinedrift.grf import friction_cone as fc
+
+    assert check_friction_cone(INSIDE, fc.MAX_MU).limit_n == pytest.approx(100.0 * fc.MAX_MU)
+    for mu in (fc.MAX_MU * (1.0 + 1e-12), 1e6):
+        with pytest.raises(GRFContractError, match="mu must be"):
+            check_friction_cone(INSIDE, mu)
+        with pytest.raises(GRFContractError, match="mu must be"):
+            check_friction_cone_trajectory(INSIDE[None, :], mu)
+
+
+def test_utilisation_overflowing_to_inf_is_a_contract_error() -> None:
+    """A subnormal cone limit inside the allowed slack must not report inf utilisation."""
+    tiny = np.array([1e-3, 0.0, 1e-323, 0.0, 0.0, 0.0])
+    with pytest.raises(GRFContractError, match="utilisation"):
+        check_friction_cone(tiny, 0.5, min_fz_n=1e-323, tol_n=1e-3)
+    with pytest.raises(GRFContractError, match="utilisation"):
+        check_friction_cone_trajectory(tiny[None, :], 0.5, min_fz_n=1e-323, tol_n=1e-3)
