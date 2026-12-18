@@ -11,6 +11,7 @@ from .cop_bounds import (
     compute_cop,
     signed_distance_to_convex_polygon,
 )
+from .support_hull import two_foot_support_polygon
 
 __all__ = [
     "CoPCheckResult",
@@ -22,4 +23,5 @@ __all__ = [
     "assert_grf_trajectory_valid",
     "compute_cop",
     "signed_distance_to_convex_polygon",
+    "two_foot_support_polygon",
 ]

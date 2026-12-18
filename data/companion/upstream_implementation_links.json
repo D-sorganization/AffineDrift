@@ -155,7 +155,9 @@
       "paths": [
         "src/shared/urdf/simple_humanoid.urdf",
         "src/engines/physics_engines/drake/models/generated/golfer.urdf",
-        "src/shared/python/model_generation/library/bundled/simple_humanoid/humanoid.urdf"
+        "src/shared/python/model_generation/library/bundled/simple_humanoid/humanoid.urdf",
+        "scripts/research/proximal_distal_energy/spatial_full_body.py",
+        "scripts/research/proximal_distal_energy/subject_scaled_closed_contact.py"
       ]
     },
     {
@@ -163,19 +165,18 @@
       "chapter": "articles/The_Physics_of_Golf/quarto/ch28_impact_collision.qmd",
       "include": "articles/_includes/upstream-implementation/pog-ch28.qmd",
       "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
-      "paths": [
-        "src/shared/python/physics/_impact_physics.py"
-      ]
+      "paths": ["src/shared/python/physics/_impact_physics.py"]
     },
     {
       "id": "pog-ch30b-iaa",
       "chapter": "articles/The_Physics_of_Golf/quarto/ch30b_induced_acceleration.qmd",
       "include": "articles/_includes/upstream-implementation/pog-ch30b.qmd",
-      "commit": "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da",
+      "commit": "43911da1b429287407d11d2c0d947e9c856e169c",
       "paths": [
         "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/rigid_body_dynamics/induced_acceleration.py",
         "src/shared/python/spatial_algebra/indexed_acceleration.py",
-        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/counterfactuals.py"
+        "src/engines/physics_engines/mujoco/python/mujoco_humanoid_golf/counterfactuals.py",
+        "src/shared/python/loop_nullspace/constrained_dynamics.py"
       ]
     },
     {
