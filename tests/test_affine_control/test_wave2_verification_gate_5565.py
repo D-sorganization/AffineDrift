@@ -249,3 +249,36 @@ def test_list_draft_id_tamper_raises_contract_not_type_error() -> None:
     forged = dataclasses.replace(good, drafts=(tampered, good.drafts[1]))
     with pytest.raises(Wave2GateContractError):
         authorize_draft_promotion(forged, "W2-01")
+
+
+_HELD_SHA = "a" * 64
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        {"tolerance": -5.0},
+        {"observed_residual": True, "tolerance": 0.0},
+        {"observed_residual": 2.0, "artifact_sha256": "not-a-sha"},
+        {"observed_residual": 2.0, "verifier_gate": ""},
+        {"observed_residual": "x"},
+        {"observed_residual": 10**400},
+    ],
+)
+def test_held_filing_rejects_post_construction_tampered_receipt(tamper: dict[str, object]) -> None:
+    held = DraftFinding("W2-01", "HELD", None, 0.5)
+    receipt = ReproReceipt("W2-01", True, _HELD_SHA, "gate", 0.0, 1.0)
+    for field, value in tamper.items():
+        object.__setattr__(receipt, field, value)
+    with pytest.raises(Wave2GateContractError):
+        authorize_held_issue_filing(held, receipt)
+
+
+@pytest.mark.parametrize("bad_rank", [True, 1.5, "a", [1]])
+def test_merge_map_rejects_post_construction_tampered_rank(bad_rank: object) -> None:
+    mm = _sample_merge_map(2)
+    object.__setattr__(mm["W2-01"], "merge_rank", bad_rank)
+    d1 = DraftFinding("W2-01", "PANEL_VERIFIED", "th_53ea4f35295b", 0.9)
+    d2 = DraftFinding("W2-02", "UNVERIFIED", None, 0.1)
+    with pytest.raises(Wave2GateContractError):
+        validate_verification_batch((d1, d2), mm)

@@ -9,6 +9,7 @@ import numbers
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 
@@ -89,6 +90,57 @@ def _validate_draft(draft: DraftFinding) -> None:
     )
 
 
+def _validate_merge_entry_fields(draft_id: object, merge_rank: object, depends_on: object) -> None:
+    """Re-run MergeMapEntry invariants: id format, positive int rank, tuple of deps."""
+    _require_draft_id(draft_id)
+    ok_rank = type(merge_rank) is int and merge_rank >= 1
+    _require(ok_rank, Wave2GateContractError, f"merge_rank invalid: {merge_rank!r}")
+    _require(isinstance(depends_on, tuple), Wave2GateContractError, "depends_on not tuple")
+    for dep in cast(tuple[object, ...], depends_on):
+        _require_draft_id(dep, "depends_on")
+        _require(dep != draft_id, MergeMapOrderError, f"self-dependency on {dep}")
+
+
+def _validate_merge_entry(entry: object) -> None:
+    """Fail closed if a (possibly post-construction tampered) merge entry is invalid."""
+    _require(isinstance(entry, MergeMapEntry), MergeMapOrderError, "expected MergeMapEntry")
+    e = cast(MergeMapEntry, entry)
+    _validate_merge_entry_fields(e.draft_id, e.merge_rank, e.depends_on)
+
+
+def _validate_receipt_fields(
+    draft_id: object,
+    reproduced: object,
+    artifact_sha256: object,
+    verifier_gate: object,
+    observed_residual: object,
+    tolerance: object,
+) -> tuple[float, float]:
+    """Re-run ReproReceipt invariants; return the coerced (observed, tolerance) pair."""
+    _require_draft_id(draft_id)
+    _require(type(reproduced) is bool, Wave2GateContractError, "reproduced must be bool")
+    ok_sha = isinstance(artifact_sha256, str) and bool(_SHA256_RE.fullmatch(artifact_sha256))
+    _require(ok_sha, Wave2GateContractError, f"bad sha256: {artifact_sha256!r}")
+    ok_gate = isinstance(verifier_gate, str) and bool(verifier_gate.strip())
+    _require(ok_gate, Wave2GateContractError, "verifier_gate must be non-empty")
+    obs = _as_finite_float64(observed_residual, "observed_residual")
+    tol = _as_finite_float64(tolerance, "tolerance")
+    _require(tol >= 0.0, Wave2GateContractError, f"tolerance must be >= 0.0: {tol!r}")
+    return obs, tol
+
+
+def _validate_receipt(receipt: ReproReceipt) -> tuple[float, float]:
+    """Fail closed if a (possibly post-construction tampered) receipt is invalid."""
+    return _validate_receipt_fields(
+        receipt.draft_id,
+        receipt.reproduced,
+        receipt.artifact_sha256,
+        receipt.verifier_gate,
+        receipt.observed_residual,
+        receipt.tolerance,
+    )
+
+
 @dataclass(frozen=True)
 class MergeMapEntry:
     """Declared merge-map rank and transitive predecessor dependencies."""
@@ -99,13 +151,7 @@ class MergeMapEntry:
 
     def __post_init__(self) -> None:
         """Enforce rank/dependency contract fields at construction time."""
-        _require_draft_id(self.draft_id)
-        ok_rank = type(self.merge_rank) is int and self.merge_rank >= 1
-        _require(ok_rank, Wave2GateContractError, f"merge_rank invalid: {self.merge_rank!r}")
-        _require(isinstance(self.depends_on, tuple), Wave2GateContractError, "depends_on not tuple")
-        for dep in self.depends_on:
-            _require_draft_id(dep, "depends_on")
-            _require(dep != self.draft_id, MergeMapOrderError, f"self-dependency on {dep}")
+        _validate_merge_entry_fields(self.draft_id, self.merge_rank, self.depends_on)
 
 
 @dataclass(frozen=True)
@@ -141,17 +187,7 @@ class ReproReceipt:
 
     def __post_init__(self) -> None:
         """Validate the witness fields and coerce residuals to finite float64."""
-        _require_draft_id(self.draft_id)
-        _require(type(self.reproduced) is bool, Wave2GateContractError, "reproduced must be bool")
-        ok_sha = isinstance(self.artifact_sha256, str) and bool(
-            _SHA256_RE.fullmatch(self.artifact_sha256)
-        )
-        _require(ok_sha, Wave2GateContractError, f"bad sha256: {self.artifact_sha256!r}")
-        ok_gate = isinstance(self.verifier_gate, str) and bool(self.verifier_gate.strip())
-        _require(ok_gate, Wave2GateContractError, "verifier_gate must be non-empty")
-        obs = _as_finite_float64(self.observed_residual, "observed_residual")
-        tol = _as_finite_float64(self.tolerance, "tolerance")
-        _require(tol >= 0.0, Wave2GateContractError, f"tolerance must be >= 0.0: {tol!r}")
+        obs, tol = _validate_receipt(self)
         object.__setattr__(self, "observed_residual", obs)
         object.__setattr__(self, "tolerance", tol)
 
@@ -203,7 +239,8 @@ def _validate_merge_map(merge_map: Mapping[str, MergeMapEntry]) -> None:
     _require(isinstance(merge_map, Mapping), MergeMapOrderError, "merge_map must be a Mapping")
     seen_ranks: set[int] = set()
     for key, entry in merge_map.items():
-        ok_entry = isinstance(entry, MergeMapEntry) and entry.draft_id == key
+        _validate_merge_entry(entry)
+        ok_entry = entry.draft_id == key
         _require(ok_entry, MergeMapOrderError, f"merge_map mismatch for {key!r}")
         _require(entry.merge_rank not in seen_ranks, MergeMapOrderError, "duplicate merge_rank")
         seen_ranks.add(entry.merge_rank)
@@ -360,11 +397,10 @@ def authorize_held_issue_filing(
     _require(isinstance(repro_receipt, ReproReceipt), HeldReproReceiptError, "missing receipt")
     if repro_receipt is None:  # pragma: no cover - unreachable type narrowing
         raise HeldReproReceiptError("missing receipt")
+    obs, tol = _validate_receipt(repro_receipt)
     _require(repro_receipt.draft_id == draft.draft_id, HeldReproReceiptError, "draft_id mismatch")
     _require(repro_receipt.reproduced is True, HeldReproReceiptError, "receipt not reproduced")
-    excess = float(
-        np.float64(repro_receipt.observed_residual) - np.float64(repro_receipt.tolerance)
-    )
+    excess = float(np.float64(obs) - np.float64(tol))
     _require(math.isfinite(excess) and excess > 0.0, HeldReproReceiptError, "excess <= 0")
     return HeldIssueAuthorization(
         draft_id=draft.draft_id,
