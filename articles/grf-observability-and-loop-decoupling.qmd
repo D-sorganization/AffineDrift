@@ -328,6 +328,24 @@ $$
 `assert_grf_trajectory_valid` applies the same fail-closed gate to every frame of a $(T, 6)$ wrench trajectory.
 Non-finite inputs, degenerate or non-convex polygons, and $F_z$ at or below threshold raise structured `GRFContractError` subclasses rather than returning a margin.
 
+#### Double-Support Hull and Wrench-Split Closure {#sec-grf-double-support}
+
+With both feet loaded, a single foot patch is the wrong support region: the CoP of the combined ground wrench lies between the feet, outside either patch.
+`two_foot_support_polygon` in `src/affinedrift/grf/support_hull.py` (#5968) returns the counter-clockwise convex hull of both patches, so the gate above accepts every valid double-support CoP; a union with no area is rejected.
+
+When a pipeline reports the split $\mathbf{w}_1, \mathbf{w}_2$ as well as the total, `check_wrench_split` in `src/affinedrift/grf/wrench_split.py` (#5968) takes all three about one world point and requires
+
+$$
+\lVert \mathbf{w}_{\mathrm{total}} - \mathbf{w}_1 - \mathbf{w}_2 \rVert_2 \le \epsilon, \qquad F_{z,1} \ge 0, \qquad F_{z,2} \ge 0, \qquad F_{z,\mathrm{total}} \ge F_{z,\min} > 0,
+$$
+
+with default tolerance $\epsilon = 10^{-9}$ in mixed N and N·m units.
+It returns each foot's share $F_{z,i} / F_{z,\mathrm{total}}$ of the vertical load.
+For example, $\mathbf{w}_1 = [10, -5, 400, 20, -8, 1]^T$ and $\mathbf{w}_2 = [-4, 2, 300, -15, 6, -0.5]^T$ close on a total vertical force of 700 N, split 0.571 to 0.429.
+
+Closure constrains only the sum.
+Any differential wrench $\mathbf{d}$ that keeps both $F_z$ non-negative passes the same check as $\mathbf{w}_1 + \mathbf{d}, \mathbf{w}_2 - \mathbf{d}$, so the check does not shrink the loop family of @sec-counts; only a second plate does.
+
 ### How GRF Helps the Upper Body Indirectly
 
 Every solution is a particular solution plus a null vector.

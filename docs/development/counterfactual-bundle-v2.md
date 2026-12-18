@@ -1,0 +1,103 @@
+# Counterfactual Bundle v2 Reference (#5911)
+
+This page is the single reference for the `affinedrift.counterfactual-bundle/v2`
+payload behind the #5911 Instantaneous Ledger and Matched Rollout views. It covers
+every field of `data/ztcf/counterfactual_bundle_v2.schema.json` and every stage
+that builds, gates or displays a bundle. `tests/test_counterfactual_bundle_v2_doc_5911.py`
+fails if a field, an enum value, a stage, an entry point or a cited path drifts from
+the code. Update this page in the same pull request as the schema or the module.
+
+## What a Bundle Claims
+
+A bundle is one **model-conditioned, matched-input** rollout. The reference and the
+rollout share the same input `u(t)` and the same initial state. It carries the four
+canonical operators (ADR-0062):
+
+- `ztcf/1`: zero-torque drift, `a(q, v, 0)`.
+- `zvcf/2`: control-only acceleration. It excludes gravity and the shaft's elastic
+  preload. Gravity-only static acceleration is a separate quantity and is not ZVCF
+  (WP-1, #5912).
+- `zvbl/1`: zero-velocity baseline, which carries gravity, shaft stiffness and any
+  held contact reaction.
+- `zvcp/1`: zero-velocity composite, always `zvbl + zvcf`.
+
+The instantaneous ledger closes as `a_total = ztcf + zvcf`. Rollout branches are
+**not additive**: `additive_stacking_allowed` is always `false`, and the views
+report each branch on its own, never as a sum of rollout deltas. A bundle never
+claims muscle intent.
+
+## Fields
+
+<!-- cfb-v2-fields:begin -->
+| Field | Type or value | Meaning |
+| --- | --- | --- |
+| `schema_version` | `affinedrift.counterfactual-bundle/v2` | Payload identity; any other value is refused. |
+| `source_kind` | `teaching` or `upstreamdrift` | Teaching bundles come from `src/affine_control`; UpstreamDrift bundles must carry `upstreamdrift_revision` and `command` in `provenance`, and teaching bundles must not. |
+| `contact_convention` | `frozen_reaction` or `resolved_contact` | How a wall or grip reaction is treated: held fixed and independent of control, or re-solved with the constraint at every sample. |
+| `operator_signatures` | object of `ztcf/1`, `zvcf/2`, `zvbl/1`, `zvcp/1` | The canonical operator versions the channels were computed with. |
+| `additive_stacking_allowed` | `false` | Rollout deltas never stack; the verifier also refuses any derived stacked channel. |
+| `switch_time_s` | number, at least 0 | Time at which the counterfactual branch switches away from the reference. |
+| `initial_preload_J` | number, at least 0 | Elastic energy stored in the shaft at the first sample. |
+| `provenance` | object | `generator`, `generated_at` and `issue` (`#N`) always; `upstreamdrift_revision` (40-hex) and `command` only for UpstreamDrift bundles. |
+| `t` | number array, at least 2 samples | Strictly increasing sample times in seconds. |
+| `q` | number matrix | Generalised coordinates per sample. |
+| `v` | number matrix | Generalised velocities per sample. |
+| `a_total` | number matrix | Full acceleration per sample; closes against `ztcf + zvcf`. |
+| `a_zv_full` | number matrix | Zero-velocity acceleration with control; `zvcf` must equal `a_zv_full - zvbl` (single gravity count). |
+| `ledger_components` | object of `ztcf`, `zvcf`, `zvbl`, `zvcp` matrices | The four operator channels per sample. |
+| `E_mech` | number array | Mechanical energy per sample: kinetic plus gravitational plus shaft elastic energy. |
+| `E_dot` | number array | Rate of change of `E_mech`; must equal `P_joint - P_diss + P_ext`. |
+| `P_joint` | number array | Power delivered by the joint inputs. |
+| `P_diss` | number array | Dissipated power; never negative (passivity). |
+| `P_ext` | number array | Power from external loads. |
+| `u_ref` | number matrix | Reference input history. |
+| `u_rollout` | number matrix | Rollout input history; must equal `u_ref` exactly (matched input). |
+| `x_ref_0` | number array | Reference initial state. |
+| `x_rollout_0` | number array | Rollout initial state; must equal `x_ref_0` exactly. |
+| `lossless` | boolean | When `true`, `u_ref`, `P_diss` and `P_ext` must be zero and `E_mech` must not drift. |
+<!-- cfb-v2-fields:end -->
+
+## Pipeline Stages
+
+<!-- cfb-v2-stages:begin -->
+| Stage | File | Entry point | Fails closed with |
+| --- | --- | --- | --- |
+| Shaft-flex kernel | `src/affine_control/shaft_flex_counterfactuals.py` | `integrate_counterfactual_rollout` | — |
+| Teaching bundle builder | `src/affine_control/counterfactual_teaching_bundle.py` | `build_teaching_bundle` | `TeachingBundleSettingsError` |
+| Teaching bundle CLI | `scripts/generate_counterfactual_teaching_bundle.py` | `main` | — |
+| Schema gate | `src/affine_control/counterfactual_bundle_v2.py` | `validate_counterfactual_bundle` | `CounterfactualBundleSchemaError` |
+| Ledger conservation | `src/affine_control/rollout_ledger_conservation.py` | `verify_rollout_ledger_conservation` | `RolloutLedgerError` |
+| Ledger row parity | `src/affine_control/shaft_flex_ledger_parity.py` | `verify_ledger_rollout_parity` | `LedgerParityContractError` |
+| Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
+<!-- cfb-v2-stages:end -->
+
+The stages work as follows:
+
+- **Kernel:** the kernel raises a plain `ValueError` on bad plant or input data.
+- **Teaching bundle:** the builder reads its numbers from
+  `config/counterfactual_teaching_bundle_5911.json`, never from code.
+- **CLI:** `python -m scripts.generate_counterfactual_teaching_bundle --out bundle.json`
+  writes a bundle only after both gates pass. It exits 1 on any contract failure.
+- **Ledger rows:** these follow `schemas/shaft_flex_ledger_row_v1.schema.json`.
+- **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.
+  It throws on any contract deviation and labels every view
+  "Model-conditioned · Matched-input u(t)".
+
+## Ledger Conservation Checks
+
+`verify_rollout_ledger_conservation` raises a `RolloutLedgerError` subclass for each
+of the following:
+
+| Contract | Check | Raised on failure |
+| --- | --- | --- |
+| REQ-5911-E1/E2 | Required fields present, shapes consistent, values finite and real | `RolloutContractError` |
+| INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity | `EnergyConservationError` |
+| INV-5911-E2 | Cumulative work-energy balance; zero drift when `lossless` | `EnergyConservationError` |
+| INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
+
+## Not Yet Delivered
+
+WP-3's rendered page is not on `main` yet. That means the OJS views that embed the
+view-model, with light/dark renders at 1280 px and 390×844, and the UpstreamDrift
+flexible-shaft bundles they would display. Until it lands, no article shows these
+views, and nothing here is a measured swing.

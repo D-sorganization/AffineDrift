@@ -4,6 +4,17 @@ from pathlib import Path
 
 from scripts.check_dependency_boundaries import check_rules
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_repo_packages_honour_their_own_boundaries() -> None:
+    """Regression for PR #6162: src/affine_control must never import src/tools.
+
+    The CI Static checks lane failed on two such imports in the new forced
+    variational module; this pins the whole repo against a repeat breach.
+    """
+    assert check_rules(REPO_ROOT) == []
+
 
 def _write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
