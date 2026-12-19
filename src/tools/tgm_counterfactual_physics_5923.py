@@ -93,11 +93,10 @@ def _require(condition: bool, exc_cls: type[CounterfactualPhysicsError], message
 
 def canonicalize_finite_float(value: object, *, name: str) -> float:
     """Validate a scalar before float coercion and canonicalize -0.0 to +0.0."""
-    _require(
-        not isinstance(value, (bool, complex)) and isinstance(value, (int, float)),
-        PreCoercionNumericError,
-        f"{name} must be a real int or float, got {type(value).__name__}",
-    )
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PreCoercionNumericError(
+            f"{name} must be a real int or float, got {type(value).__name__}"
+        )
     try:
         out = float(value)
     except OverflowError as exc:
@@ -147,18 +146,12 @@ def audit_pr_hold_lock(pr_meta: Mapping[str, object]) -> HoldLockStatus:
         "PR #5922 must remain auto_merge_enabled=False",
     )
     raw_labels = pr_meta.get("labels")
-    _require(
-        isinstance(raw_labels, Sequence) and not isinstance(raw_labels, (str, bytes, bytearray)),
-        HoldLockViolationError,
-        "labels must be a sequence of non-empty strings",
-    )
+    if not isinstance(raw_labels, Sequence) or isinstance(raw_labels, (str, bytes, bytearray)):
+        raise HoldLockViolationError("labels must be a sequence of non-empty strings")
     labels: list[str] = []
     for label in raw_labels:
-        _require(
-            isinstance(label, str) and bool(label.strip()),
-            HoldLockViolationError,
-            "all labels must be non-empty strings",
-        )
+        if not isinstance(label, str) or not label.strip():
+            raise HoldLockViolationError("all labels must be non-empty strings")
         labels.append(label)
     label_set = set(labels)
     _require(
