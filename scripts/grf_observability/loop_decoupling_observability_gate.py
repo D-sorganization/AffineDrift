@@ -36,7 +36,10 @@ def _as_f64_scalar(value: object, name: str) -> float:
         raise LoopDecouplingGateError(f"{name} must be a real scalar, got {type(value).__name__}")
     if not isinstance(value, (int, float, np.integer, np.floating)):
         raise LoopDecouplingGateError(f"{name} must be a real scalar, got {type(value).__name__}")
-    out = float(value)
+    try:
+        out = float(value)
+    except (OverflowError, ValueError, TypeError) as exc:
+        raise LoopDecouplingGateError(f"{name} must be finite, got {value!r}") from exc
     if not np.isfinite(out):
         raise LoopDecouplingGateError(f"{name} must be finite, got {out!r}")
     return out
@@ -45,7 +48,10 @@ def _as_f64_scalar(value: object, name: str) -> float:
 def _as_f64_array(value: object, name: str, *, ndim: int) -> NDArray[np.float64]:
     if isinstance(value, (str, bytes)) or value is None:
         raise LoopDecouplingGateError(f"{name} must be a numeric array")
-    arr = np.asarray(value)
+    try:
+        arr = np.asarray(value)
+    except ValueError as exc:
+        raise LoopDecouplingGateError(f"{name} must be a rectangular numeric array") from exc
     if np.issubdtype(arr.dtype, np.bool_) or np.issubdtype(arr.dtype, np.complexfloating):
         raise LoopDecouplingGateError(f"{name} cannot have bool or complex dtype ({arr.dtype})")
     if arr.dtype == object:
