@@ -22,6 +22,7 @@ from src.tools.pog_part1_notation_checker import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECKER_SRC = REPO_ROOT / "src" / "tools" / "pog_part1_notation_checker.py"
+GRAVITY_M_S2 = 9.81
 RESERVED_22 = (
     "x",
     "f",
@@ -83,7 +84,8 @@ def _seed_repo(root: Path, chapters: dict[str, str]) -> Path:
         ("ch03", "Line 1\n$$M\\ddot{q} + h + G = \\tau$$\n", "P1_GRAVITY_UPPER_G", 2),
         (
             "ch04",
-            "```python\ng = 9.81\n```\nScalar gravity $g = 9.81\\,\\mathrm{m/s^2}$.\n",
+            f"```python\ng = {GRAVITY_M_S2}\n```\n"
+            f"Scalar gravity $g = {GRAVITY_M_S2}\\,\\mathrm{{m/s^2}}$.\n",
             "P1_GRAVITY_BARE_G_SCALAR",
             4,
         ),
@@ -121,7 +123,7 @@ def test_clean_part1_chapters_pass_and_exclude_ch05_and_part4(tmp_path: Path) ->
         "Parameters $m_1, m_2, r_1, r_3 = L_3/2$, $g_0 = 9.80665$, $W = J_c M^{-1} J_c^\\top$.\n"
     )
     files = {f"{cid}_sample.qmd": clean for cid in PART1_CHAPTER_IDS}
-    files["ch05_double_pendulum.qmd"] = "$$g = 9.81, A = K_{11}^{-1}$$\n"
+    files["ch05_double_pendulum.qmd"] = f"$$g = {GRAVITY_M_S2}, A = K_{{11}}^{{-1}}$$\n"
     files["ch25_rl.qmd"] = "$$G(x) = g$$\n"
     _seed_repo(tmp_path, files)
     report = check_part1_chapters(tmp_path)
@@ -141,12 +143,12 @@ def test_clean_part1_chapters_pass_and_exclude_ch05_and_part4(tmp_path: Path) ->
         float("nan"),
         float("inf"),
         float("-inf"),
-        -9.81,
+        -GRAVITY_M_S2,
         0.0,
         25.0,
         "9.80665",
         None,
-        9.81 + 0j,
+        GRAVITY_M_S2 + 0j,
     ],
 )
 def test_validate_g0_scalar_rejects_invalid_numeric_inputs(bad_val: object) -> None:
@@ -156,7 +158,7 @@ def test_validate_g0_scalar_rejects_invalid_numeric_inputs(bad_val: object) -> N
 
 def test_validate_g0_scalar_accepts_canonical_and_rejects_bad_atol() -> None:
     assert validate_g0_scalar(9.80665) == CANONICAL_G0_MPS2
-    assert abs(validate_g0_scalar(9.81, atol=0.01) - 9.81) <= 1e-12
+    assert abs(validate_g0_scalar(GRAVITY_M_S2, atol=0.01) - GRAVITY_M_S2) <= 1e-12
     for bad_atol in (True, 0.0, -1e-3, float("nan"), float("inf"), "1e-3"):
         with pytest.raises(Part1ContractError):
             validate_g0_scalar(9.80665, atol=bad_atol)  # type: ignore[arg-type]
@@ -181,6 +183,8 @@ def test_forbidden_paths_and_zero_bare_assert_in_source(held_path: str) -> None:
 
 
 def test_cli_exit_codes_for_violations_and_contract_error(tmp_path: Path) -> None:
-    _seed_repo(tmp_path, {f"{cid}_sample.qmd": "$$g = 9.81$$\n" for cid in PART1_CHAPTER_IDS})
+    _seed_repo(
+        tmp_path, {f"{cid}_sample.qmd": f"$$g = {GRAVITY_M_S2}$$\n" for cid in PART1_CHAPTER_IDS}
+    )
     assert main(["--repo-root", str(tmp_path)]) == 1
     assert main(["--repo-root", str(tmp_path / "missing")]) == 2

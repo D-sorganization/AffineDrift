@@ -139,11 +139,13 @@ _PART1_RULES: Final[tuple[_RuleSpec, ...]] = (
 
 
 def _require(condition: bool, exc_cls: type[Part1ContractError], message: str) -> None:
+    """Raise ``exc_cls(message)`` when ``condition`` is false."""
     if not condition:
         raise exc_cls(message)
 
 
 def _require_finite_real(value: object, name: str) -> float:
+    """Return finite float for ``value`` or raise ``Part1ContractError``."""
     _require(
         not isinstance(value, (bool, complex)) and isinstance(value, (int, float)),
         Part1ContractError,
@@ -181,6 +183,7 @@ def assert_no_forbidden_paths(paths: Iterable[str]) -> None:
 
 
 def _read_utf8_inside(path: Path, resolved_root: Path) -> str:
+    """Read strict UTF-8 text from ``path`` after verifying it stays inside ``resolved_root``."""
     resolved = path.resolve()
     _require(resolved.is_relative_to(resolved_root), Part1ContractError, f"Escapes root: {path}")
     _require(resolved.is_file(), Part1ContractError, f"Missing required file: {path}")
