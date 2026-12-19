@@ -139,6 +139,24 @@ def verify_closes_verdict(record: object) -> bool:
     return matches
 
 
+_VALUE_OPTIONS = frozenset({"--title", "--body", "--label", "--author", "--event-name"})
+
+
+def _normalize_argv(argv: Sequence[str]) -> list[str]:
+    """Bind ``--opt val`` into ``--opt=val`` so leading-dash values are not parsed as flags."""
+    normalized: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token in _VALUE_OPTIONS and index + 1 < len(argv):
+            normalized.append(f"{token}={argv[index + 1]}")
+            index += 2
+        else:
+            normalized.append(token)
+            index += 1
+    return normalized
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--title", required=True)
@@ -153,10 +171,10 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point; report-only mode warns but exits 0."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    if argv is not None:
-        for item in argv:
-            _require_str("argv item", item)
-    args = _build_parser().parse_args(argv)
+    raw_argv = sys.argv[1:] if argv is None else argv
+    for item in raw_argv:
+        _require_str("argv item", item)
+    args = _build_parser().parse_args(_normalize_argv(raw_argv))
     verdict = evaluate_closes_link(
         title=args.title,
         body=args.body,

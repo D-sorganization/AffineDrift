@@ -47,10 +47,10 @@ jobs:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           set -eo pipefail
-          ARGS=(--title "$PR_TITLE" --body "$PR_BODY" --author "$PR_AUTHOR"
-                --event-name "${{ github.event_name }}" --report-only)
+          ARGS=(--title="$PR_TITLE" --body="$PR_BODY" --author="$PR_AUTHOR"
+                --event-name="${{ github.event_name }}" --report-only)
           IFS=',' read -ra LABEL_LIST <<< "$PR_LABELS"
           for label in "${LABEL_LIST[@]}"; do
-            [ -n "$label" ] && ARGS+=(--label "$label")
+            [ -n "$label" ] && ARGS+=(--label="$label")
           done
           python3 scripts/check_closes_link.py "${ARGS[@]}"

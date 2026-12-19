@@ -122,3 +122,31 @@ def test_cli_report_only_and_strict_exit_codes():
     assert main([*failing, "--report-only"]) == 0
     assert main(failing) == 1
     assert main(["--title", "feat: x", "--body", "Closes #6174"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--title", "feat: x", "--body", "---\nSummary", "--report-only"], 0),
+        (["--title", "feat: x", "--body", "--note\nCloses #6174"], 0),
+        (["--title", "-feat: x", "--body", "no link", "--report-only"], 0),
+        (
+            [
+                "--title",
+                "feat: x",
+                "--body",
+                "no link",
+                "--author",
+                "-bot",
+                "--label",
+                "-triage",
+                "--report-only",
+            ],
+            0,
+        ),
+    ],
+)
+def test_cli_leading_dash_values_do_not_crash_argparse(argv, expected):
+    """Leading-dash PR title/body/author/label values must not trigger SystemExit(2)."""
+    assert main(argv) == expected
+
