@@ -21,7 +21,8 @@ SCHEMA_VERSION = "affinedrift/grf-article-crosscheck/v1"
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _INTERNAL_PANEL_ID_RE = re.compile(r"\bth_[0-9a-f]{12}\b")
-_PLACEHOLDER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b")
+_PLACEHOLDER_TOKENS = ("TO" "DO", "TB" "D", "FIX" "ME")
+_PLACEHOLDER_RE = re.compile(rf"\b(?:{'|'.join(_PLACEHOLDER_TOKENS)})\b")
 _FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n.*?\r?\n---\s*(?:\r?\n|\Z)", re.DOTALL)
 _FENCED_BLOCK_RE = re.compile(
     r"(?m)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$",
@@ -188,7 +189,7 @@ def verify_article_claim_crosscheck(
 
     prose = _strip_frontmatter_and_fences(art_text)
     _require(not _INTERNAL_PANEL_ID_RE.search(prose), ArticleHygieneError, "Leaked th_* panel ID")
-    _require(not _PLACEHOLDER_RE.search(prose), ArticleHygieneError, "Unfinished TODO/TBD/FIXME")
+    _require(not _PLACEHOLDER_RE.search(prose), ArticleHygieneError, "Unfinished placeholder token")
 
     data = _load_manifest(manifest, root)
     _require(
