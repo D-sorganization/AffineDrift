@@ -1,0 +1,503 @@
+"""Failing-first TDD suite for #5923 WP-2 counterfactual physics audit gate."""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+import math
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from src.tools.tgm_counterfactual_physics_5923 import (
+    SCHEMA_VERSION,
+    CounterfactualClassificationError,
+    CounterfactualPhysicsError,
+    HoldLockStatus,
+    HoldLockViolationError,
+    InertialImpulseAuditResult,
+    InertialImpulseContractError,
+    PreCoercionNumericError,
+    ZeroCoupleAuditResult,
+    audit_counterfactual_physics_gate,
+    audit_pr_hold_lock,
+    canonicalize_finite_float,
+    evaluate_c02_27_zero_couple,
+    evaluate_cg03_angular_impulse,
+)
+
+SRC_PATH = (
+    Path(__file__).resolve().parents[1] / "src" / "tools" / "tgm_counterfactual_physics_5923.py"
+)
+
+VALID_HOLD = {
+    "pr_number": 5922,
+    "draft": True,
+    "auto_merge_enabled": False,
+    "labels": ["do-not-merge", "needs-owner", "large-pr-approved"],
+}
+
+
+def test_c02_27_classification_contradicted_partly_supported_and_unfalsifiable() -> None:
+    refuted = evaluate_c02_27_zero_couple(
+        baseline_target=45.0,
+        counterfactual_target=45.0 + 5e-10,
+        wrist_couple_series_nm=[0.0, -0.0, 0.0],
+        observable_prediction="impact_clubhead_speed_mps",
+        feasible=True,
+        atol=1e-9,
+        rtol=1e-9,
+    )
+    assert refuted.verdict == "Contradicted"
+    assert refuted.hits_same_target is True
+    assert refuted.wrist_couple_necessary is False
+    assert refuted.unfalsifiable_feel_only is False
+    assert math.copysign(1.0, refuted.max_abs_wrist_couple_nm) > 0.0
+
+    partial = evaluate_c02_27_zero_couple(
+        baseline_target=45.0,
+        counterfactual_target=41.2,
+        wrist_couple_series_nm=[0.0, 0.0],
+        observable_prediction="impact_clubhead_speed_mps",
+        feasible=True,
+        atol=1e-9,
+        rtol=1e-9,
+    )
+    assert partial.verdict == "Partly supported"
+    assert partial.hits_same_target is False
+    assert partial.wrist_couple_necessary is True
+
+    feel_only = evaluate_c02_27_zero_couple(
+        baseline_target=45.0,
+        counterfactual_target=45.0,
+        wrist_couple_series_nm=[0.0],
+        observable_prediction="   ",
+    )
+    assert feel_only.verdict == "Unfalsifiable"
+    assert feel_only.unfalsifiable_feel_only is True
+
+    with pytest.raises(CounterfactualClassificationError):
+        evaluate_c02_27_zero_couple(
+            baseline_target=45.0,
+            counterfactual_target=45.0,
+            wrist_couple_series_nm=[0.0, 0.5],
+            observable_prediction="impact_clubhead_speed_mps",
+        )
+
+
+def test_cg03_inertial_impulse_and_segment_peak_proxy_rejection() -> None:
+    clean = evaluate_cg03_angular_impulse(
+        reference_point_id="inertial_origin_O",
+        is_inertial_reference=True,
+        delta_l_o_nms=[1.2, -0.5, 4.0],
+        external_impulses_nms={
+            "grip": [1.2, -0.2, 4.5],
+            "gravity": [0.0, -0.3, -0.5],
+        },
+        uses_segment_peak_proxy=False,
+    )
+    assert clean.conserved is True
+    assert clean.impulse_residual_nms <= 1e-12
+    assert clean.non_identifiable_proxy is False
+
+    proxy = evaluate_cg03_angular_impulse(
+        reference_point_id="inertial_origin_O",
+        is_inertial_reference=True,
+        delta_l_o_nms=[1.2, -0.5, 4.0],
+        external_impulses_nms={
+            "grip": [1.2, -0.2, 4.5],
+            "gravity": [0.0, -0.3, -0.5],
+        },
+        uses_segment_peak_proxy=True,
+    )
+    assert proxy.segment_peak_proxy_rejected is True
+    assert proxy.non_identifiable_proxy is True
+
+    with pytest.raises(InertialImpulseContractError):
+        evaluate_cg03_angular_impulse(
+            reference_point_id="body_pelvis_frame",
+            is_inertial_reference=False,
+            delta_l_o_nms=[0.0, 0.0, 0.0],
+            external_impulses_nms={"grip": [0.0, 0.0, 0.0], "gravity": [0.0, 0.0, 0.0]},
+        )
+
+    with pytest.raises(InertialImpulseContractError):
+        evaluate_cg03_angular_impulse(
+            reference_point_id="inertial_origin_O",
+            is_inertial_reference=True,
+            delta_l_o_nms=[1.0, 0.0, 0.0],
+            external_impulses_nms={"grip": [1.0, 0.0, 0.0]},
+        )
+
+
+def test_pr_5922_hold_lock_invariants_and_receipt_determinism() -> None:
+    lock = audit_pr_hold_lock(VALID_HOLD)
+    assert lock.locked is True and lock.pr_number == 5922
+
+    bad_cases = [
+        {**VALID_HOLD, "pr_number": 5923},
+        {**VALID_HOLD, "pr_number": True},
+        {**VALID_HOLD, "draft": False},
+        {**VALID_HOLD, "auto_merge_enabled": True},
+        {**VALID_HOLD, "labels": ["do-not-merge"]},
+    ]
+    for bad in bad_cases:
+        with pytest.raises(HoldLockViolationError):
+            audit_pr_hold_lock(bad)
+
+    c02 = evaluate_c02_27_zero_couple(
+        45.0, 45.0, [0.0], observable_prediction="impact_clubhead_speed_mps"
+    )
+    cg03_ok = evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        [0.0, 0.0, 2.0],
+        {"grip": [0.0, 0.0, 2.5], "gravity": [0.0, 0.0, -0.5]},
+    )
+    r1 = audit_counterfactual_physics_gate(VALID_HOLD, c02, cg03_ok)
+    r2 = audit_counterfactual_physics_gate(VALID_HOLD, c02, cg03_ok)
+    assert r1.schema_version == SCHEMA_VERSION
+    assert r1.passed is True
+    assert r1.receipt_sha256 == r2.receipt_sha256
+    assert re.fullmatch(r"[0-9a-f]{64}", r1.receipt_sha256)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        r1.passed = False  # type: ignore[misc]
+
+    cg03_proxy = evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        [0.0, 0.0, 2.0],
+        {"grip": [0.0, 0.0, 2.5], "gravity": [0.0, 0.0, -0.5]},
+        uses_segment_peak_proxy=True,
+    )
+    assert audit_counterfactual_physics_gate(VALID_HOLD, c02, cg03_proxy).passed is False
+
+
+@pytest.mark.parametrize(
+    "bad", [True, False, 1 + 0j, float("nan"), float("inf"), float("-inf"), "1.0"]
+)
+def test_pre_coercion_numeric_guards_and_neg_zero(bad: object) -> None:
+    with pytest.raises(PreCoercionNumericError):
+        canonicalize_finite_float(bad, name="x")
+    canon = canonicalize_finite_float(-0.0, name="neg_zero")
+    assert canon == 0.0 and math.copysign(1.0, canon) > 0.0
+
+
+def test_source_ast_has_no_assert_or_print() -> None:
+    tree = ast.parse(SRC_PATH.read_text(encoding="utf-8"))
+    assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))
+    calls = [
+        n.func.id
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+    ]
+    assert "print" not in calls
+
+
+def _valid_cg03_result(*, uses_segment_peak_proxy: bool = False) -> InertialImpulseAuditResult:
+    return evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        [0.0, 0.0, 2.0],
+        {"grip": [0.0, 0.0, 2.5], "gravity": [0.0, 0.0, -0.5]},
+        uses_segment_peak_proxy=uses_segment_peak_proxy,
+    )
+
+
+def test_forged_zero_couple_records_are_rejected() -> None:
+    with pytest.raises(CounterfactualClassificationError):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="FAKE",
+            hits_same_target=True,
+            wrist_couple_necessary=True,
+            target_residual=999.0,
+            max_abs_wrist_couple_nm=50.0,
+            unfalsifiable_feel_only=True,
+        )
+    with pytest.raises(CounterfactualClassificationError):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="Contradicted",
+            hits_same_target=False,
+            wrist_couple_necessary=True,
+            target_residual=1.0,
+            max_abs_wrist_couple_nm=0.0,
+            unfalsifiable_feel_only=False,
+        )
+    with pytest.raises(CounterfactualClassificationError):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="Unfalsifiable",
+            hits_same_target=False,
+            wrist_couple_necessary=True,
+            target_residual=0.0,
+            max_abs_wrist_couple_nm=0.0,
+            unfalsifiable_feel_only=True,
+        )
+    with pytest.raises(CounterfactualClassificationError):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="Contradicted",
+            hits_same_target=1,
+            wrist_couple_necessary=False,
+            target_residual=0.0,
+            max_abs_wrist_couple_nm=0.0,
+            unfalsifiable_feel_only=False,
+        )
+    with pytest.raises(CounterfactualClassificationError):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="Contradicted",
+            hits_same_target=True,
+            wrist_couple_necessary=False,
+            target_residual=float("inf"),
+            max_abs_wrist_couple_nm=0.0,
+            unfalsifiable_feel_only=False,
+        )
+    with pytest.raises(CounterfactualClassificationError):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="Contradicted",
+            hits_same_target=True,
+            wrist_couple_necessary=False,
+            target_residual=-1.0,
+            max_abs_wrist_couple_nm=0.0,
+            unfalsifiable_feel_only=False,
+        )
+    valid = evaluate_c02_27_zero_couple(
+        45.0, 45.0, [0.0], observable_prediction="impact_clubhead_speed_mps"
+    )
+    assert valid.verdict == "Contradicted"
+
+
+def test_forged_inertial_impulse_records_are_rejected() -> None:
+    with pytest.raises(TypeError):
+        InertialImpulseAuditResult(
+            claim_id="CG-03",
+            reference_point_id="",
+            impulse_sources=("only_grip",),
+            impulse_residual_nms=999.0,
+            conserved=True,
+            segment_peak_proxy_rejected=True,
+            non_identifiable_proxy=False,
+        )
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(
+            claim_id="CG-03",
+            reference_point_id="",
+            impulse_sources=("grip", "gravity"),
+            impulse_residual_nms=0.0,
+            conservation_atol_nms=1e-12,
+            conservation_rtol=1e-9,
+            impulse_norm_nms=1.0,
+            conserved=True,
+            segment_peak_proxy_rejected=True,
+            non_identifiable_proxy=False,
+        )
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(
+            claim_id="CG-03",
+            reference_point_id="inertial_origin_O",
+            impulse_sources=("only_grip",),
+            impulse_residual_nms=0.0,
+            conservation_atol_nms=1e-12,
+            conservation_rtol=1e-9,
+            impulse_norm_nms=1.0,
+            conserved=True,
+            segment_peak_proxy_rejected=True,
+            non_identifiable_proxy=True,
+        )
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(
+            claim_id="CG-03",
+            reference_point_id="inertial_origin_O",
+            impulse_sources=("grip", "gravity"),
+            impulse_residual_nms=999.0,
+            conservation_atol_nms=1e-12,
+            conservation_rtol=1e-9,
+            impulse_norm_nms=1.0,
+            conserved=True,
+            segment_peak_proxy_rejected=True,
+            non_identifiable_proxy=True,
+        )
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(
+            claim_id="CG-03",
+            reference_point_id="inertial_origin_O",
+            impulse_sources=("grip", "gravity"),
+            impulse_residual_nms=0.0,
+            conservation_atol_nms=1e-12,
+            conservation_rtol=1e-9,
+            impulse_norm_nms=1.0,
+            conserved=True,
+            segment_peak_proxy_rejected=True,
+            non_identifiable_proxy=False,
+        )
+    valid = _valid_cg03_result()
+    assert valid.conserved is True
+
+
+def test_forged_hold_lock_records_are_rejected() -> None:
+    with pytest.raises(HoldLockViolationError):
+        HoldLockStatus(
+            pr_number=5922,
+            draft=False,
+            auto_merge_enabled=False,
+            labels=("do-not-merge", "needs-owner"),
+            locked=True,
+        )
+    with pytest.raises(HoldLockViolationError):
+        HoldLockStatus(
+            pr_number=5923,
+            draft=True,
+            auto_merge_enabled=False,
+            labels=("do-not-merge", "needs-owner"),
+            locked=True,
+        )
+    with pytest.raises(HoldLockViolationError):
+        HoldLockStatus(
+            pr_number=5922,
+            draft=True,
+            auto_merge_enabled=False,
+            labels=("do-not-merge",),
+            locked=True,
+        )
+    with pytest.raises(HoldLockViolationError):
+        HoldLockStatus(
+            pr_number=True,
+            draft=True,
+            auto_merge_enabled=False,
+            labels=("do-not-merge", "needs-owner"),
+            locked=True,
+        )
+    assert audit_pr_hold_lock(VALID_HOLD).locked is True
+
+
+def test_forged_receipt_records_are_rejected() -> None:
+    c02 = evaluate_c02_27_zero_couple(
+        45.0, 45.0, [0.0], observable_prediction="impact_clubhead_speed_mps"
+    )
+    receipt = audit_counterfactual_physics_gate(VALID_HOLD, c02, _valid_cg03_result())
+    assert receipt.passed is True
+    with pytest.raises(CounterfactualPhysicsError):
+        dataclasses.replace(receipt, receipt_sha256="0" * 64)
+    with pytest.raises(CounterfactualPhysicsError):
+        dataclasses.replace(receipt, passed=False)
+    proxy_receipt = audit_counterfactual_physics_gate(
+        VALID_HOLD, c02, _valid_cg03_result(uses_segment_peak_proxy=True)
+    )
+    assert proxy_receipt.passed is False
+    with pytest.raises(CounterfactualPhysicsError):
+        dataclasses.replace(proxy_receipt, passed=True)
+
+
+def test_cg03_norm_scaled_conservation_accepts_relative_roundoff() -> None:
+    scale = 1e6
+    delta = [scale * (1.0 + 1e-13), 0.0, 0.0]
+    result = evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        delta,
+        {"grip": [scale, 0.0, 0.0], "gravity": [0.0, 0.0, 0.0]},
+    )
+    assert result.conserved is True
+    strict = evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        delta,
+        {"grip": [scale, 0.0, 0.0], "gravity": [0.0, 0.0, 0.0]},
+        atol_nms=1e-12,
+        rtol=0.0,
+    )
+    assert strict.conserved is False
+
+
+def test_cg03_rejects_colliding_normalized_impulse_keys() -> None:
+    with pytest.raises(InertialImpulseContractError):
+        evaluate_cg03_angular_impulse(
+            "inertial_origin_O",
+            True,
+            [0.0, 0.0, 0.0],
+            {
+                "grip": [0.0, 0.0, 0.0],
+                " grip ": [0.0, 0.0, 0.0],
+                "gravity": [0.0, 0.0, 0.0],
+            },
+        )
+
+
+_C02_BASE: dict[str, Any] = {
+    "baseline_target": 45.0,
+    "counterfactual_target": 45.0,
+    "wrist_couple_series_nm": [0.0],
+    "observable_prediction": "impact_clubhead_speed_mps",
+}
+
+_CG03_BASE: dict[str, Any] = {
+    "reference_point_id": "inertial_origin_O",
+    "is_inertial_reference": True,
+    "delta_l_o_nms": [0.0, 0.0, 0.0],
+    "external_impulses_nms": {
+        "grip": [0.0, 0.0, 0.0],
+        "gravity": [0.0, 0.0, 0.0],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"atol": -1.0},
+        {"rtol": -1.0},
+        {"atol": 0.0, "rtol": 0.0},
+        {"atol": True},
+        {"rtol": float("nan")},
+        {"couple_atol_nm": -1.0},
+        {"couple_atol_nm": float("inf")},
+        {"feasible": 1},
+        {"observable_prediction": 123},
+        {"claim_id": ""},
+        {"claim_id": 7},
+        {"wrist_couple_series_nm": ""},
+        {"wrist_couple_series_nm": []},
+        {"wrist_couple_series_nm": [0.0, float("inf")]},
+        {"wrist_couple_series_nm": "abc"},
+        {"baseline_target": True},
+        {"baseline_target": "45"},
+        {"counterfactual_target": float("nan")},
+    ],
+)
+def test_c02_27_rejects_out_of_range_and_wrong_type_inputs(override: dict[str, Any]) -> None:
+    with pytest.raises(CounterfactualPhysicsError):
+        evaluate_c02_27_zero_couple(**{**_C02_BASE, **override})
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"atol_nms": -1.0},
+        {"atol_nms": 0.0, "rtol": -1.0},
+        {"atol_nms": 0.0, "rtol": 0.0},
+        {"atol_nms": True},
+        {"atol_nms": float("inf")},
+        {"rtol": float("nan")},
+        {"is_inertial_reference": 1},
+        {"uses_segment_peak_proxy": 1},
+        {"reference_point_id": ""},
+        {"reference_point_id": 7},
+        {"claim_id": 5},
+        {"delta_l_o_nms": [1.0, 0.0]},
+        {"delta_l_o_nms": "abc"},
+        {"delta_l_o_nms": [1.0, 0.0, float("nan")]},
+        {"external_impulses_nms": [("grip", [0.0, 0.0, 0.0])]},
+        {"external_impulses_nms": {"grip": [0.0, 0.0], "gravity": [0.0, 0.0]}},
+        {"external_impulses_nms": {"grip": [0.0, 0.0, 0.0], "": [0.0, 0.0, 0.0]}},
+        {"external_impulses_nms": {"grip": [0.0, 0.0, 0.0], 5: [0.0, 0.0, 0.0]}},
+    ],
+)
+def test_cg03_rejects_out_of_range_and_wrong_type_inputs(override: dict[str, Any]) -> None:
+    with pytest.raises(CounterfactualPhysicsError):
+        evaluate_cg03_angular_impulse(**{**_CG03_BASE, **override})
