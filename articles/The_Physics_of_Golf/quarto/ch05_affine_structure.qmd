@@ -270,7 +270,7 @@ $$
 
 The denominator is the Schur complement. If the second coordinate is held fixed instead, the proximal acceleration response is $\delta u_1/M_{11}$ and a constraint reaction supplies the required second torque. These are different experiments.
 
-At $q_2=0$ in the manufactured example, $M_{11}=0.4205625$ kg m$^2$ and the free effective inertia is approximately $0.1128702$ kg m$^2$. Unit proximal torque produces approximately $8.860$ rad/s$^2$ of free proximal response, versus $2.378$ rad/s$^2$ with the distal coordinate locked. At $q_2=90^\circ$, the free effective inertia becomes $A=0.1505625$ kg m$^2$, so the free response is smaller, approximately $6.642$ rad/s$^2$, despite a smaller $M_{11}$. “More folded means more leverage” is not a general rule.
+At $q_2=0$ in the manufactured example, $M_{11}=0.4205625$ kg m$^2$ and the free effective inertia is approximately $0.1128702$ kg m$^2$. Unit proximal torque produces approximately $8.860$ rad/s$^2$ of free proximal response, versus $2.378$ rad/s$^2$ with the distal coordinate locked. At $q_2=90^\circ$, the free effective inertia becomes $K_{11}^{-1}=0.1505625$ kg m$^2$, so the free response is smaller, approximately $6.642$ rad/s$^2$, despite a smaller $M_{11}$. “More folded means more leverage” is not a general rule.
 
 These are incremental control responses at the same state. The total acceleration also includes $a_0$, and a prescribed distal torque would add its own off-diagonal contribution. Full club acceleration additionally requires the Jacobian and its velocity-dependent term.
 
