@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -13,11 +14,14 @@ from src.tools.pog_part1_notation_checker import (
     PART1_CHAPTER_IDS,
     ForbiddenPathError,
     Part1ContractError,
+    Part1Finding,
     assert_no_forbidden_paths,
     check_chapter_text,
     check_part1_chapters,
+    load_notation_contract,
     main,
     validate_g0_scalar,
+    verify_part1_report,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -156,12 +160,138 @@ def test_validate_g0_scalar_rejects_invalid_numeric_inputs(bad_val: object) -> N
         validate_g0_scalar(bad_val)  # type: ignore[arg-type]
 
 
-def test_validate_g0_scalar_accepts_canonical_and_rejects_bad_atol() -> None:
+def test_validate_g0_scalar_accepts_canonical_and_rejects_bad_rtol() -> None:
+    """Validate relative tolerance handling for canonical gravitational acceleration."""
     assert validate_g0_scalar(9.80665) == CANONICAL_G0_MPS2
-    assert abs(validate_g0_scalar(GRAVITY_M_S2, atol=0.01) - GRAVITY_M_S2) <= 1e-12
-    for bad_atol in (True, 0.0, -1e-3, float("nan"), float("inf"), "1e-3"):
+    assert math.isclose(validate_g0_scalar(GRAVITY_M_S2, rtol=1e-3), GRAVITY_M_S2, rel_tol=1e-12)
+    with pytest.raises(Part1ContractError):
+        validate_g0_scalar(GRAVITY_M_S2)
+    for bad_rtol in (True, False, 0.0, -1e-3, 1.0, 2.0, float("nan"), float("inf"), "1e-3", None):
         with pytest.raises(Part1ContractError):
-            validate_g0_scalar(9.80665, atol=bad_atol)  # type: ignore[arg-type]
+            validate_g0_scalar(9.80665, rtol=bad_rtol)  # type: ignore[arg-type]
+
+
+def test_mass_matrix_entries_and_multi_digit_subscripts_are_not_flagged() -> None:
+    """Ensure balanced subscript matching avoids false positives on M_{11}..M_{22} and c_{31}."""
+    assert (
+        check_chapter_text("ch03", "ch03.qmd", "$M_{11}(\\theta_2)$, $M_{12}$, $M_{21}$, $M_{22}$")
+        == ()
+    )
+    assert (
+        check_chapter_text("ch04", "ch04.qmd", "$1/M_{11}$ and $M_{12}\\ddot q_2$ and $M_12$") == ()
+    )
+    assert check_chapter_text("ch08", "ch08.qmd", "$c_{31}^2 = 1$, $c_30 = 2$") == ()
+    findings = check_chapter_text("ch03", "ch03.qmd", "Legacy $L_{i,\\text{cm}}$ and $M_{1}$.\n")
+    assert any(f.rule_id == "P1_LEGACY_MASS_COM" and f.line == 1 for f in findings)
+
+
+def test_real_repo_part1_chapters_avoid_mass_matrix_false_positives() -> None:
+    """Verify real AffineDrift Part I scan validates contract and has no M_{ij} false positives."""
+    report = check_part1_chapters(REPO_ROOT)
+    assert verify_part1_report(report) == report
+    assert all("M_{1" not in f.snippet and "M_{2" not in f.snippet for f in report.findings)
+    clean_chapters = {"ch04", "ch07", "ch08", "ch09", "ch09b"}
+    assert not any(f.chapter_id in clean_chapters for f in report.findings)
+
+
+def test_verify_part1_report_accepts_valid_serialized_record() -> None:
+    """Accept a valid serialized mapping whose verdict matches recomputed inputs."""
+    finding_dict = {
+        "chapter_id": "ch03",
+        "rel_path": "ch03.qmd",
+        "line": 12,
+        "rule_id": "P1_LEGACY_MASS_COM",
+        "snippet": "$M_1 = 2.0$",
+    }
+    record: dict[str, object] = {
+        "checked_chapters": list(PART1_CHAPTER_IDS),
+        "passed_count": 5,
+        "pass_rate": 5.0 / 6.0,
+        "findings": [finding_dict],
+        "passed": False,
+    }
+    verified = verify_part1_report(record)
+    assert verified.passed is False
+    assert verified.passed_count == 5
+    assert len(verified.findings) == 1
+
+
+@pytest.mark.parametrize(
+    "forged",
+    [
+        {
+            "checked_chapters": PART1_CHAPTER_IDS,
+            "passed_count": 6,
+            "pass_rate": 1.0,
+            "findings": (Part1Finding("ch03", "ch03.qmd", 1, "P1_LEGACY_MASS_COM", "$M_1$"),),
+            "passed": True,
+        },
+        {
+            "checked_chapters": PART1_CHAPTER_IDS,
+            "passed_count": 6,
+            "pass_rate": 1.0,
+            "findings": (),
+            "passed": False,
+        },
+        {
+            "checked_chapters": PART1_CHAPTER_IDS,
+            "passed_count": 5,
+            "pass_rate": 1.0,
+            "findings": (Part1Finding("ch03", "ch03.qmd", 1, "P1_LEGACY_MASS_COM", "$M_1$"),),
+            "passed": False,
+        },
+        {
+            "checked_chapters": PART1_CHAPTER_IDS,
+            "passed_count": True,
+            "pass_rate": 1.0,
+            "findings": (),
+            "passed": True,
+        },
+        {
+            "checked_chapters": PART1_CHAPTER_IDS,
+            "passed_count": 6,
+            "pass_rate": float("nan"),
+            "findings": (),
+            "passed": True,
+        },
+        {
+            "checked_chapters": ("ch03",),
+            "passed_count": 1,
+            "pass_rate": 1.0,
+            "findings": (),
+            "passed": True,
+        },
+    ],
+)
+def test_verify_part1_report_rejects_forged_records(forged: dict[str, object]) -> None:
+    """Reject any forged report whose verdict disagrees with recomputed inputs."""
+    with pytest.raises(Part1ContractError):
+        verify_part1_report(forged)
+
+
+def test_load_notation_contract_validates_list_registry(tmp_path: Path) -> None:
+    """Reject malformed or incomplete list-format symbol_registry.json files."""
+    _seed_repo(tmp_path, {})
+    reg = tmp_path / "data" / "agent" / "symbol_registry.json"
+    reg.write_text(
+        json.dumps(
+            {"schema": "affinedrift/notation-symbol-registry/v1", "symbols": [{"symbol": "g"}]}
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(Part1ContractError):
+        load_notation_contract(tmp_path)
+    reg.write_text(
+        json.dumps(
+            {
+                "schema": "affinedrift/notation-symbol-registry/v1",
+                "symbols": [{"symbol": s} for s in ("g", "G", "M", "J", "c", "h", "g")],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(Part1ContractError):
+        load_notation_contract(tmp_path)
 
 
 @pytest.mark.parametrize(

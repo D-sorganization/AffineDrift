@@ -6,37 +6,21 @@ import argparse
 import json
 import math
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 CANONICAL_G0_MPS2: Final[float] = 9.80665
+DEFAULT_G0_RTOL: Final[float] = 1e-4
 PART1_CHAPTER_IDS: Final[tuple[str, ...]] = ("ch03", "ch04", "ch07", "ch08", "ch09", "ch09b")
+PART1_CORE_SYMBOLS: Final[frozenset[str]] = frozenset({"g", "G", "M", "J", "c", "h"})
 SCHEMA_VERSION: Final[str] = "affinedrift/notation-symbol-registry/v1"
-RESERVED_22: Final[tuple[str, ...]] = (
-    "x",
-    "f",
-    "G",
-    "u",
-    "M",
-    "q",
-    "qdot",
-    "h",
-    "z",
-    "p",
-    "tau",
-    "C",
-    "g",
-    "B",
-    "ad",
-    "Ba",
-    "W",
-    "Uset",
-    "eps",
-    "J",
-    "v",
-    "lam",
+_C3_SUB: Final[str] = r"c_(?:[3i](?![0-9A-Za-z])|\{[3i]\})"
+_L3_SUB: Final[str] = r"L_(?:[3i](?![0-9A-Za-z])|\{[3i]\})"
+_M3_SUB: Final[str] = r"m_(?:[3i](?![0-9A-Za-z])|\{[3i]\})"
+RESERVED_22: Final[tuple[str, ...]] = tuple(
+    "x f G u M q qdot h z p tau C g B ad Ba W Uset eps J v lam".split()
 )
 _FORBIDDEN_EXACT: Final[frozenset[str]] = frozenset(
     {"NOTATION.md", "data/agent/symbol_registry.json", "_quarto.yml"}
@@ -92,6 +76,10 @@ class Part1NotationReport:
     findings: tuple[Part1Finding, ...]
     passed: bool
 
+    def __post_init__(self) -> None:
+        """Enforce recomputed verdict invariants on construction."""
+        _recompute_and_check_verdict(_report_as_mapping(self))
+
 
 @dataclass(frozen=True)
 class _RuleSpec:
@@ -105,8 +93,8 @@ _PART1_RULES: Final[tuple[_RuleSpec, ...]] = (
         "P1_CH08_C3_COLLISION",
         ("ch08",),
         re.compile(
-            r"(?<![A-Za-z_\\])(?:c_\{?[3i]\}?\s*=\s*L_\{?[3i]\}?\s*/\s*2"
-            r"|m_\{?[3i]\}?\s*c_\{?[3i]\}?|c_\{?[3i]\}?\s*\^\s*2)"
+            rf"(?<![A-Za-z_\\])(?:{_C3_SUB}\s*=\s*{_L3_SUB}\s*/\s*2"
+            rf"|{_M3_SUB}\s*{_C3_SUB}|{_C3_SUB}\s*\^\s*2)"
         ),
     ),
     _RuleSpec(
@@ -125,7 +113,11 @@ _PART1_RULES: Final[tuple[_RuleSpec, ...]] = (
     _RuleSpec(
         "P1_LEGACY_MASS_COM",
         ("ch03", "ch04"),
-        re.compile(r"(?<![A-Za-z_\\])(?:M_\{?[12]\}?|L_\{?[0-9A-Za-z]+,cm\}?)"),
+        re.compile(
+            r"(?<![A-Za-z_\\])(?:M_(?:[12](?![0-9A-Za-z])|\{[12]\})"
+            r"|L_(?:\{[0-9A-Za-z]+,\s*(?:\\(?:text|mathrm)\{cm\}|cm)\}"
+            r"|[0-9A-Za-z]+,cm(?![0-9A-Za-z])))"
+        ),
     ),
     _RuleSpec(
         "P1_OVERLOADED_A_JACOBIAN_SCHUR",
@@ -156,14 +148,15 @@ def _require_finite_real(value: object, name: str) -> float:
     return fval
 
 
-def validate_g0_scalar(value: float, *, atol: float = 1e-3) -> float:
-    """Validate scalar gravitational acceleration ``g_0`` against 9.80665 m/s^2."""
-    fval, fatol = _require_finite_real(value, "value"), _require_finite_real(atol, "atol")
-    _require(fatol > 0.0, Part1ContractError, f"atol must be > 0, got {fatol!r}")
+def validate_g0_scalar(value: float, *, rtol: float = DEFAULT_G0_RTOL) -> float:
+    """Validate scalar gravitational acceleration ``g_0`` using relative tolerance."""
+    fval, frtol = _require_finite_real(value, "value"), _require_finite_real(rtol, "rtol")
+    _require(0.0 < frtol < 1.0, Part1ContractError, f"rtol must be in (0, 1), got {frtol!r}")
+    rel_err = abs(fval - CANONICAL_G0_MPS2) / CANONICAL_G0_MPS2
     _require(
-        abs(fval - CANONICAL_G0_MPS2) <= fatol,
+        rel_err <= frtol,
         Part1ContractError,
-        f"g_0 scalar {fval!r} outside {CANONICAL_G0_MPS2} +/- {fatol}",
+        f"g_0 scalar {fval!r} relative error {rel_err:.6g} exceeds rtol {frtol!r}",
     )
     return fval
 
@@ -193,6 +186,30 @@ def _read_utf8_inside(path: Path, resolved_root: Path) -> str:
         raise Part1ContractError(f"Failed reading UTF-8 file {path}: {exc}") from exc
 
 
+def _parse_symbol_keys(symbols_raw: object) -> frozenset[str]:
+    """Validate and extract symbol keys from dict or list registry payloads."""
+    if isinstance(symbols_raw, dict):
+        keys = frozenset(str(k) for k in symbols_raw)
+        missing = sorted(set(RESERVED_22) - keys)
+        _require(not missing, Part1ContractError, f"Missing reserved keys: {missing}")
+        return keys
+    if isinstance(symbols_raw, list):
+        seen: list[str] = []
+        for item in symbols_raw:
+            _require(
+                isinstance(item, dict) and isinstance(item.get("symbol"), str) and item["symbol"],
+                Part1ContractError,
+                "symbol_registry.json list entries must be dicts with non-empty 'symbol'",
+            )
+            seen.append(str(item["symbol"]))
+        keys = frozenset(seen)
+        _require(len(keys) == len(seen), Part1ContractError, "Duplicate symbols in registry")
+        missing_core = sorted(PART1_CORE_SYMBOLS - keys)
+        _require(not missing_core, Part1ContractError, f"Missing core symbols: {missing_core}")
+        return keys
+    raise Part1ContractError("symbol_registry.json 'symbols' must be a dict or list")
+
+
 def load_notation_contract(repo_root: Path) -> NotationContract:
     """Validate ``NOTATION.md`` and ``data/agent/symbol_registry.json``."""
     _require(repo_root.is_dir(), Part1ContractError, f"repo_root is not a directory: {repo_root}")
@@ -207,18 +224,7 @@ def load_notation_contract(repo_root: Path) -> NotationContract:
     data = payload if isinstance(payload, dict) else {}
     schema = data.get("schema_version") or data.get("schema")
     _require(schema == SCHEMA_VERSION, Part1ContractError, f"Unexpected schema {schema!r}")
-    symbols_raw = data.get("symbols")
-    if isinstance(symbols_raw, dict):
-        keys = frozenset(str(k) for k in symbols_raw)
-        missing = sorted(set(RESERVED_22) - keys)
-        _require(not missing, Part1ContractError, f"Missing reserved keys: {missing}")
-    elif isinstance(symbols_raw, list):
-        keys = frozenset(
-            str(i["symbol"]) for i in symbols_raw if isinstance(i, dict) and "symbol" in i
-        )
-        _require(bool(keys), Part1ContractError, "symbol_registry.json symbols list is empty")
-    else:
-        raise Part1ContractError("symbol_registry.json 'symbols' must be a dict or list")
+    keys = _parse_symbol_keys(data.get("symbols"))
     return NotationContract(schema_version=SCHEMA_VERSION, reserved_keys=keys)
 
 
@@ -265,6 +271,90 @@ def check_chapter_text(chapter_id: str, rel_path: str, raw_text: str) -> tuple[P
     return tuple(findings)
 
 
+def _require_int(value: object, name: str) -> int:
+    """Return non-bool ``int`` for ``value`` or raise ``Part1ContractError``."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise Part1ContractError(f"{name} must be int, got {value!r}")
+    return value
+
+
+def _report_as_mapping(report: Part1NotationReport) -> dict[str, object]:
+    """Serialize ``Part1NotationReport`` fields into a mapping for verification."""
+    return {
+        "checked_chapters": report.checked_chapters,
+        "passed_count": report.passed_count,
+        "pass_rate": report.pass_rate,
+        "findings": report.findings,
+        "passed": report.passed,
+    }
+
+
+def _coerce_finding(item: object) -> Part1Finding:
+    """Validate and normalize one finding entry from a report record."""
+    if isinstance(item, Part1Finding):
+        finding = item
+    elif isinstance(item, Mapping):
+        line_val = _require_int(item.get("line"), "finding.line")
+        finding = Part1Finding(
+            str(item.get("chapter_id", "")),
+            str(item.get("rel_path", "")),
+            line_val,
+            str(item.get("rule_id", "")),
+            str(item.get("snippet", "")),
+        )
+    else:
+        raise Part1ContractError(f"Unsupported finding entry: {type(item).__name__}")
+    line_int = _require_int(finding.line, "finding.line")
+    _require(
+        finding.chapter_id in PART1_CHAPTER_IDS and line_int >= 1 and bool(finding.rule_id),
+        Part1ContractError,
+        f"Invalid finding metadata: {finding!r}",
+    )
+    return finding
+
+
+def _recompute_and_check_verdict(
+    record: Mapping[str, object],
+) -> tuple[tuple[Part1Finding, ...], int, float, bool]:
+    """Recompute verdict from record inputs and reject forged verdict fields."""
+    checked = record.get("checked_chapters")
+    _require(
+        isinstance(checked, (tuple, list)) and tuple(checked) == PART1_CHAPTER_IDS,
+        Part1ContractError,
+        f"checked_chapters must equal {PART1_CHAPTER_IDS!r}",
+    )
+    raw_findings = record.get("findings")
+    if not isinstance(raw_findings, (tuple, list)):
+        raise Part1ContractError("findings must be seq")
+    norm_findings = tuple(_coerce_finding(item) for item in raw_findings)
+    passed_count = _require_int(record.get("passed_count"), "passed_count")
+    fpass_rate = _require_finite_real(record.get("pass_rate"), "pass_rate")
+    passed = record.get("passed")
+    _require(isinstance(passed, bool), Part1ContractError, f"passed must be bool, got {passed!r}")
+    violated = {finding.chapter_id for finding in norm_findings}
+    expected_count = len(PART1_CHAPTER_IDS) - len(violated)
+    expected_rate = expected_count / float(len(PART1_CHAPTER_IDS))
+    expected_passed = not norm_findings
+    _require(
+        passed_count == expected_count
+        and math.isclose(fpass_rate, expected_rate, rel_tol=1e-12, abs_tol=0.0)
+        and passed is expected_passed,
+        Part1ContractError,
+        "Part1NotationReport verdict disagrees with recomputed inputs",
+    )
+    return norm_findings, expected_count, expected_rate, expected_passed
+
+
+def verify_part1_report(report: Part1NotationReport | Mapping[str, object]) -> Part1NotationReport:
+    """Recompute verdict from inputs and return a verified ``Part1NotationReport``."""
+    if isinstance(report, Part1NotationReport):
+        _recompute_and_check_verdict(_report_as_mapping(report))
+        return report
+    _require(isinstance(report, Mapping), Part1ContractError, "report must be a report or mapping")
+    findings, passed_count, pass_rate, passed = _recompute_and_check_verdict(report)
+    return Part1NotationReport(PART1_CHAPTER_IDS, passed_count, pass_rate, findings, passed)
+
+
 def check_part1_chapters(repo_root: Path) -> Part1NotationReport:
     """Validate contract and scan all 6 scoped Part I chapters under ``repo_root``."""
     load_notation_contract(repo_root)
@@ -287,14 +377,10 @@ def check_part1_chapters(repo_root: Path) -> Part1NotationReport:
     all_findings.sort(key=lambda f: (f.chapter_id, f.line, f.rule_id))
     passed_count = len(PART1_CHAPTER_IDS) - len(violated)
     pass_rate = passed_count / float(len(PART1_CHAPTER_IDS))
-    _require(
-        0 <= passed_count <= 6 and abs(pass_rate - passed_count / 6.0) <= 1e-12,
-        Part1ContractError,
-        "Part1NotationReport pass_rate invariant violated",
-    )
-    return Part1NotationReport(
+    report = Part1NotationReport(
         PART1_CHAPTER_IDS, passed_count, pass_rate, tuple(all_findings), not all_findings
     )
+    return verify_part1_report(report)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
