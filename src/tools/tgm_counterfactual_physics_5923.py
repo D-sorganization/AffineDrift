@@ -87,6 +87,7 @@ class TgmCounterfactualPhysicsReceiptV1:
 
 
 def _require(condition: bool, exc_cls: type[CounterfactualPhysicsError], message: str) -> None:
+    """Raise ``exc_cls(message)`` when ``condition`` is falsy."""
     if not condition:
         raise exc_cls(message)
 
@@ -106,6 +107,7 @@ def canonicalize_finite_float(value: object, *, name: str) -> float:
 
 
 def _as_vec3(values: Sequence[float], *, name: str) -> tuple[float, float, float]:
+    """Validate and canonicalize a 3D numeric sequence into a finite float tuple."""
     _require(
         isinstance(values, Sequence) and not isinstance(values, (str, bytes, bytearray)),
         InertialImpulseContractError,
@@ -120,6 +122,7 @@ def _as_vec3(values: Sequence[float], *, name: str) -> tuple[float, float, float
 
 
 def _canonical_sha256(payload: Mapping[str, object]) -> str:
+    """Return lowercase 64-hex SHA-256 of canonical JSON with NaN/Inf forbidden."""
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
     ).encode("utf-8")
