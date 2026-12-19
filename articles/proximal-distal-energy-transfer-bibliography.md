@@ -452,3 +452,12 @@ bibliography:
   scholar_link: "https://doi.org/10.1007/s40279-025-02391-3"
   clusters: ["ground interaction", "systematic review"]
   concepts: ["ground reaction force", "centre of pressure"]
+
+- id: baek2026
+  title: "Effects of Angular Velocity Calculation Methods on the Trunk Kinematic Sequence During Golf Driving in Elite Male Golfers"
+  authors: "Baek, Seungho"
+  year: 2026
+  venue: "PhD Dissertation, Texas Woman's University"
+  scholar_link: "https://twu-ir.tdl.org/server/api/core/bitstreams/f8dbb528-17c5-4c23-863a-501b2e398d9f/content"
+  clusters: ["methodology", "kinematic sequence"]
+  concepts: ["angular velocity component", "method sensitivity"]
