@@ -33,11 +33,13 @@ class ADR0003GateError(A4AuditContractError):
 
 
 def _require(cond: bool, exc_type: type[A4AuditContractError], msg: str) -> None:
+    """Raise ``exc_type`` with ``msg`` when ``cond`` is false (python -O-safe)."""
     if not cond:
         raise exc_type(msg)
 
 
 def _as_f64_scalar(value: object, name: str) -> float:
+    """Validate and coerce a finite non-bool real scalar to float."""
     _require(not isinstance(value, (bool, np.bool_)), A4AuditContractError, f"{name} is bool")
     if isinstance(value, (complex, np.complexfloating)):
         raise A4AuditContractError(f"{name} is complex")
@@ -49,6 +51,7 @@ def _as_f64_scalar(value: object, name: str) -> float:
 
 
 def _as_f64_array(arr: object, expected_shape: tuple[int, ...] | None, name: str) -> Array:
+    """Validate and copy an array-like input into a finite np.float64 ndarray."""
     try:
         raw = np.asarray(arr)
     except (TypeError, ValueError) as exc:
@@ -69,6 +72,7 @@ class PlanarTwoLinkFK:
     link2_m: float
 
     def __post_init__(self) -> None:
+        """Validate positive link lengths."""
         l1, l2 = _as_f64_scalar(self.link1_m, "link1_m"), _as_f64_scalar(self.link2_m, "link2_m")
         _require(l1 > 0.0 and l2 > 0.0, A4AuditContractError, "link lengths must be > 0")
         object.__setattr__(self, "link1_m", l1)
@@ -128,6 +132,7 @@ class ICDisagreementSample:
     t_flag_s: float
 
     def __post_init__(self) -> None:
+        """Validate fixture_id, joint arrays, and event timestamps."""
         if not isinstance(self.fixture_id, str) or not self.fixture_id.strip():
             raise SingleFixtureScopeError("fixture_id must be a non-empty string")
         object.__setattr__(self, "q_rad", _as_f64_array(self.q_rad, (2,), "q_rad"))
@@ -204,6 +209,7 @@ def _validate_samples(
     single_fixture_only: bool,
     cross_fixture_generalization_claimed: bool,
 ) -> tuple[str, int]:
+    """Validate 10-20 IC sample count and single-fixture claim boundary."""
     if not isinstance(samples, Sequence) or not all(
         isinstance(s, ICDisagreementSample) for s in samples
     ):
@@ -226,6 +232,7 @@ def _validate_mode(
     public_claim_requested: bool,
     board_status: str,
 ) -> float | None:
+    """Validate ADR-0003 gate and rad-vs-metre space-transfer preconditions."""
     if not isinstance(public_claim_requested, bool) or not isinstance(board_status, str):
         raise ADR0003GateError("invalid gate types")
     if public_claim_requested and board_status != "APPROVED":
