@@ -129,7 +129,9 @@ def _extract_image_targets(prose: str) -> list[str]:
 def _load_manifest(manifest: Mapping[str, Any] | Path, root: Path) -> Mapping[str, Any]:
     if isinstance(manifest, Path):
         resolved = _resolve_contained_path(manifest, root, label="manifest")
-        _require(resolved.is_file(), ArticleCrosscheckContractError, f"Missing manifest: {resolved}")
+        _require(
+            resolved.is_file(), ArticleCrosscheckContractError, f"Missing manifest: {resolved}"
+        )
         try:
             parsed = json.loads(resolved.read_text("utf-8"), parse_constant=_reject_json_constant)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
