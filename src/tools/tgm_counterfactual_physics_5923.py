@@ -64,9 +64,6 @@ class ZeroCoupleAuditResult:
 
     claim_id: str
     verdict: str
-    baseline_target: float
-    counterfactual_target: float
-    wrist_couple_series_nm: tuple[float, ...]
     hits_same_target: bool
     wrist_couple_necessary: bool
     target_residual: float
@@ -77,6 +74,10 @@ class ZeroCoupleAuditResult:
     target_atol: float
     target_rtol: float
     couple_atol_nm: float
+    # Raw evaluator inputs that bind the derived scales; a record without them is refused.
+    baseline_target: float | None = None
+    counterfactual_target: float | None = None
+    wrist_couple_series_nm: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
         """Fail fast on forged or internally inconsistent C02-27 records."""
@@ -90,8 +91,6 @@ class InertialImpulseAuditResult:
     claim_id: str
     reference_point_id: str
     impulse_sources: tuple[str, ...]
-    delta_l_o_nms: tuple[float, float, float]
-    external_impulse_vectors_nms: tuple[tuple[float, float, float], ...]
     impulse_residual_nms: float
     conservation_atol_nms: float
     conservation_rtol: float
@@ -99,6 +98,9 @@ class InertialImpulseAuditResult:
     conserved: bool
     segment_peak_proxy_rejected: bool
     non_identifiable_proxy: bool
+    # Raw evaluator inputs that bind residual and norm; a record without them is refused.
+    delta_l_o_nms: tuple[float, float, float] | None = None
+    external_impulse_vectors_nms: tuple[tuple[float, float, float], ...] | None = None
 
     def __post_init__(self) -> None:
         """Fail fast on forged or internally inconsistent CG-03 records."""
@@ -232,12 +234,20 @@ def _c02_recomputed_outcome(record: ZeroCoupleAuditResult) -> tuple[bool, str, b
 def _validate_zero_couple_record(record: ZeroCoupleAuditResult) -> None:
     """Enforce C02-27 domain, couple-bound, and verdict-recompute invariants."""
     exc_cls = CounterfactualClassificationError
+    base, cf, series = (
+        record.baseline_target,
+        record.counterfactual_target,
+        record.wrist_couple_series_nm,
+    )
+    if base is None or cf is None or series is None:
+        raise exc_cls(
+            "baseline_target, counterfactual_target and wrist_couple_series_nm are required "
+            "so the stored residual, baseline scale and couple bind to evaluator inputs"
+        )
     _validate_zero_couple_fields(record)
     _require(
         (record.target_residual, record.baseline_target_abs, record.max_abs_wrist_couple_nm)
-        == _c02_derived_numbers(
-            record.baseline_target, record.counterfactual_target, record.wrist_couple_series_nm
-        ),
+        == _c02_derived_numbers(base, cf, series),
         exc_cls,
         "target_residual, baseline_target_abs and max_abs_wrist_couple_nm must match the "
         "values recomputed from the raw targets and wrist-couple series",
@@ -293,16 +303,19 @@ def _validate_cg03_record(record: InertialImpulseAuditResult) -> None:
         exc_cls,
         "impulse_sources must be sorted and unique",
     )
-    _require_canonical_vec(record.delta_l_o_nms, name="delta_l_o_nms", length=3, exc_cls=exc_cls)
+    delta, vectors = record.delta_l_o_nms, record.external_impulse_vectors_nms
+    if delta is None or vectors is None:
+        raise exc_cls(
+            "delta_l_o_nms and external_impulse_vectors_nms are required so the stored "
+            "residual and norm bind to evaluator inputs"
+        )
+    _require_canonical_vec(delta, name="delta_l_o_nms", length=3, exc_cls=exc_cls)
     _require(
-        isinstance(record.external_impulse_vectors_nms, tuple)
-        and len(record.external_impulse_vectors_nms) == len(record.impulse_sources),
+        isinstance(vectors, tuple) and len(vectors) == len(record.impulse_sources),
         exc_cls,
         "external_impulse_vectors_nms must be a tuple aligned with impulse_sources",
     )
-    for source, vec in zip(
-        record.impulse_sources, record.external_impulse_vectors_nms, strict=True
-    ):
+    for source, vec in zip(record.impulse_sources, vectors, strict=True):
         _require_canonical_vec(
             vec, name=f"external_impulse_vectors_nms[{source!r}]", length=3, exc_cls=exc_cls
         )
@@ -324,7 +337,7 @@ def _validate_cg03_record(record: InertialImpulseAuditResult) -> None:
     _require_nonneg_finite(record.impulse_norm_nms, name="impulse_norm_nms", exc_cls=exc_cls)
     _require(
         (record.impulse_residual_nms, record.impulse_norm_nms)
-        == _cg03_residual_and_norm(record.delta_l_o_nms, record.external_impulse_vectors_nms),
+        == _cg03_residual_and_norm(delta, vectors),
         exc_cls,
         "impulse_residual_nms and impulse_norm_nms must match the values recomputed from "
         "delta_l_o_nms and external_impulse_vectors_nms",
@@ -371,22 +384,13 @@ def _receipt_payload(
     }
 
 
-def _derived_passed(
-    hold_lock: HoldLockStatus,
-    c02_27: ZeroCoupleAuditResult,
-    cg_03: InertialImpulseAuditResult,
-) -> bool:
+def _derived_passed(hold_lock: HoldLockStatus, cg_03: InertialImpulseAuditResult) -> bool:
     """Recompute the gate verdict from the record inputs.
 
-    The C02-27 verdict (Contradicted / Partly supported) is a classification, but the
-    gate fails closed when the cue is Unfalsifiable (no observable prediction) or when
-    the counterfactual is not a genuine zero-couple run.
+    C02-27 is a classification, not a gate criterion, so its verdict is
+    intentionally excluded here (it is still validated and hashed).
     """
-    c02_ok = (
-        not c02_27.unfalsifiable_feel_only
-        and c02_27.max_abs_wrist_couple_nm <= c02_27.couple_atol_nm
-    )
-    return hold_lock.locked and c02_ok and cg_03.conserved and not cg_03.non_identifiable_proxy
+    return hold_lock.locked and cg_03.conserved and not cg_03.non_identifiable_proxy
 
 
 def _validate_receipt_record(record: TgmCounterfactualPhysicsReceiptV1) -> None:
@@ -414,7 +418,7 @@ def _validate_receipt_record(record: TgmCounterfactualPhysicsReceiptV1) -> None:
         "cg_03 must be an InertialImpulseAuditResult",
     )
     _require(type(record.passed) is bool, exc_cls, "passed must be a bool")
-    expected_passed = _derived_passed(record.hold_lock, record.c02_27, record.cg_03)
+    expected_passed = _derived_passed(record.hold_lock, record.cg_03)
     _require(
         record.passed is expected_passed,
         exc_cls,
@@ -727,7 +731,7 @@ def audit_counterfactual_physics_gate(
         CounterfactualPhysicsError,
         "cg_03 must be an InertialImpulseAuditResult",
     )
-    passed = _derived_passed(hold_lock, c02_27, cg_03)
+    passed = _derived_passed(hold_lock, cg_03)
     return TgmCounterfactualPhysicsReceiptV1(
         schema_version=SCHEMA_VERSION,
         issue_number=_ISSUE_NUMBER,

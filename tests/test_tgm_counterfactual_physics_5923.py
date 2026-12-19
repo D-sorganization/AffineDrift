@@ -484,13 +484,15 @@ def _feel_only_c02() -> ZeroCoupleAuditResult:
     return evaluate_c02_27_zero_couple(45.0, 45.0, [0.0], observable_prediction="   ")
 
 
-def test_unfalsifiable_c02_27_fails_the_gate_closed() -> None:
+def test_gate_passed_follows_ens_5923_cp_01_postcondition() -> None:
+    # ENS-5923-CP-01: passed == hold_lock.locked and cg_03.conserved and not proxy;
+    # C02-27 is a validated, hashed classification, not a gate criterion.
     feel_only = _feel_only_c02()
     assert feel_only.verdict == "Unfalsifiable"
     receipt = audit_counterfactual_physics_gate(VALID_HOLD, feel_only, _valid_cg03_result())
-    assert receipt.passed is False
+    assert receipt.passed is True
     with pytest.raises(CounterfactualPhysicsError):
-        dataclasses.replace(receipt, passed=True)
+        dataclasses.replace(receipt, passed=False)
 
 
 @pytest.mark.parametrize("observable", [None, "", "   "])
@@ -614,3 +616,48 @@ def test_cg03_accepts_aero_as_an_external_source() -> None:
     assert result.conserved is True
     assert result.impulse_sources == ("aero", "gravity", "grip")
     assert InertialImpulseAuditResult(**dataclasses.asdict(result)) == result
+
+
+# ---------------------------------------------------------------------------
+# Grok review 6424741593 (P0-2): the two exact forged constructions.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("sources", "match"),
+    [(("grip", "gravity"), "sorted"), (("gravity", "grip"), "bind to evaluator inputs")],
+)
+def test_review_6424741593_forged_cg03_norm_inflation_is_rejected(
+    sources: tuple[str, ...], match: str
+) -> None:
+    with pytest.raises(InertialImpulseContractError, match=match):
+        InertialImpulseAuditResult(
+            claim_id="CG-03",
+            reference_point_id="inertial_origin_O",
+            impulse_sources=sources,
+            impulse_residual_nms=100.0,
+            impulse_norm_nms=1e12,
+            conservation_atol_nms=1e-12,
+            conservation_rtol=1e-9,
+            conserved=True,
+            segment_peak_proxy_rejected=False,
+            non_identifiable_proxy=False,
+        )
+
+
+def test_review_6424741593_forged_c02_27_baseline_inflation_is_rejected() -> None:
+    with pytest.raises(CounterfactualClassificationError, match="bind to evaluator inputs"):
+        ZeroCoupleAuditResult(
+            claim_id="C02-27",
+            verdict="Contradicted",
+            hits_same_target=True,
+            wrist_couple_necessary=False,
+            target_residual=50.0,
+            max_abs_wrist_couple_nm=0.0,
+            unfalsifiable_feel_only=False,
+            feasible=True,
+            baseline_target_abs=1e12,
+            target_atol=1e-9,
+            target_rtol=1e-9,
+            couple_atol_nm=1e-12,
+        )
