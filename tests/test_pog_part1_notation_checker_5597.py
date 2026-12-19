@@ -1,0 +1,157 @@
+"""Failing-first offline TDD & DbC suite for #5597 Part I notation checker."""
+
+from __future__ import annotations
+
+import ast
+import json
+from pathlib import Path
+
+import pytest
+
+from src.tools.pog_part1_notation_checker import (
+    CANONICAL_G0_MPS2,
+    PART1_CHAPTER_IDS,
+    ForbiddenPathError,
+    Part1ContractError,
+    assert_no_forbidden_paths,
+    check_chapter_text,
+    check_part1_chapters,
+    main,
+    validate_g0_scalar,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CHECKER_SRC = REPO_ROOT / "src" / "tools" / "pog_part1_notation_checker.py"
+RESERVED_22 = (
+    "x", "f", "G", "u", "M", "q", "qdot", "h", "z", "p", "tau",
+    "C", "g", "B", "ad", "Ba", "W", "Uset", "eps", "J", "v", "lam",
+)
+
+
+def _seed_repo(root: Path, chapters: dict[str, str]) -> Path:
+    (root / "NOTATION.md").write_text(
+        "# Notation\ng(q) potential gradient; G(x) input map; g_0 = 9.80665 m/s^2.\n",
+        encoding="utf-8",
+    )
+    reg = root / "data" / "agent" / "symbol_registry.json"
+    reg.parent.mkdir(parents=True, exist_ok=True)
+    reg.write_text(
+        json.dumps(
+            {
+                "schema_version": "affinedrift/notation-symbol-registry/v1",
+                "symbols": {k: {} for k in RESERVED_22},
+            }
+        ),
+        encoding="utf-8",
+    )
+    qdir = root / "articles" / "The_Physics_of_Golf" / "quarto"
+    qdir.mkdir(parents=True, exist_ok=True)
+    for fname, body in chapters.items():
+        (qdir / fname).write_text(body, encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("chapter_id", "text", "expected_rule", "expected_line"),
+    [
+        (
+            "ch08",
+            "---\ntitle: Ch8\n---\n$$c_3 = L_3/2$$\n$$c_3 = \\beta\\sin(q_2+q_3)v_1^2$$\n",
+            "P1_CH08_C3_COLLISION",
+            4,
+        ),
+        ("ch03", "Line 1\n$$M\\ddot{q} + h + G = \\tau$$\n", "P1_GRAVITY_UPPER_G", 2),
+        (
+            "ch04",
+            "```python\ng = 9.81\n```\nScalar gravity $g = 9.81\\,\\mathrm{m/s^2}$.\n",
+            "P1_GRAVITY_BARE_G_SCALAR",
+            4,
+        ),
+        (
+            "ch03",
+            "Link params $M_1 = 2.0$, $M_2 = 1.5$, $L_{1,cm} = 0.25$.\n",
+            "P1_LEGACY_MASS_COM",
+            1,
+        ),
+        (
+            "ch09b",
+            "Holonomic constraint $$A(q)\\dot{q} = 0$$\n",
+            "P1_OVERLOADED_A_JACOBIAN_SCHUR",
+            1,
+        ),
+        (
+            "ch09",
+            "Schur complement $$A = J_c M^{-1} J_c^\\top$$\n",
+            "P1_OVERLOADED_A_JACOBIAN_SCHUR",
+            1,
+        ),
+    ],
+)
+def test_part1_rules_catch_exact_collisions_and_lines(
+    chapter_id: str, text: str, expected_rule: str, expected_line: int
+) -> None:
+    findings = check_chapter_text(chapter_id, f"{chapter_id}_test.qmd", text)
+    assert any(f.rule_id == expected_rule and f.line == expected_line for f in findings)
+
+
+def test_clean_part1_chapters_pass_and_exclude_ch05_and_part4(tmp_path: Path) -> None:
+    clean = (
+        "---\ntitle: Clean\n---\n"
+        "$$M(q)\\dot{v} + c(q,v) + g(q) = B(q)u + J_c(q)^\\top\\lambda$$\n"
+        "Parameters $m_1, m_2, r_1, r_3 = L_3/2$, $g_0 = 9.80665$, $W = J_c M^{-1} J_c^\\top$.\n"
+    )
+    files = {f"{cid}_sample.qmd": clean for cid in PART1_CHAPTER_IDS}
+    files["ch05_double_pendulum.qmd"] = "$$g = 9.81, A = K_{11}^{-1}$$\n"
+    files["ch25_rl.qmd"] = "$$G(x) = g$$\n"
+    _seed_repo(tmp_path, files)
+    report = check_part1_chapters(tmp_path)
+    assert report.passed is True
+    assert report.checked_chapters == PART1_CHAPTER_IDS
+    assert report.passed_count == 6
+    assert report.pass_rate == 1.0
+    assert report.findings == ()
+    assert main(["--repo-root", str(tmp_path)]) == 0
+
+
+@pytest.mark.parametrize(
+    "bad_val",
+    [
+        True, False, float("nan"), float("inf"), float("-inf"),
+        -9.81, 0.0, 25.0, "9.80665", None, 9.81 + 0j,
+    ],
+)
+def test_validate_g0_scalar_rejects_invalid_numeric_inputs(bad_val: object) -> None:
+    with pytest.raises(Part1ContractError):
+        validate_g0_scalar(bad_val)  # type: ignore[arg-type]
+
+
+def test_validate_g0_scalar_accepts_canonical_and_rejects_bad_atol() -> None:
+    assert validate_g0_scalar(9.80665) == CANONICAL_G0_MPS2
+    assert abs(validate_g0_scalar(9.81, atol=0.01) - 9.81) <= 1e-12
+    for bad_atol in (True, 0.0, -1e-3, float("nan"), float("inf"), "1e-3"):
+        with pytest.raises(Part1ContractError):
+            validate_g0_scalar(9.80665, atol=bad_atol)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "held_path",
+    [
+        "articles/The_Physics_of_Golf/quarto/ch08_triple_pendulum.qmd",
+        "NOTATION.md",
+        "research/alpha-war/notes.qmd",
+        "articles/The_Physics_of_Golf/_ch06bbb_forward_modal_shaft.qmd",
+        "articles/The_Physics_of_Golf/ch15_shaft_memory.qmd",
+        "_quarto.yml",
+    ],
+)
+def test_forbidden_paths_and_zero_bare_assert_in_source(held_path: str) -> None:
+    with pytest.raises(ForbiddenPathError):
+        assert_no_forbidden_paths((held_path,))
+    tree = ast.parse(CHECKER_SRC.read_text(encoding="utf-8"))
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Assert)]
+
+
+def test_cli_exit_codes_for_violations_and_contract_error(tmp_path: Path) -> None:
+    _seed_repo(tmp_path, {f"{cid}_sample.qmd": "$$g = 9.81$$\n" for cid in PART1_CHAPTER_IDS})
+    assert main(["--repo-root", str(tmp_path)]) == 1
+    assert main(["--repo-root", str(tmp_path / "missing")]) == 2
