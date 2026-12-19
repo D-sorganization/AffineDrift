@@ -499,3 +499,13 @@ def test_c02_27_rejects_out_of_range_and_wrong_type_inputs(override: dict[str, A
 def test_cg03_rejects_out_of_range_and_wrong_type_inputs(override: dict[str, Any]) -> None:
     with pytest.raises(CounterfactualPhysicsError):
         evaluate_cg03_angular_impulse(**{**_CG03_BASE, **override})
+
+
+def test_cg03_impulse_sum_overflow_fails_closed() -> None:
+    with pytest.raises(PreCoercionNumericError, match="overflows"):
+        evaluate_cg03_angular_impulse(
+            "O",
+            True,
+            (0.0, 0.0, 0.0),
+            {"grip": (1e308, 0.0, 0.0), "gravity": (1e308, 0.0, 0.0)},
+        )

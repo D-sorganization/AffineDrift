@@ -377,7 +377,11 @@ def _receipt_payload(
 
 
 def _derived_passed(hold_lock: HoldLockStatus, cg_03: InertialImpulseAuditResult) -> bool:
-    """Recompute the gate verdict from the record inputs."""
+    """Recompute the gate verdict from the record inputs.
+
+    C02-27 is a classification, not a gate criterion, so its verdict is
+    intentionally excluded here (it is still validated and hashed).
+    """
     return hold_lock.locked and cg_03.conserved and not cg_03.non_identifiable_proxy
 
 
@@ -633,6 +637,14 @@ def _normalize_impulse_sources(
     return impulses
 
 
+def _sum_impulses(impulses: Mapping[str, tuple[float, float, float]]) -> list[float]:
+    """Per-axis exact sum of impulse sources; overflow fails closed."""
+    try:
+        return [math.fsum(v[i] for v in impulses.values()) for i in range(3)]
+    except OverflowError as exc:
+        raise PreCoercionNumericError("total external impulse overflows IEEE-754 float64") from exc
+
+
 def _vec3_norm(vec: Sequence[float]) -> float:
     """Overflow-safe Euclidean norm of a validated finite 3D vector."""
     return math.hypot(*vec)
@@ -656,7 +668,7 @@ def evaluate_cg03_angular_impulse(
     tol_atol, tol_rtol = _validate_cg03_tolerances(atol_nms, rtol)
     delta_vec = _as_vec3(delta_l_o_nms, name="delta_l_o_nms")
     impulses = _normalize_impulse_sources(external_impulses_nms)
-    total = [math.fsum(v[i] for v in impulses.values()) for i in range(3)]
+    total = _sum_impulses(impulses)
     impulse_residual = canonicalize_finite_float(
         math.hypot(delta_vec[0] - total[0], delta_vec[1] - total[1], delta_vec[2] - total[2]),
         name="impulse_residual_nms",
