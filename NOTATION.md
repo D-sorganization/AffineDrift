@@ -520,9 +520,9 @@ Second-order equations of motion in this block use $M(q)\ddot q + h(q,\dot q;\,p
 
 | Symbol         | Meaning                                                                                             | Rule                                                                                                                                                          |
 | -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **$d$**        | Sensorimotor delay (seconds) in delayed feedback models                                             |
-| **$T_a$**      | First-order muscle or activation time constant (scalar or diagonal matrix; not joint torque $\tau$) |
-| **$u$**        | Neural excitation, the input to first-order activation dynamics                                     |
+| **$d$**        | Sensorimotor delay (seconds) in delayed feedback models                                             |                                                                                                                                                               |
+| **$T_a$**      | First-order muscle or activation time constant (scalar or diagonal matrix; not joint torque $\tau$) |                                                                                                                                                               |
+| **$u$**        | Neural excitation, the input to first-order activation dynamics                                     |                                                                                                                                                               |
 | **$\delta_t$** | Temporal-difference reward prediction error $\delta_t=R_{t+1}+\gamma V(\chi_{t+1})-V(\chi_t)$       | Shared Ch. 24–25 form (reward named at the end of the interval); $0\leq\gamma\leq1$ with a complete episode or discounting assumption required for $\gamma=1$ |
 
 ### Physics of Golf Muscle Moment-Arm Matrix (Ch. 16–18)
