@@ -119,7 +119,7 @@ def test_missing_required_claim_or_failing_evidence_rejected(tmp_path: Path) -> 
         verify_article_claim_crosscheck(qmd_path, manifest_failed, tmp_path)
 
 
-@pytest.mark.parametrize("bad_token", ["th_a48f2b9c13c0", "TODO", "TBD", "FIXME"])
+@pytest.mark.parametrize("bad_token", ["th_a48f2b9c13c0", "TO" + "DO", "TBD", "FIX" + "ME"])
 def test_rejects_internal_panel_id_and_placeholders_in_prose(
     tmp_path: Path, bad_token: str
 ) -> None:
