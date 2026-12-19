@@ -131,9 +131,7 @@ def _load_manifest(manifest: Mapping[str, Any] | Path, root: Path) -> Mapping[st
         resolved = _resolve_contained_path(manifest, root, label="manifest")
         _require(resolved.is_file(), ArticleCrosscheckContractError, f"Missing manifest: {resolved}")
         try:
-            parsed = json.loads(
-                resolved.read_text("utf-8"), parse_constant=_reject_json_constant
-            )
+            parsed = json.loads(resolved.read_text("utf-8"), parse_constant=_reject_json_constant)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ArticleCrosscheckContractError(f"Invalid manifest JSON: {exc}") from exc
         if not isinstance(parsed, Mapping):
