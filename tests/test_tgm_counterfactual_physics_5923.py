@@ -207,75 +207,57 @@ def _valid_cg03_result(*, uses_segment_peak_proxy: bool = False) -> InertialImpu
 
 
 def test_forged_zero_couple_records_are_rejected() -> None:
-    with pytest.raises(CounterfactualClassificationError):
-        ZeroCoupleAuditResult(
+    with pytest.raises(TypeError):
+        ZeroCoupleAuditResult(  # type: ignore[call-arg]
             claim_id="C02-27",
-            verdict="FAKE",
+            verdict="Contradicted",
             hits_same_target=True,
-            wrist_couple_necessary=True,
+            wrist_couple_necessary=False,
             target_residual=999.0,
             max_abs_wrist_couple_nm=50.0,
-            unfalsifiable_feel_only=True,
-        )
-    with pytest.raises(CounterfactualClassificationError):
-        ZeroCoupleAuditResult(
-            claim_id="C02-27",
-            verdict="Contradicted",
-            hits_same_target=False,
-            wrist_couple_necessary=True,
-            target_residual=1.0,
-            max_abs_wrist_couple_nm=0.0,
-            unfalsifiable_feel_only=False,
-        )
-    with pytest.raises(CounterfactualClassificationError):
-        ZeroCoupleAuditResult(
-            claim_id="C02-27",
-            verdict="Unfalsifiable",
-            hits_same_target=False,
-            wrist_couple_necessary=True,
-            target_residual=0.0,
-            max_abs_wrist_couple_nm=0.0,
-            unfalsifiable_feel_only=True,
-        )
-    with pytest.raises(CounterfactualClassificationError):
-        ZeroCoupleAuditResult(
-            claim_id="C02-27",
-            verdict="Contradicted",
-            hits_same_target=1,
-            wrist_couple_necessary=False,
-            target_residual=0.0,
-            max_abs_wrist_couple_nm=0.0,
-            unfalsifiable_feel_only=False,
-        )
-    with pytest.raises(CounterfactualClassificationError):
-        ZeroCoupleAuditResult(
-            claim_id="C02-27",
-            verdict="Contradicted",
-            hits_same_target=True,
-            wrist_couple_necessary=False,
-            target_residual=float("inf"),
-            max_abs_wrist_couple_nm=0.0,
-            unfalsifiable_feel_only=False,
-        )
-    with pytest.raises(CounterfactualClassificationError):
-        ZeroCoupleAuditResult(
-            claim_id="C02-27",
-            verdict="Contradicted",
-            hits_same_target=True,
-            wrist_couple_necessary=False,
-            target_residual=-1.0,
-            max_abs_wrist_couple_nm=0.0,
             unfalsifiable_feel_only=False,
         )
     valid = evaluate_c02_27_zero_couple(
         45.0, 45.0, [0.0], observable_prediction="impact_clubhead_speed_mps"
     )
     assert valid.verdict == "Contradicted"
+    forged_cases: list[dict[str, Any]] = [
+        {
+            "verdict": "FAKE",
+            "hits_same_target": True,
+            "wrist_couple_necessary": True,
+            "target_residual": 999.0,
+            "max_abs_wrist_couple_nm": 50.0,
+            "unfalsifiable_feel_only": True,
+        },
+        {"verdict": "Contradicted", "hits_same_target": False, "wrist_couple_necessary": True},
+        {
+            "verdict": "Unfalsifiable",
+            "hits_same_target": False,
+            "wrist_couple_necessary": True,
+            "unfalsifiable_feel_only": True,
+        },
+        {"hits_same_target": 1},
+        {"target_residual": float("inf")},
+        {"target_residual": -1.0},
+        {"target_residual": -0.0},
+        # Forged residual exceeding tolerance while claiming hits_same_target=True
+        {"target_residual": 999.0, "hits_same_target": True},
+        # Forged non-zero wrist couple while claiming falsifiable zero-couple verdict
+        {"max_abs_wrist_couple_nm": 50.0},
+        # Forged infeasible run claiming hits_same_target=True
+        {"feasible": False, "hits_same_target": True},
+        # Forged zero tolerances
+        {"target_atol": 0.0, "target_rtol": 0.0},
+    ]
+    for overrides in forged_cases:
+        with pytest.raises(CounterfactualClassificationError):
+            dataclasses.replace(valid, **overrides)
 
 
 def test_forged_inertial_impulse_records_are_rejected() -> None:
     with pytest.raises(TypeError):
-        InertialImpulseAuditResult(
+        InertialImpulseAuditResult(  # type: ignore[call-arg]
             claim_id="CG-03",
             reference_point_id="",
             impulse_sources=("only_grip",),
@@ -386,12 +368,28 @@ def test_forged_receipt_records_are_rejected() -> None:
         dataclasses.replace(receipt, receipt_sha256="0" * 64)
     with pytest.raises(CounterfactualPhysicsError):
         dataclasses.replace(receipt, passed=False)
+    with pytest.raises(CounterfactualPhysicsError):
+        dataclasses.replace(receipt, issue_number=5923.0)  # type: ignore[arg-type]
     proxy_receipt = audit_counterfactual_physics_gate(
         VALID_HOLD, c02, _valid_cg03_result(uses_segment_peak_proxy=True)
     )
     assert proxy_receipt.passed is False
     with pytest.raises(CounterfactualPhysicsError):
         dataclasses.replace(proxy_receipt, passed=True)
+
+
+def test_cg03_norm_scaled_conservation_handles_large_finite_vectors() -> None:
+    scale = 1e200
+    delta = [scale * (1.0 + 1e-13), 0.0, 0.0]
+    result = evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        delta,
+        {"grip": [scale, 0.0, 0.0], "gravity": [0.0, 0.0, 0.0]},
+    )
+    assert result.conserved is True
+    assert math.isfinite(result.impulse_norm_nms)
+    assert math.isfinite(result.impulse_residual_nms)
 
 
 def test_cg03_norm_scaled_conservation_accepts_relative_roundoff() -> None:

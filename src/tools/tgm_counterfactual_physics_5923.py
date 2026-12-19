@@ -63,6 +63,11 @@ class ZeroCoupleAuditResult:
     target_residual: float
     max_abs_wrist_couple_nm: float
     unfalsifiable_feel_only: bool
+    feasible: bool
+    baseline_target_abs: float
+    target_atol: float
+    target_rtol: float
+    couple_atol_nm: float
 
     def __post_init__(self) -> None:
         """Fail fast on forged or internally inconsistent C02-27 records."""
@@ -167,9 +172,9 @@ def _require_nonneg_finite(
     except OverflowError as exc:
         raise exc_cls(f"{name} overflows IEEE-754 float64") from exc
     _require(
-        math.isfinite(number) and number >= 0.0,
+        math.isfinite(number) and number >= 0.0 and math.copysign(1.0, number) > 0.0,
         exc_cls,
-        f"{name} must be finite and >= 0, got {value!r}",
+        f"{name} must be finite, non-negative, and not -0.0, got {value!r}",
     )
 
 
@@ -217,8 +222,8 @@ def _validate_hold_lock_record(record: HoldLockStatus) -> None:
     )
 
 
-def _validate_zero_couple_record(record: ZeroCoupleAuditResult) -> None:
-    """Enforce C02-27 domain and flag-consistency invariants on a record."""
+def _validate_zero_couple_fields(record: ZeroCoupleAuditResult) -> None:
+    """Validate C02-27 field types, domains, and tolerance invariants."""
     exc_cls = CounterfactualClassificationError
     _require_stripped_id(record.claim_id, name="claim_id", exc_cls=exc_cls)
     _require(
@@ -226,40 +231,74 @@ def _validate_zero_couple_record(record: ZeroCoupleAuditResult) -> None:
         exc_cls,
         f"verdict must be one of {sorted(_C02_VERDICTS)}",
     )
-    _require_bool_flag(record.hits_same_target, name="hits_same_target", exc_cls=exc_cls)
-    _require_bool_flag(
-        record.wrist_couple_necessary, name="wrist_couple_necessary", exc_cls=exc_cls
+    for flag_name, flag_val in (
+        ("hits_same_target", record.hits_same_target),
+        ("wrist_couple_necessary", record.wrist_couple_necessary),
+        ("unfalsifiable_feel_only", record.unfalsifiable_feel_only),
+        ("feasible", record.feasible),
+    ):
+        _require_bool_flag(flag_val, name=flag_name, exc_cls=exc_cls)
+    for num_name, num_val in (
+        ("target_residual", record.target_residual),
+        ("max_abs_wrist_couple_nm", record.max_abs_wrist_couple_nm),
+        ("baseline_target_abs", record.baseline_target_abs),
+        ("target_atol", record.target_atol),
+        ("target_rtol", record.target_rtol),
+        ("couple_atol_nm", record.couple_atol_nm),
+    ):
+        _require_nonneg_finite(num_val, name=num_name, exc_cls=exc_cls)
+    _require(
+        record.target_atol + record.target_rtol > 0.0,
+        exc_cls,
+        "target_atol + target_rtol must be > 0.0",
     )
-    _require_bool_flag(
-        record.unfalsifiable_feel_only, name="unfalsifiable_feel_only", exc_cls=exc_cls
+
+
+def _classify_c02_outcome(unfalsifiable: bool, hits_same_target: bool) -> tuple[str, bool]:
+    """Return (verdict, wrist_couple_necessary) from C02-27 classification flags."""
+    if unfalsifiable:
+        return "Unfalsifiable", False
+    if hits_same_target:
+        return "Contradicted", False
+    return "Partly supported", True
+
+
+def _c02_recomputed_outcome(record: ZeroCoupleAuditResult) -> tuple[bool, str, bool]:
+    """Recompute hits_same_target, verdict, and wrist_couple_necessary from inputs."""
+    hits = record.feasible and (
+        record.target_residual
+        <= record.target_atol + record.target_rtol * record.baseline_target_abs
     )
-    _require_nonneg_finite(record.target_residual, name="target_residual", exc_cls=exc_cls)
-    _require_nonneg_finite(
-        record.max_abs_wrist_couple_nm, name="max_abs_wrist_couple_nm", exc_cls=exc_cls
+    verdict, necessary = _classify_c02_outcome(record.unfalsifiable_feel_only, hits)
+    return hits, verdict, necessary
+
+
+def _validate_zero_couple_record(record: ZeroCoupleAuditResult) -> None:
+    """Enforce C02-27 domain, couple-bound, and verdict-recompute invariants."""
+    exc_cls = CounterfactualClassificationError
+    _validate_zero_couple_fields(record)
+    if not record.unfalsifiable_feel_only:
+        _require(
+            record.max_abs_wrist_couple_nm <= record.couple_atol_nm,
+            exc_cls,
+            "max_abs_wrist_couple_nm exceeds couple_atol_nm",
+        )
+    expected_hits, expected_verdict, expected_necessary = _c02_recomputed_outcome(record)
+    _require(
+        record.hits_same_target is expected_hits,
+        exc_cls,
+        "hits_same_target must match the recomputed tolerance verdict",
     )
     _require(
-        record.unfalsifiable_feel_only is (record.verdict == "Unfalsifiable"),
+        record.verdict == expected_verdict,
         exc_cls,
-        "unfalsifiable_feel_only must match the Unfalsifiable verdict",
+        "verdict must match the recomputed C02-27 outcome",
     )
-    if record.verdict == "Contradicted":
-        _require(
-            record.hits_same_target and not record.wrist_couple_necessary,
-            exc_cls,
-            "Contradicted requires hits_same_target and not wrist_couple_necessary",
-        )
-    elif record.verdict == "Partly supported":
-        _require(
-            not record.hits_same_target and record.wrist_couple_necessary,
-            exc_cls,
-            "Partly supported requires not hits_same_target and wrist_couple_necessary",
-        )
-    else:
-        _require(
-            not record.wrist_couple_necessary,
-            exc_cls,
-            "Unfalsifiable requires not wrist_couple_necessary",
-        )
+    _require(
+        record.wrist_couple_necessary is expected_necessary,
+        exc_cls,
+        "wrist_couple_necessary must match the recomputed C02-27 outcome",
+    )
 
 
 def _cg03_conservation_verdict(record: InertialImpulseAuditResult) -> bool:
@@ -346,7 +385,11 @@ def _validate_receipt_record(record: TgmCounterfactualPhysicsReceiptV1) -> None:
     """Recompute passed and receipt_sha256 from the record inputs."""
     exc_cls = CounterfactualPhysicsError
     _require(record.schema_version == SCHEMA_VERSION, exc_cls, "schema_version mismatch")
-    _require(record.issue_number == _ISSUE_NUMBER, exc_cls, "issue_number mismatch")
+    _require(
+        type(record.issue_number) is int and record.issue_number == _ISSUE_NUMBER,
+        exc_cls,
+        "issue_number mismatch",
+    )
     _require(
         isinstance(record.hold_lock, HoldLockStatus),
         exc_cls,
@@ -489,21 +532,17 @@ def evaluate_c02_27_zero_couple(
     max_abs_couple = canonicalize_finite_float(
         max(abs(s) for s in couples), name="max_abs_wrist_couple_nm"
     )
+    base_abs = canonicalize_finite_float(abs(base_val), name="baseline_target_abs")
     target_residual = canonicalize_finite_float(abs(cf_val - base_val), name="target_residual")
-    hits_same_target = feasible_checked and (target_residual <= tol_atol + tol_rtol * abs(base_val))
+    hits_same_target = feasible_checked and (target_residual <= tol_atol + tol_rtol * base_abs)
     unfalsifiable = observable_checked is None or not observable_checked.strip()
-    if unfalsifiable:
-        verdict, wrist_couple_necessary = "Unfalsifiable", False
-    else:
+    if not unfalsifiable:
         _require(
             max_abs_couple <= tol_couple,
             CounterfactualClassificationError,
             f"wrist couple {max_abs_couple} exceeds {tol_couple}",
         )
-        if hits_same_target:
-            verdict, wrist_couple_necessary = "Contradicted", False
-        else:
-            verdict, wrist_couple_necessary = "Partly supported", True
+    verdict, wrist_couple_necessary = _classify_c02_outcome(unfalsifiable, hits_same_target)
     return ZeroCoupleAuditResult(
         claim_id=claim_checked,
         verdict=verdict,
@@ -512,6 +551,11 @@ def evaluate_c02_27_zero_couple(
         target_residual=target_residual,
         max_abs_wrist_couple_nm=max_abs_couple,
         unfalsifiable_feel_only=unfalsifiable,
+        feasible=feasible_checked,
+        baseline_target_abs=base_abs,
+        target_atol=tol_atol,
+        target_rtol=tol_rtol,
+        couple_atol_nm=tol_couple,
     )
 
 
@@ -590,8 +634,8 @@ def _normalize_impulse_sources(
 
 
 def _vec3_norm(vec: Sequence[float]) -> float:
-    """Euclidean norm of a validated finite 3D vector."""
-    return math.sqrt(sum(component * component for component in vec))
+    """Overflow-safe Euclidean norm of a validated finite 3D vector."""
+    return math.hypot(*vec)
 
 
 def evaluate_cg03_angular_impulse(
@@ -612,12 +656,15 @@ def evaluate_cg03_angular_impulse(
     tol_atol, tol_rtol = _validate_cg03_tolerances(atol_nms, rtol)
     delta_vec = _as_vec3(delta_l_o_nms, name="delta_l_o_nms")
     impulses = _normalize_impulse_sources(external_impulses_nms)
-    total = [sum(v[i] for v in impulses.values()) for i in range(3)]
+    total = [math.fsum(v[i] for v in impulses.values()) for i in range(3)]
     impulse_residual = canonicalize_finite_float(
-        math.sqrt(sum((delta_vec[i] - total[i]) ** 2 for i in range(3))),
+        math.hypot(delta_vec[0] - total[0], delta_vec[1] - total[1], delta_vec[2] - total[2]),
         name="impulse_residual_nms",
     )
-    impulse_norm = max(_vec3_norm(delta_vec), _vec3_norm(total))
+    impulse_norm = canonicalize_finite_float(
+        max(_vec3_norm(delta_vec), _vec3_norm(total)),
+        name="impulse_norm_nms",
+    )
     return InertialImpulseAuditResult(
         claim_id=claim_id.strip(),
         reference_point_id=reference_point_id.strip(),
