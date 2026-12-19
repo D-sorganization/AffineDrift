@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -61,7 +62,7 @@ def _valid_fixture() -> dict[str, object]:
 
 def test_ac01_exact_block_decoupling_and_grip_invariance() -> None:
     fx = _valid_fixture()
-    rep = verify_loop_decoupling_observability_gate(**fx)
+    rep = verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
     assert rep.decoupled is True
     assert rep.n_v == 16
     assert rep.b_fb_max_abs == 0.0
@@ -74,24 +75,26 @@ def test_ac01_exact_block_decoupling_and_grip_invariance() -> None:
     assert np.isclose(rep.grip_conditioning.cond, 1.5 / 0.8, atol=1e-12)
     assert rep.grf_min_norm.flags.writeable is False
     # 100x internal grip squeeze leaves floating-base GRF reconstruction invariant
-    fx["lambda_grip"] = fx["lambda_grip"] * 100.0
-    rep2 = verify_loop_decoupling_observability_gate(**fx)
+    fx["lambda_grip"] = np.asarray(fx["lambda_grip"], dtype=np.float64) * 100.0
+    rep2 = verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
     assert np.allclose(rep2.grf_min_norm, rep.grf_min_norm, atol=1e-12, rtol=0.0)
 
 
 def test_ac02_rejects_base_actuation_grip_leak_and_residual() -> None:
     fx = _valid_fixture()
-    fx["B"][2, 0] = 1e-6
+    np.asarray(fx["B"])[2, 0] = 1e-6
     with pytest.raises(BlockDecouplingViolationError, match="B_fb"):
-        verify_loop_decoupling_observability_gate(**fx)
+        verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
+
     fx2 = _valid_fixture()
-    fx2["J_grip"][0, 1] = 1e-6
+    np.asarray(fx2["J_grip"])[0, 1] = 1e-6
     with pytest.raises(BlockDecouplingViolationError, match="J_grip,fb"):
-        verify_loop_decoupling_observability_gate(**fx2)
+        verify_loop_decoupling_observability_gate(**fx2)  # type: ignore[arg-type]
+
     fx3 = _valid_fixture()
-    fx3["lambda_grf"][0] += 1e-3
+    np.asarray(fx3["lambda_grf"])[0] += 1e-3
     with pytest.raises(BlockDecouplingViolationError, match="residual"):
-        verify_loop_decoupling_observability_gate(**fx3)
+        verify_loop_decoupling_observability_gate(**fx3)  # type: ignore[arg-type]
 
 
 def test_ac03_grf_rank_and_conditioning_guards() -> None:
@@ -105,9 +108,9 @@ def test_ac03_grf_rank_and_conditioning_guards() -> None:
 
 def test_ac04_bilateral_grip_matrix_conditioning_guard() -> None:
     fx = _valid_fixture()
-    fx["J_grip"][5, 15] = 1e-11  # cond > 1e10 > default 1e8
+    np.asarray(fx["J_grip"])[5, 15] = 1e-11  # cond > 1e10 > default 1e8
     with pytest.raises(MatrixConditioningError, match="J_grip_U"):
-        verify_loop_decoupling_observability_gate(**fx)
+        verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -125,7 +128,7 @@ def test_ac05_pre_coercion_hygiene_and_domain_bounds(bad_val: object) -> None:
         fx2 = _valid_fixture()
         fx2["h_fb"] = bad_h
         with pytest.raises(LoopDecouplingGateError):
-            verify_loop_decoupling_observability_gate(**fx2)
+            verify_loop_decoupling_observability_gate(**fx2)  # type: ignore[arg-type]
     for kwargs in (
         {"max_grf_cond": 0.5},
         {"max_grip_cond": 0.0},
@@ -135,11 +138,13 @@ def test_ac05_pre_coercion_hygiene_and_domain_bounds(bad_val: object) -> None:
         {"residual_tol": -1.0},
     ):
         with pytest.raises(LoopDecouplingGateError):
-            verify_loop_decoupling_observability_gate(**_valid_fixture(), **kwargs)
+            verify_loop_decoupling_observability_gate(
+                **_valid_fixture(), **kwargs  # type: ignore[arg-type]
+            )
     with pytest.raises(LoopDecouplingGateError):
         VelocityPartition(n_fb=3, n_lower=4, n_upper=6)
     with pytest.raises(LoopDecouplingGateError):
-        VelocityPartition(n_fb=True, n_lower=4, n_upper=6)  # type: ignore[arg-type]
+        VelocityPartition(n_fb=True, n_lower=4, n_upper=6)
 
 
 def test_ac06_ast_no_assert_no_print() -> None:
@@ -163,17 +168,38 @@ def test_ac07_oversized_int_preconditions_raise_gate_error() -> None:
         {"residual_tol": huge},
     ):
         with pytest.raises(LoopDecouplingGateError, match="must be finite"):
-            verify_loop_decoupling_observability_gate(**_valid_fixture(), **kwargs)
+            verify_loop_decoupling_observability_gate(
+                **_valid_fixture(), **kwargs  # type: ignore[arg-type]
+            )
     with pytest.raises(LoopDecouplingGateError, match="must be finite"):
         check_matrix_conditioning(np.eye(6), expected_rank=6, max_cond=huge)
     fx = _valid_fixture()
     fx["h_fb"] = np.array([huge, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=object)
     with pytest.raises(LoopDecouplingGateError, match="must be finite"):
-        verify_loop_decoupling_observability_gate(**fx)
+        verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
 
 
 def test_ac08_ragged_nested_sequence_raises_gate_error() -> None:
     fx = _valid_fixture()
     fx["M_fb"] = [[1.0, 2.0], [3.0]]
     with pytest.raises(LoopDecouplingGateError, match="rectangular"):
-        verify_loop_decoupling_observability_gate(**fx)
+        verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
+
+
+def test_ens01_report_is_frozen_and_rejects_forged_fields() -> None:
+    rep = verify_loop_decoupling_observability_gate(**_valid_fixture())  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        rep.grf_min_norm[0] = 1.0
+    with pytest.raises(LoopDecouplingGateError):
+        replace(rep, fb_residual_inf=float("nan"))
+    with pytest.raises(LoopDecouplingGateError):
+        replace(rep, grf_leak_inf=True)
+    with pytest.raises(LoopDecouplingGateError):
+        replace(rep, decoupled=1)  # type: ignore[arg-type]
+    with pytest.raises(LoopDecouplingGateError):
+        replace(rep, n_v=16.0)  # type: ignore[arg-type]
+    # Caller-supplied arrays are defensively re-frozen at construction.
+    forged = replace(rep, grf_min_norm=np.zeros(12, dtype=np.float64))
+    assert forged.grf_min_norm.flags.writeable is False
+    with pytest.raises(ValueError):
+        forged.grf_min_norm[0] = 1.0
