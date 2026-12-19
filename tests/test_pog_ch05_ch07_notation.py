@@ -91,6 +91,14 @@ def test_ch05_inertia_constants_use_lowercase(path: Path) -> None:
     assert r"(a+d+2b)\ddot q_1" in text
 
 
+@pytest.mark.parametrize("path", CH05)
+def test_ch05_free_effective_inertia_does_not_use_A(path: Path) -> None:
+    """Free effective inertia in Ch. 5 uses K_{11}^{-1}, not overloaded A."""
+    text = path.read_text(encoding="utf-8")
+    assert r"A=0.1505625" not in text
+    assert r"K_{11}^{-1}=0.1505625" in text
+
+
 def test_notation_baseline_no_longer_permits_ch06_ch07() -> None:
     """Fixing the chapters must tighten the gate, not leave stale permits."""
     entries = json.loads(BASELINE.read_text(encoding="utf-8"))
