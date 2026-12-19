@@ -186,17 +186,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         facts = ingest_bundle(args.bundle_dir, pin_path=args.pin_file)
     except BundleNotIngestedError as error:
-        print(f"NOT INGESTED: {error}", file=sys.stderr)
+        sys.stderr.write(f"NOT INGESTED: {error}\n")
         return 2
     except (MoradIngestError, BundleVerificationError, OSError) as error:
-        print(f"ERROR: {error}", file=sys.stderr)
+        sys.stderr.write(f"ERROR: {error}\n")
         return 1
     if args.as_json:
-        print(json.dumps(asdict(facts), indent=2))
+        sys.stdout.write(json.dumps(asdict(facts), indent=2) + "\n")
     else:
-        print(
+        sys.stdout.write(
             f"CF/CP bundle {facts.bundle_id} ingested: "
             f"{len(facts.declared_results)} results from {facts.source_repository} "
-            f"@{facts.source_commit} ({facts.artifacts_verified} artifacts)."
+            f"@{facts.source_commit} ({facts.artifacts_verified} artifacts).\n"
         )
     return 0
