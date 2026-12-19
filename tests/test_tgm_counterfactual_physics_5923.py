@@ -13,19 +13,21 @@ import pytest
 
 from src.tools.tgm_counterfactual_physics_5923 import (
     SCHEMA_VERSION,
-    CounterfactualClassificationError,
-    CounterfactualPhysicsError,
     HoldLockStatus,
-    HoldLockViolationError,
     InertialImpulseAuditResult,
-    InertialImpulseContractError,
-    PreCoercionNumericError,
     ZeroCoupleAuditResult,
     audit_counterfactual_physics_gate,
     audit_pr_hold_lock,
-    canonicalize_finite_float,
     evaluate_c02_27_zero_couple,
     evaluate_cg03_angular_impulse,
+)
+from src.tools.tgm_counterfactual_physics_5923_guards import (
+    CounterfactualClassificationError,
+    CounterfactualPhysicsError,
+    HoldLockViolationError,
+    InertialImpulseContractError,
+    PreCoercionNumericError,
+    canonicalize_finite_float,
 )
 
 SRC_PATH = (
@@ -185,8 +187,9 @@ def test_pre_coercion_numeric_guards_and_neg_zero(bad: object) -> None:
     assert canon == 0.0 and math.copysign(1.0, canon) > 0.0
 
 
-def test_source_ast_has_no_assert_or_print() -> None:
-    tree = ast.parse(SRC_PATH.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("src_path", [SRC_PATH, SRC_PATH.with_name(SRC_PATH.stem + "_guards.py")])
+def test_source_ast_has_no_assert_or_print(src_path: Path) -> None:
+    tree = ast.parse(src_path.read_text(encoding="utf-8"))
     assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))
     calls = [
         n.func.id
@@ -204,6 +207,10 @@ def _valid_cg03_result(*, uses_segment_peak_proxy: bool = False) -> InertialImpu
         {"grip": [0.0, 0.0, 2.5], "gravity": [0.0, 0.0, -0.5]},
         uses_segment_peak_proxy=uses_segment_peak_proxy,
     )
+
+
+def _cg03_kwargs(**overrides: Any) -> dict[str, Any]:
+    return {**dataclasses.asdict(_valid_cg03_result()), **overrides}
 
 
 def test_forged_zero_couple_records_are_rejected() -> None:
@@ -266,58 +273,15 @@ def test_forged_inertial_impulse_records_are_rejected() -> None:
             segment_peak_proxy_rejected=True,
             non_identifiable_proxy=False,
         )
-    with pytest.raises(InertialImpulseContractError):
-        InertialImpulseAuditResult(
-            claim_id="CG-03",
-            reference_point_id="",
-            impulse_sources=("grip", "gravity"),
-            impulse_residual_nms=0.0,
-            conservation_atol_nms=1e-12,
-            conservation_rtol=1e-9,
-            impulse_norm_nms=1.0,
-            conserved=True,
-            segment_peak_proxy_rejected=True,
-            non_identifiable_proxy=False,
-        )
-    with pytest.raises(InertialImpulseContractError):
-        InertialImpulseAuditResult(
-            claim_id="CG-03",
-            reference_point_id="inertial_origin_O",
-            impulse_sources=("only_grip",),
-            impulse_residual_nms=0.0,
-            conservation_atol_nms=1e-12,
-            conservation_rtol=1e-9,
-            impulse_norm_nms=1.0,
-            conserved=True,
-            segment_peak_proxy_rejected=True,
-            non_identifiable_proxy=True,
-        )
-    with pytest.raises(InertialImpulseContractError):
-        InertialImpulseAuditResult(
-            claim_id="CG-03",
-            reference_point_id="inertial_origin_O",
-            impulse_sources=("grip", "gravity"),
-            impulse_residual_nms=999.0,
-            conservation_atol_nms=1e-12,
-            conservation_rtol=1e-9,
-            impulse_norm_nms=1.0,
-            conserved=True,
-            segment_peak_proxy_rejected=True,
-            non_identifiable_proxy=True,
-        )
-    with pytest.raises(InertialImpulseContractError):
-        InertialImpulseAuditResult(
-            claim_id="CG-03",
-            reference_point_id="inertial_origin_O",
-            impulse_sources=("grip", "gravity"),
-            impulse_residual_nms=0.0,
-            conservation_atol_nms=1e-12,
-            conservation_rtol=1e-9,
-            impulse_norm_nms=1.0,
-            conserved=True,
-            segment_peak_proxy_rejected=True,
-            non_identifiable_proxy=False,
-        )
+    forged_cg03: list[dict[str, Any]] = [
+        {"reference_point_id": "", "non_identifiable_proxy": False},
+        {"impulse_sources": ("only_grip",)},
+        {"impulse_residual_nms": 999.0},
+        {"segment_peak_proxy_rejected": True, "non_identifiable_proxy": False},
+    ]
+    for overrides in forged_cg03:
+        with pytest.raises(InertialImpulseContractError):
+            InertialImpulseAuditResult(**_cg03_kwargs(**overrides))
     valid = _valid_cg03_result()
     assert valid.conserved is True
 
@@ -509,3 +473,144 @@ def test_cg03_impulse_sum_overflow_fails_closed() -> None:
             (0.0, 0.0, 0.0),
             {"grip": (1e308, 0.0, 0.0), "gravity": (1e308, 0.0, 0.0)},
         )
+
+
+# ---------------------------------------------------------------------------
+# Audit findings on head afe918a5 (P0-1, P0-2, P1-1, P1-2, P2).
+# ---------------------------------------------------------------------------
+
+
+def _feel_only_c02() -> ZeroCoupleAuditResult:
+    return evaluate_c02_27_zero_couple(45.0, 45.0, [0.0], observable_prediction="   ")
+
+
+def test_unfalsifiable_c02_27_fails_the_gate_closed() -> None:
+    feel_only = _feel_only_c02()
+    assert feel_only.verdict == "Unfalsifiable"
+    receipt = audit_counterfactual_physics_gate(VALID_HOLD, feel_only, _valid_cg03_result())
+    assert receipt.passed is False
+    with pytest.raises(CounterfactualPhysicsError):
+        dataclasses.replace(receipt, passed=True)
+
+
+@pytest.mark.parametrize("observable", [None, "", "   "])
+def test_c02_27_nonzero_couple_without_observable_is_rejected(observable: str | None) -> None:
+    with pytest.raises(CounterfactualClassificationError):
+        evaluate_c02_27_zero_couple(45.0, 45.0, [1e6], observable_prediction=observable)
+    with pytest.raises(CounterfactualClassificationError):
+        dataclasses.replace(
+            _feel_only_c02(), wrist_couple_series_nm=(1e6,), max_abs_wrist_couple_nm=1e6
+        )
+
+
+def test_forged_cg03_norm_cannot_inflate_tolerance() -> None:
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(
+            **_cg03_kwargs(impulse_residual_nms=100.0, impulse_norm_nms=1e12, conserved=True)
+        )
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(**_cg03_kwargs(impulse_norm_nms=1e12))
+
+
+def test_forged_c02_27_baseline_cannot_inflate_tolerance() -> None:
+    valid = evaluate_c02_27_zero_couple(
+        45.0, 45.0, [0.0], observable_prediction="impact_clubhead_speed_mps"
+    )
+    forged_cases: list[dict[str, Any]] = [
+        {"target_residual": 50.0, "baseline_target_abs": 1e12, "hits_same_target": True},
+        {"baseline_target_abs": 1e12},
+        {"target_residual": 50.0},
+        {"max_abs_wrist_couple_nm": 0.0, "wrist_couple_series_nm": (1e-3,)},
+        {"counterfactual_target": 95.0},
+    ]
+    for overrides in forged_cases:
+        with pytest.raises(CounterfactualClassificationError):
+            dataclasses.replace(valid, **overrides)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"target_atol": 1e6},
+        {"target_rtol": 1.0},
+        {"couple_atol_nm": 1e-3},
+        {"baseline_target": True},
+        {"baseline_target": float("nan")},
+        {"counterfactual_target": float("inf")},
+        {"wrist_couple_series_nm": ()},
+        {"wrist_couple_series_nm": [0.0]},
+        {"wrist_couple_series_nm": (float("nan"),)},
+    ],
+)
+def test_forged_c02_27_unbounded_or_invalid_fields_are_rejected(override: dict[str, Any]) -> None:
+    valid = evaluate_c02_27_zero_couple(
+        45.0, 45.0, [0.0], observable_prediction="impact_clubhead_speed_mps"
+    )
+    with pytest.raises(CounterfactualClassificationError):
+        dataclasses.replace(valid, **override)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"conservation_atol_nms": 1.0},
+        {"conservation_rtol": 1.0},
+        {"impulse_residual_nms": True},
+        {"impulse_norm_nms": float("nan")},
+        {"impulse_norm_nms": -1.0},
+        {"delta_l_o_nms": (0.0, 0.0)},
+        {"delta_l_o_nms": (0.0, 0.0, float("inf"))},
+        {"external_impulse_vectors_nms": ((0.0, 0.0, 2.5),)},
+    ],
+)
+def test_forged_cg03_unbounded_or_invalid_fields_are_rejected(override: dict[str, Any]) -> None:
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(**_cg03_kwargs(**override))
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"atol": 1e-2}, {"rtol": 1e-2}, {"couple_atol_nm": 1e-5}],
+)
+def test_c02_27_evaluator_caps_tolerances(override: dict[str, Any]) -> None:
+    with pytest.raises(PreCoercionNumericError):
+        evaluate_c02_27_zero_couple(**{**_C02_BASE, **override})
+
+
+@pytest.mark.parametrize("override", [{"atol_nms": 1e-5}, {"rtol": 10.0}])
+def test_cg03_evaluator_caps_tolerances(override: dict[str, Any]) -> None:
+    with pytest.raises(PreCoercionNumericError):
+        evaluate_cg03_angular_impulse(**{**_CG03_BASE, **override})
+
+
+def test_cg03_rejects_fictitious_impulse_sources() -> None:
+    with pytest.raises(InertialImpulseContractError):
+        evaluate_cg03_angular_impulse(
+            "inertial_origin_O",
+            True,
+            [0.0, 0.0, 2.0],
+            {
+                "grip": [0.0, 0.0, 0.0],
+                "gravity": [0.0, 0.0, 0.0],
+                "fictitious_centrifugal": [0.0, 0.0, 2.0],
+            },
+        )
+    with pytest.raises(InertialImpulseContractError):
+        InertialImpulseAuditResult(
+            **_cg03_kwargs(
+                impulse_sources=("fictitious_centrifugal", "gravity", "grip"),
+                external_impulse_vectors_nms=((0.0, 0.0, 0.0),) * 3,
+            )
+        )
+
+
+def test_cg03_accepts_aero_as_an_external_source() -> None:
+    result = evaluate_cg03_angular_impulse(
+        "inertial_origin_O",
+        True,
+        [0.0, 0.0, 2.0],
+        {"grip": [0.0, 0.0, 2.0], "gravity": [0.0, 0.0, -0.5], "aero": [0.0, 0.0, 0.5]},
+    )
+    assert result.conserved is True
+    assert result.impulse_sources == ("aero", "gravity", "grip")
+    assert InertialImpulseAuditResult(**dataclasses.asdict(result)) == result

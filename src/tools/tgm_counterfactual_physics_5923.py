@@ -3,38 +3,44 @@
 from __future__ import annotations
 
 import dataclasses
-import hashlib
-import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+
+from src.tools.tgm_counterfactual_physics_5923_guards import (
+    CounterfactualClassificationError,
+    CounterfactualPhysicsError,
+    HoldLockViolationError,
+    InertialImpulseContractError,
+    PreCoercionNumericError,
+    _as_vec3,
+    _canonical_sha256,
+    _require,
+    _require_bool_flag,
+    _require_bounded_tolerance,
+    _require_canonical_float,
+    _require_canonical_vec,
+    _require_nonneg_finite,
+    _require_stripped_id,
+    _sum_impulses,
+    _vec3_norm,
+    canonicalize_finite_float,
+)
 
 SCHEMA_VERSION = "affinedrift.tgm-counterfactual-physics-receipt/v1"
 REQUIRED_HOLD_LABELS: frozenset[str] = frozenset({"do-not-merge", "needs-owner"})
 REQUIRED_EXTERNAL_IMPULSE_SOURCES: frozenset[str] = frozenset({"grip", "gravity"})
+# Only real external angular impulses about the inertial point O may close the
+# CG-03 balance; fictitious (frame) terms such as centrifugal sources are refused.
+ALLOWED_EXTERNAL_IMPULSE_SOURCES: frozenset[str] = frozenset({"grip", "gravity", "aero"})
+# Tolerance caps: a forged or careless tolerance cannot widen a gate verdict.
+MAX_RELATIVE_TOLERANCE = 1e-3
+MAX_TARGET_ATOL = 1e-3
+MAX_COUPLE_ATOL_NM = 1e-6
+MAX_IMPULSE_ATOL_NMS = 1e-6
 _HELD_PR_NUMBER = 5922
 _ISSUE_NUMBER = 5923
 _C02_VERDICTS: frozenset[str] = frozenset({"Contradicted", "Partly supported", "Unfalsifiable"})
-
-
-class CounterfactualPhysicsError(ValueError):
-    """Base error for #5923 WP-2 counterfactual physics audit failures."""
-
-
-class PreCoercionNumericError(CounterfactualPhysicsError):
-    """Raised when a numeric input fails pre-coercion finiteness or type checks."""
-
-
-class HoldLockViolationError(CounterfactualPhysicsError):
-    """Raised when PR #5922 hold-lock invariants are violated."""
-
-
-class InertialImpulseContractError(CounterfactualPhysicsError):
-    """Raised when CG-03 inertial angular-impulse contract preconditions fail."""
-
-
-class CounterfactualClassificationError(CounterfactualPhysicsError):
-    """Raised when C02-27 zero-couple counterfactual preconditions or invariants fail."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,9 @@ class ZeroCoupleAuditResult:
 
     claim_id: str
     verdict: str
+    baseline_target: float
+    counterfactual_target: float
+    wrist_couple_series_nm: tuple[float, ...]
     hits_same_target: bool
     wrist_couple_necessary: bool
     target_residual: float
@@ -81,6 +90,8 @@ class InertialImpulseAuditResult:
     claim_id: str
     reference_point_id: str
     impulse_sources: tuple[str, ...]
+    delta_l_o_nms: tuple[float, float, float]
+    external_impulse_vectors_nms: tuple[tuple[float, float, float], ...]
     impulse_residual_nms: float
     conservation_atol_nms: float
     conservation_rtol: float
@@ -109,84 +120,6 @@ class TgmCounterfactualPhysicsReceiptV1:
     def __post_init__(self) -> None:
         """Fail fast when passed or receipt_sha256 do not match the record inputs."""
         _validate_receipt_record(self)
-
-
-def _require(condition: bool, exc_cls: type[CounterfactualPhysicsError], message: str) -> None:
-    """Raise ``exc_cls(message)`` when ``condition`` is falsy."""
-    if not condition:
-        raise exc_cls(message)
-
-
-def canonicalize_finite_float(value: object, *, name: str) -> float:
-    """Validate a scalar before float coercion and canonicalize -0.0 to +0.0."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise PreCoercionNumericError(
-            f"{name} must be a real int or float, got {type(value).__name__}"
-        )
-    try:
-        out = float(value)
-    except OverflowError as exc:
-        raise PreCoercionNumericError(f"{name} overflows IEEE-754 float64") from exc
-    _require(math.isfinite(out), PreCoercionNumericError, f"{name} must be finite, got {out!r}")
-    return 0.0 if out == 0.0 else out
-
-
-def _as_vec3(values: Sequence[float], *, name: str) -> tuple[float, float, float]:
-    """Validate and canonicalize a 3D numeric sequence into a finite float tuple."""
-    _require(
-        isinstance(values, Sequence) and not isinstance(values, (str, bytes, bytearray)),
-        InertialImpulseContractError,
-        f"{name} must be a 3D sequence",
-    )
-    _require(len(values) == 3, InertialImpulseContractError, f"{name} must have length 3")
-    return (
-        canonicalize_finite_float(values[0], name=f"{name}[0]"),
-        canonicalize_finite_float(values[1], name=f"{name}[1]"),
-        canonicalize_finite_float(values[2], name=f"{name}[2]"),
-    )
-
-
-def _canonical_sha256(payload: Mapping[str, object]) -> str:
-    """Return lowercase 64-hex SHA-256 of canonical JSON with NaN/Inf forbidden."""
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
-def _require_bool_flag(
-    value: object, *, name: str, exc_cls: type[CounterfactualPhysicsError]
-) -> None:
-    """Reject non-bool flag values such as 0/1 integers."""
-    _require(type(value) is bool, exc_cls, f"{name} must be a bool, got {type(value).__name__}")
-
-
-def _require_nonneg_finite(
-    value: object, *, name: str, exc_cls: type[CounterfactualPhysicsError]
-) -> None:
-    """Reject non-numeric, non-finite, or negative record fields."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise exc_cls(f"{name} must be a real number, got {type(value).__name__}")
-    try:
-        number = float(value)
-    except OverflowError as exc:
-        raise exc_cls(f"{name} overflows IEEE-754 float64") from exc
-    _require(
-        math.isfinite(number) and number >= 0.0 and math.copysign(1.0, number) > 0.0,
-        exc_cls,
-        f"{name} must be finite, non-negative, and not -0.0, got {value!r}",
-    )
-
-
-def _require_stripped_id(
-    value: object, *, name: str, exc_cls: type[CounterfactualPhysicsError]
-) -> None:
-    """Reject non-string, empty, or unstripped record identifiers."""
-    _require(
-        isinstance(value, str) and bool(value.strip()) and value.strip() == value,
-        exc_cls,
-        f"{name} must be a non-empty stripped string",
-    )
 
 
 def _validate_hold_lock_record(record: HoldLockStatus) -> None:
@@ -242,15 +175,38 @@ def _validate_zero_couple_fields(record: ZeroCoupleAuditResult) -> None:
         ("target_residual", record.target_residual),
         ("max_abs_wrist_couple_nm", record.max_abs_wrist_couple_nm),
         ("baseline_target_abs", record.baseline_target_abs),
-        ("target_atol", record.target_atol),
-        ("target_rtol", record.target_rtol),
-        ("couple_atol_nm", record.couple_atol_nm),
     ):
         _require_nonneg_finite(num_val, name=num_name, exc_cls=exc_cls)
+    for tol_name, tol_val, cap in (
+        ("target_atol", record.target_atol, MAX_TARGET_ATOL),
+        ("target_rtol", record.target_rtol, MAX_RELATIVE_TOLERANCE),
+        ("couple_atol_nm", record.couple_atol_nm, MAX_COUPLE_ATOL_NM),
+    ):
+        _require_bounded_tolerance(tol_val, name=tol_name, cap=cap, exc_cls=exc_cls)
+    _require_canonical_float(record.baseline_target, name="baseline_target", exc_cls=exc_cls)
+    _require_canonical_float(
+        record.counterfactual_target, name="counterfactual_target", exc_cls=exc_cls
+    )
+    _require_canonical_vec(
+        record.wrist_couple_series_nm, name="wrist_couple_series_nm", length=None, exc_cls=exc_cls
+    )
     _require(
         record.target_atol + record.target_rtol > 0.0,
         exc_cls,
         "target_atol + target_rtol must be > 0.0",
+    )
+
+
+def _c02_derived_numbers(
+    baseline_target: float, counterfactual_target: float, couples: Sequence[float]
+) -> tuple[float, float, float]:
+    """Return (target_residual, baseline_target_abs, max_abs_wrist_couple_nm)."""
+    return (
+        canonicalize_finite_float(
+            abs(counterfactual_target - baseline_target), name="target_residual"
+        ),
+        canonicalize_finite_float(abs(baseline_target), name="baseline_target_abs"),
+        canonicalize_finite_float(max(abs(c) for c in couples), name="max_abs_wrist_couple_nm"),
     )
 
 
@@ -277,12 +233,22 @@ def _validate_zero_couple_record(record: ZeroCoupleAuditResult) -> None:
     """Enforce C02-27 domain, couple-bound, and verdict-recompute invariants."""
     exc_cls = CounterfactualClassificationError
     _validate_zero_couple_fields(record)
-    if not record.unfalsifiable_feel_only:
-        _require(
-            record.max_abs_wrist_couple_nm <= record.couple_atol_nm,
-            exc_cls,
-            "max_abs_wrist_couple_nm exceeds couple_atol_nm",
-        )
+    _require(
+        (record.target_residual, record.baseline_target_abs, record.max_abs_wrist_couple_nm)
+        == _c02_derived_numbers(
+            record.baseline_target, record.counterfactual_target, record.wrist_couple_series_nm
+        ),
+        exc_cls,
+        "target_residual, baseline_target_abs and max_abs_wrist_couple_nm must match the "
+        "values recomputed from the raw targets and wrist-couple series",
+    )
+    # The zero-couple counterfactual is only a counterfactual when the couple is zero,
+    # whether or not the cue predicts an observable (Unfalsifiable included).
+    _require(
+        record.max_abs_wrist_couple_nm <= record.couple_atol_nm,
+        exc_cls,
+        "max_abs_wrist_couple_nm exceeds couple_atol_nm",
+    )
     expected_hits, expected_verdict, expected_necessary = _c02_recomputed_outcome(record)
     _require(
         record.hits_same_target is expected_hits,
@@ -321,19 +287,48 @@ def _validate_cg03_record(record: InertialImpulseAuditResult) -> None:
     )
     for source in record.impulse_sources:
         _require_stripped_id(source, name="impulse_sources entry", exc_cls=exc_cls)
+    _require_allowed_sources(record.impulse_sources)
     _require(
-        REQUIRED_EXTERNAL_IMPULSE_SOURCES <= set(record.impulse_sources),
+        record.impulse_sources == tuple(sorted(set(record.impulse_sources))),
         exc_cls,
-        "impulse_sources must include grip and gravity",
+        "impulse_sources must be sorted and unique",
     )
+    _require_canonical_vec(record.delta_l_o_nms, name="delta_l_o_nms", length=3, exc_cls=exc_cls)
+    _require(
+        isinstance(record.external_impulse_vectors_nms, tuple)
+        and len(record.external_impulse_vectors_nms) == len(record.impulse_sources),
+        exc_cls,
+        "external_impulse_vectors_nms must be a tuple aligned with impulse_sources",
+    )
+    for source, vec in zip(
+        record.impulse_sources, record.external_impulse_vectors_nms, strict=True
+    ):
+        _require_canonical_vec(
+            vec, name=f"external_impulse_vectors_nms[{source!r}]", length=3, exc_cls=exc_cls
+        )
     _require_nonneg_finite(
         record.impulse_residual_nms, name="impulse_residual_nms", exc_cls=exc_cls
     )
-    _require_nonneg_finite(
-        record.conservation_atol_nms, name="conservation_atol_nms", exc_cls=exc_cls
+    _require_bounded_tolerance(
+        record.conservation_atol_nms,
+        name="conservation_atol_nms",
+        cap=MAX_IMPULSE_ATOL_NMS,
+        exc_cls=exc_cls,
     )
-    _require_nonneg_finite(record.conservation_rtol, name="conservation_rtol", exc_cls=exc_cls)
+    _require_bounded_tolerance(
+        record.conservation_rtol,
+        name="conservation_rtol",
+        cap=MAX_RELATIVE_TOLERANCE,
+        exc_cls=exc_cls,
+    )
     _require_nonneg_finite(record.impulse_norm_nms, name="impulse_norm_nms", exc_cls=exc_cls)
+    _require(
+        (record.impulse_residual_nms, record.impulse_norm_nms)
+        == _cg03_residual_and_norm(record.delta_l_o_nms, record.external_impulse_vectors_nms),
+        exc_cls,
+        "impulse_residual_nms and impulse_norm_nms must match the values recomputed from "
+        "delta_l_o_nms and external_impulse_vectors_nms",
+    )
     _require(
         record.conservation_atol_nms + record.conservation_rtol > 0.0,
         exc_cls,
@@ -376,13 +371,22 @@ def _receipt_payload(
     }
 
 
-def _derived_passed(hold_lock: HoldLockStatus, cg_03: InertialImpulseAuditResult) -> bool:
+def _derived_passed(
+    hold_lock: HoldLockStatus,
+    c02_27: ZeroCoupleAuditResult,
+    cg_03: InertialImpulseAuditResult,
+) -> bool:
     """Recompute the gate verdict from the record inputs.
 
-    C02-27 is a classification, not a gate criterion, so its verdict is
-    intentionally excluded here (it is still validated and hashed).
+    The C02-27 verdict (Contradicted / Partly supported) is a classification, but the
+    gate fails closed when the cue is Unfalsifiable (no observable prediction) or when
+    the counterfactual is not a genuine zero-couple run.
     """
-    return hold_lock.locked and cg_03.conserved and not cg_03.non_identifiable_proxy
+    c02_ok = (
+        not c02_27.unfalsifiable_feel_only
+        and c02_27.max_abs_wrist_couple_nm <= c02_27.couple_atol_nm
+    )
+    return hold_lock.locked and c02_ok and cg_03.conserved and not cg_03.non_identifiable_proxy
 
 
 def _validate_receipt_record(record: TgmCounterfactualPhysicsReceiptV1) -> None:
@@ -410,7 +414,7 @@ def _validate_receipt_record(record: TgmCounterfactualPhysicsReceiptV1) -> None:
         "cg_03 must be an InertialImpulseAuditResult",
     )
     _require(type(record.passed) is bool, exc_cls, "passed must be a bool")
-    expected_passed = _derived_passed(record.hold_lock, record.cg_03)
+    expected_passed = _derived_passed(record.hold_lock, record.c02_27, record.cg_03)
     _require(
         record.passed is expected_passed,
         exc_cls,
@@ -477,6 +481,11 @@ def _validate_c02_tolerances(
         "invalid atol/rtol",
     )
     _require(tol_couple >= 0.0, PreCoercionNumericError, "couple_atol_nm must be >= 0.0")
+    _require(tol_atol <= MAX_TARGET_ATOL, PreCoercionNumericError, "atol exceeds cap")
+    _require(tol_rtol <= MAX_RELATIVE_TOLERANCE, PreCoercionNumericError, "rtol exceeds cap")
+    _require(
+        tol_couple <= MAX_COUPLE_ATOL_NM, PreCoercionNumericError, "couple_atol_nm exceeds cap"
+    )
     return tol_atol, tol_rtol, tol_couple
 
 
@@ -498,7 +507,7 @@ def _validate_c02_metadata(
     return feasible, claim_id.strip(), observable_prediction
 
 
-def _normalize_couple_series(wrist_couple_series_nm: Sequence[float]) -> list[float]:
+def _normalize_couple_series(wrist_couple_series_nm: Sequence[float]) -> tuple[float, ...]:
     """Validate the wrist-couple series is a non-empty finite numeric sequence."""
     _require(
         isinstance(wrist_couple_series_nm, Sequence)
@@ -507,10 +516,10 @@ def _normalize_couple_series(wrist_couple_series_nm: Sequence[float]) -> list[fl
         CounterfactualClassificationError,
         "wrist_couple_series_nm must be a non-empty sequence",
     )
-    return [
+    return tuple(
         canonicalize_finite_float(s, name=f"wrist_couple_series_nm[{i}]")
         for i, s in enumerate(wrist_couple_series_nm)
-    ]
+    )
 
 
 def evaluate_c02_27_zero_couple(
@@ -533,23 +542,21 @@ def evaluate_c02_27_zero_couple(
         observable_prediction, feasible, claim_id
     )
     couples = _normalize_couple_series(wrist_couple_series_nm)
-    max_abs_couple = canonicalize_finite_float(
-        max(abs(s) for s in couples), name="max_abs_wrist_couple_nm"
-    )
-    base_abs = canonicalize_finite_float(abs(base_val), name="baseline_target_abs")
-    target_residual = canonicalize_finite_float(abs(cf_val - base_val), name="target_residual")
+    target_residual, base_abs, max_abs_couple = _c02_derived_numbers(base_val, cf_val, couples)
     hits_same_target = feasible_checked and (target_residual <= tol_atol + tol_rtol * base_abs)
     unfalsifiable = observable_checked is None or not observable_checked.strip()
-    if not unfalsifiable:
-        _require(
-            max_abs_couple <= tol_couple,
-            CounterfactualClassificationError,
-            f"wrist couple {max_abs_couple} exceeds {tol_couple}",
-        )
+    _require(
+        max_abs_couple <= tol_couple,
+        CounterfactualClassificationError,
+        f"wrist couple {max_abs_couple} exceeds {tol_couple}",
+    )
     verdict, wrist_couple_necessary = _classify_c02_outcome(unfalsifiable, hits_same_target)
     return ZeroCoupleAuditResult(
         claim_id=claim_checked,
         verdict=verdict,
+        baseline_target=base_val,
+        counterfactual_target=cf_val,
+        wrist_couple_series_nm=couples,
         hits_same_target=hits_same_target,
         wrist_couple_necessary=wrist_couple_necessary,
         target_residual=target_residual,
@@ -603,7 +610,25 @@ def _validate_cg03_tolerances(atol_nms: float, rtol: float) -> tuple[float, floa
         PreCoercionNumericError,
         "atol_nms + rtol must be > 0.0",
     )
+    _require(tol_atol <= MAX_IMPULSE_ATOL_NMS, PreCoercionNumericError, "atol_nms exceeds cap")
+    _require(tol_rtol <= MAX_RELATIVE_TOLERANCE, PreCoercionNumericError, "rtol exceeds cap")
     return tol_atol, tol_rtol
+
+
+def _require_allowed_sources(sources: Iterable[str]) -> None:
+    """Require grip and gravity, and refuse any source outside grip/gravity/aero."""
+    source_set = set(sources)
+    _require(
+        REQUIRED_EXTERNAL_IMPULSE_SOURCES <= source_set,
+        InertialImpulseContractError,
+        "external impulse sources must include grip and gravity",
+    )
+    _require(
+        source_set <= ALLOWED_EXTERNAL_IMPULSE_SOURCES,
+        InertialImpulseContractError,
+        f"external impulse sources must be a subset of {sorted(ALLOWED_EXTERNAL_IMPULSE_SOURCES)}, "
+        f"got {sorted(source_set - ALLOWED_EXTERNAL_IMPULSE_SOURCES)}",
+    )
 
 
 def _normalize_impulse_sources(
@@ -629,25 +654,23 @@ def _normalize_impulse_sources(
             f"impulse source key {normalized!r} collides after normalization",
         )
         impulses[normalized] = _as_vec3(vec, name=f"external_impulses_nms[{key!r}]")
-    _require(
-        REQUIRED_EXTERNAL_IMPULSE_SOURCES <= set(impulses),
-        InertialImpulseContractError,
-        "external_impulses_nms must include grip and gravity",
-    )
+    _require_allowed_sources(impulses)
     return impulses
 
 
-def _sum_impulses(impulses: Mapping[str, tuple[float, float, float]]) -> list[float]:
-    """Per-axis exact sum of impulse sources; overflow fails closed."""
-    try:
-        return [math.fsum(v[i] for v in impulses.values()) for i in range(3)]
-    except OverflowError as exc:
-        raise PreCoercionNumericError("total external impulse overflows IEEE-754 float64") from exc
-
-
-def _vec3_norm(vec: Sequence[float]) -> float:
-    """Overflow-safe Euclidean norm of a validated finite 3D vector."""
-    return math.hypot(*vec)
+def _cg03_residual_and_norm(
+    delta_vec: Sequence[float], vectors: Sequence[Sequence[float]]
+) -> tuple[float, float]:
+    """Return (impulse_residual_nms, impulse_norm_nms) from the raw CG-03 vectors."""
+    total = _sum_impulses(vectors)
+    residual = canonicalize_finite_float(
+        math.hypot(delta_vec[0] - total[0], delta_vec[1] - total[1], delta_vec[2] - total[2]),
+        name="impulse_residual_nms",
+    )
+    norm = canonicalize_finite_float(
+        max(_vec3_norm(delta_vec), _vec3_norm(total)), name="impulse_norm_nms"
+    )
+    return residual, norm
 
 
 def evaluate_cg03_angular_impulse(
@@ -668,19 +691,15 @@ def evaluate_cg03_angular_impulse(
     tol_atol, tol_rtol = _validate_cg03_tolerances(atol_nms, rtol)
     delta_vec = _as_vec3(delta_l_o_nms, name="delta_l_o_nms")
     impulses = _normalize_impulse_sources(external_impulses_nms)
-    total = _sum_impulses(impulses)
-    impulse_residual = canonicalize_finite_float(
-        math.hypot(delta_vec[0] - total[0], delta_vec[1] - total[1], delta_vec[2] - total[2]),
-        name="impulse_residual_nms",
-    )
-    impulse_norm = canonicalize_finite_float(
-        max(_vec3_norm(delta_vec), _vec3_norm(total)),
-        name="impulse_norm_nms",
-    )
+    sources = tuple(sorted(impulses))
+    vectors = tuple(impulses[name] for name in sources)
+    impulse_residual, impulse_norm = _cg03_residual_and_norm(delta_vec, vectors)
     return InertialImpulseAuditResult(
         claim_id=claim_id.strip(),
         reference_point_id=reference_point_id.strip(),
-        impulse_sources=tuple(sorted(impulses.keys())),
+        impulse_sources=sources,
+        delta_l_o_nms=delta_vec,
+        external_impulse_vectors_nms=vectors,
         impulse_residual_nms=impulse_residual,
         conservation_atol_nms=tol_atol,
         conservation_rtol=tol_rtol,
@@ -708,7 +727,7 @@ def audit_counterfactual_physics_gate(
         CounterfactualPhysicsError,
         "cg_03 must be an InertialImpulseAuditResult",
     )
-    passed = _derived_passed(hold_lock, cg_03)
+    passed = _derived_passed(hold_lock, c02_27, cg_03)
     return TgmCounterfactualPhysicsReceiptV1(
         schema_version=SCHEMA_VERSION,
         issue_number=_ISSUE_NUMBER,
