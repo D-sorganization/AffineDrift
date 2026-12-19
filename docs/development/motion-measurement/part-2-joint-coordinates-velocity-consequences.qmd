@@ -31,7 +31,7 @@ Golf biomechanics separates five distinct angular velocity calculation methods [
 
 1. **Resultant magnitude (`R`)**: Euclidean norm $\|\omega\|$ of the 3D angular velocity vector.
 2. **Functional swing plane normal (`FSP`)**: Scalar projection of $\omega$ onto the normal to the functional swing plane.
-3. **Line angular velocity (`LINE`)**: Angular velocity of a segment's anatomical line (e.g., inter-ASIS or inter-acromion line).
+3. **Line angular velocity (`LINE`)**: Time derivative of the on-plane angle of each segment's primary anatomical line vector projected onto the FSP (after Han et al., 2019): the hip-joint-centre line for the pelvis, C7→SN for the thorax, and the shoulder-joint-centre line for the left shoulder girdle (§4.2.6.3, p. 104).
 4. **Orientation angle derivative (`OA`)**: Time derivative $\dot{\theta}_i$ of a primary Euler/Cardan orientation angle.
 5. **Axial rotation component (`AR`)**: Scalar projection of $\omega$ onto the segment's longitudinal axis.
 
@@ -86,7 +86,7 @@ Empirical findings demonstrate that both orientation-sequence and angular-veloci
   - *Strict proximal-to-distal sequence prevalence* ranged from **11.6% (`LINE`) to 48.8% (`AR`)** (i.e., 12%–49%, fewer than half of golfers under every method; Table 4.3, p. 120).
   - *Pelvis peak-timing spread* spanned **approximately 26 ms** across methods ($58.2\%$ to $68.3\%$ of downswing duration; Table 4.1, p. 115; §4.4.2, p. 123).
   - *Inseparable thorax and left shoulder girdle peaks*: mean peaks clustered within $58\%$–$75\%$ of the downswing and thorax vs. left shoulder girdle peak timings did not differ significantly under any method ($p \ge .712$; §4.3.2, p. 119).
-  - *`AR` axis-choice dependence*: the longitudinal axial-rotation component (`AR`) used in commercial systems yielded the highest apparent strict-sequence rate (`48.8%`), indicating that reported trunk sequences can depend on projection-axis choice rather than true mechanical separation (§4.4.3, p. 125). `FSP` agreed most closely with `R` in both magnitude and timing and is recommended as a practical standard, though not as a validated ground truth (Abstract, p. v).
+  - *`AR` axis-choice dependence*: the longitudinal axial-rotation component (`AR`) used in commercial systems yielded the highest apparent strict-sequence rate (`48.8%`), indicating that reported trunk sequences can depend on projection-axis choice rather than true mechanical separation (§4.4.3, p. 125). `FSP` agreed most closely with `R` in both magnitude and timing and is recommended for kinematic sequence analysis in golf (Abstract, p. v). AffineDrift's qualification: that recommendation does not make `FSP` a validated ground truth.
 
 ## Registry Mapping (UD#14421)
 
