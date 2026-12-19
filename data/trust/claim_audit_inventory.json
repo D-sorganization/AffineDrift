@@ -12019,7 +12019,7 @@
         ],
         "evidence_sha256": {
           "_includes/generated/research-releases-summary.qmd": "c41fcc248e92c21b787aab23d1f0133d4fdaba9206610ed8cc39caf73e9b5c85",
-          "_quarto.yml": "c085e20398a3f374d1e11462a9c58873b946c6d0c76ad418dca1c1f4eda4e754",
+          "_quarto.yml": "33b8bd8899c8a7cdea547ca347f3be6863f625194964f96a1cd3d34bfc289834",
           "articles/_generated/proximal-distal-falsification-atlas.qmd": "4f85b6c8380a427f772edef51778e44b6bec88602ade29ede68910f7d6324669",
           "articles/proximal-distal-falsification-atlas.qmd": "baa39a33a49a8cb2c847123883507b3304cd043f7e379e028aabb90073092703",
           "articles/proximal_distal_energy_transfer/data/claim_adjudication_summary.json": "42580a084fb00818602eb5a6a1c615734e5091e4cb84be4b3baa0e414d97a62b",
@@ -12039,7 +12039,7 @@
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
           "resources/resources-datasets.qmd": "68d4b3a19a05bb4205ecc632f1bcf204b22f73dac905be945ec504218e59a55a",
           "schemas/proximal-distal-falsification-atlas-v1.schema.json": "eea2f419f0c4fee8a008b7a8f1c3d4d0d541c8f64eb4c2f4285bab9c5e57107d",
-          "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
+          "scripts/claim_audit_ids.py": "898911ada17ec72ddbb87232762eb9f71cf87af948241384690c4738418f709a",
           "scripts/generate_proximal_distal_falsification_atlas.py": "b90549a8330dba445b39ec83398dfd5f13e2e5fc8937ef4f50f322fd8bd18ca3",
           "src/affine_control/falsification_atlas/__init__.py": "428228d516ea55ad134e97e7191c331e793691b39ee87fafe2550e268a8f34ce",
           "src/affine_control/falsification_atlas/errors.py": "8e4931cd6e5a2fdf186bcef1a4f45dbcd4a99f2be9dce372e628eb5fcde0b35a",
@@ -12997,7 +12997,7 @@
           "reports/shot-pattern-publication/technical-review.md"
         ],
         "evidence_sha256": {
-          "_quarto.yml": "c085e20398a3f374d1e11462a9c58873b946c6d0c76ad418dca1c1f4eda4e754",
+          "_quarto.yml": "33b8bd8899c8a7cdea547ca347f3be6863f625194964f96a1cd3d34bfc289834",
           "articles/shot-pattern-analysis.qmd": "7ee3772b39c2507af7240ce08bf177e7bfdea16a21a4d3f12e459f27fd0cc616",
           "articles/shot_pattern_analysis/asset_manifest.json": "5120628bdeb4f5bddefb9334e4afc38f48d1916e3a2f9cd7b6bb08646c3adb35",
           "articles/shot_pattern_analysis/data/exclusion_rates.md": "16c21cb8365740d16cdbde76c1746a103f9203400a85d8af68cf214003528d3d",
@@ -13019,46 +13019,6 @@
         "source_path": "articles/shot-pattern-analysis.qmd"
       },
       "route": "/articles/shot-pattern-analysis.html",
-      "status": "reviewed"
-    },
-    {
-      "audit_id": "ad-route-99e4c31f61ba",
-      "claim_ids": [],
-      "critique_ids": [],
-      "findings": [],
-      "review": {
-        "dimensions": [
-          "evidence",
-          "uncertainty",
-          "falsifiers",
-          "audience_framing"
-        ],
-        "evidence_paths": [
-          "articles/slack-management-linked-systems.qmd",
-          "data/slack_management/results.json",
-          "docs/development/technical-review/proposal-5135-slack-management-verification.md",
-          "scripts/build_slack_management_data.py",
-          "src/tools/slack_management_studies.py",
-          "src/tools/slack_transmission.py",
-          "tests/test_slack_management_article.py",
-          "tests/test_slack_transmission.py"
-        ],
-        "evidence_sha256": {
-          "articles/slack-management-linked-systems.qmd": "b33aaf51134fd52a29a026d9b3df685f4abb9dee083161f414388ba8ebfda747",
-          "data/slack_management/results.json": "db382074cd1339a4c4465192ba7ed4881d7a7b5ea8f4627fb34b7fcaeb3d51b6",
-          "docs/development/technical-review/proposal-5135-slack-management-verification.md": "70842868160e9b55590cb777f6a9ba9cbd137f5618f07b92870bb99d22eb028a",
-          "scripts/build_slack_management_data.py": "b0dbb22fc78a2c5bb009ceb1976ae3ac07661045edeac4706802de36fb82bf45",
-          "src/tools/slack_management_studies.py": "fa3ca10342d62043422b732ac2bbbae5c72100d915943611904258f35daef340",
-          "src/tools/slack_transmission.py": "4a6bc5ff0e60e9c4fd218a899ed726e826beaa20f0096c9589dd0fa76c62ab85",
-          "tests/test_slack_management_article.py": "9364854130ab65cb7cbdc7eba1e42ce2590c294923a95245dfd164c73cab6ffb",
-          "tests/test_slack_transmission.py": "84685352366a0d81cd597520bfb77ba34f3ead4a1bb105131b56dedcd370700e"
-        },
-        "review_commit": "15602debc9b4fb2d291e757dc140725e229772b0",
-        "reviewed_on": "2026-11-02",
-        "reviewer": "cursor-5309-slack-management-20261102; Argon proposal-5135 verification; PR #5140 scope corrections",
-        "source_path": "articles/slack-management-linked-systems.qmd"
-      },
-      "route": "/articles/slack-management-linked-systems.html",
       "status": "reviewed"
     },
     {
@@ -23155,7 +23115,7 @@
           "scripts/generate_dataset_explorer_manifest.py": "0ddbba485a1c17c13520a9c756e00c3c08c8f2909c460f0322003f2fbe9253cc",
           "tests/dataset-explorer-ui.test.js": "40ec299e4900d13cb0403860ebcfcfb2e2a8dafc2d27ba346dc3a4213c7dfdec",
           "tests/dataset-explorer.test.js": "7c42b8ce1fb8aa66ecb465128c92e28393e6415c1cd9a66ee08ef6c5082a879c",
-          "tests/test_claim_audit_inventory.py": "df0a29339416a0d3ef15f527a1494644b09bb6fbaebb6d83d6e0f04cdb8f8db0",
+          "tests/test_claim_audit_inventory.py": "c423ea160be0bb0fa5e4af177870cb610b5dd461e286faeefa3b191ee21c2358",
           "tests/test_generate_dataset_explorer_manifest.py": "407f7a79cac75d55e24f01c90a47b7ceeeb4ef7125e0d8af5f7912d9398f9bb0"
         },
         "review_commit": "3471f7d30245b688a62429726a3b2916442000d2",
@@ -23759,8 +23719,8 @@
           "tests/test_companion_freshness.py"
         ],
         "evidence_sha256": {
-          "data/companion/pins.json": "99030a179596afafe184a4a8608d67a8b8f4966036d6e6bfbcb296c71d120588",
-          "models/programming/freshness.qmd": "9b9e26a4f09ea48ec60fb6bd4212cc4582ad82e16fc1d6942c75484596d45477",
+          "data/companion/pins.json": "c53d934628f0fae71e4038a7a1b01b1d67d4d4a12865e3086f383fb08f85358d",
+          "models/programming/freshness.qmd": "fba45f4654b9f1da5e3fa65ab0d10debd80b63f20f4e4ab8198347f9d6c3e99b",
           "scripts/check_companion_pins.py": "d4593608c48091aedd7c032116f98ba1e3575d779c9ced8929434af2c6686a77",
           "scripts/generate_companion_freshness.py": "ecf49059cf02101c9e171599802c4ebc4a4594033c4a39337173a95265ece811",
           "tests/test_companion_freshness.py": "fc510bf2f68355b77bebc598a5968b79f2a7954285ef878c4efbaf1531ace853"
@@ -23953,7 +23913,7 @@
         ],
         "evidence_sha256": {
           "_includes/generated/research-readiness-library.qmd": "b58c86b19ed4b1ae4082b4fd5c3e31fe0483a7a3dbf7d8e41e70e751dd36ed90",
-          "_quarto.yml": "c085e20398a3f374d1e11462a9c58873b946c6d0c76ad418dca1c1f4eda4e754",
+          "_quarto.yml": "33b8bd8899c8a7cdea547ca347f3be6863f625194964f96a1cd3d34bfc289834",
           "data/research_protocols/data_dictionary.json": "a39b4ee56f9ecee321f2d2fe1612b351c201e1c813aaf258f99d6e087d4a1720",
           "data/research_protocols/library.json": "860f7d75b399149922552e06cb03e26527a68eaf40a4baec7fe9754e1bb1f421",
           "data/research_protocols/manufactured_dry_runs.json": "4f23dc9ac93900b364846adeefce69adb35543da0b911943ba9a13fe1edc5f5b",
@@ -23967,7 +23927,7 @@
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
           "resources/resources-datasets.qmd": "68d4b3a19a05bb4205ecc632f1bcf204b22f73dac905be945ec504218e59a55a",
           "schemas/research-protocol-readiness-v1.schema.json": "5ebf0ba682340604e1244a0ed513570f6ee6245c42d9970fb714860552393736",
-          "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
+          "scripts/claim_audit_ids.py": "898911ada17ec72ddbb87232762eb9f71cf87af948241384690c4738418f709a",
           "scripts/generate_research_readiness_library.py": "9780bbada53a8b4a900b17f03fb9769009c69f3f39eb1d2d788ac1c57fd96247",
           "src/affine_control/research_readiness/__init__.py": "0f0e968ff82d2d4b036173e07a3358bf415ff9dfe3cd83e9b23a5cf38e2d87a6",
           "src/affine_control/research_readiness/authority.py": "b35b1482afc3e1d94486075d1f7e8e59fa3169625b7b5b3e9bb55e2c18c80892",
@@ -24072,7 +24032,7 @@
             "pages/accessibility.qmd"
           ],
           "evidence_sha256": {
-            "pages/accessibility.qmd": "69395f925631d0dd4918be74f7651a7bb572060ee5f49ec5a6c3904f7183715f"
+            "pages/accessibility.qmd": "b786802e274f98168222fbf201d0de649f0c6ea027af4fef27a7dfc0b576752e"
           },
           "finding_id": "ad-finding-accessibility-closed-tracker",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4691",
@@ -24092,7 +24052,7 @@
           "pages/accessibility.qmd"
         ],
         "evidence_sha256": {
-          "pages/accessibility.qmd": "69395f925631d0dd4918be74f7651a7bb572060ee5f49ec5a6c3904f7183715f"
+          "pages/accessibility.qmd": "b786802e274f98168222fbf201d0de649f0c6ea027af4fef27a7dfc0b576752e"
         },
         "review_commit": "88e0de6443d7bedcc243757314e83c08616ce946",
         "reviewed_on": "2026-09-30",
@@ -24284,7 +24244,7 @@
             "pages/content-inventory.qmd"
           ],
           "evidence_sha256": {
-            "pages/content-inventory.qmd": "0213a3b1e9e2997f2bc9bad539326ca5eaee86937253efba0d04526b22759c08"
+            "pages/content-inventory.qmd": "578965a6479ccc62b0bd0c4ab66fe3a5faa0468d50a21d413d12582b7919dbc2"
           },
           "finding_id": "ad-finding-content-inventory-coverage",
           "issue_url": "https://github.com/D-sorganization/AffineDrift/issues/4693",
@@ -24306,8 +24266,8 @@
           "scripts/generate_content_inventory.py"
         ],
         "evidence_sha256": {
-          "data/content/inventory.json": "9904a2313ca4835d4ef2c50a2da9cd26b50f42bcf35f53213ac7ecf973712c25",
-          "pages/content-inventory.qmd": "0213a3b1e9e2997f2bc9bad539326ca5eaee86937253efba0d04526b22759c08",
+          "data/content/inventory.json": "f832c94c7071976506a75651ea4766a99f282f9b8c98c8d76a00f9bd35b34490",
+          "pages/content-inventory.qmd": "578965a6479ccc62b0bd0c4ab66fe3a5faa0468d50a21d413d12582b7919dbc2",
           "scripts/generate_content_inventory.py": "c6613c0858de431f26b5309137140cf8055c42ed644d107dae3cb5f8a9a055d2"
         },
         "review_commit": "87442c857ef8dcca79000202cf95e310dc4515d2",
@@ -25402,7 +25362,7 @@
           "tests/test_upstreamdrift_capture_pipeline_reference.py"
         ],
         "evidence_sha256": {
-          "data/companion/pins.json": "99030a179596afafe184a4a8608d67a8b8f4966036d6e6bfbcb296c71d120588",
+          "data/companion/pins.json": "c53d934628f0fae71e4038a7a1b01b1d67d4d4a12865e3086f383fb08f85358d",
           "pages/upstreamdrift-capture-to-model-pipeline.qmd": "a1779aeec5bbc739e21effed0ed569d8c9b8ce3ac85e4d101a87d2cb02750036",
           "tests/test_upstreamdrift_capture_pipeline_reference.py": "bbe1681bd015e32cadc46633f7912d0298f4dd3cb9c50fb1469fd5e2419b00a3"
         },
@@ -26252,7 +26212,7 @@
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
           "resources/resources-datasets.qmd": "68d4b3a19a05bb4205ecc632f1bcf204b22f73dac905be945ec504218e59a55a",
-          "scripts/claim_audit_ids.py": "9553a31a9c81fe6d911a13f3f0a06ec81d2260fbd33ad3b5f88d6b5818f6730d",
+          "scripts/claim_audit_ids.py": "898911ada17ec72ddbb87232762eb9f71cf87af948241384690c4738418f709a",
           "tests/test_claim_audit_followup_scope.py": "54b0866977437e52754422949716ea95ff6d671843723058c99fc57996613fa1"
         },
         "review_commit": "1a504d98de3805a2d3540896774c580f2a88ff10",
