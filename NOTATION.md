@@ -518,7 +518,7 @@ Second-order equations of motion in this block use $M(q)\ddot q + h(q,\dot q;\,p
 
 ### Motor Control Delay and Activation (Ch. 24–27)
 
-| Symbol         | Meaning                                                                                             |
+| Symbol         | Meaning                                                                                             | Rule                                                                                                                                                          |
 | -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **$d$**        | Sensorimotor delay (seconds) in delayed feedback models                                             |
 | **$T_a$**      | First-order muscle or activation time constant (scalar or diagonal matrix; not joint torque $\tau$) |
