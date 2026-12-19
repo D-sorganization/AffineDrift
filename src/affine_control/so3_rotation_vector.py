@@ -24,7 +24,7 @@ from src.affine_control.so3_representations import (
 type Array = NDArray[np.float64]
 
 SMALL_ANGLE = 1e-8  # below this, theta/sin(theta) is evaluated by its Taylor series
-PI_NEAR = 1e-6  # within this of pi, the axis comes from the symmetric part (R+I)/2
+PI_SIGN_TOL = 1e-13  # below this sin(theta), the skew part cannot fix the axis sign
 TWO_PI = 2.0 * math.pi
 _REJECTED_KINDS = frozenset({"b", "c", "O", "U", "S"})
 
@@ -70,33 +70,48 @@ def rotvec_to_rotmat(vec: object) -> Array:
     return quat_to_rotmat(quat)
 
 
+def _canonical_sign(axis: Array) -> Array:
+    """At ``theta == pi`` make the first nonzero component positive (slice-1 tie-break)."""
+    nonzero = np.flatnonzero(np.abs(axis) > 1e-9)
+    _require(nonzero.size > 0, "degenerate axis extraction at pi")
+    return -axis if axis[int(nonzero[0])] < 0.0 else axis
+
+
 def rotmat_to_rotvec(matrix: object) -> Array:
     """Map SO(3) to its canonical rotation vector with norm in ``[0, pi]``.
 
-    Near ``pi`` the skew part vanishes, so the axis is read from the symmetric part
-    ``(R + I) / 2 = axis axis^T`` and sign-canonicalised by making the
-    largest-magnitude component positive (the ``q ~ -q`` tie-break at the hemisphere
-    boundary).
+    ``theta = atan2(|vee(R - R^T)| / 2, (tr R - 1) / 2)`` is well conditioned over the
+    whole range (``acos`` loses half the digits near ``pi``). For ``theta > pi/2`` the
+    axis magnitude is read from the symmetric part ``u u^T = ((R + R^T)/2 - c I)/(1 - c)``
+    and its sign from the skew part whenever ``sin(theta)`` is resolvable; only at
+    ``theta == pi`` (to ``PI_SIGN_TOL``) is the first nonzero component made positive,
+    the ``q ~ -q`` tie-break shared with ``so3_representations.rotmat_to_quat``.
+
+    Postcondition: ``0 <= |result| <= pi`` and ``rotvec_to_rotmat(result) == R``.
     """
     rotation = validate_so3(matrix)
-    cos_theta = float(np.clip((np.trace(rotation) - 1.0) / 2.0, -1.0, 1.0))
-    theta = math.acos(cos_theta)
+    vee = _vee(rotation - rotation.T)  # = 2 sin(theta) axis
+    sin_theta = 0.5 * float(np.linalg.norm(vee))
+    cos_theta = 0.5 * (float(np.trace(rotation)) - 1.0)
+    theta = math.atan2(sin_theta, cos_theta)
     if theta < SMALL_ANGLE:
         scale = 1.0 + theta * theta / 6.0  # theta/sin(theta) Taylor, O(theta^4) error
-        vector = 0.5 * scale * _vee(rotation - rotation.T)
-    elif math.pi - theta < PI_NEAR:
-        symmetric = 0.5 * (rotation + np.eye(3))
-        column = int(np.argmax(np.linalg.norm(symmetric, axis=0)))
-        axis = symmetric[:, column]
-        norm = float(np.linalg.norm(axis))
-        _require(norm > 0.0, "degenerate axis extraction at pi")
-        axis = axis / norm
-        pivot = int(np.argmax(np.abs(axis)))
-        if axis[pivot] < 0.0:
-            axis = -axis
-        vector = theta * axis
+        vector = 0.5 * scale * vee
+    elif cos_theta >= 0.0:
+        vector = (theta / sin_theta) * (0.5 * vee)
     else:
-        vector = (theta / (2.0 * math.sin(theta))) * _vee(rotation - rotation.T)
+        outer = (0.5 * (rotation + rotation.T) - cos_theta * np.eye(3)) / (1.0 - cos_theta)
+        column = int(np.argmax(np.diag(outer)))
+        axis = outer[:, column]
+        norm = float(np.linalg.norm(axis))
+        _require(norm > 0.0, "degenerate axis extraction near pi")
+        axis = axis / norm
+        alignment = float(np.dot(axis, vee))
+        if sin_theta > PI_SIGN_TOL and alignment != 0.0:
+            axis = axis if alignment > 0.0 else -axis
+        else:
+            axis = _canonical_sign(axis)
+        vector = theta * axis
     _require(float(np.linalg.norm(vector)) <= math.pi * (1.0 + 1e-12), "rotvec norm exceeds pi")
     return np.array(vector, dtype=np.float64)
 
@@ -109,7 +124,11 @@ def wrap_angle(angle: object) -> float:
     if value.shape != ():
         raise ValueError(f"angle must be scalar, got shape {value.shape}")
     scalar = float(value)
-    return math.pi - ((math.pi - scalar) % TWO_PI)
+    wrapped = math.pi - ((math.pi - scalar) % TWO_PI)
+    if wrapped <= -math.pi:  # float ``%`` can round up to exactly 2*pi
+        wrapped = math.pi
+    _require(-math.pi < wrapped <= math.pi, "wrapped angle outside (-pi, pi]")
+    return wrapped
 
 
 def unwrap_angles(sequence: object, discontinuity: float = math.pi) -> Array:
@@ -127,11 +146,12 @@ def unwrap_angles(sequence: object, discontinuity: float = math.pi) -> Array:
     if angles.ndim != 1 or angles.size == 0:
         raise ValueError(f"angle sequence must be a non-empty 1-D array, got shape {angles.shape}")
     steps = np.diff(angles)
-    corrected = (steps + discontinuity) % (2.0 * discontinuity) - discontinuity
-    out = np.empty_like(angles)
-    out[0] = angles[0]
-    np.cumsum(corrected, out=out[1:])
-    out[1:] += angles[0]
+    reduced = (steps + math.pi) % TWO_PI - math.pi  # whole turns of 2*pi, never 2*disc
+    reduced[(reduced == -math.pi) & (steps > 0.0)] = math.pi  # +pi step stays +pi
+    correction = reduced - steps
+    correction[np.abs(steps) < discontinuity] = 0.0
+    out = angles.copy()
+    out[1:] += np.cumsum(correction)  # add to the samples: untouched ones stay bit-exact
     return out
 
 

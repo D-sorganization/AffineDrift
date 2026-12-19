@@ -99,7 +99,10 @@ def test_wrap_unwrap_known_answers() -> None:
         [3.0, 3.1, 3.1 + (2 * math.pi - 6.2), 3.1 + (2 * math.pi - 6.2) + 0.1, 2 * math.pi]
     )
     np.testing.assert_allclose(out, expected, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(np.unwrap(out), out, rtol=REL, atol=REL)  # idempotent-ish
+    # congruent to the input mod 2*pi at every sample, and no remaining step exceeds pi
+    turns = (out - seq) / (2 * math.pi)
+    np.testing.assert_allclose(turns, np.round(turns), rtol=0.0, atol=1e-12)
+    assert bool(np.all(np.abs(np.diff(out)) <= math.pi))
 
 
 def test_quat_continuity_flips_and_forged_record_recomputation() -> None:
@@ -113,11 +116,17 @@ def test_quat_continuity_flips_and_forged_record_recomputation() -> None:
     assert bool(np.all(dots >= 0.0))  # recomputed verdict: hemisphere-continuous
     # input not mutated
     np.testing.assert_array_equal(forged[1], -qs[1])
-    # forged record: tamper one row to a different rotation -> continuity still holds
-    # by sign choice, but verifier recomputing dots must see the tamper via rotmat change.
+    # the function under test flips exactly the forged rows back and nothing else
+    np.testing.assert_array_equal(out, np.array(qs, dtype=np.float64))
+    for row_in, row_out in zip(forged, out, strict=True):
+        np.testing.assert_allclose(
+            quat_to_rotmat(row_out), quat_to_rotmat(row_in), rtol=REL, atol=REL
+        )
+    # forged record: a tampered row that is not a unit quaternion is rejected fail-closed
     tampered = out.copy()
-    tampered[2] = np.array([0.0, 1.0, 0.0, 0.0])
-    assert float(np.linalg.norm(quat_to_rotmat(tampered[2]) - quat_to_rotmat(out[2]))) > 0.1
+    tampered[2] = 2.0 * tampered[2]
+    with pytest.raises(ValueError):
+        ensure_quat_continuity(tampered)
     # single record passes through unchanged (sign canonicalisation not applied)
     np.testing.assert_array_equal(ensure_quat_continuity(np.array([-qs[1]])), np.array([-qs[1]]))
 
@@ -129,3 +138,76 @@ def test_unwrap_discontinuity_validation() -> None:
         unwrap_angles(np.array([0.0, 1.0]), discontinuity=float("nan"))
     with pytest.raises(ValueError):
         unwrap_angles(np.array([0.0, 1.0]), discontinuity=4.0)  # > pi
+
+
+_NEAR_PI_AXES = [
+    np.array([0.0, 0.0, 1.0]),
+    np.array([1.0, 0.0, 0.0]),
+    np.array([1.0, 2.0, 3.0]),
+    np.array([0.3, -0.8, 0.52]),
+]
+
+
+def test_rotvec_near_pi_log_sweep_roundtrip() -> None:
+    """REQ-5408-03 just below pi: no spurious raise and a 1e-12 round trip, both signs."""
+    for eps in np.logspace(-9.0, -2.0, 57):
+        theta = math.pi - float(eps)
+        for axis in _NEAR_PI_AXES:
+            u = axis / float(np.linalg.norm(axis))
+            for sign in (1.0, -1.0):
+                R = rotvec_to_rotmat(sign * theta * u)
+                back = rotmat_to_rotvec(R)
+                assert float(np.linalg.norm(back)) <= math.pi
+                err = float(np.linalg.norm(rotvec_to_rotmat(back) - R))
+                assert err <= 1e-12, (eps, axis, sign, err)
+
+
+def test_rotvec_near_pi_keeps_resolvable_axis_sign() -> None:
+    """Below pi the skew part still fixes the sign: -(pi - 5e-7) z must not flip to +z."""
+    vec = np.array([0.0, 0.0, -(math.pi - 5e-7)])
+    back = rotmat_to_rotvec(rotvec_to_rotmat(vec))
+    np.testing.assert_allclose(back, vec, rtol=0.0, atol=1e-12)
+
+
+def test_rotvec_exact_pi_canonical_sign_with_tied_components() -> None:
+    """At theta == pi the first nonzero axis component is canonically positive."""
+    u = np.array([1.0, -1.0, 0.0]) / math.sqrt(2.0)
+    for sign in (1.0, -1.0):
+        back = rotmat_to_rotvec(rotvec_to_rotmat(sign * math.pi * u))
+        np.testing.assert_allclose(back, math.pi * u, rtol=0.0, atol=1e-12)
+
+
+def test_wrap_angle_never_returns_minus_pi() -> None:
+    """REQ-5408-04 (-pi, pi]: float rounding of the modulo must not escape to -pi."""
+    for angle in (
+        float(np.nextafter(math.pi, 4.0)),
+        -math.pi,
+        3.0 * math.pi,
+        -3.0 * math.pi,
+        float(np.nextafter(-math.pi, -4.0)),
+    ):
+        wrapped = wrap_angle(angle)
+        assert -math.pi < wrapped <= math.pi, (angle, wrapped)
+    assert wrap_angle(float(np.nextafter(math.pi, 4.0))) == pytest.approx(math.pi, abs=1e-12)
+
+
+def test_unwrap_discontinuity_below_pi_matches_numpy() -> None:
+    """REQ-5408-04: for discontinuity < pi, shifts are still whole turns of 2*pi."""
+    cases = [
+        (np.array([0.0, 1.5]), 1.0),
+        (np.array([0.0, 2.5, -2.5, 0.4, 6.0]), 1.0),
+        (np.array([3.0, 3.1, -3.1, -3.0, 0.0]), 2.0),
+        (np.array([0.0, 0.9, 1.8, -2.0]), 0.5),
+    ]
+    for seq, disc in cases:
+        out = unwrap_angles(seq, discontinuity=disc)
+        np.testing.assert_allclose(out, np.unwrap(seq, discont=disc), rtol=0.0, atol=1e-12)
+        turns = (out - seq) / (2 * math.pi)
+        np.testing.assert_allclose(turns, np.round(turns), rtol=0.0, atol=1e-12)
+
+
+def test_unwrap_preserves_samples_that_need_no_correction() -> None:
+    """Samples with no wrap come back bit-identical (no cumulative-sum drift)."""
+    seq = np.array([0.1, 0.2, 0.3, 0.4, 0.5])
+    np.testing.assert_array_equal(unwrap_angles(seq), seq)
+    np.testing.assert_array_equal(unwrap_angles(seq), np.unwrap(seq))
