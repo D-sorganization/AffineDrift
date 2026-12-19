@@ -23,8 +23,28 @@ from src.tools.pog_part1_notation_checker import (
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECKER_SRC = REPO_ROOT / "src" / "tools" / "pog_part1_notation_checker.py"
 RESERVED_22 = (
-    "x", "f", "G", "u", "M", "q", "qdot", "h", "z", "p", "tau",
-    "C", "g", "B", "ad", "Ba", "W", "Uset", "eps", "J", "v", "lam",
+    "x",
+    "f",
+    "G",
+    "u",
+    "M",
+    "q",
+    "qdot",
+    "h",
+    "z",
+    "p",
+    "tau",
+    "C",
+    "g",
+    "B",
+    "ad",
+    "Ba",
+    "W",
+    "Uset",
+    "eps",
+    "J",
+    "v",
+    "lam",
 )
 
 
@@ -116,8 +136,17 @@ def test_clean_part1_chapters_pass_and_exclude_ch05_and_part4(tmp_path: Path) ->
 @pytest.mark.parametrize(
     "bad_val",
     [
-        True, False, float("nan"), float("inf"), float("-inf"),
-        -9.81, 0.0, 25.0, "9.80665", None, 9.81 + 0j,
+        True,
+        False,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -9.81,
+        0.0,
+        25.0,
+        "9.80665",
+        None,
+        9.81 + 0j,
     ],
 )
 def test_validate_g0_scalar_rejects_invalid_numeric_inputs(bad_val: object) -> None:

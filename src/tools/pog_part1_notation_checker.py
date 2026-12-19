@@ -15,16 +15,39 @@ CANONICAL_G0_MPS2: Final[float] = 9.80665
 PART1_CHAPTER_IDS: Final[tuple[str, ...]] = ("ch03", "ch04", "ch07", "ch08", "ch09", "ch09b")
 SCHEMA_VERSION: Final[str] = "affinedrift/notation-symbol-registry/v1"
 RESERVED_22: Final[tuple[str, ...]] = (
-    "x", "f", "G", "u", "M", "q", "qdot", "h", "z", "p", "tau",
-    "C", "g", "B", "ad", "Ba", "W", "Uset", "eps", "J", "v", "lam",
+    "x",
+    "f",
+    "G",
+    "u",
+    "M",
+    "q",
+    "qdot",
+    "h",
+    "z",
+    "p",
+    "tau",
+    "C",
+    "g",
+    "B",
+    "ad",
+    "Ba",
+    "W",
+    "Uset",
+    "eps",
+    "J",
+    "v",
+    "lam",
 )
 _FORBIDDEN_EXACT: Final[frozenset[str]] = frozenset(
     {"NOTATION.md", "data/agent/symbol_registry.json", "_quarto.yml"}
 )
 _FORBIDDEN_PREFIXES: Final[tuple[str, ...]] = (
-    "research/alpha-war", "draft/alpha-war",
-    "articles/cf-cp-release-mechanics/", "articles/tangent-hyperplanes-series/",
-    "pages/upstreamdrift-engine-protocol.qmd", "src/affine_control/closed_chain_hand_load",
+    "research/alpha-war",
+    "draft/alpha-war",
+    "articles/cf-cp-release-mechanics/",
+    "articles/tangent-hyperplanes-series/",
+    "pages/upstreamdrift-engine-protocol.qmd",
+    "src/affine_control/closed_chain_hand_load",
 )
 _FORBIDDEN_SUBS: Final[tuple[str, ...]] = (
     "_ch06bbb_forward_modal_shaft.qmd",
@@ -249,7 +272,9 @@ def check_part1_chapters(repo_root: Path) -> Part1NotationReport:
     violated: set[str] = set()
     for cid in PART1_CHAPTER_IDS:
         matches = sorted(qdir.glob(f"{cid}_*.qmd"))
-        _require(len(matches) == 1, Part1ContractError, f"Expected 1 file for {cid}, got {len(matches)}")
+        _require(
+            len(matches) == 1, Part1ContractError, f"Expected 1 file for {cid}, got {len(matches)}"
+        )
         text = _read_utf8_inside(matches[0], root)
         rel = matches[0].resolve().relative_to(root).as_posix()
         ch_findings = check_chapter_text(cid, rel, text)
