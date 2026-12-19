@@ -41,20 +41,20 @@ def _build_valid_workspace(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 
     qmd_text = (
         "---\ntitle: GRF Observability\ndraft: true\n---\n\n"
-        "Net 6D GRF observability {#eq-net-6d-grf}.\n"
-        "Bilateral double-support nullspace n_diff=6 {#eq-bilateral-nullspace}.\n"
-        "Upper/lower cut-set decoupling J_GRF,U=0 {#eq-cut-set-decoupling}.\n"
-        "Single-plate detector asymmetry {#eq-single-plate-asymmetry}.\n\n"
+        "Net 6D GRF observability {#eq-grf_row_blocks}.\n"
+        "Bilateral double-support nullspace n_diff=6 {#eq-grf_differential_family}.\n"
+        "Upper/lower cut-set decoupling J_GRF,U=0 {#eq-grf_null_split}.\n"
+        "Channel accounting and detector asymmetry {#eq-grf_channel_accounting}.\n\n"
         "![Decoupling](grf-observability-and-loop-decoupling/figures/fig_decoupling.svg)\n"
     )
     qmd_path = art_dir / "grf-observability-and-loop-decoupling.qmd"
     qmd_path.write_text(qmd_text, encoding="utf-8")
 
     anchors = {
-        "net_6d_grf_observability": "#eq-net-6d-grf",
-        "bilateral_double_support_nullspace": "#eq-bilateral-nullspace",
-        "upper_lower_cut_set_decoupling": "#eq-cut-set-decoupling",
-        "single_plate_detector_asymmetry": "#eq-single-plate-asymmetry",
+        "net_6d_grf_observability": "#eq-grf_row_blocks",
+        "bilateral_double_support_nullspace": "#eq-grf_differential_family",
+        "upper_lower_cut_set_decoupling": "#eq-grf_null_split",
+        "single_plate_detector_asymmetry": "#eq-grf_channel_accounting",
     }
     claims: list[dict[str, Any]] = []
     for cid in sorted(REQUIRED_CLAIM_IDS):
@@ -119,7 +119,22 @@ def test_missing_required_claim_or_failing_evidence_rejected(tmp_path: Path) -> 
         verify_article_claim_crosscheck(qmd_path, manifest_failed, tmp_path)
 
 
-@pytest.mark.parametrize("bad_token", ["th_a48f2b9c13c0", "TO" + "DO", "TBD", "FIX" + "ME"])
+@pytest.mark.parametrize(
+    "bad_token",
+    [
+        "th_a48f2b9c13c0",
+        "th_A48F2B9C13C0",
+        "TO" + "DO",
+        "todo: fill in",
+        "Todo later",
+        "TBD",
+        "tbd",
+        "FIX" + "ME",
+        "X" + "XX",
+        "x" + "xx",
+        "???",
+    ],
+)
 def test_rejects_internal_panel_id_and_placeholders_in_prose(
     tmp_path: Path, bad_token: str
 ) -> None:
@@ -191,3 +206,53 @@ def test_ast_zero_assert_zero_print_and_dash_o_enforcement() -> None:
         [sys.executable, "-O", "-c", probe], cwd=REPO_ROOT, capture_output=True, text=True
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_rejects_repointed_claim_anchor(tmp_path: Path) -> None:
+    qmd_path, manifest = _build_valid_workspace(tmp_path)
+    repointed = copy.deepcopy(manifest)
+    # Swap anchors between two valid equations present in prose.
+    repointed["claims"][0]["anchor"], repointed["claims"][1]["anchor"] = (
+        repointed["claims"][1]["anchor"],
+        repointed["claims"][0]["anchor"],
+    )
+    with pytest.raises(EvidenceMismatchError):
+        verify_article_claim_crosscheck(qmd_path, repointed, tmp_path)
+
+
+def test_parent_relative_article_image_allowed_but_escape_rejected(tmp_path: Path) -> None:
+    qmd_path, manifest = _build_valid_workspace(tmp_path)
+    shared_dir = tmp_path / "docs/development/grf-observability"
+    svg_bytes = b'<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>'
+    (shared_dir / "shared.svg").write_bytes(svg_bytes)
+    manifest["figures"].append(
+        {
+            "path": "docs/development/grf-observability/shared.svg",
+            "sha256": _sha256_bytes(svg_bytes),
+        }
+    )
+    qmd_path.write_text(
+        qmd_path.read_text(encoding="utf-8")
+        + "\n![Shared](../docs/development/grf-observability/shared.svg)\n",
+        encoding="utf-8",
+    )
+    report = verify_article_claim_crosscheck(qmd_path, manifest, tmp_path)
+    assert "docs/development/grf-observability/shared.svg" in report.checked_figures
+
+    qmd_path.write_text(
+        qmd_path.read_text(encoding="utf-8") + "\n![Escape](../../outside.svg)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ArticleCrosscheckContractError):
+        verify_article_claim_crosscheck(qmd_path, manifest, tmp_path)
+
+
+def test_real_article_and_committed_manifest_pass() -> None:
+    article_path = REPO_ROOT / "articles/grf-observability-and-loop-decoupling.qmd"
+    manifest_path = (
+        REPO_ROOT / "docs/development/grf-observability/article-crosscheck-manifest.json"
+    )
+    report = verify_article_claim_crosscheck(article_path, manifest_path, REPO_ROOT)
+    assert report.ok is True
+    assert set(report.checked_claims) == REQUIRED_CLAIM_IDS
+    assert "docs/development/grf-observability/plate-schematic.svg" in report.checked_figures

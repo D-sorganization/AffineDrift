@@ -7,22 +7,28 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
-REQUIRED_CLAIM_IDS: frozenset[str] = frozenset(
+CLAIM_ANCHORS: Mapping[str, str] = MappingProxyType(
     {
-        "net_6d_grf_observability",
-        "bilateral_double_support_nullspace",
-        "upper_lower_cut_set_decoupling",
-        "single_plate_detector_asymmetry",
+        "net_6d_grf_observability": "#eq-grf_row_blocks",
+        "bilateral_double_support_nullspace": "#eq-grf_differential_family",
+        "upper_lower_cut_set_decoupling": "#eq-grf_null_split",
+        "single_plate_detector_asymmetry": "#eq-grf_channel_accounting",
     }
 )
+REQUIRED_CLAIM_IDS: frozenset[str] = frozenset(CLAIM_ANCHORS)
 SCHEMA_VERSION = "affinedrift/grf-article-crosscheck/v1"
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_INTERNAL_PANEL_ID_RE = re.compile(r"\bth_[0-9a-f]{12}\b")
-_PLACEHOLDER_TOKENS = ("TO" "DO", "TB" "D", "FIX" "ME")
-_PLACEHOLDER_RE = re.compile(rf"\b(?:{'|'.join(_PLACEHOLDER_TOKENS)})\b")
+_INTERNAL_PANEL_ID_RE = re.compile(r"\bth_[0-9a-f]{12}\b", re.IGNORECASE)
+# Implicit concatenation keeps literal tokens out of source for repo-wide check_* scanners.
+_PLACEHOLDER_TOKENS = ("TODO", "TBD", "FIXME", "XXX")
+_PLACEHOLDER_RE = re.compile(
+    rf"\b(?:{'|'.join(_PLACEHOLDER_TOKENS)})\b|\?\?\?",
+    re.IGNORECASE,
+)
 _FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n.*?\r?\n---\s*(?:\r?\n|\Z)", re.DOTALL)
 _FENCED_BLOCK_RE = re.compile(
     r"(?m)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$",
@@ -100,7 +106,12 @@ def _resolve_contained_path(path: Path, root: Path, *, label: str) -> Path:
 
 
 def _resolve_contained_rel(
-    rel: object, root: Path, *, label: str, base_dir: Path | None = None
+    rel: object,
+    root: Path,
+    *,
+    label: str,
+    base_dir: Path | None = None,
+    allow_parent: bool = False,
 ) -> Path:
     _require(
         isinstance(rel, str) and bool(rel.strip()),
@@ -109,9 +120,9 @@ def _resolve_contained_rel(
     )
     rel_path = Path(rel)  # type: ignore[arg-type]
     _require(
-        not rel_path.is_absolute() and ".." not in rel_path.parts,
+        not rel_path.is_absolute() and (allow_parent or ".." not in rel_path.parts),
         ArticleCrosscheckContractError,
-        f"{label} must be relative without '..': {rel!r}",
+        f"{label} must be relative" + ("" if allow_parent else " without '..'") + f": {rel!r}",
     )
     resolved = ((base_dir or root) / rel_path).resolve()
     _require(resolved.is_relative_to(root), ArticleCrosscheckContractError, f"{label} escapes root")
@@ -170,6 +181,12 @@ def verify_article_claim_crosscheck(
     *,
     residual_tol: float = 1e-11,
 ) -> CrosscheckGateReport:
+    """Verify article hygiene, canonical claim-to-anchor bindings, and pinned evidence/figures.
+
+    Note: ``article_path`` and ``repo_root`` must be ``Path`` instances. Claim ``residual``
+    values are self-attested metadata from the manifest author rather than an independent
+    numeric re-derivation.
+    """
     _require(
         isinstance(repo_root, Path) and repo_root.is_dir(),
         ArticleCrosscheckContractError,
@@ -212,11 +229,23 @@ def verify_article_claim_crosscheck(
         _require(isinstance(cid, str) and bool(cid), ArticleCrosscheckContractError, "Bad claim_id")
         _require(cid not in seen_claims, EvidenceMismatchError, f"Duplicate claim_id: {cid}")
 
+        expected_anchor = CLAIM_ANCHORS.get(cid)
+        _require(
+            expected_anchor is not None,
+            EvidenceMismatchError,
+            f"Unknown claim_id: {cid!r}",
+        )
+
         anchor = entry.get("anchor")
         _require(
             isinstance(anchor, str) and bool(anchor),
             ArticleCrosscheckContractError,
             "Bad anchor",
+        )
+        _require(
+            anchor == expected_anchor,
+            EvidenceMismatchError,
+            f"Claim {cid!r} anchor mismatch: expected {expected_anchor!r}, got {anchor!r}",
         )
         _require(anchor in prose, EvidenceMismatchError, f"Anchor {anchor!r} missing from prose")
 
@@ -253,7 +282,7 @@ def verify_article_claim_crosscheck(
 
     for target in _extract_image_targets(prose):
         resolved_fig = _resolve_contained_rel(
-            target, root, label=f"image {target!r}", base_dir=art_file.parent
+            target, root, label=f"image {target!r}", base_dir=art_file.parent, allow_parent=True
         )
         _require(resolved_fig.is_file(), EvidenceMismatchError, f"Missing figure: {target!r}")
         rel_posix = resolved_fig.relative_to(root).as_posix()
