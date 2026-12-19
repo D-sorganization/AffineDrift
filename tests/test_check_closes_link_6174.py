@@ -149,4 +149,3 @@ def test_cli_report_only_and_strict_exit_codes():
 def test_cli_leading_dash_values_do_not_crash_argparse(argv, expected):
     """Leading-dash PR title/body/author/label values must not trigger SystemExit(2)."""
     assert main(argv) == expected
-
