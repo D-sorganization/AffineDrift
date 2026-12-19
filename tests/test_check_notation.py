@@ -44,6 +44,23 @@ class TestScan:
         assert len(findings) == 1
         assert "uppercase G for the gravity load" in findings[0]["rule"]
 
+    def test_superseded_td_k_index_form_is_detected(self, tmp_path: Path) -> None:
+        """pog-d F5: ch24/ch25 share delta_t=R_{t+1}, chi_t, 0<=gamma<=1 (episodic)."""
+        write(
+            tmp_path,
+            "articles/ch.qmd",
+            r"$\delta_k=r_k+\gamma V(s_{k+1})-V(s_k),\qquad 0\leq\gamma<1.$" + "\n",
+        )
+        findings = scan(tmp_path)
+        assert len(findings) == 1
+        assert "temporal-difference" in str(findings[0]["rule"])
+        write(
+            tmp_path,
+            "articles/ch.qmd",
+            r"$\delta_t=R_{t+1}+\gamma V(\chi_{t+1})-V(\chi_t),\qquad 0\leq\gamma\leq1.$" + "\n",
+        )
+        assert [f for f in scan(tmp_path) if "temporal-difference" in str(f["rule"])] == []
+
     def test_mass_metric_projector_written_as_n_is_detected(self, tmp_path: Path) -> None:
         """N is a null basis; the mass-metric projector is P_M."""
         write(tmp_path, "articles/ch.qmd", r"\bar J&=M^{-1}J^T\Lambda,\qquad N=I-\bar J J." + "\n")
