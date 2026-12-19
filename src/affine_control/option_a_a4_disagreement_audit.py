@@ -39,15 +39,12 @@ def _require(cond: bool, exc_type: type[A4AuditContractError], msg: str) -> None
 
 def _as_f64_scalar(value: object, name: str) -> float:
     _require(not isinstance(value, (bool, np.bool_)), A4AuditContractError, f"{name} is bool")
-    _require(
-        not isinstance(value, (complex, np.complexfloating)),
-        A4AuditContractError,
-        f"{name} is complex",
-    )
+    if isinstance(value, (complex, np.complexfloating)):
+        raise A4AuditContractError(f"{name} is complex")
     if not isinstance(value, (int, float, np.integer, np.floating)):
-        raise A4AuditContractError(f"{name} must be a real scalar, not {type(value).__name__}")
+        raise A4AuditContractError(f"{name} must be real, not {type(value).__name__}")
     out = float(np.float64(value))
-    _require(math.isfinite(out), A4AuditContractError, f"{name} must be finite, not {value!r}")
+    _require(math.isfinite(out), A4AuditContractError, f"{name} must be finite")
     return out
 
 
@@ -131,10 +128,8 @@ class ICDisagreementSample:
     t_flag_s: float
 
     def __post_init__(self) -> None:
-        _require(
-            isinstance(self.fixture_id, str) and bool(self.fixture_id.strip()),
-            SingleFixtureScopeError, "fixture_id must be a non-empty string",
-        )
+        if not isinstance(self.fixture_id, str) or not self.fixture_id.strip():
+            raise SingleFixtureScopeError("fixture_id must be a non-empty string")
         object.__setattr__(self, "q_rad", _as_f64_array(self.q_rad, (2,), "q_rad"))
         object.__setattr__(self, "dq_rad", _as_f64_array(self.dq_rad, (2,), "dq_rad"))
         object.__setattr__(self, "t_failure_s", _as_f64_scalar(self.t_failure_s, "t_failure_s"))
@@ -166,18 +161,22 @@ def compute_jacobian_remainder_m(fk: PlanarTwoLinkFK, q_rad: Array, dq_rad: Arra
 
 
 def audit_one_step_residual(
-    x_k: Array, x_next_fixture: Array, A_k: Array, B_k: Array, u_k: Array,
-    *, reported_d_k: Array | None = None, atol: float = 1e-12,
+    x_k: Array,
+    x_next_fixture: Array,
+    A_k: Array,
+    B_k: Array,
+    u_k: Array,
+    *,
+    reported_d_k: Array | None = None,
+    atol: float = 1e-12,
 ) -> ResidualAuditReport:
     """Audit one-step measured residual d_k = x_{k+1}^{fixture} - (A_k x_k + B_k u_k)."""
     xk = _as_f64_array(x_k, (STATE_DIM,), "x_k")
     xnext = _as_f64_array(x_next_fixture, (STATE_DIM,), "x_next_fixture")
     ak = _as_f64_array(A_k, (STATE_DIM, STATE_DIM), "A_k")
     bk = _as_f64_array(B_k, None, "B_k")
-    _require(
-        bk.ndim == 2 and bk.shape[0] == STATE_DIM and bk.shape[1] >= 1,
-        A4AuditContractError, "B_k must have shape (4, m) with m >= 1",
-    )
+    if bk.ndim != 2 or bk.shape[0] != STATE_DIM or bk.shape[1] < 1:
+        raise A4AuditContractError(f"B_k must have shape (4, m) with m >= 1, got {bk.shape}")
     uk = _as_f64_array(u_k, (bk.shape[1],), "u_k")
     atol_f = _as_f64_scalar(atol, "atol")
     _require(atol_f >= 0.0, A4AuditContractError, "atol must be >= 0")
@@ -200,70 +199,79 @@ def compute_lead_time_s(t_failure_s: float, t_flag_s: float) -> LeadTimeReport:
     return LeadTimeReport(lead_time_s=lead, flag_precedes_failure=(lead > 0.0))
 
 
-def _validate_scope_and_mode(
-    samples: Sequence[ICDisagreementSample], proof_mode: str, metre_readout_guaranteed: bool,
-    remainder_bound_m: float | None, single_fixture_only: bool,
-    cross_fixture_generalization_claimed: bool, public_claim_requested: bool, board_status: str,
-) -> tuple[str, int, float | None]:
-    _require(
-        isinstance(samples, Sequence) and not isinstance(samples, (str, bytes)),
-        A4AuditContractError, "samples must be a Sequence",
-    )
+def _validate_samples(
+    samples: Sequence[ICDisagreementSample],
+    single_fixture_only: bool,
+    cross_fixture_generalization_claimed: bool,
+) -> tuple[str, int]:
+    if not isinstance(samples, Sequence) or not all(
+        isinstance(s, ICDisagreementSample) for s in samples
+    ):
+        raise A4AuditContractError("samples must be a Sequence of ICDisagreementSample")
     n_ic = len(samples)
-    _require(
-        type(n_ic) is int and MIN_IC_COUNT <= n_ic <= MAX_IC_COUNT,
-        A4AuditContractError, f"len(samples) must be in [10, 20], got {n_ic!r}",
-    )
-    _require(
-        all(isinstance(s, ICDisagreementSample) for s in samples),
-        A4AuditContractError, "invalid sample type",
-    )
+    if type(n_ic) is not int or not (MIN_IC_COUNT <= n_ic <= MAX_IC_COUNT):
+        raise A4AuditContractError(f"len(samples) must be in [10, 20], got {n_ic!r}")
     _require(single_fixture_only is True, SingleFixtureScopeError, "single_fixture_only != True")
-    _require(
-        cross_fixture_generalization_claimed is False,
-        SingleFixtureScopeError, "cross_fixture_generalization_claimed != False",
-    )
+    if cross_fixture_generalization_claimed is not False:
+        raise SingleFixtureScopeError("cross_fixture_generalization_claimed != False")
     fixture_ids = {s.fixture_id for s in samples}
     _require(len(fixture_ids) == 1, SingleFixtureScopeError, f"mixed fixture_ids: {fixture_ids}")
-    _require(
-        isinstance(public_claim_requested, bool) and isinstance(board_status, str),
-        ADR0003GateError, "invalid gate types",
-    )
+    return next(iter(fixture_ids)), n_ic
+
+
+def _validate_mode(
+    proof_mode: str,
+    metre_readout_guaranteed: bool,
+    remainder_bound_m: float | None,
+    public_claim_requested: bool,
+    board_status: str,
+) -> float | None:
+    if not isinstance(public_claim_requested, bool) or not isinstance(board_status, str):
+        raise ADR0003GateError("invalid gate types")
     if public_claim_requested and board_status != "APPROVED":
         raise ADR0003GateError(f"public claim blocked with board_status={board_status!r}")
-    _require(
-        proof_mode in _VALID_PROOF_MODES and isinstance(metre_readout_guaranteed, bool),
-        SpaceTransferError, f"invalid proof_mode={proof_mode!r}",
-    )
-    bound: float | None = None
+    if proof_mode not in _VALID_PROOF_MODES or not isinstance(metre_readout_guaranteed, bool):
+        raise SpaceTransferError(f"invalid proof_mode={proof_mode!r}")
     if proof_mode == "rad_space_only":
         _require(metre_readout_guaranteed is False, SpaceTransferError, "rad_space_only conflict")
-    else:
-        _require(metre_readout_guaranteed is True, SpaceTransferError, "metre mode requires True")
-        _require(remainder_bound_m is not None, SpaceTransferError, "remainder_bound_m required")
-        bound = _as_f64_scalar(remainder_bound_m, "remainder_bound_m")
-        _require(bound > 0.0, SpaceTransferError, f"remainder_bound_m must be > 0, got {bound}")
-    return next(iter(fixture_ids)), n_ic, bound
+        return None
+    _require(metre_readout_guaranteed is True, SpaceTransferError, "metre mode requires True")
+    _require(remainder_bound_m is not None, SpaceTransferError, "remainder_bound_m required")
+    bound = _as_f64_scalar(remainder_bound_m, "remainder_bound_m")
+    _require(bound > 0.0, SpaceTransferError, f"remainder_bound_m must be > 0, got {bound}")
+    return bound
 
 
 def audit_ic_family_disagreement(
-    samples: Sequence[ICDisagreementSample], fk: PlanarTwoLinkFK,
-    recovery_threshold_rad: float, tip_threshold_m: float, *,
-    proof_mode: str, metre_readout_guaranteed: bool, remainder_bound_m: float | None = None,
-    single_fixture_only: bool = True, cross_fixture_generalization_claimed: bool = False,
-    public_claim_requested: bool = False, board_status: str = "PENDING",
+    samples: Sequence[ICDisagreementSample],
+    fk: PlanarTwoLinkFK,
+    recovery_threshold_rad: float,
+    tip_threshold_m: float,
+    *,
+    proof_mode: str,
+    metre_readout_guaranteed: bool,
+    remainder_bound_m: float | None = None,
+    single_fixture_only: bool = True,
+    cross_fixture_generalization_claimed: bool = False,
+    public_claim_requested: bool = False,
+    board_status: str = "PENDING",
 ) -> DisagreementAuditReport:
     """Audit rad-vs-metre disagreement rate and Jacobian remainder across 10-20 ICs."""
     _require(isinstance(fk, PlanarTwoLinkFK), A4AuditContractError, "fk must be PlanarTwoLinkFK")
     rec_thresh = _as_f64_scalar(recovery_threshold_rad, "recovery_threshold_rad")
     tip_thresh = _as_f64_scalar(tip_threshold_m, "tip_threshold_m")
     _require(rec_thresh > 0.0 and tip_thresh > 0.0, A4AuditContractError, "thresholds must be > 0")
-
-    fixture_id, n_ic, bound = _validate_scope_and_mode(
-        samples, proof_mode, metre_readout_guaranteed, remainder_bound_m,
-        single_fixture_only, cross_fixture_generalization_claimed,
-        public_claim_requested, board_status,
+    fixture_id, n_ic = _validate_samples(
+        samples, single_fixture_only, cross_fixture_generalization_claimed
     )
+    bound = _validate_mode(
+        proof_mode,
+        metre_readout_guaranteed,
+        remainder_bound_m,
+        public_claim_requested,
+        board_status,
+    )
+
     disagreement_count, max_remainder_m = 0, 0.0
     for sample in samples:
         compute_lead_time_s(sample.t_failure_s, sample.t_flag_s)
@@ -280,6 +288,13 @@ def audit_ic_family_disagreement(
     rate = float(np.float64(disagreement_count) / np.float64(n_ic))
     _require(math.isfinite(rate) and 0.0 <= rate <= 1.0, A4AuditContractError, "invalid rate")
     return DisagreementAuditReport(
-        fixture_id, n_ic, disagreement_count, rate, max_remainder_m, proof_mode,
-        metre_readout_guaranteed, single_fixture_only, cross_fixture_generalization_claimed,
+        fixture_id,
+        n_ic,
+        disagreement_count,
+        rate,
+        max_remainder_m,
+        proof_mode,
+        metre_readout_guaranteed,
+        single_fixture_only,
+        cross_fixture_generalization_claimed,
     )
