@@ -120,7 +120,9 @@ def test_ac04_bilateral_grip_matrix_conditioning_guard() -> None:
 def test_ac05_pre_coercion_hygiene_and_domain_bounds(bad_val: object) -> None:
     fx = _valid_fixture()
     with pytest.raises(LoopDecouplingGateError):
-        verify_loop_decoupling_observability_gate(**fx, max_grf_cond=bad_val)  # type: ignore[arg-type]
+        verify_loop_decoupling_observability_gate(
+            **fx, max_grf_cond=bad_val  # type: ignore[arg-type]
+        )
     if not isinstance(bad_val, (str, type(None))):
         bad_h = np.array([bad_val, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=object)
         fx2 = _valid_fixture()
@@ -136,11 +138,13 @@ def test_ac05_pre_coercion_hygiene_and_domain_bounds(bad_val: object) -> None:
         {"residual_tol": -1.0},
     ):
         with pytest.raises(LoopDecouplingGateError):
-            verify_loop_decoupling_observability_gate(**_valid_fixture(), **kwargs)  # type: ignore[arg-type]
+            verify_loop_decoupling_observability_gate(
+                **_valid_fixture(), **kwargs  # type: ignore[arg-type]
+            )
     with pytest.raises(LoopDecouplingGateError):
         VelocityPartition(n_fb=3, n_lower=4, n_upper=6)
     with pytest.raises(LoopDecouplingGateError):
-        VelocityPartition(n_fb=True, n_lower=4, n_upper=6)  # type: ignore[arg-type]
+        VelocityPartition(n_fb=True, n_lower=4, n_upper=6)
 
 
 def test_ac06_ast_no_assert_no_print() -> None:
@@ -152,6 +156,34 @@ def test_ac06_ast_no_assert_no_print() -> None:
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
     ]
     assert prints == []
+
+
+def test_ac07_oversized_int_preconditions_raise_gate_error() -> None:
+    huge = 10**400
+    for kwargs in (
+        {"max_grf_cond": huge},
+        {"max_grip_cond": huge},
+        {"rcond": huge},
+        {"zero_tol": huge},
+        {"residual_tol": huge},
+    ):
+        with pytest.raises(LoopDecouplingGateError, match="must be finite"):
+            verify_loop_decoupling_observability_gate(
+                **_valid_fixture(), **kwargs  # type: ignore[arg-type]
+            )
+    with pytest.raises(LoopDecouplingGateError, match="must be finite"):
+        check_matrix_conditioning(np.eye(6), expected_rank=6, max_cond=huge)
+    fx = _valid_fixture()
+    fx["h_fb"] = np.array([huge, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=object)
+    with pytest.raises(LoopDecouplingGateError, match="must be finite"):
+        verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
+
+
+def test_ac08_ragged_nested_sequence_raises_gate_error() -> None:
+    fx = _valid_fixture()
+    fx["M_fb"] = [[1.0, 2.0], [3.0]]
+    with pytest.raises(LoopDecouplingGateError, match="rectangular"):
+        verify_loop_decoupling_observability_gate(**fx)  # type: ignore[arg-type]
 
 
 def test_ens01_report_is_frozen_and_rejects_forged_fields() -> None:

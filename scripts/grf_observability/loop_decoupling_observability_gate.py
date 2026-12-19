@@ -23,19 +23,21 @@ _N_FB = 6
 
 
 class LoopDecouplingGateError(ValueError):
-    """A loop-decoupling gate contract is violated."""
+    """Precondition, postcondition, or domain-hygiene failure in decoupling gate."""
 
 
 class BlockDecouplingViolationError(LoopDecouplingGateError):
-    """Floating-base structural decoupling or closure fails."""
+    """Floating-base block-decoupling, closure, or wrench-residual violation."""
 
 
 class MatrixConditioningError(LoopDecouplingGateError):
-    """A Jacobian block is rank-deficient or ill-conditioned."""
+    """Rank-deficiency or excessive condition-number failure."""
 
 
 def _require(
-    cond: bool, message: str, exc: type[LoopDecouplingGateError] = LoopDecouplingGateError
+    cond: bool,
+    message: str,
+    exc: type[LoopDecouplingGateError] = LoopDecouplingGateError,
 ) -> None:
     if not cond:
         raise exc(message)
@@ -48,15 +50,16 @@ def _as_int(value: object, name: str) -> int:
 
 
 def _as_float(value: object, name: str) -> float:
-    numeric = isinstance(value, (int, float, np.integer, np.floating))
-    if not numeric or isinstance(value, (bool, np.bool_)):
+    if isinstance(value, (bool, np.bool_, complex, np.complexfloating)):
+        raise LoopDecouplingGateError(f"{name} must be a real scalar, got {type(value).__name__}")
+    if not isinstance(value, (int, float, np.integer, np.floating)):
         raise LoopDecouplingGateError(f"{name} must be a real scalar, got {type(value).__name__}")
     try:
         out = float(value)
-    except (OverflowError, ValueError) as exc:
-        raise LoopDecouplingGateError(f"{name} is not a float64 value") from exc
+    except (OverflowError, ValueError, TypeError) as exc:
+        raise LoopDecouplingGateError(f"{name} must be finite, got {value!r}") from exc
     if not math.isfinite(out):
-        raise LoopDecouplingGateError(f"{name} must be finite, got {value!r}")
+        raise LoopDecouplingGateError(f"{name} must be finite, got {out!r}")
     return out
 
 
@@ -69,19 +72,22 @@ def _as_array(
     min_rows: int | None = None,
     cols: int | None = None,
 ) -> NDArray[np.float64]:
+    if isinstance(value, (str, bytes)) or value is None:
+        raise LoopDecouplingGateError(f"{name} must be a rectangular numeric array")
     try:
         arr = np.asarray(value)
     except (TypeError, ValueError) as exc:
-        raise LoopDecouplingGateError(f"{name} must be numeric array-like: {exc}") from exc
+        raise LoopDecouplingGateError(f"{name} must be a rectangular numeric array: {exc}") from exc
     _require(arr.ndim == ndim, f"{name} must be {ndim}-D, got {arr.ndim}-D")
     if np.issubdtype(arr.dtype, np.bool_) or np.issubdtype(arr.dtype, np.complexfloating):
         raise LoopDecouplingGateError(f"{name} must be real, got dtype {arr.dtype}")
     if arr.dtype == object:
         flat = [_as_float(el, f"{name}[]") for el in arr.ravel()]
         out = np.array(flat, dtype=np.float64).reshape(arr.shape)
-    else:
-        _require(bool(np.issubdtype(arr.dtype, np.number)), f"{name} must be numeric")
+    elif np.issubdtype(arr.dtype, np.integer) or np.issubdtype(arr.dtype, np.floating):
         out = np.array(arr, dtype=np.float64, copy=True)
+    else:
+        raise LoopDecouplingGateError(f"{name} has unsupported dtype {arr.dtype}")
     if rows is not None:
         _require(out.shape[0] == rows, f"{name} needs {rows} rows, got {out.shape[0]}")
     if min_rows is not None:
@@ -104,7 +110,7 @@ def _max_abs(arr: NDArray[np.float64]) -> float:
 
 @dataclass(frozen=True)
 class VelocityPartition:
-    """Pelvis-rooted velocity partition sizes ``(n_fb, n_L, n_U)``."""
+    """Pelvis-rooted velocity partition sizes ``(n_fb, n_lower, n_upper)``."""
 
     n_fb: int
     n_lower: int
@@ -117,10 +123,13 @@ class VelocityPartition:
         _require(n_fb == _N_FB, f"n_fb must be {_N_FB}, got {n_fb}")
         _require(n_lower >= 1, f"n_lower must be >= 1, got {n_lower}")
         _require(n_upper >= 1, f"n_upper must be >= 1, got {n_upper}")
+        object.__setattr__(self, "n_fb", n_fb)
+        object.__setattr__(self, "n_lower", n_lower)
+        object.__setattr__(self, "n_upper", n_upper)
 
     @property
     def n_v(self) -> int:
-        """Total generalised-velocity dimension."""
+        """Total generalized velocity dimension."""
         return self.n_fb + self.n_lower + self.n_upper
 
     @property
@@ -131,7 +140,7 @@ class VelocityPartition:
 
 @dataclass(frozen=True)
 class ConditioningReport:
-    """SVD rank and 2-norm condition number of one Jacobian block."""
+    """Immutable SVD rank and 2-norm condition-number report of one Jacobian block."""
 
     rank: int
     expected_rank: int
@@ -152,7 +161,7 @@ class ConditioningReport:
 
 @dataclass(frozen=True)
 class LoopDecouplingGateReport:
-    """Frozen verdict of the floating-base loop-decoupling gate."""
+    """Frozen verdict of the pelvis-rooted floating-base loop-decoupling gate."""
 
     n_v: int
     b_fb_max_abs: float
@@ -184,7 +193,7 @@ def check_matrix_conditioning(
     rcond: float = 1e-12,
     name: str = "matrix",
 ) -> ConditioningReport:
-    """Rank and 2-norm conditioning gate for one Jacobian block (fails closed)."""
+    """Compute SVD singular values in float64 and enforce rank and condition-number bounds."""
     rank_expected = _as_int(expected_rank, "expected_rank")
     _require(rank_expected >= 1, f"expected_rank must be >= 1, got {rank_expected}")
     max_cond_f = _as_float(max_cond, "max_cond")
@@ -195,6 +204,11 @@ def check_matrix_conditioning(
 
     arr = _as_array(mat, name, ndim=2, min_rows=1)
     _require(arr.shape[1] >= 1, f"{name} must have at least one column")
+    _require(
+        rank_expected <= min(arr.shape),
+        f"expected_rank {rank_expected} out of bounds for shape {arr.shape}",
+    )
+
     sigma = np.sort(np.asarray(np.linalg.svd(arr, compute_uv=False), dtype=np.float64))[::-1]
     sigma_max = float(sigma[0])
     _require(
@@ -209,10 +223,11 @@ def check_matrix_conditioning(
         MatrixConditioningError,
     )
     sigma_min = float(sigma[rank_expected - 1])
+    _require(sigma_min > 0.0, f"{name}: sigma_min must be positive", MatrixConditioningError)
     cond = sigma_max / sigma_min
     _require(
         math.isfinite(cond) and cond <= max_cond_f,
-        f"{name} is ill-conditioned: cond {cond} > max_cond {max_cond_f}",
+        f"{name} is ill-conditioned: cond {cond:.3e} > max_cond {max_cond_f:.3e}",
         MatrixConditioningError,
     )
     return ConditioningReport(
@@ -259,10 +274,10 @@ def verify_loop_decoupling_observability_gate(
         "zero_tol": _as_float(zero_tol, "zero_tol"),
         "residual_tol": _as_float(residual_tol, "residual_tol"),
     }
-    for name in ("max_grf_cond", "max_grip_cond"):
-        _require(limits[name] >= 1.0, f"{name} must be >= 1.0, got {limits[name]}")
-    for name in ("zero_tol", "residual_tol"):
-        _require(limits[name] >= 0.0, f"{name} must be >= 0.0, got {limits[name]}")
+    for lim_name in ("max_grf_cond", "max_grip_cond"):
+        _require(limits[lim_name] >= 1.0, f"{lim_name} must be >= 1.0, got {limits[lim_name]}")
+    for lim_name in ("zero_tol", "residual_tol"):
+        _require(limits[lim_name] >= 0.0, f"{lim_name} must be >= 0.0, got {limits[lim_name]}")
     rcond_f = limits["rcond"]
     _require(0.0 < rcond_f < 1.0, f"rcond must satisfy 0.0 < rcond < 1.0, got {rcond_f}")
     _require(isinstance(partition, VelocityPartition), "partition must be a VelocityPartition")
@@ -290,12 +305,12 @@ def verify_loop_decoupling_observability_gate(
     zero_tol_f = limits["zero_tol"]
     _require(
         b_fb_max_abs <= zero_tol_f,
-        f"B_fb must be zero within {zero_tol_f}, got {b_fb_max_abs}",
+        f"B_fb must be zero within {zero_tol_f:.3e}, got {b_fb_max_abs:.3e}",
         BlockDecouplingViolationError,
     )
     _require(
         j_grip_fb_max_abs <= zero_tol_f,
-        f"J_grip,fb must be zero within {zero_tol_f}, got {j_grip_fb_max_abs}",
+        f"J_grip,fb must be zero within {zero_tol_f:.3e}, got {j_grip_fb_max_abs:.3e}",
         BlockDecouplingViolationError,
     )
 
@@ -321,7 +336,7 @@ def verify_loop_decoupling_observability_gate(
     fb_residual_inf = _max_abs(residual)
     _require(
         fb_residual_inf <= residual_tol_f,
-        f"floating-base residual {fb_residual_inf} exceeds {residual_tol_f}",
+        f"floating-base wrench residual {fb_residual_inf:.3e} > residual_tol {residual_tol_f:.3e}",
         BlockDecouplingViolationError,
     )
 
@@ -331,7 +346,7 @@ def verify_loop_decoupling_observability_gate(
     grf_leak_inf = _max_abs(grf_min_norm - pinv_grf @ free_wrench)
     _require(
         grf_leak_inf <= residual_tol_f,
-        f"grip leak into the GRF reconstruction {grf_leak_inf} > {residual_tol_f}",
+        f"GRF grip leak {grf_leak_inf:.3e} > residual_tol {residual_tol_f:.3e}",
         BlockDecouplingViolationError,
     )
 
