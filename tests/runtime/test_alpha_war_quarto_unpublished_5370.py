@@ -620,6 +620,15 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             'globals()["SITEMAP_CONTENT_DIRS"].append("research")\n', id="globals-subscript"
         ),
         pytest.param('_d = eval("SITEMAP_CONTENT_DIRS")\n_d.append("research")\n', id="eval-alias"),
+        pytest.param(
+            "import contextlib\nwith contextlib.nullcontext(SITEMAP_CONTENT_DIRS) as _d:\n"
+            '    _d.append("research")\n',
+            id="with-as-alias",
+        ),
+        pytest.param(
+            'match SITEMAP_CONTENT_DIRS:\n    case _d:\n        _d.append("research")\n',
+            id="match-capture-alias",
+        ),
     ],
 )
 def test_sitemap_constant_mutated_through_an_alias_is_an_error(

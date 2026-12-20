@@ -208,9 +208,7 @@ def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
 def _receiver_names(node: ast.expr) -> frozenset[str]:
     """Return the names a receiver expression may evaluate to, unwrapping conditionals.
 
-    ``(_d := SITEMAP_CONTENT_DIRS if c else []).append(...)`` mutates through a
-    walrus/conditional receiver, so ``NamedExpr``, ``IfExp``, and ``BoolOp``
-    wrappers are unwrapped to the names they can hand over.
+    Walrus/conditional receivers are unwrapped to the names they can hand over.
     """
     return frozenset(source.id for source in _alias_source_names(node))
 
@@ -262,9 +260,8 @@ def _iterated_element_bindings(
 ) -> list[tuple[ast.AST, ast.expr]]:
     """Pair a loop or comprehension target with each element of a display it walks.
 
-    ``for _d in [SITEMAP_CONTENT_DIRS]:`` binds the list object to ``_d``, while
-    ``for entry in SITEMAP_CONTENT_DIRS:`` only yields its strings, so the latter
-    contributes no alias.
+    ``for _d in [SITEMAP_CONTENT_DIRS]:`` binds the list object to ``_d``; iterating
+    the constant itself only yields its strings and contributes no alias.
     """
     displays: list[ast.expr] = []
     pending = [iterable]
@@ -290,11 +287,9 @@ def _iterated_element_bindings(
 def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]]:
     """Return ``(target, value)`` for each binding that could alias the constant.
 
-    Plain-name assignment targets (including chained ``a = b = value``), annotated
-    assignments, walrus targets, and default arguments of functions and lambdas can
-    each bind another name to the very same list object. Destructuring targets and
-    loop or comprehension targets over a display are paired elementwise, because
-    unpacking a display hands over the element object itself rather than a copy.
+    Plain-name, annotated, walrus, and default-argument targets can each bind
+    another name to the same list object; destructuring and display-iteration
+    targets are paired elementwise, since unpacking hands over the object itself.
     """
     bindings: list[tuple[ast.AST, ast.expr]] = []
     for node in ast.walk(tree):
@@ -310,6 +305,17 @@ def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]
             bindings.extend(_iterated_element_bindings(node.target, node.iter))
         elif isinstance(node, ast.comprehension):
             bindings.extend(_iterated_element_bindings(node.target, node.iter))
+        elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+            ctx = node.context_expr
+            values = [ctx, *(ctx.args if isinstance(ctx, ast.Call) else [])]
+            values += [kw.value for kw in ctx.keywords] if isinstance(ctx, ast.Call) else []
+            bindings.extend(
+                pair
+                for value in values
+                for pair in _destructured_bindings(node.optional_vars, value)
+            )
+        elif isinstance(node, ast.Match):
+            bindings.extend((case.pattern, node.subject) for case in node.cases)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             args = node.args
             positional = args.posonlyargs + args.args
@@ -345,11 +351,14 @@ def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[a
                 if target.arg not in known:
                     known.add(target.arg)
                     changed = True
-            elif isinstance(target, ast.Name):
-                if target.id == _SITEMAP_DIRS_NAME:
+            elif isinstance(target, ast.Name) or (
+                isinstance(target, (ast.MatchAs, ast.MatchStar)) and target.name is not None
+            ):
+                target_name = target.id if isinstance(target, ast.Name) else str(target.name)
+                if target_name == _SITEMAP_DIRS_NAME:
                     continue
-                if target.id not in known:
-                    known.add(target.id)
+                if target_name not in known:
+                    known.add(target_name)
                     changed = True
                 creation_targets.add(target)
     return frozenset(known), frozenset(creation_targets)
@@ -520,9 +529,7 @@ def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
     subscript or slice store, a tuple, walrus, ``for`` or ``with`` target, a
     ``global`` assignment, an import alias, ``del``, a mutating call (``append``,
     ``__iadd__``, ...), or a rebind or mutation through any alias of the list is an
-    error. The permitted bindings are the one top-level
-    ``SITEMAP_CONTENT_DIRS = value`` with a bare-name target and the plain-name
-    aliases that merely reference that same object without touching it.
+    error; only the one top-level binding and plain alias references are permitted.
     """
     bindings = [b for b in map(_top_level_binding, tree.body) if b is not None]
     if len(bindings) != 1:
