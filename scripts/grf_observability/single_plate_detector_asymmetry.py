@@ -507,6 +507,13 @@ def _as_verified_f64(value: object, name: str) -> float:
         raise AsymmetryVerificationError(str(exc)) from exc
 
 
+def _as_verified_f64_vec(value: object, length: int, name: str) -> NDArray[np.float64]:
+    try:
+        return _as_f64_vec(value, length, name)
+    except (SinglePlateContractError, OverflowError, TypeError, ValueError) as exc:
+        raise AsymmetryVerificationError(str(exc)) from exc
+
+
 def _compare_feasibility(
     declared: FeasibilityReport,
     recomputed: FeasibilityReport,
@@ -602,19 +609,28 @@ def verify_single_plate_inversion(
         state, plate_under=declared.plate_under, residual_base=residual_base
     )
     _require(
+        type(declared.linear_overdetermination_eqs) is int,
+        "linear_overdetermination_eqs forged: expected int",
+        AsymmetryVerificationError,
+    )
+    closure_f = _as_verified_f64(declared.closure_residual_norm, "declared.closure_residual_norm")
+    w_declared = _as_verified_f64_vec(
+        declared.w_inferred_unmeasured, 6, "declared.w_inferred_unmeasured"
+    )
+    _require(
         declared.linear_overdetermination_eqs == recomputed.linear_overdetermination_eqs,
         "linear_overdetermination_eqs forged",
         AsymmetryVerificationError,
     )
     _require(
-        _close(declared.closure_residual_norm, recomputed.closure_residual_norm, rel, abs_t),
+        _close(closure_f, recomputed.closure_residual_norm, rel, abs_t),
         "closure_residual_norm forged",
         AsymmetryVerificationError,
     )
     _require(
         bool(
             np.allclose(
-                declared.w_inferred_unmeasured,
+                w_declared,
                 recomputed.w_inferred_unmeasured,
                 rtol=rel,
                 atol=abs_t,
@@ -650,6 +666,36 @@ def verify_detector_asymmetry(
     rel = _as_rel_tol(rel_tol)
     abs_t = _as_nonneg_f64(abs_tol, "abs_tol")
     recomputed = evaluate_lead_vs_trail_asymmetry(state, residuals_base, fz_min_N=fz_min_N, tol=tol)
+    for count_field in (
+        "n_cases",
+        "lead_plate_detected",
+        "trail_plate_detected",
+        "asymmetry_delta",
+    ):
+        _require(
+            type(getattr(declared, count_field)) is int,
+            f"{count_field} forged: expected int",
+            AsymmetryVerificationError,
+        )
+    for side, cases in (
+        ("lead", declared.lead_cases),
+        ("trail", declared.trail_cases),
+    ):
+        _require(
+            type(cases) is tuple,
+            f"{side}_cases forged: expected tuple",
+            AsymmetryVerificationError,
+        )
+        _require(
+            len(cases) == recomputed.n_cases,
+            f"{side}_cases forged: expected {recomputed.n_cases} cases, got {len(cases)}",
+            AsymmetryVerificationError,
+        )
+        _require(
+            all(isinstance(case, FeasibilityReport) for case in cases),
+            f"{side}_cases forged: every case must be a FeasibilityReport",
+            AsymmetryVerificationError,
+        )
     _require(
         declared.n_cases == recomputed.n_cases
         and declared.lead_plate_detected == recomputed.lead_plate_detected

@@ -326,3 +326,91 @@ def test_ac16_compare_feasibility_rejects_setattr_forged_fields(field: str, valu
     object.__setattr__(forged, field, value)
     with pytest.raises(AsymmetryVerificationError):
         verify_feasibility_report(w, hull, forged, mu_friction=0.6)
+
+
+@pytest.mark.parametrize("value", [10**400, "0.0", None])
+def test_ac17_inversion_verifier_rejects_forged_closure_residual(value: object) -> None:
+    st = _fixture()
+    forged = invert_single_plate_wrench(st, plate_under="lead")
+    object.__setattr__(forged, "closure_residual_norm", value)
+    with pytest.raises(AsymmetryVerificationError):
+        verify_single_plate_inversion(st, forged)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "abc",
+        np.array(["a"] * 6, dtype="<U1"),
+        None,
+        np.zeros(5, dtype=np.float64),
+    ],
+)
+def test_ac18_inversion_verifier_rejects_forged_w_inferred(value: object) -> None:
+    st = _fixture()
+    forged = invert_single_plate_wrench(st, plate_under="lead")
+    object.__setattr__(forged, "w_inferred_unmeasured", value)
+    with pytest.raises(AsymmetryVerificationError):
+        verify_single_plate_inversion(st, forged)
+
+
+@pytest.mark.parametrize("value", [0.0, False])
+def test_ac19_inversion_verifier_requires_int_overdetermination(value: object) -> None:
+    st = _fixture()
+    forged = invert_single_plate_wrench(st, plate_under="lead")
+    object.__setattr__(forged, "linear_overdetermination_eqs", value)
+    with pytest.raises(AsymmetryVerificationError):
+        verify_single_plate_inversion(st, forged)
+
+
+def test_ac20_detector_verifier_rejects_truncated_lead_cases() -> None:
+    st = _fixture()
+    forged = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    object.__setattr__(forged, "lead_cases", forged.lead_cases[:2])
+    with pytest.raises(AsymmetryVerificationError):
+        verify_detector_asymmetry(st, _residuals(), forged)
+
+
+def test_ac21_detector_verifier_rejects_truncated_trail_cases() -> None:
+    st = _fixture()
+    forged = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    object.__setattr__(forged, "trail_cases", forged.trail_cases[:2])
+    with pytest.raises(AsymmetryVerificationError):
+        verify_detector_asymmetry(st, _residuals(), forged)
+
+
+def test_ac22_detector_verifier_rejects_none_lead_case() -> None:
+    st = _fixture()
+    forged = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    object.__setattr__(forged, "lead_cases", (None,) + forged.lead_cases[1:])
+    with pytest.raises(AsymmetryVerificationError):
+        verify_detector_asymmetry(st, _residuals(), forged)
+
+
+def test_ac23_detector_verifier_rejects_none_trail_case() -> None:
+    st = _fixture()
+    forged = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    object.__setattr__(forged, "trail_cases", (None,) + forged.trail_cases[1:])
+    with pytest.raises(AsymmetryVerificationError):
+        verify_detector_asymmetry(st, _residuals(), forged)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["n_cases", "lead_plate_detected", "trail_plate_detected", "asymmetry_delta"],
+)
+def test_ac24_detector_verifier_requires_int_counts(field: str) -> None:
+    st = _fixture()
+    forged = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    object.__setattr__(forged, field, float(getattr(forged, field)))
+    with pytest.raises(AsymmetryVerificationError):
+        verify_detector_asymmetry(st, _residuals(), forged)
+
+
+@pytest.mark.parametrize("field", ["lead_cases", "trail_cases"])
+def test_ac25_detector_verifier_requires_tuple_cases(field: str) -> None:
+    st = _fixture()
+    forged = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    object.__setattr__(forged, field, list(getattr(forged, field)))
+    with pytest.raises(AsymmetryVerificationError):
+        verify_detector_asymmetry(st, _residuals(), forged)
