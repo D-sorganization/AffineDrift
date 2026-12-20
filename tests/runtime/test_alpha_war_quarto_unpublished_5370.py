@@ -474,10 +474,18 @@ def test_root_recursive_sitemap_directory_flips_the_flag(tmp_path: Path, sitemap
         'SITEMAP_CONTENT_DIRS = [".//"]\n',
         'SITEMAP_CONTENT_DIRS = ["pages/../research"]\n',
         'SITEMAP_CONTENT_DIRS = ["Research"]\n',
+        'SITEMAP_CONTENT_DIRS = ["research."]\n',
+        'SITEMAP_CONTENT_DIRS = ["Research."]\n',
+        'SITEMAP_CONTENT_DIRS = ["research./alpha-war"]\n',
     ],
 )
 def test_sitemap_entries_are_compared_as_paths(tmp_path: Path, sitemap: str) -> None:
-    """Root-normalising, parent-traversing, or case-folded entries report False."""
+    """Root-normalising, parent-traversing, or case-folded entries report False.
+
+    Windows also trims trailing dots from every component, so ``"research."``
+    scans the very same directory as ``"research"`` (verified with
+    ``Path("research.").rglob("*.qmd")`` on the fleet's Windows runners).
+    """
     report = check_unpublished_render_contract(
         repo_root=_make_repo(tmp_path, sitemap=sitemap), sample_markdown=SAMPLE_DRAFT
     )

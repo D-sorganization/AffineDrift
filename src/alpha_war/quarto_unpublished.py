@@ -653,6 +653,21 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     return flags
 
 
+def _windows_segment(segment: str) -> str:
+    """Return one path segment as Windows resolves it: case-folded, trailing dots cut.
+
+    Win32 trims trailing dots (and spaces) from every component, so ``research.``
+    opens the very same directory as ``research``; ``.`` and ``..`` keep their
+    meaning. An emptied name collapses to ``.`` so it stays fail-closed.
+    """
+    if segment in ("", ".", ".."):
+        return segment
+    trimmed = segment.rstrip(" ")
+    if trimmed in (".", ".."):
+        return trimmed
+    return trimmed.rstrip(".").casefold() or "."
+
+
 def _sitemap_dir_exposes_research(entry: str) -> bool:
     """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``.
 
@@ -660,7 +675,8 @@ def _sitemap_dir_exposes_research(entry: str) -> bool:
     entry with ``Path(entry).rglob("*.qmd")``, so an absolute path, a parent
     directory, or anything that normalises to the root while not being that literal
     scans beyond the repository. Backslashes separate paths on the fleet's Windows
-    runners, so they are normalised before the check.
+    runners, so they are normalised before the check, and the first component is
+    compared the way Windows resolves it (case-folded, trailing dots trimmed).
     """
     path = entry.replace("\\", "/")
     if posixpath.isabs(path) or _WINDOWS_DRIVE_RE.match(path):
@@ -671,7 +687,7 @@ def _sitemap_dir_exposes_research(entry: str) -> bool:
     if normalized == ".." or normalized.startswith("../"):
         return True
     parts = [part for part in normalized.split("/") if part not in ("", ".")]
-    first = parts[0].casefold() if parts else ""
+    first = _windows_segment(parts[0]) if parts else ""
     return first == "research" or "alpha-war" in normalized.casefold()
 
 
