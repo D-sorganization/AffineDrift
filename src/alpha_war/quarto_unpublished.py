@@ -176,13 +176,9 @@ def _is_mutating_method(attr: str) -> bool:
 def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
     """Return True when ``node`` binds, deletes, or mutates a name in ``names``.
 
-    ``names`` holds ``SITEMAP_CONTENT_DIRS`` plus every alias bound to the same
-    list object, so a mutation through an alias fails closed exactly like a
-    direct one. Covers every way Python can bind a name: ``Store``/``Del`` names
-    (assignment, tuple, walrus, ``for``, ``with``, comprehension targets,
-    ``del``), subscript and attribute stores, ``global``/``nonlocal``, import
-    aliases, ``def``/``class`` names, ``except ... as`` and ``match`` captures,
-    plus mutating method calls.
+    ``names`` holds the constant plus its aliases (same list object), so alias
+    mutation fails closed like a direct one. Covers all binding forms plus
+    mutating method calls.
     """
     if isinstance(node, ast.Name):
         return node.id in names and not isinstance(node.ctx, ast.Load)
@@ -216,10 +212,8 @@ def _receiver_names(node: ast.expr) -> frozenset[str]:
 def _alias_source_names(value: ast.expr) -> list[ast.Name]:
     """Return the bare names a binding value may alias, unwrapping conditionals.
 
-    ``_d = SITEMAP_CONTENT_DIRS if c else []`` and ``_d = SITEMAP_CONTENT_DIRS
-    or []`` bind the same list object on the branch that selects it, exactly
-    like a plain assignment; a copy call such as ``list(SITEMAP_CONTENT_DIRS)``
-    stays a copy and yields nothing.
+    ``_d = NAME if c else []`` / ``NAME or []`` bind the same object on that
+    branch; a copy call such as ``list(NAME)`` yields nothing.
     """
     if isinstance(value, ast.Name):
         return [value]
@@ -410,31 +404,44 @@ def _reject_container_escapes(tree: ast.Module, names: frozenset[str]) -> None:
 _COPY_CALL_NAMES: Final[frozenset[str]] = frozenset({"list", "tuple", "set", "frozenset", "sorted"})
 _NAMESPACE_CALL_NAMES: Final[frozenset[str]] = frozenset({"globals", "locals", "vars"})
 _DYNAMIC_CALL_NAMES: Final[frozenset[str]] = frozenset({"eval", "exec"})
+_OPERATOR_MUTATORS: Final[frozenset[str]] = frozenset({"iadd", "setitem", "delitem"})
+
+
+def _static_str(node: ast.AST) -> str | None:
+    """Fold a literal string built from constants, ``+``, or an f-string, else None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _static_str(node.left), _static_str(node.right)
+        return left + right if left is not None and right is not None else None
+    if isinstance(node, ast.JoinedStr):
+        parts = [
+            _static_str(v.value) if isinstance(v, ast.FormattedValue) else _static_str(v)
+            for v in node.values
+        ]
+        return None if any(p is None for p in parts) else "".join(p for p in parts if p)
+    return None
 
 
 def _namespace_string(node: ast.AST) -> str | None:
     """Return the name string used to reach ``node`` through a namespace dict, if any."""
-    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
-        owner = node.value
-        if (
-            isinstance(owner, ast.Call)
-            and isinstance(owner.func, ast.Name)
-            and owner.func.id in _NAMESPACE_CALL_NAMES
-            and isinstance(node.slice.value, str)
-        ):
-            return node.slice.value
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        owner = node.func.value
-        if (
-            node.func.attr == "get"
-            and isinstance(owner, ast.Call)
-            and isinstance(owner.func, ast.Name)
-            and owner.func.id in _NAMESPACE_CALL_NAMES
-            and node.args
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str)
-        ):
-            return str(node.args[0].value)
+    owner: ast.expr
+    key: str | None
+    if isinstance(node, ast.Subscript):
+        owner, key = node.value, _static_str(node.slice)
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr != "get" or not node.args:
+            return None
+        owner, key = node.func.value, _static_str(node.args[0])
+    else:
+        return None
+    if (
+        key is not None
+        and isinstance(owner, ast.Call)
+        and isinstance(owner.func, ast.Name)
+        and owner.func.id in _NAMESPACE_CALL_NAMES
+    ):
+        return key
     return None
 
 
@@ -463,28 +470,31 @@ def _reject_indirect_escapes(
             raise fail(node)
 
 
+def _is_indirect_mutator_call(node: ast.AST, names: frozenset[str]) -> bool:
+    """Return True for ``operator.iadd(NAME, ...)`` / ``list.append(NAME, ...)`` calls."""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+        return False
+    owner = node.func.value
+    if not (isinstance(owner, ast.Name) and owner.id in ("operator", "list")):
+        return False
+    if node.func.attr not in _MUTATING_LIST_METHODS | _OPERATOR_MUTATORS:
+        return False
+    return any(_receiver_names(arg) & names for arg in node.args)
+
+
 def _is_dynamic_escape(node: ast.AST, names: frozenset[str]) -> bool:
     """Return True when ``node`` reaches a tracked name by string lookup or evaluation."""
-    namespace_name = _namespace_string(node)
-    if namespace_name is not None and namespace_name in names:
+    if _namespace_string(node) in names:
         return True
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
-        return False
+        return _is_indirect_mutator_call(node, names)
     if node.func.id in _DYNAMIC_CALL_NAMES:
-        return any(
-            isinstance(arg, ast.Constant)
-            and isinstance(arg.value, str)
-            and any(name in arg.value for name in names)
-            for arg in node.args
-        )
+        return True
     if node.func.id != "getattr" or len(node.args) < 2:
         return False
-    attr_node = node.args[1]
-    if not (isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str)):
-        return False
-    return attr_node.value in names or (
-        _is_mutating_method(attr_node.value) and bool(_receiver_names(node.args[0]) & names)
-    )
+    if _receiver_names(node.args[0]) & names:
+        return True
+    return _static_str(node.args[1]) in names
 
 
 def _escapes_via_return(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
@@ -573,11 +583,8 @@ def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     """Parse the YAML frontmatter block at the top of ``text`` into a mapping.
 
-    Pandoc and Quarto merge every metadata block of the document with the later
-    one winning, so a second ``---`` block in the body can override the flags of
-    the first. Later blocks are therefore merged last-wins here; only a block
-    that parses as a mapping can carry such an override, and one that does not
-    parse cannot override keys for the renderer either, so it is ignored.
+    Pandoc/Quarto merge all metadata blocks, later winning, so later blocks are
+    merged last-wins here; only mapping blocks can override, others are ignored.
     """
     match = _FRONTMATTER_RE.match(text)
     if match is None:
@@ -604,10 +611,8 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
 def _reject_noncanonical_bool_spellings(block_text: str) -> None:
     """Reject ``draft``/``listing`` values spelled outside YAML 1.2's ``true``/``false``.
 
-    PyYAML (YAML 1.1) reads ``yes``/``no``/``on``/``off`` and capitalised forms as
-    booleans, but Quarto reads them as strings, so ``listing: no`` would pass here
-    while rendering as a truthy string there. The composed node keeps the raw
-    spelling, which ``safe_load`` discards.
+    PyYAML reads ``yes``/``no``/capitalised forms as booleans but Quarto as
+    strings; the composed node keeps the raw spelling ``safe_load`` discards.
     """
     try:
         node = yaml.compose(block_text)
@@ -652,10 +657,8 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
 def _windows_segment(segment: str) -> str:
     """Return one path segment as Windows resolves it: case-folded, trailing dots cut.
 
-    Win32 trims trailing dots and spaces from every component, in any order, so
-    ``research.`` opens the very same directory as ``research`` and a dots-only
-    segment such as ``...`` or ``.. `` collapses to ``.`` or ``..``. An emptied
-    name collapses to ``.`` so it stays fail-closed.
+    Win32 trims trailing dots/spaces per component, so ``research.`` is
+    ``research``; dots-only segments collapse, emptied names become ``.``.
     """
     if segment in ("", ".", ".."):
         return segment
@@ -667,12 +670,9 @@ def _windows_segment(segment: str) -> str:
 def _sitemap_dir_exposes_research(entry: str) -> bool:
     """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``.
 
-    ``collect_qmd_files`` scans the literal ``"."`` non-recursively and every other
-    entry with ``Path(entry).rglob("*.qmd")``, so an absolute path, a parent
-    directory, or anything that normalises to the root while not being that literal
-    scans beyond the repository. Backslashes separate paths on the fleet's Windows
-    runners, so they are normalised before the check, and the first component is
-    compared the way Windows resolves it (case-folded, trailing dots trimmed).
+    ``collect_qmd_files`` scans literal ``"."`` non-recursively and every other
+    entry with ``rglob``, so absolute/parent/root-normalising entries scan beyond
+    the repo. Backslashes are normalised; the first component is Windows-compared.
     """
     path = entry.replace("\\", "/")
     if posixpath.isabs(path) or _WINDOWS_DRIVE_RE.match(path):

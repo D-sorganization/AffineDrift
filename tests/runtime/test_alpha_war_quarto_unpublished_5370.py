@@ -635,6 +635,36 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             'except RuntimeError as _e:\n    _e.args[0].append("research")\n',
             id="raise-except-alias",
         ),
+        pytest.param(
+            'import operator\noperator.iadd(SITEMAP_CONTENT_DIRS, ["research"])\n',
+            id="operator-iadd",
+        ),
+        pytest.param(
+            'import operator\noperator.setitem(SITEMAP_CONTENT_DIRS, 0, "research")\n',
+            id="operator-setitem",
+        ),
+        pytest.param(
+            '_d = SITEMAP_CONTENT_DIRS\nimport operator\noperator.iadd(_d, ["research"])\n',
+            id="alias-operator-iadd",
+        ),
+        pytest.param('list.append(SITEMAP_CONTENT_DIRS, "research")\n', id="unbound-list-append"),
+        pytest.param(
+            'getattr(SITEMAP_CONTENT_DIRS, "app" + "end")("research")\n', id="getattr-concat"
+        ),
+        pytest.param(
+            '_m = "append"\ngetattr(SITEMAP_CONTENT_DIRS, _m)("research")\n', id="getattr-var"
+        ),
+        pytest.param(
+            'globals().get("SITEMAP_" + "CONTENT_DIRS").append("research")\n',
+            id="globals-get-concat",
+        ),
+        pytest.param(
+            '_d = eval("SITEMAP_" + "CONTENT_DIRS")\n_d.append("research")\n', id="eval-concat"
+        ),
+        pytest.param(
+            '_d = eval(f"SITEMAP_CONTENT_DIRS")\n_d.append("research")\n', id="eval-fstring"
+        ),
+        pytest.param('_s = "x"\nexec(_s)\n', id="exec-var"),
     ],
 )
 def test_sitemap_constant_mutated_through_an_alias_is_an_error(
