@@ -629,6 +629,12 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             'match SITEMAP_CONTENT_DIRS:\n    case _d:\n        _d.append("research")\n',
             id="match-capture-alias",
         ),
+        pytest.param('getattr(SITEMAP_CONTENT_DIRS, "append")("research")\n', id="getattr-append"),
+        pytest.param(
+            "try:\n    raise RuntimeError(SITEMAP_CONTENT_DIRS)\n"
+            'except RuntimeError as _e:\n    _e.args[0].append("research")\n',
+            id="raise-except-alias",
+        ),
     ],
 )
 def test_sitemap_constant_mutated_through_an_alias_is_an_error(

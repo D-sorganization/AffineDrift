@@ -443,13 +443,10 @@ def _reject_indirect_escapes(
 ) -> None:
     """Reject reaching the list object without naming it in a store or container.
 
-    Returning or yielding the constant itself hands the object to a caller
-    (``def f(): return SITEMAP_CONTENT_DIRS``), ``globals()[...]`` reaches it
-    through the module namespace, and evaluating a string that names it
-    reaches it by name at runtime. A copy on the way out (``return
-    list(SITEMAP_CONTENT_DIRS)``) stays permitted because it hands over a new
-    list. Returning an alias variable is the pinned read-only use and stays
-    permitted; only the constant itself is rejected here.
+    Returning, yielding, or raising the constant hands the object to a caller
+    or handler; ``globals()[...]`` reaches it through the namespace, and
+    evaluating a string that names it reaches it by name. A copy on the way
+    out stays permitted; only the constant itself is rejected here.
     """
 
     def fail(node: ast.AST) -> ValueError:
@@ -480,12 +477,13 @@ def _is_dynamic_escape(node: ast.AST, names: frozenset[str]) -> bool:
             and any(name in arg.value for name in names)
             for arg in node.args
         )
-    return (
-        node.func.id == "getattr"
-        and len(node.args) >= 2
-        and isinstance(node.args[1], ast.Constant)
-        and isinstance(node.args[1].value, str)
-        and node.args[1].value in names
+    if node.func.id != "getattr" or len(node.args) < 2:
+        return False
+    attr_node = node.args[1]
+    if not (isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str)):
+        return False
+    return attr_node.value in names or (
+        _is_mutating_method(attr_node.value) and bool(_receiver_names(node.args[0]) & names)
     )
 
 
@@ -505,7 +503,7 @@ def _escapes_via_return(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
             return False
         if isinstance(ancestor, ast.Call) and _is_copy_call(ancestor, node):
             return False
-        if isinstance(ancestor, (ast.Return, ast.Yield, ast.YieldFrom, ast.Lambda)):
+        if isinstance(ancestor, (ast.Return, ast.Yield, ast.YieldFrom, ast.Lambda, ast.Raise)):
             return True
         ancestor = parents.get(ancestor)
     return False
