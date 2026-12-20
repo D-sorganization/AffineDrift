@@ -40,6 +40,7 @@ def _reject_nested_bool_and_invalid(
     _depth: int = 0,
     _seen: set[int] | None = None,
 ) -> None:
+    """Recursively reject bool, non-real dtypes, strings, and cyclic containers."""
     if isinstance(value, (bool, np.bool_)):
         raise ValueError(f"{name} must contain real numbers, not bool")
     if isinstance(value, (np.generic, np.ndarray)):
