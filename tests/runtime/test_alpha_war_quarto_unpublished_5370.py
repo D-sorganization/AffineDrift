@@ -301,6 +301,33 @@ def test_frontmatter_rejects_quoted_bool_spellings(old: str, new: str, key: str)
         validate_unpublished_frontmatter(GOOD_FRONTMATTER.replace(old, new))
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "key"),
+    [
+        ("draft: true", "draft: yes", "draft"),
+        ("draft: true", "draft: on", "draft"),
+        ("draft: true", "draft: True", "draft"),
+        ("listing: false", "listing: no", "listing"),
+        ("listing: false", "listing: off", "listing"),
+        ("listing: false", "listing: False", "listing"),
+        ("listing: false", "listing: FALSE", "listing"),
+    ],
+)
+def test_frontmatter_rejects_noncanonical_bool_spellings(old: str, new: str, key: str) -> None:
+    """PyYAML reads yes/no/on/off and capitalised forms as booleans, but YAML 1.2
+    (Quarto) reads them as strings; ``listing: no`` would be a truthy string there,
+    so only the canonical ``true``/``false`` spellings may pass."""
+    with pytest.raises(ValueError, match=key):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER.replace(old, new))
+
+
+def test_later_block_noncanonical_listing_spelling_is_rejected() -> None:
+    """A forged later block with ``listing: no`` must not pass as ``listing: false``."""
+    forged = GOOD_FRONTMATTER + "\nBody text.\n\n---\nlisting: no\n---\n"
+    with pytest.raises(ValueError, match="listing"):
+        validate_unpublished_frontmatter(forged)
+
+
 def test_later_metadata_block_cannot_flip_unpublished_flags() -> None:
     """Quarto merges every metadata block last-wins, so a forged later block must fail.
 

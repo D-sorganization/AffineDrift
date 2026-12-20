@@ -574,14 +574,44 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("frontmatter must be a YAML mapping")
     merged = dict(data)
+    _reject_noncanonical_bool_spellings(match.group(1))
     for block in _LATER_METADATA_BLOCK_RE.finditer(text, match.end()):
         try:
             extra = yaml.safe_load(block.group(1))
         except yaml.YAMLError:
             continue
         if isinstance(extra, dict):
+            _reject_noncanonical_bool_spellings(block.group(1))
             merged.update(extra)
     return merged
+
+
+def _reject_noncanonical_bool_spellings(block_text: str) -> None:
+    """Reject ``draft``/``listing`` values spelled outside YAML 1.2's ``true``/``false``.
+
+    PyYAML (YAML 1.1) reads ``yes``/``no``/``on``/``off`` and capitalised forms as
+    booleans, but Quarto reads them as strings, so ``listing: no`` would pass here
+    while rendering as a truthy string there. The composed node keeps the raw
+    spelling, which ``safe_load`` discards.
+    """
+    try:
+        node = yaml.compose(block_text)
+    except yaml.YAMLError:
+        return
+    if not isinstance(node, yaml.MappingNode):
+        return
+    for key_node, value_node in node.value:
+        if not isinstance(key_node, yaml.ScalarNode) or key_node.value not in ("draft", "listing"):
+            continue
+        if not isinstance(value_node, yaml.ScalarNode):
+            continue
+        if value_node.style not in (None, "") and value_node.value in ("true", "false"):
+            continue
+        if value_node.value not in ("true", "false"):
+            raise ValueError(
+                f"frontmatter {key_node.value!r} must be 'true' or 'false', "
+                f"got {value_node.value!r}"
+            )
 
 
 def _flag_is(actual: object, wanted: bool) -> bool:
