@@ -8,12 +8,15 @@ no RNG, no mocks. Tolerances are relative to pi / unit scale.
 from __future__ import annotations
 
 import math
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 
 from src.affine_control.so3_representations import quat_to_rotmat, validate_so3
 from src.affine_control.so3_rotation_vector import (
+    _float_array,
     ensure_quat_continuity,
     rotmat_to_rotvec,
     rotvec_to_rotmat,
@@ -211,3 +214,101 @@ def test_unwrap_preserves_samples_that_need_no_correction() -> None:
     seq = np.array([0.1, 0.2, 0.3, 0.4, 0.5])
     np.testing.assert_array_equal(unwrap_angles(seq), seq)
     np.testing.assert_array_equal(unwrap_angles(seq), np.unwrap(seq))
+
+
+# --- P1 (#6195): mixed bool / np.bool_, cyclic/deep containers, dtype allowlist ---
+
+
+@pytest.mark.parametrize(
+    ("fn", "payload"),
+    [
+        (rotvec_to_rotmat, [True, 0.0, 0.0]),
+        (rotvec_to_rotmat, (0.0, np.bool_(False), 0.0)),
+        (unwrap_angles, [np.bool_(True), 1.0]),
+        (unwrap_angles, [0.0, False, 1.0]),
+        (ensure_quat_continuity, [[True, 0.0, 0.0, 0.0]]),
+        (ensure_quat_continuity, [(1.0, 0.0, np.bool_(False), 0.0)]),
+        (wrap_angle, True),
+        (wrap_angle, np.bool_(False)),
+    ],
+)
+def test_p1_1_rejects_mixed_and_scalar_booleans(fn, payload) -> None:
+    with pytest.raises(ValueError):
+        fn(payload)
+
+
+def test_p1_1_preserves_valid_integers_vs_booleans() -> None:
+    mat = rotvec_to_rotmat([0, 0, 0])
+    assert np.allclose(mat, np.eye(3))
+    unwrapped = unwrap_angles([0, 1, 2])
+    assert np.allclose(unwrapped, np.array([0.0, 1.0, 2.0]))
+
+
+def test_p1_1_cyclic_and_deeply_nested_sequences_fail_closed() -> None:
+    cyclic: list[object] = [1.0]
+    cyclic.append(cyclic)
+    with pytest.raises(ValueError, match="cyclic"):
+        _float_array(cyclic, "cyclic")
+    deep: object = 1.0
+    for _ in range(20):
+        deep = [deep]
+    with pytest.raises(ValueError, match="depth"):
+        _float_array(deep, "deep")
+
+
+@pytest.mark.parametrize(
+    "bad_input",
+    [
+        np.array([1, 2, 3], dtype="timedelta64[s]"),
+        np.timedelta64(5, "ms"),
+        np.array(["2026-01-01", "2026-01-02"], dtype="datetime64[D]"),
+        np.datetime64("2026-12-19"),
+        np.zeros(3, dtype=[("x", "<f8"), ("y", "<f8")]),
+        np.void(b"\x00\x01\x02\x03"),
+        np.array([1.0 + 0.0j, 0.0 + 1.0j, 0.0 + 0.0j], dtype=np.complex128),
+        np.array([True, False, True], dtype=np.bool_),
+        np.array([1.0, 2.0, 3.0], dtype=object),
+        np.array(["0.0", "0.1", "0.2"]),
+        np.array([b"0.0", b"0.1", b"0.2"]),
+        bytearray(b"\x00\x01\x02"),
+        memoryview(b"\x00\x01\x02"),
+        [10**400, 0.0, 0.0],
+    ],
+)
+def test_p1_2_non_real_dtypes_and_buffers_fail_closed(bad_input: object) -> None:
+    with pytest.raises(ValueError):
+        _float_array(bad_input, "probe")
+    with pytest.raises(ValueError):
+        unwrap_angles(bad_input)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "extreme_angles",
+    [
+        np.array([-1e308, 1e308], dtype=np.float64),
+        np.array([1e308, -1e308], dtype=np.float64),
+        np.array([1.7e308, 0.8e308, 0.0, -0.8e308, -1.7e308], dtype=np.float64),
+    ],
+)
+def test_p1_3_unwrap_angles_overflow_fails_closed(extreme_angles: np.ndarray) -> None:
+    with pytest.raises(ValueError):
+        unwrap_angles(extreme_angles)
+
+
+def test_p1_contracts_survive_python_dash_o() -> None:
+    snippet = (
+        "import numpy as np\n"
+        "from src.affine_control.so3_rotation_vector import rotvec_to_rotmat, unwrap_angles\n"
+        "for fn, arg in [\n"
+        "    (rotvec_to_rotmat, [True, 0.0, 0.0]),\n"
+        "    (unwrap_angles, np.array([1, 2], dtype='timedelta64[s]')),\n"
+        "    (unwrap_angles, np.array([-1e308, 1e308], dtype=np.float64)),\n"
+        "]:\n"
+        "    try:\n"
+        "        fn(arg)\n"
+        "    except ValueError:\n"
+        "        continue\n"
+        "    raise SystemExit(1)\n"
+    )
+    proc = subprocess.run([sys.executable, "-O", "-c", snippet], check=False)
+    assert proc.returncode == 0
