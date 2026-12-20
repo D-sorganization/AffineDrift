@@ -1,0 +1,236 @@
+"""Failing-first offline TDD & DbC tests for #5923 immutable evidence ledger."""
+
+from __future__ import annotations
+
+import ast
+import dataclasses
+from pathlib import Path
+
+import pytest
+
+from src.tools.tgm_evidence_ledger_5923 import (
+    EXIT_AUDIT_FAILED,
+    EXIT_CONTRACT_ERROR,
+    EXIT_OK,
+    DuplicateClaimIdError,
+    FrontmatterContractError,
+    LedgerTypeError,
+    NumericDomainError,
+    PayloadCycleOrDepthError,
+    build_evidence_ledger,
+    evaluate_ledger_payload,
+    inspect_nested_payload,
+    parse_draft_frontmatter,
+    verify_evidence_ledger,
+)
+
+SRC_FILE = Path(__file__).resolve().parents[1] / "src" / "tools" / "tgm_evidence_ledger_5923.py"
+VALID_FM = "---\ntitle: TGM Scientific Review\ndraft: true\nlisting: false\n---\nBody.\n"
+
+ROBERTS_2001 = {
+    "bib_key": "roberts2001contacttime",
+    "bib_path": "references/affine-drift.bib",
+    "line_start": 1369,
+    "line_end": 1379,
+    "access_tier": "full-text",
+}
+ABSTRACT_ONLY_BIB = {
+    "bib_key": "abstract_note_1999",
+    "bib_path": "references/affine-drift.bib",
+    "line_start": 1400,
+    "line_end": 1408,
+    "access_tier": "abstract-only",
+}
+
+
+def _baseline_claims() -> list[dict[str, object]]:
+    return [
+        {
+            "claim_id": "C01-06",
+            "chapter_anchor": "ch01",
+            "page_anchor": "6th-ed-p24",
+            "verdict": "Contradicted",
+            "falsification_label": "refuted",
+            "citation_keys": ("roberts2001contacttime",),
+            "simulation_refs": ("@sec-ch01-3d-plane",),
+            "measurement_dim": 3,
+        },
+        {
+            "claim_id": "C02-27",
+            "chapter_anchor": "ch06",
+            "page_anchor": "6th-ed-p58",
+            "verdict": "Partly supported",
+            "falsification_label": "qualified",
+            "citation_keys": ("roberts2001contacttime",),
+            "simulation_refs": ("@sec-ch06-same-rpm",),
+            "feel_only_cue": False,
+        },
+        {
+            "claim_id": "C02-27F",
+            "chapter_anchor": "ch06",
+            "page_anchor": "6th-ed-p59",
+            "verdict": "Unfalsifiable",
+            "falsification_label": "unfalsifiable",
+            "feel_only_cue": True,
+        },
+        {
+            "claim_id": "CG-03",
+            "chapter_anchor": "ch04",
+            "page_anchor": "6th-ed-p91",
+            "verdict": "Misapplied physics",
+            "falsification_label": "refuted",
+            "citation_keys": ("roberts2001contacttime",),
+            "simulation_refs": ("sim:cg03_inertial_angular_impulse",),
+            "inertial_impulse_anchored": True,
+        },
+        {
+            "claim_id": "C02-19",
+            "chapter_anchor": "ch08+ch12",
+            "page_anchor": "6th-ed-p142",
+            "verdict": "Supported",
+            "falsification_label": "confirmed",
+            "citation_keys": ("roberts2001contacttime",),
+            "legacy_row_id": "C12-04",
+        },
+    ]
+
+
+def test_valid_cited_verdicts_rulings_and_deep_immutability() -> None:
+    caller_meta = {"edition": "1982-6th"}
+    claims = _baseline_claims()
+    claims[0]["metadata"] = caller_meta
+    ledger = build_evidence_ledger(
+        claims, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+    )
+    caller_meta["edition"] = "mutated"
+    assert ledger.claims_by_id["C01-06"].metadata["edition"] == "1982-6th"
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        ledger.manuscript_draft = False  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        ledger.claims_by_id["C99"] = ledger.claims_by_id["C01-06"]  # type: ignore[index]
+
+    report = verify_evidence_ledger(ledger)
+    assert report.passed is True and report.findings == () and report.exit_code == EXIT_OK
+
+
+def test_uncited_refuted_and_confirmed_verdicts_rejected() -> None:
+    claims = [
+        {
+            "claim_id": "C05-01",
+            "chapter_anchor": "ch05",
+            "page_anchor": "6th-ed-p70",
+            "verdict": "Contradicted",
+            "falsification_label": "refuted",
+        },
+        {
+            "claim_id": "C05-02",
+            "chapter_anchor": "ch05",
+            "page_anchor": "6th-ed-p71",
+            "verdict": "Supported",
+            "falsification_label": "confirmed",
+        },
+    ]
+    ledger = build_evidence_ledger(claims, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    report = verify_evidence_ledger(ledger)
+    assert report.passed is False and report.exit_code == EXIT_AUDIT_FAILED
+    by_id = {f.claim_id: f.rule_id for f in report.findings}
+    assert by_id["C05-01"] == "UNSUPPORTED_FALSIFICATION_LABEL"
+    assert by_id["C05-02"] == "UNSUPPORTED_FALSIFICATION_LABEL"
+
+
+def test_wp1_abstract_only_adverse_verdict_and_ruling_violations_rejected() -> None:
+    claims = _baseline_claims()
+    claims[0]["citation_keys"] = ("abstract_note_1999",)
+    claims[0]["measurement_dim"] = 2
+    claims[2]["verdict"] = "Supported"
+    claims[2]["falsification_label"] = "confirmed"
+    claims[2]["citation_keys"] = ("roberts2001contacttime",)
+    claims[3]["citation_keys"] = ("abstract_note_1999",)
+    claims[3]["inertial_impulse_anchored"] = False
+    ledger = build_evidence_ledger(
+        claims,
+        [ROBERTS_2001, ABSTRACT_ONLY_BIB],
+        row_id_map={"C12-04": "WRONG-ID"},
+        frontmatter_text=VALID_FM,
+    )
+    report = verify_evidence_ledger(ledger)
+    rules = {(f.claim_id, f.rule_id) for f in report.findings}
+    assert ("C01-06", "WP1_ABSTRACT_ONLY_ADVERSE") in rules
+    assert ("C01-06", "C01_06_3D_MEASUREMENT_REQUIRED") in rules
+    assert ("C02-27F", "FEEL_ONLY_MUST_BE_UNFALSIFIABLE") in rules
+    assert ("CG-03", "WP1_ABSTRACT_ONLY_ADVERSE") in rules
+    assert ("CG-03", "CG03_INERTIAL_IMPULSE_REQUIRED") in rules
+    assert ("C02-19", "CH08_CH12_ROW_MAP_MISMATCH") in rules
+
+
+def test_duplicate_claim_ids_fail_closed() -> None:
+    dup = [_baseline_claims()[0], _baseline_claims()[0]]
+    with pytest.raises(DuplicateClaimIdError) as exc_info:
+        build_evidence_ledger(dup, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    assert isinstance(exc_info.value, ValueError)
+
+
+@pytest.mark.parametrize("bad_int", [True, False, 3.0, "3"])
+def test_bool_vs_int_and_type_errors_subclass_type_error(bad_int: object) -> None:
+    claims = _baseline_claims()
+    claims[0]["measurement_dim"] = bad_int
+    with pytest.raises(LedgerTypeError) as exc_info:
+        build_evidence_ledger(
+            claims, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+        )
+    assert isinstance(exc_info.value, TypeError)
+
+
+@pytest.mark.parametrize("bad_tol", [float("nan"), float("inf"), float("-inf"), -1e-9, 10**400])
+def test_nan_inf_negative_and_huge_int_overflow_rejected(bad_tol: object) -> None:
+    claims = _baseline_claims()
+    claims[0]["confidence_tol"] = bad_tol
+    with pytest.raises(NumericDomainError) as exc_info:
+        build_evidence_ledger(
+            claims, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+        )
+    assert isinstance(exc_info.value, ValueError)
+
+
+@pytest.mark.parametrize(
+    "bad_fm",
+    [
+        "no delimiters",
+        "---\ndraft: true\n",
+        "---\ndraft: false\n---\n",
+        "---\ndraft: 1\n---\n",
+        "bad\x00fm",
+    ],
+)
+def test_malformed_or_unlocked_frontmatter_and_exit_code_2(bad_fm: str) -> None:
+    with pytest.raises(FrontmatterContractError):
+        parse_draft_frontmatter(bad_fm)
+    code = evaluate_ledger_payload(
+        _baseline_claims(),
+        [ROBERTS_2001],
+        row_id_map={"C12-04": "C02-19"},
+        frontmatter_text=bad_fm,
+    )
+    assert code == EXIT_CONTRACT_ERROR
+
+
+def test_iterative_cycle_and_depth_guard_prevents_recursion_error() -> None:
+    cyclic: dict[str, object] = {"claim_id": "C99-01"}
+    cyclic["self"] = cyclic
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(cyclic, max_depth=16)
+
+    deep: dict[str, object] = {"leaf": "ok"}
+    for _ in range(25):
+        deep = {"nest": deep}
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(deep, max_depth=16)
+
+
+def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:
+    tree = ast.parse(SRC_FILE.read_text(encoding="utf-8"))
+    assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))
+    assert not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
+        for n in ast.walk(tree)
+    )
