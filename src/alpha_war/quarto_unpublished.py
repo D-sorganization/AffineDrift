@@ -158,9 +158,11 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
         )
     includes = [p for p in patterns if not p.startswith("!")]
     excludes = [p[1:] for p in patterns if p.startswith("!")]
-    if not any(quarto_glob_matches(p, rel_path, is_exclude=False) for p in includes):
-        return False
-    return not any(quarto_glob_matches(p, rel_path, is_exclude=True) for p in excludes)
+    # Every entry is matched, not only those the verdict needs: an include that misses the
+    # draft must not hide an exclude this guard cannot interpret.
+    selected = [quarto_glob_matches(p, rel_path, is_exclude=False) for p in includes]
+    removed = [quarto_glob_matches(p, rel_path, is_exclude=True) for p in excludes]
+    return any(selected) and not any(removed)
 
 
 def _is_sitemap_dirs_name(node: ast.expr) -> bool:

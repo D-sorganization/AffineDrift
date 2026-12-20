@@ -241,6 +241,43 @@ def test_empty_negated_pattern_fails_closed(pattern: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "pattern,reason",
+    [
+        ("!", "empty glob"),
+        ("!research/{a,b}/**", "unsupported glob"),
+        ("!research/alpha-@(war)/**", "unsupported glob"),
+        ("!research//alpha-war/**", "separator"),
+        ("!research/./alpha-war/**", "dot-segment"),
+        ("!RESEARCH/**", "ambiguous"),
+        ("!research/alpha-war/draft/alpha-war-v0.MD", "ambiguous"),
+    ],
+)
+def test_unsupported_exclude_fails_closed_without_a_matching_include(
+    pattern: str, reason: str
+) -> None:
+    """An uninterpretable ``!`` entry raises even when no include reaches the draft."""
+    with pytest.raises(ValueError, match=reason):
+        render_includes(["*.qmd", pattern], DRAFT)
+
+
+def test_unsupported_exclude_after_a_matching_exclude_fails_closed() -> None:
+    """A valid exclude must not hide a later uninterpretable entry from validation."""
+    with pytest.raises(ValueError, match="unsupported glob"):
+        render_includes(["**/*.md", "!research/alpha-war/**", "!research/{a,b}/**"], DRAFT)
+
+
+def test_render_list_of_only_unsupported_excludes_fails_closed() -> None:
+    """A render list with no include still cannot report the draft excluded."""
+    with pytest.raises(ValueError, match="unsupported glob"):
+        render_includes(["!research/{a,b}/**"], DRAFT)
+
+
+def test_nonmatching_include_with_valid_excludes_stays_false() -> None:
+    """Eager validation of the render list must not turn an ordinary non-match into an error."""
+    assert render_includes(["*.qmd", "!articles/**/*.qmd", "!critiques/*.md"], DRAFT) is False
+
+
+@pytest.mark.parametrize(
     "item",
     [
         '"research/**/*.md"',
