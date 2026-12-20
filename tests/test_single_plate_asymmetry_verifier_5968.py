@@ -318,9 +318,7 @@ def test_ac15_plate_under_rejects_str_subclass_and_eq_spoof() -> None:
         ("friction_margin_N", "not_a_float"),
     ],
 )
-def test_ac16_compare_feasibility_rejects_setattr_forged_fields(
-    field: str, value: object
-) -> None:
+def test_ac16_compare_feasibility_rejects_setattr_forged_fields(field: str, value: object) -> None:
     st = _fixture()
     hull = st.hull_trail_m
     w = np.array([5.0, 0.0, 20.0, 0.0, 0.0, 0.0])
