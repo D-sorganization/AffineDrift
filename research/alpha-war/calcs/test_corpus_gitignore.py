@@ -23,7 +23,7 @@ class TestAlphaWarCorpusGitignore(unittest.TestCase):
         """Git must treat files under ``corpus/`` as ignored."""
         git = shutil.which("git")
         if git is None:
-            self.skipTest("git is unavailable")
+            self.fail("git is required to verify corpus/ is ignored")
         CORPUS_DIR.mkdir(parents=True, exist_ok=True)
         probe = CORPUS_DIR / ".keep"
         probe.write_text("", encoding="utf-8")

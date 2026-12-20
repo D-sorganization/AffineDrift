@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import sys
 import types
 from pathlib import Path
@@ -29,7 +30,30 @@ from typing import Any
 import numpy as np
 from scipy.signal import butter, filtfilt
 
-UPSTREAM_DRIFT_ROOT = Path("/home/dieterolson/staff-repos/UpstreamDrift")
+
+def _resolve_upstream_drift_root() -> Path:
+    """Resolve UpstreamDrift from UPSTREAMDRIFT_ROOT or a sibling checkout.
+
+    Precondition (fail-closed): a candidate root must exist on disk.
+    """
+    env_root = os.environ.get("UPSTREAMDRIFT_ROOT")
+    if env_root:
+        candidate = Path(env_root).expanduser()
+        if candidate.is_dir():
+            return candidate
+        raise RuntimeError(f"UPSTREAMDRIFT_ROOT does not exist: {candidate}")
+    here = Path(__file__).resolve()
+    candidates = [Path.home() / "staff-repos" / "UpstreamDrift"]
+    for ancestor in [here.parent, *here.parents]:
+        candidates.append(ancestor.parent / "UpstreamDrift")
+        candidates.append(ancestor / "UpstreamDrift")
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    raise RuntimeError("UpstreamDrift checkout not found; set UPSTREAMDRIFT_ROOT to its path")
+
+
+UPSTREAM_DRIFT_ROOT = _resolve_upstream_drift_root()
 if str(UPSTREAM_DRIFT_ROOT) not in sys.path:
     sys.path.insert(0, str(UPSTREAM_DRIFT_ROOT))
 
