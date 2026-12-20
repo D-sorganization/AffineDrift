@@ -334,6 +334,33 @@ def test_ac10_empty_and_degenerate_inputs_fail_closed_and_do_not_mutate() -> Non
         verify_contact_phase_progression(_phases(), expected_nullities=(6, 5))  # type: ignore[arg-type]
 
 
+def test_ac12_self_referential_inputs_fail_closed() -> None:
+    block = np.empty((6, 1), dtype=object)
+    block[:] = 1.0
+    block[0, 0] = block
+    with pytest.raises(ContactPhaseGateError):
+        transport_block(block, _LEAD)
+    cyclic_point: list[object] = [0.0, 0.0, 0.0]
+    cyclic_point[0] = cyclic_point
+    with pytest.raises(ContactPhaseGateError):
+        transport_block(np.eye(6), cyclic_point)
+
+
+def test_ac13_forged_progression_records_are_normalized() -> None:
+    prog = verify_contact_phase_progression(_phases())
+    forged = replace(
+        prog,
+        drops=tuple(np.int64(d) for d in prog.drops),
+        initial_nullity=np.int64(prog.initial_nullity),
+        final_nullity=np.int64(prog.final_nullity),
+        monotonic_nonincreasing=np.bool_(prog.monotonic_nonincreasing),
+    )
+    assert type(forged.initial_nullity) is int
+    assert type(forged.final_nullity) is int
+    assert all(type(d) is int for d in forged.drops)
+    assert type(forged.monotonic_nonincreasing) is bool
+
+
 def test_ac11_ast_no_assert_or_print() -> None:
     tree = ast.parse(IMPL_PATH.read_text(encoding="utf-8"))
     assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))

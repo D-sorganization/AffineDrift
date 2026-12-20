@@ -82,6 +82,9 @@ def _reject_nested_bools(value: object, name: str) -> None:
         if isinstance(item, (bool, np.bool_)):
             raise ContactPhaseGateError(f"{name} must not contain bool elements")
         if isinstance(item, np.ndarray):
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
             if np.issubdtype(item.dtype, np.bool_):
                 raise ContactPhaseGateError(f"{name} must not contain bool elements")
             if item.dtype == object:
@@ -233,30 +236,30 @@ class ProgressionReport:
         _require(len(set(names)) == len(names), "phase names must be unique")
         nullities = [p.nullity for p in self.phases]
         expected_drops = tuple(a - b for a, b in zip(nullities[:-1], nullities[1:], strict=True))
+        _require(isinstance(self.drops, tuple), "drops must be a tuple of integers")
+        normalized_drops = tuple(_as_int(d, "drops[]") for d in self.drops)
+        object.__setattr__(self, "drops", normalized_drops)
         _require(
-            isinstance(self.drops, tuple)
-            and all(
-                isinstance(d, (int, np.integer)) and not isinstance(d, (bool, np.bool_))
-                for d in self.drops
-            ),
-            "drops must be a tuple of integers",
-        )
-        _require(
-            tuple(int(d) for d in self.drops) == expected_drops,
+            normalized_drops == expected_drops,
             "drops must equal the successive nullity differences",
         )
+        normalized_initial = _as_int(self.initial_nullity, "initial_nullity")
+        object.__setattr__(self, "initial_nullity", normalized_initial)
         _require(
-            _as_int(self.initial_nullity, "initial_nullity") == nullities[0],
+            normalized_initial == nullities[0],
             "initial_nullity must equal the first phase nullity",
         )
+        normalized_final = _as_int(self.final_nullity, "final_nullity")
+        object.__setattr__(self, "final_nullity", normalized_final)
         _require(
-            _as_int(self.final_nullity, "final_nullity") == nullities[-1],
+            normalized_final == nullities[-1],
             "final_nullity must equal the last phase nullity",
         )
         _require(
             isinstance(self.monotonic_nonincreasing, (bool, np.bool_)),
             "monotonic_nonincreasing must be a bool",
         )
+        object.__setattr__(self, "monotonic_nonincreasing", bool(self.monotonic_nonincreasing))
         _require(
             bool(self.monotonic_nonincreasing) == all(d >= 0 for d in expected_drops),
             "monotonic_nonincreasing must match the recomputed drops",
