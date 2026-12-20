@@ -108,9 +108,10 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
         raise ValueError(f"empty glob pattern: {pattern!r}")
     if any(ch in _UNSUPPORTED_GLOB_CHARS for ch in cleaned):
         raise ValueError(f"unsupported glob syntax in pattern: {pattern!r}")
+    if re.search(r"~\d", cleaned):
+        raise ValueError(f"ambiguous glob pattern: {pattern!r}")
     if not is_exclude and cleaned in ("", "."):
-        # The project root is an ancestor of every file, so an include naming it
-        # renders everything, drafts included.
+        # Root include renders everything (root ancestors every file).
         return "**"
     is_glob = any(ch in _GLOB_META_CHARS for ch in cleaned)
     if not anchored and (is_exclude or is_glob) and not cleaned.startswith("**/"):
@@ -119,13 +120,7 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
 
 
 def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False) -> bool:
-    """Return True when ``pattern`` would select ``rel_path`` (or a directory above it).
-
-    Mirrors Quarto's ``resolveGlobs(..., { mode: "auto" })``: includes with glob
-    metacharacters and all excludes are smart-globbed (prefixed with ``**/`` unless
-    anchored with a leading ``/``); literal includes remain root-anchored. A pattern
-    naming an ancestor directory counts as a match.
-    """
+    """Return True when ``pattern`` would select ``rel_path`` (or an ancestor of it)."""
     if not isinstance(rel_path, str):
         raise TypeError(f"rel_path must be a str, got {type(rel_path).__name__}")
     normalized = _normalize_quarto_glob(pattern, is_exclude=is_exclude)
@@ -141,12 +136,7 @@ def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False
 
 
 def _variant_form(path: str) -> str:
-    """Return the case-folded, Windows-stripped form of ``path`` for ambiguity checks.
-
-    Windows filesystems are case-insensitive and strip trailing dots and spaces
-    from path components, so ``RESEARCH/**`` or ``research./**`` can select a
-    draft there while an exact-case matcher on a case-sensitive host misses it.
-    """
+    """Return the case-folded, Windows-stripped form of ``path`` for ambiguity checks."""
     return "/".join(segment.rstrip(". ").casefold() for segment in path.split("/"))
 
 
@@ -158,8 +148,7 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
         )
     includes = [p for p in patterns if not p.startswith("!")]
     excludes = [p[1:] for p in patterns if p.startswith("!")]
-    # Every entry is matched, not only those the verdict needs: an include that misses the
-    # draft must not hide an exclude this guard cannot interpret.
+    # Match every entry: a missing include must not hide an uninterpretable exclude.
     selected = [quarto_glob_matches(p, rel_path, is_exclude=False) for p in includes]
     removed = [quarto_glob_matches(p, rel_path, is_exclude=True) for p in excludes]
     return any(selected) and not any(removed)
@@ -172,7 +161,9 @@ def _is_sitemap_dirs_name(node: ast.expr) -> bool:
 
 def _is_mutating_method(attr: str) -> bool:
     """Return True for list-mutating method names, including any dunder such as ``__iadd__``."""
-    return attr in _MUTATING_LIST_METHODS or (attr.startswith("__") and attr.endswith("__"))
+    return attr in _MUTATING_LIST_METHODS | _OPERATOR_MUTATORS or (
+        attr.startswith("__") and attr.endswith("__")
+    )
 
 
 def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
@@ -204,19 +195,12 @@ def _rebinds_sitemap_dirs(node: ast.AST, names: frozenset[str]) -> bool:
 
 
 def _receiver_names(node: ast.expr) -> frozenset[str]:
-    """Return the names a receiver expression may evaluate to, unwrapping conditionals.
-
-    Walrus/conditional receivers are unwrapped to the names they can hand over.
-    """
+    """Return the names a receiver expression may evaluate to, unwrapping conditionals."""
     return frozenset(source.id for source in _alias_source_names(node))
 
 
 def _alias_source_names(value: ast.expr) -> list[ast.Name]:
-    """Return the bare names a binding value may alias, unwrapping conditionals.
-
-    ``_d = NAME if c else []`` / ``NAME or []`` bind the same object on that
-    branch; a copy call such as ``list(NAME)`` yields nothing.
-    """
+    """Return the bare names a binding value may alias, unwrapping conditionals."""
     if isinstance(value, ast.Name):
         return [value]
     if isinstance(value, ast.NamedExpr):
@@ -232,12 +216,7 @@ def _alias_source_names(value: ast.expr) -> list[ast.Name]:
 
 
 def _destructured_bindings(target: ast.expr, value: ast.expr) -> list[tuple[ast.AST, ast.expr]]:
-    """Pair each name in ``target`` with the display element assigned to it.
-
-    ``_d, = (SITEMAP_CONTENT_DIRS,)`` and ``_a, _d = 0, SITEMAP_CONTENT_DIRS`` bind the
-    constant's list object to ``_d``; pairing catches both. A tuple target filled
-    from the bare constant unpacks its entries instead, so it yields nothing.
-    """
+    """Pair each name in ``target`` with the display element assigned to it."""
     if isinstance(target, ast.Starred):
         return []
     if isinstance(target, (ast.Tuple, ast.List)):
@@ -254,11 +233,7 @@ def _destructured_bindings(target: ast.expr, value: ast.expr) -> list[tuple[ast.
 def _iterated_element_bindings(
     target: ast.AST, iterable: ast.expr
 ) -> list[tuple[ast.AST, ast.expr]]:
-    """Pair a loop or comprehension target with each element of a display it walks.
-
-    ``for _d in [SITEMAP_CONTENT_DIRS]:`` binds the list object to ``_d``; iterating
-    the constant itself only yields its strings and contributes no alias.
-    """
+    """Pair a loop/comprehension target with each element of a display it walks."""
     displays: list[ast.expr] = []
     pending = [iterable]
     while pending:
@@ -281,12 +256,7 @@ def _iterated_element_bindings(
 
 
 def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]]:
-    """Return ``(target, value)`` for each binding that could alias the constant.
-
-    Plain-name, annotated, walrus, and default-argument targets can each bind
-    another name to the same list object; destructuring and display-iteration
-    targets are paired elementwise, since unpacking hands over the object itself.
-    """
+    """Return ``(target, value)`` for each binding that could alias the constant."""
     bindings: list[tuple[ast.AST, ast.expr]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
@@ -326,13 +296,10 @@ def _alias_candidate_bindings(tree: ast.Module) -> list[tuple[ast.AST, ast.expr]
 
 
 def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[ast.AST]]:
-    """Return the names bound to the constant's list object and their binding targets.
+    """Return names bound to the constant's list object and their binding targets.
 
-    Contract: an alias shares the list object, so any later rebind or mutation
-    through it changes what the script scans; the binding itself mutates nothing
-    and stays permitted, while the alias then fails closed like the constant.
-    Aliases of aliases are followed to a fixpoint. The constant's own name is never
-    whitelisted as an alias target, so a destructured rebinding still fails.
+    An alias shares the object, so rebind/mutation through it fails closed like
+    the constant; the binding itself is permitted and is whitelisted here.
     """
     known: set[str] = {_SITEMAP_DIRS_NAME}
     creation_targets: set[ast.AST] = set()
@@ -361,7 +328,7 @@ def _sitemap_dirs_aliases(tree: ast.Module) -> tuple[frozenset[str], frozenset[a
 
 
 def _top_level_binding(node: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
-    """Return ``(target, value)`` for a plain top-level ``SITEMAP_CONTENT_DIRS = value``."""
+    """Return ``(target, value)`` for a plain top-level sitemap-dirs binding."""
     if isinstance(node, ast.Assign) and len(node.targets) == 1:
         target: ast.expr = node.targets[0]
         value: ast.expr | None = node.value
@@ -375,13 +342,9 @@ def _top_level_binding(node: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
 
 
 def _reject_container_escapes(tree: ast.Module, names: frozenset[str]) -> None:
-    """Reject container literals and indirect escapes of the list object itself.
+    """Reject container literals holding the list object and indirect escapes.
 
-    ``[_d for _d in [SITEMAP_CONTENT_DIRS]][0].append("research")`` mutates the
-    constant without ever naming it in a store, so no binding check sees it. A
-    spread copy (``[*SITEMAP_CONTENT_DIRS]``) is fine because it builds a new list.
-    Returns, namespace lookups, and dynamic evaluation are covered by
-    ``_reject_indirect_escapes``.
+    A spread copy (``[*SITEMAP_CONTENT_DIRS]``) builds a new list and is fine.
     """
     parents: dict[ast.AST, ast.AST] = {}
     for parent in ast.walk(tree):
@@ -407,6 +370,7 @@ _COPY_CALL_NAMES: Final[frozenset[str]] = frozenset({"list", "tuple", "set", "fr
 _NAMESPACE_CALL_NAMES: Final[frozenset[str]] = frozenset({"globals", "locals", "vars"})
 _DYNAMIC_CALL_NAMES: Final[frozenset[str]] = frozenset({"eval", "exec"})
 _OPERATOR_MUTATORS: Final[frozenset[str]] = frozenset({"iadd", "setitem", "delitem"})
+_OPERATOR_FACTORY_NAMES: Final[frozenset[str]] = frozenset({"attrgetter", "methodcaller"})
 
 
 def _static_str(node: ast.AST) -> str | None:
@@ -452,10 +416,8 @@ def _reject_indirect_escapes(
 ) -> None:
     """Reject reaching the list object without naming it in a store or container.
 
-    Returning, yielding, or raising the constant hands the object to a caller
-    or handler; ``globals()[...]`` reaches it through the namespace, and
-    evaluating a string that names it reaches it by name. A copy on the way
-    out stays permitted; only the constant itself is rejected here.
+    Returns/yields/raises, namespace lookups, dynamic evaluation, and indirect
+    mutator calls hand it out or mutate it; copies on the way out stay allowed.
     """
 
     def fail(node: ast.AST) -> ValueError:
@@ -465,38 +427,94 @@ def _reject_indirect_escapes(
             f"dynamic lookup (generate_sitemap.py line {getattr(node, 'lineno', '?')})"
         )
 
+    mutators, factories = _callable_alias_names(tree)
     for node in ast.walk(tree):
-        if _is_dynamic_escape(node, names):
+        if _is_dynamic_escape(node, names, mutators, factories):
             raise fail(node)
         if _escapes_via_return(node, parents):
             raise fail(node)
 
 
-def _is_indirect_mutator_call(node: ast.AST, names: frozenset[str]) -> bool:
+def _callable_alias_names(tree: ast.Module) -> tuple[frozenset[str], frozenset[str]]:
+    """Return names bound to a mutating method and to an ``operator`` factory."""
+    pairs = [(t.id, v) for t, v in _alias_candidate_bindings(tree) if isinstance(t, ast.Name)]
+    mutators: set[str] = set()
+    factories: set[str] = set()
+    for _ in range(len(pairs) + 1):
+        for name, value in pairs:
+            if isinstance(value, ast.Attribute) and _is_mutating_method(value.attr):
+                mutators.add(name)
+            elif isinstance(value, ast.Attribute) and value.attr in _OPERATOR_FACTORY_NAMES:
+                factories.add(name)
+            elif isinstance(value, ast.Name) and value.id in mutators:
+                mutators.add(name)
+            elif isinstance(value, ast.Name) and value.id in factories:
+                factories.add(name)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            params = {a.arg for a in node.args.posonlyargs + node.args.args + node.args.kwonlyargs}
+            if any(_rebinds_sitemap_dirs(n, frozenset(params)) for n in ast.walk(node)):
+                mutators.add(node.name)
+    return frozenset(mutators), frozenset(factories)
+
+
+def _is_indirect_mutator_call(
+    node: ast.AST, names: frozenset[str], mutators: frozenset[str], factories: frozenset[str]
+) -> bool:
     """Return True for ``operator.iadd(NAME, ...)`` / ``list.append(NAME, ...)`` calls."""
-    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+    if not isinstance(node, ast.Call):
         return False
-    owner = node.func.value
-    if not (isinstance(owner, ast.Name) and owner.id in ("operator", "list")):
+
+    def tracked(arg: ast.expr) -> bool:
+        """Return True when ``arg`` may be the tracked sitemap list object."""
+        return bool(_receiver_names(arg) & names)
+
+    if isinstance(node.func, ast.Attribute) and _is_mutating_method(node.func.attr):
+        return any(tracked(a) for a in node.args)
+    if isinstance(node.func, ast.Name) and node.func.id in mutators:
+        return any(tracked(a) for a in node.args)
+    if not isinstance(node.func, ast.Call):
         return False
-    if node.func.attr not in _MUTATING_LIST_METHODS | _OPERATOR_MUTATORS:
-        return False
-    return any(_receiver_names(arg) & names for arg in node.args)
+    inner = node.func.func
+    factory = inner.attr if isinstance(inner, ast.Attribute) else getattr(inner, "id", None)
+    if factory == "partial":
+        bound_mutator = any(
+            (isinstance(a, ast.Attribute) and _is_mutating_method(a.attr))
+            or (isinstance(a, ast.Name) and a.id in mutators)
+            for a in node.func.args
+        )
+        return bound_mutator and any(tracked(a) for a in node.func.args)
+    return (
+        factory in _OPERATOR_FACTORY_NAMES | factories
+        and bool(node.func.args)
+        and _static_str(node.func.args[0]) in _MUTATING_LIST_METHODS | _OPERATOR_MUTATORS
+        and any(tracked(a) for a in node.args)
+    )
 
 
-def _is_dynamic_escape(node: ast.AST, names: frozenset[str]) -> bool:
+def _is_dynamic_escape(
+    node: ast.AST,
+    names: frozenset[str],
+    mutators: frozenset[str] = frozenset(),
+    factories: frozenset[str] = frozenset(),
+) -> bool:
     """Return True when ``node`` reaches a tracked name by string lookup or evaluation."""
     if _namespace_string(node) in names:
         return True
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Subscript):
+        if _static_str(node.func.slice) in _DYNAMIC_CALL_NAMES:
+            return True
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
-        return _is_indirect_mutator_call(node, names)
+        return _is_indirect_mutator_call(node, names, mutators, factories)
     if node.func.id in _DYNAMIC_CALL_NAMES:
         return True
+    if node.func.id in mutators:
+        return any(_receiver_names(a) & names for a in node.args)
     if node.func.id != "getattr" or len(node.args) < 2:
         return False
     if _receiver_names(node.args[0]) & names:
         return True
-    return _static_str(node.args[1]) in names
+    return _static_str(node.args[1]) in names | _DYNAMIC_CALL_NAMES
 
 
 def _escapes_via_return(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
@@ -533,13 +551,9 @@ def _is_copy_call(call: ast.Call, node: ast.Name) -> bool:
 
 
 def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
-    """Return the value of the single binding of ``SITEMAP_CONTENT_DIRS``.
+    """Return the value of the single top-level binding of the sitemap dirs.
 
-    The whole tree is walked, so a rebinding nested in ``if``/``try``/a function, a
-    subscript or slice store, a tuple, walrus, ``for`` or ``with`` target, a
-    ``global`` assignment, an import alias, ``del``, a mutating call (``append``,
-    ``__iadd__``, ...), or a rebind or mutation through any alias of the list is an
-    error; only the one top-level binding and plain alias references are permitted.
+    Any other binding, deletion, or mutation (direct or through an alias) fails.
     """
     bindings = [b for b in map(_top_level_binding, tree.body) if b is not None]
     if len(bindings) != 1:
@@ -562,11 +576,7 @@ def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
 
 
 def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
-    """Return the single ``SITEMAP_CONTENT_DIRS`` literal assigned in ``generate_sitemap.py``.
-
-    Fails closed: a second binding, an augmented assignment, or a mutating method
-    call could change the directories the script actually scans.
-    """
+    """Return the single sitemap-dirs literal; fail closed on any rebinding/mutation."""
     if not isinstance(sitemap_script, Path):
         raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
     if not sitemap_script.is_file():
@@ -583,11 +593,7 @@ def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
-    """Parse the YAML frontmatter block at the top of ``text`` into a mapping.
-
-    Pandoc/Quarto merge all metadata blocks, later winning, so later blocks are
-    merged last-wins here; only mapping blocks can override, others are ignored.
-    """
+    """Parse the top YAML frontmatter mapping, merging later blocks last-wins."""
     match = _FRONTMATTER_RE.match(text)
     if match is None:
         raise ValueError("missing YAML frontmatter block")
@@ -611,11 +617,7 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
 
 
 def _reject_noncanonical_bool_spellings(block_text: str) -> None:
-    """Reject ``draft``/``listing`` values spelled outside YAML 1.2's ``true``/``false``.
-
-    PyYAML reads ``yes``/``no``/capitalised forms as booleans but Quarto as
-    strings; the composed node keeps the raw spelling ``safe_load`` discards.
-    """
+    """Reject ``draft``/``listing`` values spelled outside YAML 1.2 ``true``/``false``."""
     try:
         node = yaml.compose(block_text)
     except yaml.YAMLError:
@@ -657,11 +659,7 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
 
 
 def _windows_segment(segment: str) -> str:
-    """Return one path segment as Windows resolves it: case-folded, trailing dots cut.
-
-    Win32 trims trailing dots/spaces per component, so ``research.`` is
-    ``research``; dots-only segments collapse, emptied names become ``.``.
-    """
+    """Return one segment as Windows resolves it: case-folded, trailing dots cut."""
     if segment in ("", ".", ".."):
         return segment
     if segment.startswith(".") and set(segment) <= {".", " "}:
@@ -670,12 +668,7 @@ def _windows_segment(segment: str) -> str:
 
 
 def _sitemap_dir_exposes_research(entry: str) -> bool:
-    """Return True when a ``SITEMAP_CONTENT_DIRS`` entry reaches ``research/``.
-
-    ``collect_qmd_files`` scans literal ``"."`` non-recursively and every other
-    entry with ``rglob``, so absolute/parent/root-normalising entries scan beyond
-    the repo. Backslashes are normalised; the first component is Windows-compared.
-    """
+    """Return True when a sitemap-dirs entry reaches ``research/`` (Windows-compared)."""
     path = entry.replace("\\", "/")
     if posixpath.isabs(path) or _WINDOWS_DRIVE_RE.match(path):
         return True
@@ -695,7 +688,11 @@ def _sitemap_dir_exposes_research(entry: str) -> bool:
         return True
     if not parts:
         return entry != "."
-    return parts[0] == "research" or "alpha-war" in "/".join(parts)
+    return (
+        parts[0] == "research"
+        or bool(re.search(r"~\d", parts[0]))
+        or "alpha-war" in "/".join(parts)
+    )
 
 
 def check_unpublished_render_contract(

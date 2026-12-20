@@ -205,6 +205,9 @@ def test_dot_segment_pattern_fails_closed(pattern: str) -> None:
         "research./**",
         "research/alpha-war./**",
         "research/alpha-war/draft/alpha-war-v0.md ",
+        "resear~1/alpha-war/**",
+        "research/alpha-~1/**",
+        "RESEAR~1/**",
     ],
 )
 def test_case_or_trailing_variant_pattern_fails_closed(pattern: str) -> None:
@@ -525,6 +528,9 @@ def test_root_recursive_sitemap_directory_flips_the_flag(tmp_path: Path, sitemap
         'SITEMAP_CONTENT_DIRS = [". /research"]\n',
         'SITEMAP_CONTENT_DIRS = [".. /research"]\n',
         'SITEMAP_CONTENT_DIRS = [".. ./research"]\n',
+        'SITEMAP_CONTENT_DIRS = ["resear~1"]\n',
+        'SITEMAP_CONTENT_DIRS = ["RESEAR~1/alpha-war"]\n',
+        'SITEMAP_CONTENT_DIRS = ["research/alpha-~1"]\n',
     ],
 )
 def test_sitemap_entries_are_compared_as_paths(tmp_path: Path, sitemap: str) -> None:
@@ -702,6 +708,57 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             '_d = eval(f"SITEMAP_CONTENT_DIRS")\n_d.append("research")\n', id="eval-fstring"
         ),
         pytest.param('_s = "x"\nexec(_s)\n', id="exec-var"),
+        pytest.param(
+            'import operator\noperator.attrgetter("append")' '(SITEMAP_CONTENT_DIRS)("research")\n',
+            id="attrgetter-append",
+        ),
+        pytest.param(
+            'import operator\noperator.methodcaller("append", "research")'
+            "(SITEMAP_CONTENT_DIRS)\n",
+            id="methodcaller-append",
+        ),
+        pytest.param(
+            "import operator\n_mc = operator.methodcaller\n"
+            '_mc("append", "research")(SITEMAP_CONTENT_DIRS)\n',
+            id="methodcaller-alias",
+        ),
+        pytest.param(
+            'SITEMAP_CONTENT_DIRS.__class__.append(SITEMAP_CONTENT_DIRS, "research")\n',
+            id="dunder-class-append",
+        ),
+        pytest.param(
+            'type(SITEMAP_CONTENT_DIRS).append(SITEMAP_CONTENT_DIRS, "research")\n',
+            id="type-append",
+        ),
+        pytest.param(
+            '[].__class__.append(SITEMAP_CONTENT_DIRS, "research")\n', id="list-class-append"
+        ),
+        pytest.param(
+            'object.__getattribute__(SITEMAP_CONTENT_DIRS, "append")("research")\n',
+            id="getattribute-append",
+        ),
+        pytest.param(
+            '_f = list.append\n_f(SITEMAP_CONTENT_DIRS, "research")\n', id="mutator-alias"
+        ),
+        pytest.param(
+            "import functools\n"
+            'functools.partial(list.append, SITEMAP_CONTENT_DIRS)("research")\n',
+            id="partial-append",
+        ),
+        pytest.param(
+            'import builtins\ngetattr(builtins, "ev" + "al")'
+            "(\"SITEMAP_CONTENT_DIRS.append('research')\")\n",
+            id="getattr-eval",
+        ),
+        pytest.param(
+            'import builtins\nbuiltins["ev" + "al"]'
+            "(\"SITEMAP_CONTENT_DIRS.append('research')\")\n",
+            id="subscript-eval",
+        ),
+        pytest.param(
+            'def _m(x):\n    x.append("research")\n\n\n_m(SITEMAP_CONTENT_DIRS)\n',
+            id="helper-mutates-param",
+        ),
     ],
 )
 def test_sitemap_constant_mutated_through_an_alias_is_an_error(
