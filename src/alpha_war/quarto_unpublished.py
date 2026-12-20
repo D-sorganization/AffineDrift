@@ -431,7 +431,7 @@ def _reject_indirect_escapes(
     for node in ast.walk(tree):
         if _is_dynamic_escape(node, names, mutators, factories):
             raise fail(node)
-        if _escapes_via_return(node, parents):
+        if _escapes_via_return(node, names, parents):
             raise fail(node)
 
 
@@ -517,13 +517,11 @@ def _is_dynamic_escape(
     return _static_str(node.args[1]) in names | _DYNAMIC_CALL_NAMES
 
 
-def _escapes_via_return(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
-    """Return True when ``node`` hands the constant itself to a caller, uncopied."""
-    if not (
-        isinstance(node, ast.Name)
-        and node.id == _SITEMAP_DIRS_NAME
-        and isinstance(node.ctx, ast.Load)
-    ):
+def _escapes_via_return(
+    node: ast.AST, names: frozenset[str], parents: dict[ast.AST, ast.AST]
+) -> bool:
+    """Return True when ``node`` hands the tracked list itself to a caller, uncopied."""
+    if not (isinstance(node, ast.Name) and node.id in names and isinstance(node.ctx, ast.Load)):
         return False
     ancestor = parents.get(node)
     while ancestor is not None:

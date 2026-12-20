@@ -656,6 +656,20 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             id="function-return",
         ),
         pytest.param(
+            '_d = SITEMAP_CONTENT_DIRS\ndef _f():\n    return _d\n\n\n_f().append("research")\n',
+            id="alias-function-return",
+        ),
+        pytest.param(
+            "_d = SITEMAP_CONTENT_DIRS\ndef _gen():\n    yield _d\n\n\n"
+            'next(_gen()).append("research")\n',
+            id="alias-function-yield",
+        ),
+        pytest.param(
+            "_d = SITEMAP_CONTENT_DIRS\n_e = _d\n\n\n"
+            'def _f():\n    return _e\n\n\n_f().append("research")\n',
+            id="chained-alias-return",
+        ),
+        pytest.param(
             '_f = lambda: SITEMAP_CONTENT_DIRS\n_f().append("research")\n',
             id="lambda-return",
         ),
@@ -836,6 +850,14 @@ def test_sitemap_constant_iterated_entries_are_not_aliases(tmp_path: Path) -> No
             'def _f():\n    return list(SITEMAP_CONTENT_DIRS)\n\n\n_f().append("research")\n',
             id="function-return-copy",
         ),
+        pytest.param(
+            '_d = SITEMAP_CONTENT_DIRS\ndef _f():\n    return list(_d)\n\n\n_f().append("research")\n',
+            id="alias-return-copy",
+        ),
+        pytest.param(
+            '_d = SITEMAP_CONTENT_DIRS\ndef _f():\n    return [*_d]\n\n\n_f().append("research")\n',
+            id="alias-return-star-copy",
+        ),
     ],
 )
 def test_sitemap_constant_copies_may_mutate_freely(tmp_path: Path, copy: str) -> None:
@@ -869,7 +891,7 @@ def test_sitemap_constant_read_only_uses_are_accepted(tmp_path: Path) -> None:
         _BASE_SITEMAP
         + "def scan(dirs):\n    return dirs\n\n\n"
         + 'scan(SITEMAP_CONTENT_DIRS)\nSITEMAP_CONTENT_DIRS.index("pages")\n'
-        + "def local():\n    other = SITEMAP_CONTENT_DIRS\n    return other\n",
+        + "def local():\n    other = SITEMAP_CONTENT_DIRS\n    return list(other)\n",
         encoding="utf-8",
     )
     assert extract_sitemap_content_dirs(script) == ["pages"]
