@@ -17,6 +17,7 @@ moments in N*m, positions in m; wrenches are ``[Fx, Fy, Fz, Mx, My, Mz]``.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -66,16 +67,39 @@ def _as_float(value: object, name: str) -> float:
 
 def _as_name(value: object, field: str) -> str:
     _require(
-        isinstance(value, str) and value != "",
+        isinstance(value, str) and value.strip() != "",
         f"{field} must be a non-empty string, got {value!r}",
     )
     return cast(str, value)
+
+
+def _reject_nested_bools(value: object, name: str) -> None:
+    """Fail closed before NumPy upcasts mixed bool/number sequences."""
+    seen: set[int] = set()
+    stack: list[object] = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, (bool, np.bool_)):
+            raise ContactPhaseGateError(f"{name} must not contain bool elements")
+        if isinstance(item, np.ndarray):
+            if np.issubdtype(item.dtype, np.bool_):
+                raise ContactPhaseGateError(f"{name} must not contain bool elements")
+            if item.dtype == object:
+                stack.extend(item.flat)
+        elif (
+            isinstance(item, Sequence)
+            and not isinstance(item, (str, bytes, bytearray, range))
+            and id(item) not in seen
+        ):
+            seen.add(id(item))
+            stack.extend(item)
 
 
 def _as_block(value: object, name: str) -> NDArray[np.float64]:
     """Return ``value`` as a finite float64 ``(6, c)`` block (``c`` may be 0)."""
     if isinstance(value, (str, bytes)) or value is None:
         raise ContactPhaseGateError(f"{name} must be a rectangular numeric array")
+    _reject_nested_bools(value, name)
     try:
         arr = np.asarray(value)
     except (TypeError, ValueError) as exc:
@@ -101,6 +125,7 @@ def _as_point(value: object, name: str) -> tuple[float, float, float]:
         not isinstance(value, (str, bytes)) and value is not None,
         f"{name} must be a 3-vector",
     )
+    _reject_nested_bools(value, name)
     try:
         raw = np.asarray(value)
     except (TypeError, ValueError) as exc:
@@ -159,8 +184,8 @@ class PhaseRankReport:
         )
         object.__setattr__(self, "surjective", bool(self.surjective))
         _require(
-            self.lead_components >= 0 and self.trail_components >= 0,
-            "component counts must be >= 0",
+            0 <= self.lead_components <= _WRENCH_DIM and 0 <= self.trail_components <= _WRENCH_DIM,
+            f"per-foot component counts must be in 0..{_WRENCH_DIM}",
         )
         _require(
             self.total_components == self.lead_components + self.trail_components,
@@ -168,7 +193,7 @@ class PhaseRankReport:
         )
         _require(self.total_components >= 1, "total_components must be >= 1")
         _require(
-            0 <= self.balance_rank <= min(_WRENCH_DIM, self.total_components),
+            1 <= self.balance_rank <= min(_WRENCH_DIM, self.total_components),
             f"balance_rank {self.balance_rank} out of bounds for "
             f"{self.total_components} components",
         )

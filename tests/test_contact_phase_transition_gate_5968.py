@@ -155,8 +155,58 @@ def test_ac03_relative_tolerance_is_scale_invariant() -> None:
 
 def test_ac04_transport_block_matches_independent_oracle() -> None:
     basis = np.eye(6)[:, :3]
+    basis_snap = basis.copy()
     expected = _point_force(_LEAD)
-    np.testing.assert_allclose(transport_block(basis, _LEAD), expected, atol=1e-12)
+    transported = transport_block(basis, _LEAD)
+    np.testing.assert_allclose(transported, expected, atol=1e-12)
+    np.testing.assert_array_equal(basis, basis_snap)
+    transported[0, 0] = -999.0
+    np.testing.assert_array_equal(basis, basis_snap)
+
+
+@pytest.mark.parametrize(
+    "bad_point",
+    [
+        (True, 0.0, 0.0),
+        [False, 1, 2],
+        (np.bool_(True), 0.0, 0.0),
+        (True, False, True),
+        np.array([True, False, False], dtype=bool),
+        np.array([True, 0.0, 0.0], dtype=object),
+        (float("nan"), 0.0, 0.0),
+        (float("inf"), 0.0, 0.0),
+        (-float("inf"), 0.0, 0.0),
+        (1.0 + 0.0j, 0.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 0.0, 0.0, 0.0),
+        np.zeros((1, 3)),
+        None,
+        "abc",
+    ],
+)
+def test_ac04b_transport_block_point_hygiene(bad_point: object) -> None:
+    with pytest.raises(ContactPhaseGateError):
+        transport_block(np.eye(6), bad_point)
+
+
+@pytest.mark.parametrize(
+    "bad_block",
+    [
+        [[True, 0], [0, 1], [0, 0], [0, 0], [0, 0], [0, 0]],
+        ((False, 1.0), (0.0, 1.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)),
+        [[np.bool_(True), 0.0], [0.0, 1.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+        np.array([[True, False]] * 6, dtype=bool),
+        np.zeros((5, 3)),
+        np.full((6, 3), np.nan),
+        np.full((6, 3), np.inf),
+        np.array([[1.0 + 1.0j, 0.0]] * 6),
+        None,
+        "bad-block",
+    ],
+)
+def test_ac04c_transport_block_block_hygiene(bad_block: object) -> None:
+    with pytest.raises(ContactPhaseGateError):
+        transport_block(bad_block, _LEAD)
 
 
 def test_ac05_forged_records_are_rejected() -> None:
@@ -171,6 +221,24 @@ def test_ac05_forged_records_are_rejected() -> None:
         replace(phases[0], surjective=False)
     with pytest.raises(ContactPhaseGateError):
         replace(phases[0], lead_components=True)  # type: ignore[arg-type]
+    with pytest.raises(ContactPhaseGateError):
+        replace(phases[0], lead_components=12, trail_components=0)
+    with pytest.raises(ContactPhaseGateError):
+        replace(phases[0], lead_components=7, trail_components=5)
+    with pytest.raises(ContactPhaseGateError):
+        replace(phases[0], lead_components=5, trail_components=7)
+    with pytest.raises(ContactPhaseGateError):
+        replace(phases[0], balance_rank=0, nullity=12, surjective=False)
+    with pytest.raises(ContactPhaseGateError):
+        replace(
+            phases[0],
+            lead_components=-1,
+            trail_components=6,
+            total_components=5,
+            balance_rank=5,
+            nullity=0,
+            surjective=False,
+        )
 
     prog = verify_contact_phase_progression(phases)
     with pytest.raises(ContactPhaseGateError):
@@ -204,7 +272,10 @@ def test_ac07_scalar_hygiene(bad: object) -> None:
         evaluate_contact_phase("bad_rcond", _full(_LEAD), _full(_TRAIL), rcond=bad)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("bad_name", [True, np.bool_(True), float("nan"), 1.0 + 0.0j, "", None, 42])
+@pytest.mark.parametrize(
+    "bad_name",
+    [True, np.bool_(True), float("nan"), 1.0 + 0.0j, "", "   ", "\t\n", None, 42],
+)
 def test_ac07b_name_hygiene(bad_name: object) -> None:
     with pytest.raises(ContactPhaseGateError):
         evaluate_contact_phase(bad_name, _full(_LEAD), _full(_TRAIL))  # type: ignore[arg-type]
@@ -224,6 +295,11 @@ def test_ac08_rcond_domain_bounds(rcond: float) -> None:
         np.full((6, 3), np.nan),
         np.full((6, 3), np.inf),
         np.array([[True, 0, 0, 0, 0, 0]] * 6, dtype=object),
+        [[True, 0], [0, 1], [0, 0], [0, 0], [0, 0], [0, 0]],
+        [[False, 1.0], [0.0, 1.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+        [[np.bool_(True), 0.0], [0.0, 1.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+        ((True, 0.0), (0.0, 1.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)),
+        np.array([[True, False]] * 6, dtype=bool),
         np.array([[1.0 + 1.0j, 0, 0, 0, 0, 0]] * 6, dtype=object),
         "not-a-block",
         None,
