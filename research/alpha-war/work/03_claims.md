@@ -10,7 +10,7 @@ status: do-not-publish
 **Document Status:** Pass 1 (Stage 2b) Reference Document — Comprehensive Claim Matrix  
 **Working Title:** _The Alpha War: Master Claim Matrix, Mechanical Taxonomy, and Technical Adjudication_  
 **Date:** November 2026  
-**Context:** Workspace `~/staff-repos/aw-thesis/research/alpha-war/` (Quarto draft series)  
+**Context:** Workspace `research/alpha-war/` in this repository (Quarto draft series)  
 **Primary Author/Compiler:** Antigravity / Fleet Biomechanics Research Core  
 **Governing Standard:** Fleet Standards v1.2.0; Design by Contract; Formal Wrench Mechanics; Putnam (1991/1993) Interaction Formalism
 

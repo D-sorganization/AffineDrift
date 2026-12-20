@@ -18,9 +18,11 @@ Uses UpstreamDrift tools read-only (without modifying UpstreamDrift) to compute:
 
 from __future__ import annotations
 
+import importlib
 import json
 import logging
 import math
+import os
 import sys
 import types
 from pathlib import Path
@@ -29,71 +31,126 @@ from typing import Any
 import numpy as np
 from scipy.signal import butter, filtfilt
 
-UPSTREAM_DRIFT_ROOT = Path("/home/dieterolson/staff-repos/UpstreamDrift")
-if str(UPSTREAM_DRIFT_ROOT) not in sys.path:
-    sys.path.insert(0, str(UPSTREAM_DRIFT_ROOT))
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
-# Register lightweight namespace packages for src.shared.python so pure-math
-# submodules (pendulum_simulator, biomechanics) load read-only without GUI/CLI seam init.
-for _pkg_name, _pkg_paths in [
-    ("src", [str(UPSTREAM_DRIFT_ROOT / "src")]),
-    ("src.shared", [str(UPSTREAM_DRIFT_ROOT / "src/shared")]),
-    ("src.shared.python", [str(UPSTREAM_DRIFT_ROOT / "src/shared/python")]),
-    (
-        "src.shared.python.biomechanics",
-        [str(UPSTREAM_DRIFT_ROOT / "src/shared/python/biomechanics")],
-    ),
-]:
-    if _pkg_name not in sys.modules:
-        _mod = types.ModuleType(_pkg_name)
-        _mod.__path__ = _pkg_paths
-        sys.modules[_pkg_name] = _mod
 
-# UpstreamDrift imports must follow runtime namespace bootstrap.
-# ruff: noqa: E402
-from scripts.research.proximal_distal_energy.bilateral_wrench_identifiability import (
-    audit_linear_map,
-    full_hand_wrench_map,
-    point_force_wrench_map,
-)
-from scripts.research.proximal_distal_energy.flexible_shaft_study import (
-    FlexibleShaftParams,
-    default_initial_state,
-    rollout_flexible,
-    rollout_rigid,
-    shaft_interface_force,
-)
-from scripts.research.proximal_distal_energy.two_arm_closed_loop import (
-    TwoArmControl,
-    TwoArmParams,
-    constraint_jacobian,
-    contact_wrench,
-    decompose_contact_forces,
-    drift_control_attribution,
-    kinematics,
-)
-from scripts.research.proximal_distal_energy.two_hand_wrench import (
-    find_zero_crossings,
-    resolve_grip_components,
-    transport_planar_moment,
-    two_contact_wrench,
-)
+def _resolve_upstream_drift_root() -> Path | None:
+    """Resolve UpstreamDrift from UPSTREAM_DRIFT_ROOT or a sibling checkout.
+
+    Returns None when no candidate exists so studies that need UpstreamDrift
+    fail closed with an actionable message instead of a hardcoded home path.
+    """
+    env_root = os.environ.get("UPSTREAM_DRIFT_ROOT", "").strip()
+    candidates = []
+    if env_root:
+        candidates.append(Path(env_root).expanduser())
+    candidates.append(REPO_ROOT.parent / "UpstreamDrift")
+    candidates.append(Path.home() / "staff-repos" / "UpstreamDrift")
+    return next((path for path in candidates if path.is_dir()), None)
+
+
+UPSTREAM_DRIFT_ROOT = _resolve_upstream_drift_root()
+
+# UpstreamDrift symbols stay None until a root resolves; _require_upstream()
+# turns that into a fail-closed error at the study that actually needs them.
+audit_linear_map: Any = None
+full_hand_wrench_map: Any = None
+point_force_wrench_map: Any = None
+FlexibleShaftParams: Any = None
+default_initial_state: Any = None
+rollout_flexible: Any = None
+rollout_rigid: Any = None
+shaft_interface_force: Any = None
+TwoArmControl: Any = None
+TwoArmParams: Any = None
+constraint_jacobian: Any = None
+contact_wrench: Any = None
+decompose_contact_forces: Any = None
+drift_control_attribution: Any = None
+kinematics: Any = None
+find_zero_crossings: Any = None
+resolve_grip_components: Any = None
+transport_planar_moment: Any = None
+two_contact_wrench: Any = None
+
+if UPSTREAM_DRIFT_ROOT is not None:
+    if str(UPSTREAM_DRIFT_ROOT) not in sys.path:
+        sys.path.insert(0, str(UPSTREAM_DRIFT_ROOT))
+    # Register lightweight namespace packages for src.shared.python so pure-math
+    # submodules (pendulum_simulator, biomechanics) load read-only without GUI/CLI seam init.
+    for _pkg_name, _pkg_paths in [
+        ("src", [str(UPSTREAM_DRIFT_ROOT / "src")]),
+        ("src.shared", [str(UPSTREAM_DRIFT_ROOT / "src/shared")]),
+        ("src.shared.python", [str(UPSTREAM_DRIFT_ROOT / "src/shared/python")]),
+        (
+            "src.shared.python.biomechanics",
+            [str(UPSTREAM_DRIFT_ROOT / "src/shared/python/biomechanics")],
+        ),
+    ]:
+        if _pkg_name not in sys.modules:
+            _mod = types.ModuleType(_pkg_name)
+            _mod.__path__ = _pkg_paths
+            sys.modules[_pkg_name] = _mod
+
+    # UpstreamDrift imports must follow runtime namespace bootstrap. They load
+    # through importlib so this module stays importable (fail-closed per study)
+    # on machines without an UpstreamDrift checkout.
+    _energy = "scripts.research.proximal_distal_energy"
+    _bw = importlib.import_module(f"{_energy}.bilateral_wrench_identifiability")
+    audit_linear_map = _bw.audit_linear_map
+    full_hand_wrench_map = _bw.full_hand_wrench_map
+    point_force_wrench_map = _bw.point_force_wrench_map
+    _flex = importlib.import_module(f"{_energy}.flexible_shaft_study")
+    FlexibleShaftParams = _flex.FlexibleShaftParams
+    default_initial_state = _flex.default_initial_state
+    rollout_flexible = _flex.rollout_flexible
+    rollout_rigid = _flex.rollout_rigid
+    shaft_interface_force = _flex.shaft_interface_force
+    _closed = importlib.import_module(f"{_energy}.two_arm_closed_loop")
+    TwoArmControl = _closed.TwoArmControl
+    TwoArmParams = _closed.TwoArmParams
+    constraint_jacobian = _closed.constraint_jacobian
+    contact_wrench = _closed.contact_wrench
+    decompose_contact_forces = _closed.decompose_contact_forces
+    drift_control_attribution = _closed.drift_control_attribution
+    kinematics = _closed.kinematics
+    _wrench = importlib.import_module(f"{_energy}.two_hand_wrench")
+    find_zero_crossings = _wrench.find_zero_crossings
+    resolve_grip_components = _wrench.resolve_grip_components
+    transport_planar_moment = _wrench.transport_planar_moment
+    two_contact_wrench = _wrench.two_contact_wrench
+
+
+def _require_upstream() -> Path:
+    """Return the UpstreamDrift root or fail closed with setup instructions."""
+    if UPSTREAM_DRIFT_ROOT is None or two_contact_wrench is None:
+        raise RuntimeError(
+            "UpstreamDrift not found; set UPSTREAM_DRIFT_ROOT to a local "
+            "UpstreamDrift checkout (or place it beside this repository)"
+        )
+    return UPSTREAM_DRIFT_ROOT
+
 
 LOGGER = logging.getLogger(__name__)
 OUT_OF_PLANE_AXIS = np.array([0.0, -1.0, 1.0]) / np.sqrt(2.0)
 WSCG_RAW_DIR = (
-    UPSTREAM_DRIFT_ROOT
-    / "docs"
-    / "research"
-    / "proximal_distal_energy_transfer"
-    / "data"
-    / "wscg_two_hand_raw"
+    (
+        _require_upstream()
+        / "docs"
+        / "research"
+        / "proximal_distal_energy_transfer"
+        / "data"
+        / "wscg_two_hand_raw"
+    )
+    if UPSTREAM_DRIFT_ROOT is not None
+    else Path("wscg_two_hand_raw")
 )
 CALCS_DIR = Path(__file__).resolve().parent
 
 
 def _load_wscg_case(case_name: str) -> np.ndarray:
     """Load a cached WSCG CSV table from UpstreamDrift read-only."""
+    _require_upstream()
     csv_path = WSCG_RAW_DIR / f"{case_name}.csv"
     return np.genfromtxt(csv_path, delimiter=",", names=True)
 
@@ -398,6 +455,7 @@ def run_study_3_frame_conventions() -> dict[str, Any]:
 
 def run_study_4_filtering_and_drag_sensitivity() -> dict[str, Any]:
     """Study 4: Butterworth filter cutoff, impact collision bleed, and aerodynamic drag."""
+    _require_upstream()
     fs = 1000.0
     dt = 1.0 / fs
     t = np.arange(-0.250, 0.100 + 0.5 * dt, dt)
@@ -503,6 +561,7 @@ def run_study_4_filtering_and_drag_sensitivity() -> dict[str, Any]:
 
 def run_study_5_closed_loop_and_identifiability() -> dict[str, Any]:
     """Study 5: Bilateral wrench identifiability and two-arm closed-loop passive drift."""
+    _require_upstream()
     contacts = np.array([[-0.0381, 0.0, 0.0], [0.0381, 0.0, 0.0]])
     a_point = point_force_wrench_map(contacts, (0.0, 0.0, 0.0))
     audit_point = audit_linear_map(a_point)
@@ -629,6 +688,7 @@ def run_study_5_closed_loop_and_identifiability() -> dict[str, Any]:
 
 def run_study_6_shaft_flex_contribution() -> dict[str, Any]:
     """Study 6: Matched flexible vs. rigid shaft rebound contribution using UpstreamDrift."""
+    _require_upstream()
     params_flex = FlexibleShaftParams.reference()
     state0 = default_initial_state()
     trace_flex = rollout_flexible(params_flex, initial_state=state0, dt_s=0.0005, horizon_s=0.45)

@@ -7,7 +7,7 @@ status: do-not-publish
 
 # Alpha War Supporting Calculations (`calcs/`)
 
-This directory contains the reproducible calculation and simulation suite supporting Chapters 3, 6, 7, and 8 of `draft/alpha-war-v0.md`. All calculations import and invoke modules from `UpstreamDrift` (`/home/dieterolson/staff-repos/UpstreamDrift`) strictly **read-only**.
+This directory contains the reproducible calculation and simulation suite supporting Chapters 3, 6, 7, and 8 of `draft/alpha-war-v0.md`. All calculations import and invoke modules from `UpstreamDrift` strictly **read-only**. Set the `UPSTREAM_DRIFT_ROOT` environment variable to a local UpstreamDrift checkout, or place that checkout beside this repository; no machine-specific path is recorded in the code.
 
 ## Files
 
