@@ -152,18 +152,18 @@ class ParityReport:
     violations: tuple[ParityViolation, ...] = ()
 
 
-def _normalize(canonical: Any) -> tuple[str, str | None, dict[str, dict[str, Any]]]:
+def _normalize(canonical: Any) -> tuple[str, str, dict[str, dict[str, Any]]]:
     """Validate and normalize the canonical registry."""
     _req(isinstance(canonical, Mapping), "INVALID_CANONICAL_REGISTRY", "registry must be a mapping")
     _guard_acyclic(canonical)
     _req("symbols" in canonical, "MISSING_SYMBOLS", "registry must define symbols")
     sha = canonical.get("upstream_sha")
-    if sha is not None:
-        _req(
-            isinstance(sha, str) and bool(_SHA40_RE.match(sha)),
-            "INVALID_UPSTREAM_SHA",
-            "bad SHA pin",
-        )
+    _req(sha is not None, "MISSING_UPSTREAM_PIN", "registry must pin upstream_sha")
+    _req(
+        isinstance(sha, str) and bool(_SHA40_RE.match(sha)),
+        "INVALID_UPSTREAM_SHA",
+        "bad SHA pin",
+    )
     raw = canonical["symbols"]
     if isinstance(raw, Mapping):
         items = [(str(k), v) for k, v in raw.items()]
@@ -199,7 +199,7 @@ def _normalize(canonical: Any) -> tuple[str, str | None, dict[str, dict[str, Any
             "tol": _as_tolerance(definition["tol"], f"{name}.tol") if "tol" in definition else 0.0,
         }
     repo = str(canonical.get("upstream_repo", "D-sorganization/UpstreamDrift"))
-    return repo, (str(sha) if sha is not None else None), symbols
+    return repo, str(sha), symbols
 
 
 def load_canonical_registry(path: Path) -> dict[str, Any]:
@@ -254,7 +254,7 @@ def _local_dead(local_ref: Any, root: Path) -> bool:
 
 
 def _link_violations(
-    entry: Any, repo: str, sha: str | None, root: Path, rel: str, symbol: str
+    entry: Any, repo: str, sha: str, root: Path, rel: str, symbol: str
 ) -> list[ParityViolation]:
     """Return violations for upstream anchors and local references."""
     out: list[ParityViolation] = []
@@ -276,7 +276,7 @@ def _link_violations(
             a_repo, a_sha, _p, start, end = match.groups()
             if a_repo != repo or not _SHA40_RE.match(a_sha):
                 add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
-            elif sha is not None and a_sha.lower() != sha.lower():
+            elif a_sha.lower() != sha.lower():
                 add("UPSTREAM_SHA_MISMATCH", "anchor SHA differs from pin")
             if start is not None and end is not None and int(start) > int(end):
                 add("INVALID_LINE_RANGE", "anchor line range is inverted")
@@ -287,7 +287,7 @@ def _link_violations(
 
 
 def _citation_violations(
-    entry: Any, symbols: dict[str, dict[str, Any]], repo: str, sha: str | None, root: Path, rel: str
+    entry: Any, symbols: dict[str, dict[str, Any]], repo: str, sha: str, root: Path, rel: str
 ) -> list[ParityViolation]:
     """Return all parity violations for one citation."""
     _req(
@@ -319,11 +319,14 @@ def _citation_violations(
         cited_tol = _as_tolerance(entry["tol"], f"{symbol}.tol")
     else:
         cited_tol = None
-    if "value" in entry and definition["value"] is not None:
+    if "value" in entry:
         cited = _as_finite_float(entry["value"], f"{symbol}.value")
-        tol = definition["tol"] if cited_tol is None else min(definition["tol"], cited_tol)
-        if abs(cited - definition["value"]) > tol:
-            add("CONSTANT_VALUE_DRIFT", "value differs beyond tolerance")
+        if definition["value"] is None:
+            add("MISSING_CANONICAL_VALUE", "cited value has no canonical value to recompute")
+        else:
+            tol = definition["tol"] if cited_tol is None else min(definition["tol"], cited_tol)
+            if abs(cited - definition["value"]) > tol:
+                add("CONSTANT_VALUE_DRIFT", "value differs beyond tolerance")
     return out
 
 

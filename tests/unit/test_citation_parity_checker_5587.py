@@ -243,6 +243,80 @@ def test_invalid_utf8_registry_is_typed_exit_13(
     _check("Traceback" not in capsys.readouterr().out)
 
 
+def test_unpinned_registry_fails_closed_instead_of_trusting_any_sha(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A registry without upstream_sha cannot certify an anchor commit, so it must reject."""
+    unpinned = {
+        "upstream_repo": "D-sorganization/UpstreamDrift",
+        "symbols": {
+            "g_0": {"equation_id": "EQ-GRAV-01", "value": 9.80665, "unit": "m/s^2", "tol": 1e-9}
+        },
+    }
+    rogue = _write_doc(
+        tmp_path,
+        "articles/rogue.md",
+        "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        "    unit: m/s^2\n    upstream_anchor: D-sorganization/UpstreamDrift@"
+        + "b" * 40
+        + "/src/c.py#L1-L5\n---\nBody.\n",
+    )
+    with pytest.raises(CitationParityContractError) as exc_info:
+        check_corpus_parity(unpinned, [rogue], tmp_path)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_info.value.code == "MISSING_UPSTREAM_PIN")
+
+    reg = _write_doc(
+        tmp_path,
+        "reg.yaml",
+        "upstream_repo: D-sorganization/UpstreamDrift\nsymbols:\n  g_0:\n"
+        "    equation_id: EQ-GRAV-01\n    value: 9.80665\n    unit: m/s^2\n    tol: 1.0e-9\n",
+    )
+    code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(rogue)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
+
+
+def test_value_claim_without_canonical_value_fails_closed(tmp_path: Path) -> None:
+    """A cited value that the registry never defines is unverifiable, not clean."""
+    unvalued = {
+        "upstream_repo": "D-sorganization/UpstreamDrift",
+        "upstream_sha": SHA40,
+        "symbols": {"g_0": {"equation_id": "EQ-GRAV-01", "unit": "m/s^2", "tol": 1e-9}},
+    }
+    anchor = f"D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5"
+    asserted = _write_doc(
+        tmp_path,
+        "articles/asserted.md",
+        "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 999.0\n"
+        f"    unit: m/s^2\n    upstream_anchor: {anchor}\n---\nBody.\n",
+    )
+    report = check_corpus_parity(unvalued, [asserted], tmp_path)
+    _check(report.exit_code == ParityExitCode.VALUE_OR_SYMBOL_DRIFT)
+    _check(any(v.rule_code == "MISSING_CANONICAL_VALUE" for v in report.violations))
+
+    silent = _write_doc(
+        tmp_path,
+        "articles/silent.md",
+        "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n"
+        f"    upstream_anchor: {anchor}\n---\nBody.\n",
+    )
+    clean = check_corpus_parity(unvalued, [silent], tmp_path)
+    _check(clean.exit_code == ParityExitCode.CLEAN and clean.violations == ())
+
+
+def test_shipped_registry_satisfies_the_canonical_contract() -> None:
+    """The checked-in registry must itself survive the gate it feeds."""
+    root = Path(__file__).resolve().parents[2]
+    registry = load_canonical_registry(root / "data" / "upstreamdrift_citation_registry.yaml")
+    pinned = str(registry["upstream_sha"])
+    _check(len(pinned) == 40 and all(c in "0123456789abcdef" for c in pinned.lower()))
+    for name, definition in registry["symbols"].items():
+        _check(definition.get("value") is not None, f"{name} lacks a canonical value")
+        _check(definition.get("unit"), f"{name} lacks a canonical unit")
+        _check(definition.get("equation_id"), f"{name} lacks a canonical equation id")
+
+
 def test_impossible_date_is_typed_exit_13(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
