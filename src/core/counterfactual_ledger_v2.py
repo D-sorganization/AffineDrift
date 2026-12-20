@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, NoReturn
 
-MAX_DEPTH = 16
 SCHEMA_VERSION = "counterfactual-bundle/v2"
 ZVCF_DEFINITION = "control_only_v2"
 _CONTACTS = frozenset({"frozen_reaction", "resolved_contact"})
@@ -28,6 +27,7 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 class CounterfactualLedgerError(ValueError):
     def __init__(self, code: str, message: str) -> None:
+        """Store the stable machine-readable rejection ``code``."""
         super().__init__(message)
         self.code = code
 
@@ -47,14 +47,16 @@ class VerifiedLedgerReceipt:
 
 
 def _fail(code: str, message: str) -> NoReturn:
+    """Raise a DbC rejection with the given stable code."""
     raise CounterfactualLedgerError(code, message)
 
 
 def _check_graph(node: Any, depth: int = 1, path: tuple[int, ...] = ()) -> None:
+    """Reject cyclic or over-deep containers along the active ancestor path."""
     if isinstance(node, (str, bytes)) or not isinstance(node, (Mapping, Sequence, set, frozenset)):
         return
-    if depth > MAX_DEPTH:
-        _fail("MAX_DEPTH_EXCEEDED", f"nesting exceeds {MAX_DEPTH}")
+    if depth > 16:
+        _fail("MAX_DEPTH_EXCEEDED", "nesting exceeds 16")
     if id(node) in path:
         _fail("CYCLIC_CONTAINER", "cyclic container")
     children = node.values() if isinstance(node, Mapping) else node
@@ -63,6 +65,7 @@ def _check_graph(node: Any, depth: int = 1, path: tuple[int, ...] = ()) -> None:
 
 
 def _finite_float(value: Any, field: str) -> float:
+    """Coerce a non-bool numeric scalar to a finite float, normalizing -0.0."""
     if isinstance(value, bool) or type(value).__name__ == "bool_":
         _fail("BOOL_METRIC_REJECTED", f"{field} is bool")
     if not isinstance(value, (int, float)) and type(value).__module__ != "numpy":
@@ -77,7 +80,10 @@ def _finite_float(value: Any, field: str) -> float:
 
 
 def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, Any], str | None]:
+    """Validate all DbC preconditions; return a normalized copy without the digest."""
+
     def float_series(value: Any, field: str) -> tuple[float, ...]:
+        """Convert a numeric sequence to a tuple of finite floats."""
         if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Sequence):
             _fail("INVALID_STRUCTURE", f"{field} must be a number sequence")
         return tuple(_finite_float(item, field) for item in value)
@@ -148,6 +154,7 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
 
 
 def _max_residual(body: Mapping[str, Any]) -> float:
+    """Recompute the max pointwise superposition closure residual."""
     rows = zip(*(body["ledger_components"][name] for name in _COMPONENTS), strict=True)
     residual = max(
         (abs(math.fsum(float(v) for v in row[:-1]) - float(row[-1])) for row in rows), default=0.0
@@ -156,12 +163,14 @@ def _max_residual(body: Mapping[str, Any]) -> float:
 
 
 def canonical_payload_sha256(bundle: Mapping[str, Any]) -> str:
+    """SHA-256 of the canonical JSON body (digest stripped, -0.0 normalized)."""
     body, _payload = _validated_body(bundle, require_payload=False)
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def seal_counterfactual_bundle(unsigned_or_signed: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a new dict with recomputed summary and digest; input untouched."""
     body, _payload = _validated_body(unsigned_or_signed, require_payload=False)
     residual = _max_residual(body)
     verdict = "PASS" if residual <= float(body["summary"]["closure_tolerance"]) else "FAIL"

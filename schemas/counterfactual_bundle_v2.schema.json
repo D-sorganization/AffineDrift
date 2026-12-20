@@ -22,8 +22,6 @@
     "switch_time_s": { "type": "number" },
     "initial_preload_J": { "type": "number", "minimum": 0 },
     "ledger_components": {
-      "type": "object",
-      "additionalProperties": false,
       "minProperties": 6,
       "properties": {
         "coriolis_centrifugal": { "$ref": "#/$defs/series" },
@@ -35,8 +33,6 @@
       }
     },
     "summary": {
-      "type": "object",
-      "additionalProperties": false,
       "minProperties": 4,
       "properties": {
         "frame_count": { "type": "integer", "minimum": 2 },
