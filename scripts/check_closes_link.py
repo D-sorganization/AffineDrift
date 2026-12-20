@@ -72,7 +72,8 @@ def _prefix_of(title: str) -> str:
 
 
 def _is_bot_author(author: str) -> bool:
-    return any(name in author.lower() for name in BOT_AUTHORS)
+    normalized = author.strip().lower()
+    return any(normalized == name or normalized.startswith(f"{name}[") for name in BOT_AUTHORS)
 
 
 def evaluate_closes_link(
