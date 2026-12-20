@@ -18,6 +18,8 @@ from src.core.citation_parity_checker import (
 )
 
 SHA40 = "a" * 40
+DRIFTED_G0 = 9.81  # m/s^2
+APPROX_G0 = 9.8  # m/s^2
 CANONICAL: dict[str, Any] = {
     "upstream_repo": "D-sorganization/UpstreamDrift",
     "upstream_sha": SHA40,
@@ -69,7 +71,7 @@ def test_detects_drifted_constant_value_and_dead_citation_links(tmp_path: Path) 
     drifted = _write_doc(
         tmp_path,
         "articles/drifted.md",
-        f"---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.81\n"
+        f"---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: {DRIFTED_G0}\n"
         f"    unit: m/s^2\n    upstream_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n---\n",
     )
     rep_drift = check_corpus_parity(CANONICAL, [drifted], tmp_path)
@@ -116,7 +118,9 @@ def test_dbc_rejects_bool_nan_inf_duplicate_keys_and_cycles(tmp_path: Path, bad_
     _check(exc_num.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
 
     with pytest.raises(CitationParityContractError) as exc_dup:
-        load_yaml_strict("symbols:\n  g_0: {value: 9.8}\n  g_0: {value: 9.81}\n")
+        load_yaml_strict(
+            f"symbols:\n  g_0: {{value: {APPROX_G0}}}\n  g_0: {{value: {DRIFTED_G0}}}\n"
+        )
     _check(exc_dup.value.code == "DUPLICATE_SYMBOL_KEY")
 
     cyclic: dict[str, Any] = {"upstream_sha": SHA40, "symbols": {}}
@@ -128,7 +132,7 @@ def test_dbc_rejects_bool_nan_inf_duplicate_keys_and_cycles(tmp_path: Path, bad_
 
 def test_verifier_recomputes_forged_citation_drift(tmp_path: Path) -> None:
     forged = copy.deepcopy(CANONICAL)
-    forged["symbols"]["g_0"]["value"] = 9.81
+    forged["symbols"]["g_0"]["value"] = DRIFTED_G0
     doc = _write_doc(
         tmp_path,
         "articles/forged.md",

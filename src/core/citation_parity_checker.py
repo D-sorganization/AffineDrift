@@ -41,24 +41,29 @@ class ParityExitCode(IntEnum):
 
 class CitationParityContractError(ValueError):
     def __init__(self, exit_code: ParityExitCode, code: str, message: str) -> None:
+        """Initialize the contract error with its typed exit code."""
         super().__init__(message)
         self.exit_code, self.code, self.message = exit_code, code, message
 
 
 def require_contract(cond: bool, exit_code: ParityExitCode, code: str, msg: str) -> None:
+    """Raise a typed contract error when the condition is false."""
     if not cond:
         raise CitationParityContractError(exit_code, code, msg)
 
 
 def _err(code: str, msg: str) -> CitationParityContractError:
+    """Build a parse/contract error with the given code."""
     return CitationParityContractError(ParityExitCode.PARSE_OR_CONTRACT_ERROR, code, msg)
 
 
 def _req(cond: bool, code: str, msg: str) -> None:
+    """Raise a parse/contract error when the condition is false."""
     require_contract(cond, ParityExitCode.PARSE_OR_CONTRACT_ERROR, code, msg)
 
 
 def _guard_acyclic(obj: Any, max_depth: int = MAX_DEPTH) -> None:
+    """Iteratively reject reference cycles and over-deep containers."""
     stack: list[tuple[Any, int, frozenset[int]]] = [(obj, 0, frozenset())]
     while stack:
         node, depth, ancestors = stack.pop()
@@ -79,12 +84,14 @@ def _guard_acyclic(obj: Any, max_depth: int = MAX_DEPTH) -> None:
 
 
 def _as_finite_float(val: Any, field: str) -> float:
+    """Return a finite float, rejecting bool, NaN, and Inf."""
     if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
         raise _err("NON_FINITE_OR_BOOL_NUMERIC", f"{field} must be a finite number")
     return float(val) + 0.0
 
 
 def _as_tolerance(val: Any, field: str) -> float:
+    """Return a tolerance constrained to [0.0, 1.0]."""
     tol = _as_finite_float(val, field)
     _req(0.0 <= tol <= 1.0, "INVALID_TOLERANCE", f"{field} must lie within [0.0, 1.0]")
     return tol + 0.0
@@ -92,6 +99,7 @@ def _as_tolerance(val: Any, field: str) -> float:
 
 class _StrictLoader(yaml.SafeLoader):
     def construct_mapping(self, node: Any, deep: bool = False) -> Any:
+        """Construct a mapping, rejecting duplicate keys."""
         seen: set[Any] = set()
         for key_node, _ in node.value:
             if isinstance(key_node, yaml.ScalarNode):
@@ -102,6 +110,7 @@ class _StrictLoader(yaml.SafeLoader):
 
 
 def load_yaml_strict(text: Any) -> Any:
+    """Parse YAML text, rejecting duplicate keys."""
     _req(isinstance(text, str), "INVALID_YAML_TEXT", "YAML input must be text")
     loader = _StrictLoader(text)
     try:
@@ -119,10 +128,6 @@ class ParityViolation:
     rule_code: str
     message: str = ""
 
-    @property
-    def code(self) -> str:
-        return self.rule_code
-
 
 @dataclass(frozen=True)
 class ParityReport:
@@ -133,6 +138,7 @@ class ParityReport:
 
 
 def _normalize(canonical: Any) -> tuple[str, str | None, dict[str, dict[str, Any]]]:
+    """Validate and normalize the canonical registry."""
     _req(isinstance(canonical, Mapping), "INVALID_CANONICAL_REGISTRY", "registry must be a mapping")
     _guard_acyclic(canonical)
     _req("symbols" in canonical, "MISSING_SYMBOLS", "registry must define symbols")
@@ -182,6 +188,7 @@ def _normalize(canonical: Any) -> tuple[str, str | None, dict[str, dict[str, Any
 
 
 def load_canonical_registry(path: Path) -> dict[str, Any]:
+    """Load and validate a canonical registry file."""
     require_contract(
         isinstance(path, Path) and path.is_file(),
         ParityExitCode.MISSING_OR_EMPTY_CORPUS,
@@ -194,6 +201,7 @@ def load_canonical_registry(path: Path) -> dict[str, Any]:
 
 
 def _citations(text: str) -> list[Any]:
+    """Return citations parsed from Markdown frontmatter."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if not lines or lines[0] != "---":
         return []
@@ -214,6 +222,7 @@ def _citations(text: str) -> list[Any]:
 
 
 def _local_dead(local_ref: Any, root: Path) -> bool:
+    """Return whether a local reference is missing or escapes the root."""
     if not isinstance(local_ref, str) or not local_ref or Path(local_ref).is_absolute():
         return True
     try:
@@ -227,9 +236,11 @@ def _local_dead(local_ref: Any, root: Path) -> bool:
 def _link_violations(
     entry: Any, repo: str, sha: str | None, root: Path, rel: str, symbol: str
 ) -> list[ParityViolation]:
+    """Return violations for upstream anchors and local references."""
     out: list[ParityViolation] = []
 
     def add(rule: str, msg: str) -> None:
+        """Append a violation for this citation."""
         out.append(ParityViolation(rel, symbol, rule, msg))
 
     anchor = entry.get("upstream_anchor")
@@ -258,6 +269,7 @@ def _link_violations(
 def _citation_violations(
     entry: Any, symbols: dict[str, dict[str, Any]], repo: str, sha: str | None, root: Path, rel: str
 ) -> list[ParityViolation]:
+    """Return all parity violations for one citation."""
     _req(
         isinstance(entry, Mapping)
         and isinstance(entry.get("symbol"), str)
@@ -269,6 +281,7 @@ def _citation_violations(
     out = _link_violations(entry, repo, sha, root, rel, symbol)
 
     def add(rule: str, msg: str) -> None:
+        """Append a violation for this citation."""
         out.append(ParityViolation(rel, symbol, rule, msg))
 
     definition = symbols.get(symbol)
@@ -297,6 +310,7 @@ def _citation_violations(
 def check_corpus_parity(
     canonical: Mapping[str, Any], corpus_paths: Sequence[Path], repo_root: Path
 ) -> ParityReport:
+    """Check corpus citations against the canonical registry."""
     repo, sha, symbols = _normalize(canonical)
     corpus_err = ParityExitCode.MISSING_OR_EMPTY_CORPUS
     require_contract(
@@ -344,6 +358,7 @@ def check_corpus_parity(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the parity CLI and return its typed exit code."""
     parser = argparse.ArgumentParser(
         description="Check citation parity against a canonical registry."
     )
