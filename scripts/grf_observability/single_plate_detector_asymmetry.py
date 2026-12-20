@@ -48,7 +48,12 @@ def _as_finite_f64(value: object, name: str) -> float:
         raise SinglePlateContractError(
             f"{name} must be a real finite scalar, got {type(value).__name__}"
         )
-    out = float(value)
+    try:
+        out = float(value)
+    except OverflowError as exc:
+        raise SinglePlateContractError(
+            f"{name} overflowed float64 conversion, got {value!r}"
+        ) from exc
     if not math.isfinite(out):
         raise SinglePlateContractError(f"{name} must be finite, got {value!r}")
     return out
@@ -70,6 +75,13 @@ def _as_int(value: object, name: str) -> int:
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
         raise SinglePlateContractError(f"{name} must be an integer, got {type(value).__name__}")
     return int(value)
+
+
+def _require_plate_side(value: object) -> None:
+    _require(
+        type(value) is str and value in ("lead", "trail"),
+        f"plate_under must be 'lead' or 'trail', got {value!r}",
+    )
 
 
 def _as_bool(value: object, name: str) -> bool:
@@ -231,10 +243,7 @@ class SinglePlateInversionReport:
     w_inferred_unmeasured: NDArray[np.float64]
 
     def __post_init__(self) -> None:
-        _require(
-            self.plate_under in ("lead", "trail"),
-            f"plate_under must be 'lead' or 'trail', got {self.plate_under!r}",
-        )
+        _require_plate_side(self.plate_under)
         overdet = _as_int(self.linear_overdetermination_eqs, "linear_overdetermination_eqs")
         object.__setattr__(self, "linear_overdetermination_eqs", overdet)
         _require(overdet == 0, "linear_overdetermination_eqs must be 0 for a single plate")
@@ -284,6 +293,8 @@ class FeasibilityReport:
         both_none = self.cop_xy_m is None and self.cop_margin_m is None
         both_set = self.cop_xy_m is not None and self.cop_margin_m is not None
         _require(both_none or both_set, "cop_xy_m and cop_margin_m must be both None or both set")
+        if both_none:
+            _require(not flags["cop_inside"], "cop_inside requires cop_xy_m and cop_margin_m")
         if both_set and self.cop_xy_m is not None:
             _require(
                 isinstance(self.cop_xy_m, tuple) and len(self.cop_xy_m) == 2,
@@ -341,10 +352,7 @@ def invert_single_plate_wrench(
 ) -> SinglePlateInversionReport:
     """Invert the unmeasured foot wrench from single-plate stance and base residual."""
     _require(isinstance(state, BilateralStanceState), "state must be a BilateralStanceState")
-    _require(
-        plate_under in ("lead", "trail"),
-        f"plate_under must be 'lead' or 'trail', got {plate_under!r}",
-    )
+    _require_plate_side(plate_under)
 
     delta = (
         np.zeros(6, dtype=np.float64)
@@ -492,6 +500,13 @@ def evaluate_lead_vs_trail_asymmetry(
     )
 
 
+def _as_verified_f64(value: object, name: str) -> float:
+    try:
+        return _as_finite_f64(value, name)
+    except SinglePlateContractError as exc:
+        raise AsymmetryVerificationError(str(exc)) from exc
+
+
 def _compare_feasibility(
     declared: FeasibilityReport,
     recomputed: FeasibilityReport,
@@ -507,10 +522,9 @@ def _compare_feasibility(
             AsymmetryVerificationError,
         )
     for field in ("fz_margin_N", "friction_margin_N"):
+        got_f = _as_verified_f64(getattr(declared, field), f"{label}.{field}")
         _require(
-            _close(
-                float(getattr(declared, field)), float(getattr(recomputed, field)), rel_tol, abs_tol
-            ),
+            _close(got_f, float(getattr(recomputed, field)), rel_tol, abs_tol),
             f"{label}.{field} forged: declared {getattr(declared, field)!r} "
             f"!= recomputed {getattr(recomputed, field)!r}",
             AsymmetryVerificationError,
@@ -521,14 +535,21 @@ def _compare_feasibility(
         AsymmetryVerificationError,
     )
     if recomputed.cop_xy_m is not None and declared.cop_xy_m is not None:
+        _require(
+            type(declared.cop_xy_m) is tuple and len(declared.cop_xy_m) == 2,
+            f"{label}.cop_xy_m forged: expected 2-tuple, got {declared.cop_xy_m!r}",
+            AsymmetryVerificationError,
+        )
         for axis, got, want in zip("xy", declared.cop_xy_m, recomputed.cop_xy_m, strict=True):
+            got_f = _as_verified_f64(got, f"{label}.cop_{axis}_m")
             _require(
-                _close(float(got), float(want), rel_tol, abs_tol),
+                _close(got_f, float(want), rel_tol, abs_tol),
                 f"{label}.cop_{axis}_m forged: declared {got!r} != recomputed {want!r}",
                 AsymmetryVerificationError,
             )
+        margin_f = _as_verified_f64(declared.cop_margin_m, f"{label}.cop_margin_m")
         _require(
-            _close(float(declared.cop_margin_m), float(recomputed.cop_margin_m), rel_tol, abs_tol),  # type: ignore[arg-type]
+            _close(margin_f, float(recomputed.cop_margin_m), rel_tol, abs_tol),  # type: ignore[arg-type]
             f"{label}.cop_margin_m forged",
             AsymmetryVerificationError,
         )

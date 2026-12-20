@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from scripts.grf_observability.single_plate_detector_asymmetry import (
+    AsymmetryVerificationError,
     BilateralStanceState,
     DetectorAsymmetryReport,
     FeasibilityReport,
@@ -236,3 +237,94 @@ def test_ac12_records_are_frozen_and_normalized() -> None:
     assert all(type(c.detected) is bool for c in rep.lead_cases)
     feas: FeasibilityReport = rep.lead_cases[0]
     assert type(feas.fz_margin_N) is float
+
+
+def test_ac13_huge_int_overflow_raises_contract_error() -> None:
+    st = _fixture()
+    rep = evaluate_lead_vs_trail_asymmetry(st, _residuals())
+    huge = 10**400
+
+    with pytest.raises(SinglePlateContractError):
+        verify_detector_asymmetry(st, _residuals(), rep, rel_tol=huge)  # type: ignore[arg-type]
+    with pytest.raises(SinglePlateContractError):
+        verify_detector_asymmetry(st, _residuals(), rep, abs_tol=huge)  # type: ignore[arg-type]
+
+    hull = st.hull_trail_m
+    feas = evaluate_physical_feasibility(
+        np.array([5.0, 0.0, 20.0, 0.0, 0.0, 0.0]), hull, mu_friction=0.6
+    )
+    with pytest.raises(SinglePlateContractError):
+        replace(feas, fz_margin_N=huge)
+    with pytest.raises(SinglePlateContractError):
+        replace(feas, cop_xy_m=(huge, 0.0))
+
+    inv = invert_single_plate_wrench(st, plate_under="lead")
+    with pytest.raises(SinglePlateContractError):
+        replace(inv, closure_residual_norm=huge)
+    with pytest.raises(SinglePlateContractError):
+        replace(
+            inv,
+            w_inferred_unmeasured=np.array([huge, 0, 0, 0, 0, 0], dtype=object),
+        )
+
+
+def test_ac14_feasibility_rejects_cop_inside_when_cop_undefined() -> None:
+    with pytest.raises(SinglePlateContractError):
+        FeasibilityReport(
+            fz_nonnegative=True,
+            friction_cone=True,
+            cop_inside=True,
+            detected=False,
+            fz_margin_N=10.0,
+            friction_margin_N=1.0,
+            cop_xy_m=None,
+            cop_margin_m=None,
+        )
+
+
+def test_ac15_plate_under_rejects_str_subclass_and_eq_spoof() -> None:
+    class FakeStr(str):
+        pass
+
+    class FakeEq:
+        def __eq__(self, other: object) -> bool:
+            return other == "lead"
+
+    st = _fixture()
+    inv = invert_single_plate_wrench(st, plate_under="lead")
+
+    with pytest.raises(SinglePlateContractError):
+        replace(inv, plate_under=FakeStr("lead"))  # type: ignore[arg-type]
+    with pytest.raises(SinglePlateContractError):
+        replace(inv, plate_under=FakeEq())  # type: ignore[arg-type]
+    with pytest.raises(SinglePlateContractError):
+        invert_single_plate_wrench(st, plate_under=FakeStr("lead"))  # type: ignore[arg-type]
+    with pytest.raises(SinglePlateContractError):
+        invert_single_plate_wrench(st, plate_under=FakeEq())  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("cop_xy_m", (0.0,)),
+        ("cop_xy_m", [0.0, 0.0]),
+        ("cop_xy_m", ("bad", 0.0)),
+        ("cop_xy_m", (10**400, 0.0)),
+        ("cop_margin_m", "not_a_float"),
+        ("cop_margin_m", 10**400),
+        ("cop_margin_m", None),
+        ("fz_margin_N", "not_a_float"),
+        ("fz_margin_N", 10**400),
+        ("friction_margin_N", "not_a_float"),
+    ],
+)
+def test_ac16_compare_feasibility_rejects_setattr_forged_fields(
+    field: str, value: object
+) -> None:
+    st = _fixture()
+    hull = st.hull_trail_m
+    w = np.array([5.0, 0.0, 20.0, 0.0, 0.0, 0.0])
+    forged = evaluate_physical_feasibility(w, hull, mu_friction=0.6)
+    object.__setattr__(forged, field, value)
+    with pytest.raises(AsymmetryVerificationError):
+        verify_feasibility_report(w, hull, forged, mu_friction=0.6)
