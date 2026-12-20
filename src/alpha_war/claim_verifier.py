@@ -12,10 +12,7 @@ import math
 from dataclasses import dataclass
 from numbers import Real
 
-from src.alpha_war.roll_projection import (
-    _require_finite_scalar,
-    illustrative_alpha_zero_crossing_deg,
-)
+from src.alpha_war.roll_projection import illustrative_alpha_zero_crossing_deg
 
 DEFAULT_REL_TOL = 0.01
 _PCT_RANGE = (0.0, 100.0)
@@ -32,10 +29,13 @@ class VerificationResult:
 
 
 def _scalar(value: object, name: str) -> float:
-    """Reject wrong-type inputs (e.g. numeric strings) before finite checks."""
+    """Reject wrong-type and non-finite inputs before arithmetic."""
     if isinstance(value, bool) or not isinstance(value, Real):
         raise ValueError(f"{name} must be a real number, got {type(value).__name__}")
-    return _require_finite_scalar(float(value), name)
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return number
 
 
 def _require_rel_tol(rel_tol: float) -> float:
@@ -48,7 +48,11 @@ def _require_rel_tol(rel_tol: float) -> float:
 
 def _verdict(recomputed: float, claimed: float, rel_tol: float) -> VerificationResult:
     """Build a verdict by relative comparison, with an absolute floor near zero."""
+    if not math.isfinite(recomputed):
+        raise ValueError(f"recomputed value must be finite, got {recomputed!r}")
     rel_error = abs(claimed - recomputed) / max(abs(recomputed), 1e-12)
+    if not math.isfinite(rel_error):
+        raise ValueError(f"rel_error must be finite, got {rel_error!r}")
     return VerificationResult(
         recomputed=recomputed,
         claimed=claimed,
@@ -117,9 +121,11 @@ def verify_roll_zero_crossing(
         ValueError: On bool/non-finite/wrong-type inputs, a degenerate planar
             couple, or an invalid tolerance.
     """
+    m_in = _scalar(m_in_plane_nm, "m_in_plane_nm")
+    m_out = _scalar(m_out_of_plane_nm, "m_out_of_plane_nm")
     claimed = _scalar(claimed_deg, "claimed_deg")
     tol = _require_rel_tol(rel_tol)
-    recomputed = illustrative_alpha_zero_crossing_deg(m_in_plane_nm, m_out_of_plane_nm)
+    recomputed = illustrative_alpha_zero_crossing_deg(m_in, m_out)
     if not math.isfinite(recomputed):
         raise ValueError("recomputed phi* must be finite")
     return _verdict(recomputed, claimed, tol)
