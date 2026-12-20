@@ -62,24 +62,28 @@ class PayloadCycleOrDepthError(LedgerContractError):
 
 
 def _require_text(value: object, name: str) -> str:
+    """Return the text, failing closed on non-str or NUL-bearing input."""
     if not isinstance(value, str) or "\x00" in value:
         raise LedgerTypeError(f"{name} must be NUL-free str")
     return value
 
 
 def _require_int(value: object, name: str) -> int:
+    """Return the int, refusing bool and any float/string coercion."""
     if type(value) is not int:
         raise LedgerTypeError(f"{name} must be int (bool refused)")
     return value
 
 
 def _require_bool(value: object, name: str) -> bool:
+    """Return the flag, accepting only the exact ``bool`` type."""
     if type(value) is not bool:
         raise LedgerTypeError(f"{name} must be bool")
     return value
 
 
 def _require_tol(value: object) -> float:
+    """Return a finite non-negative tolerance; NaN/Inf/overflow fail closed."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise LedgerTypeError("confidence_tol must be a real number")
     try:
@@ -92,6 +96,7 @@ def _require_tol(value: object) -> float:
 
 
 def _require_names(value: object, name: str) -> tuple[str, ...]:
+    """Return a tuple of text items from a non-string ``Sequence``."""
     if isinstance(value, str) or not isinstance(value, Sequence):
         raise LedgerTypeError(f"{name} must be a Sequence of str")
     return tuple(_require_text(item, f"{name}[]") for item in value)
@@ -213,6 +218,7 @@ def parse_draft_frontmatter(frontmatter_text: str) -> Mapping[str, object]:
 
 
 def _build_claim(raw: object, position: int) -> ClaimLedgerEntry:
+    """Validate one raw claim mapping into a frozen ledger entry."""
     if not isinstance(raw, Mapping):
         raise LedgerTypeError(f"claim at index {position} must be a Mapping")
     legacy = raw.get("legacy_row_id")
@@ -242,6 +248,7 @@ def _build_claim(raw: object, position: int) -> ClaimLedgerEntry:
 
 
 def _build_citation(raw: object, position: int) -> CitationSource:
+    """Validate one raw citation mapping into a frozen ledger source."""
     if not isinstance(raw, Mapping):
         raise LedgerTypeError(f"citation at index {position} must be a Mapping")
     line_start = _require_int(raw.get("line_start", 0), "line_start")
@@ -261,6 +268,7 @@ def _build_citation(raw: object, position: int) -> CitationSource:
 
 
 def _hygiene_finding(entry: ClaimLedgerEntry) -> LedgerAuditFinding | None:
+    """Flag leaked panel tokens or OCR/scan artifacts in any ledger text field."""
     surface = [entry.claim_id, entry.chapter_anchor, entry.page_anchor, entry.verdict]
     surface += [entry.falsification_label, *entry.citation_keys, *entry.simulation_refs]
     surface += [entry.legacy_row_id or "", *entry.metadata.values()]
@@ -295,6 +303,7 @@ def _audit_claim(entry: ClaimLedgerEntry, ledger: EvidenceLedger) -> list[Ledger
     findings = [LedgerAuditFinding(ident, rule, note) for rule, note in backing]
 
     def add(rule_id: str, detail: str) -> None:
+        """Append one audit finding attributed to the claim under audit."""
         findings.append(LedgerAuditFinding(claim_id=ident, rule_id=rule_id, detail=detail))
 
     if ident == "C01-06" and (not entry.page_anchor or entry.measurement_dim != C01_06_DIM):
