@@ -100,7 +100,9 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
     if anchored:
         cleaned = cleaned[1:]
     cleaned = cleaned.rstrip("/")
-    if cleaned not in ("", ".") and any(segment in (".", "..") for segment in cleaned.split("/")):
+    if cleaned not in ("", ".") and any(
+        _windows_segment(segment) in (".", "..") for segment in cleaned.split("/")
+    ):
         raise ValueError(f"dot-segment in pattern: {pattern!r}")
     if is_exclude and not cleaned:
         raise ValueError(f"empty glob pattern: {pattern!r}")
@@ -656,16 +658,19 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
 def _windows_segment(segment: str) -> str:
     """Return one path segment as Windows resolves it: case-folded, trailing dots cut.
 
-    Win32 trims trailing dots (and spaces) from every component, so ``research.``
-    opens the very same directory as ``research``; ``.`` and ``..`` keep their
-    meaning. An emptied name collapses to ``.`` so it stays fail-closed.
+    Win32 trims trailing dots and spaces from every component, in any order, so
+    ``research.`` opens the very same directory as ``research`` and a dots-only
+    segment such as ``...`` or ``.. `` collapses to ``.`` or ``..``. An emptied
+    name collapses to ``.`` so it stays fail-closed.
     """
     if segment in ("", ".", ".."):
         return segment
-    trimmed = segment.rstrip(" ")
-    if trimmed in (".", ".."):
-        return trimmed
-    return trimmed.rstrip(".").casefold() or "."
+    if segment.startswith(".") and set(segment) <= {".", " "}:
+        return ".." if segment.count(".") == 2 else "."
+    trimmed = segment
+    while trimmed.endswith((".", " ")):
+        trimmed = trimmed[:-1]
+    return trimmed.casefold() or "."
 
 
 def _sitemap_dir_exposes_research(entry: str) -> bool:
@@ -681,14 +686,23 @@ def _sitemap_dir_exposes_research(entry: str) -> bool:
     path = entry.replace("\\", "/")
     if posixpath.isabs(path) or _WINDOWS_DRIVE_RE.match(path):
         return True
-    normalized = posixpath.normpath(path)
-    if entry != "." and normalized == ".":
+    parts: list[str] = []
+    for raw_segment in path.split("/"):
+        segment = _windows_segment(raw_segment)
+        if segment in ("", "."):
+            continue
+        if segment == "..":
+            if parts and parts[-1] != "..":
+                parts.pop()
+            else:
+                parts.append(segment)
+        else:
+            parts.append(segment)
+    if ".." in parts:
         return True
-    if normalized == ".." or normalized.startswith("../"):
-        return True
-    parts = [part for part in normalized.split("/") if part not in ("", ".")]
-    first = _windows_segment(parts[0]) if parts else ""
-    return first == "research" or "alpha-war" in normalized.casefold()
+    if not parts:
+        return entry != "."
+    return parts[0] == "research" or "alpha-war" in "/".join(parts)
 
 
 def check_unpublished_render_contract(

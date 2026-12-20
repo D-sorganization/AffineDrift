@@ -179,6 +179,12 @@ def test_doubled_separator_fails_closed() -> None:
         "research/alpha-war/draft/../draft/**",
         "research/../research/**",
         "../research/**",
+        ".../research/**",
+        ". /research/**",
+        "research/. /**",
+        ".. /research/**",
+        "research/.../**",
+        "research/**/. ",
     ],
 )
 def test_dot_segment_pattern_fails_closed(pattern: str) -> None:
@@ -477,6 +483,11 @@ def test_root_recursive_sitemap_directory_flips_the_flag(tmp_path: Path, sitemap
         'SITEMAP_CONTENT_DIRS = ["research."]\n',
         'SITEMAP_CONTENT_DIRS = ["Research."]\n',
         'SITEMAP_CONTENT_DIRS = ["research./alpha-war"]\n',
+        'SITEMAP_CONTENT_DIRS = ["..."]\n',
+        'SITEMAP_CONTENT_DIRS = [".../research"]\n',
+        'SITEMAP_CONTENT_DIRS = [". /research"]\n',
+        'SITEMAP_CONTENT_DIRS = [".. /research"]\n',
+        'SITEMAP_CONTENT_DIRS = [".. ./research"]\n',
     ],
 )
 def test_sitemap_entries_are_compared_as_paths(tmp_path: Path, sitemap: str) -> None:
