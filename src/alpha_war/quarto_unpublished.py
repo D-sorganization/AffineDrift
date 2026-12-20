@@ -212,18 +212,7 @@ def _receiver_names(node: ast.expr) -> frozenset[str]:
     walrus/conditional receiver, so ``NamedExpr``, ``IfExp``, and ``BoolOp``
     wrappers are unwrapped to the names they can hand over.
     """
-    if isinstance(node, ast.Name):
-        return frozenset({node.id})
-    if isinstance(node, ast.NamedExpr):
-        return _receiver_names(node.value)
-    if isinstance(node, ast.IfExp):
-        return _receiver_names(node.body) | _receiver_names(node.orelse)
-    if isinstance(node, ast.BoolOp):
-        names: frozenset[str] = frozenset()
-        for value in node.values:
-            names |= _receiver_names(value)
-        return names
-    return frozenset()
+    return frozenset(source.id for source in _alias_source_names(node))
 
 
 def _alias_source_names(value: ast.expr) -> list[ast.Name]:
@@ -667,10 +656,7 @@ def _windows_segment(segment: str) -> str:
         return segment
     if segment.startswith(".") and set(segment) <= {".", " "}:
         return ".." if segment.count(".") == 2 else "."
-    trimmed = segment
-    while trimmed.endswith((".", " ")):
-        trimmed = trimmed[:-1]
-    return trimmed.casefold() or "."
+    return segment.rstrip(". ").casefold() or "."
 
 
 def _sitemap_dir_exposes_research(entry: str) -> bool:
