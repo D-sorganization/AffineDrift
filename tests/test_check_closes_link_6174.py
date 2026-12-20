@@ -59,6 +59,13 @@ def test_refs_only_needs_waiver():
     assert evaluate_closes_link(title="feat: x", body="summary", labels=("closes-waiver",)).passed
 
 
+def test_bot_author_substring_lookalikes_are_not_exempt():
+    """Only real bot logins are exempt; lookalike substrings are not."""
+    for author in ("evil-dependabot-fan", "myrenovatebot", "notdependabot[bot]"):
+        verdict = evaluate_closes_link(title="feat: x", body="", labels=(), author=author)
+        assert not verdict.passed
+
+
 def test_merge_group_is_noop_and_bot_authors_pass():
     """merge_group never fails; bot authors are exempt."""
     assert evaluate_closes_link(
