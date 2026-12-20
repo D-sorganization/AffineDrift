@@ -137,6 +137,63 @@ def test_forged_summary_check_uses_relative_not_bare_absolute_tolerance() -> Non
     assert receipt.recomputed_max_residual == 0.0
 
 
+def _resealed_at_scale(scale: float, declared_residual: float) -> dict[str, Any]:
+    bundle = _valid_unsigned()
+    for name in ("coriolis_centrifugal", "shaft_flex", "gravity", "contact", "zvcf_control"):
+        bundle["ledger_components"][name] = [scale] * 3
+    bundle["ledger_components"]["total"] = [5 * scale] * 3
+    sealed = mod.seal_counterfactual_bundle(bundle)
+    assert sealed["summary"]["max_closure_residual"] == 0.0
+    sealed["summary"]["max_closure_residual"] = declared_residual
+    sealed["payload_sha256"] = mod.canonical_payload_sha256(sealed)
+    return sealed
+
+
+@pytest.mark.parametrize(
+    "scale,declared_residual",
+    [(1e12, 0.9), (1e6, 900 * 1e-9)],
+    ids=["scale_1e12_declared_0.9", "scale_1e6_declared_900x_tolerance"],
+)
+def test_forged_summary_allowed_error_is_capped_at_closure_tolerance(
+    scale: float, declared_residual: float
+) -> None:
+    # True residual is 0 and closure_tolerance is 1e-9: a declared residual far
+    # above the tolerance is a forged summary however large the components are.
+    forged = _resealed_at_scale(scale, declared_residual)
+    assert forged["summary"]["closure_tolerance"] == 1e-9
+    with pytest.raises(mod.CounterfactualLedgerError) as exc:
+        mod.verify_counterfactual_bundle(forged)
+    assert exc.value.code == "FORGED_SUMMARY_METRIC"
+
+
+def test_forged_summary_scaled_tolerance_still_applies_below_the_cap() -> None:
+    # Unit-scale ledger: the scaled allowance (~1e-11) is below closure_tolerance,
+    # so a 1e-10 discrepancy is still rejected rather than widened to the cap.
+    forged = mod.seal_counterfactual_bundle(_valid_unsigned())
+    forged["summary"]["max_closure_residual"] = 1e-10
+    forged["payload_sha256"] = mod.canonical_payload_sha256(forged)
+    with pytest.raises(mod.CounterfactualLedgerError) as exc:
+        mod.verify_counterfactual_bundle(forged)
+    assert exc.value.code == "FORGED_SUMMARY_METRIC"
+
+
+def test_hiding_a_real_closure_failure_at_large_scale_is_still_rejected() -> None:
+    bundle = _valid_unsigned()
+    scale = 1e12
+    for name in ("coriolis_centrifugal", "shaft_flex", "gravity", "contact", "zvcf_control"):
+        bundle["ledger_components"][name] = [scale] * 3
+    bundle["ledger_components"]["total"] = [5 * scale, 5 * scale, 5 * scale + 2**20]
+    sealed = mod.seal_counterfactual_bundle(bundle)
+    assert sealed["summary"]["verdict"] == "FAIL"
+    assert sealed["summary"]["max_closure_residual"] == float(2**20)
+    sealed["summary"]["max_closure_residual"] = 0.0
+    sealed["summary"]["verdict"] = "PASS"
+    sealed["payload_sha256"] = mod.canonical_payload_sha256(sealed)
+    with pytest.raises(mod.CounterfactualLedgerError) as exc:
+        mod.verify_counterfactual_bundle(sealed)
+    assert exc.value.code == "FORGED_SUMMARY_METRIC"
+
+
 def test_cycle_and_deep_nesting_fail_without_recursion_error() -> None:
     cyclic: dict[str, Any] = _valid_unsigned()
     cyclic["self_cycle"] = cyclic

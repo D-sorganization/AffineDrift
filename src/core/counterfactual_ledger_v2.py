@@ -218,9 +218,13 @@ def verify_counterfactual_bundle(bundle: Mapping[str, Any]) -> VerifiedLedgerRec
         *(abs(float(v)) for series in body["ledger_components"].values() for v in series),
         1.0,
     )
-    if abs(residual - declared_residual) > _RESIDUAL_REL_TOL * magnitude:
+    closure_tolerance = float(summary["closure_tolerance"])
+    # Scale with ledger magnitude for float headroom, but never past the closure
+    # tolerance: a wider allowance would let a re-sealed summary misstate the residual.
+    allowed_error = min(_RESIDUAL_REL_TOL * magnitude, closure_tolerance)
+    if abs(residual - declared_residual) > allowed_error:
         _fail("FORGED_SUMMARY_METRIC", "declared residual forged")
-    verdict = "PASS" if residual <= float(summary["closure_tolerance"]) else "FAIL"
+    verdict = "PASS" if residual <= closure_tolerance else "FAIL"
     if summary["verdict"] != verdict:
         _fail("FORGED_VERDICT", "declared verdict forged")
     if verdict != "PASS":
