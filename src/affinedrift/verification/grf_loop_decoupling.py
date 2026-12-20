@@ -1,0 +1,199 @@
+"""Design-by-Contract verification of upper/lower closed-loop GRF decoupling (Refs #5968).
+
+The golfer-club multibody is cut at L5/S1 and only wrenches reduced to the world origin are
+observable across that cut; each public function states the invariance (INV-1..6) it enforces.
+Wrenches are ``w = [f, tau]`` in np.float64, right-handed Z-up SI, and guards are explicit
+``if ...: raise ...`` so ``python -O`` cannot strip them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
+
+import numpy as np
+
+MAX_NESTING_DEPTH = 8
+MAX_ABS_COMPONENT = 1e150
+_LEAF_TYPES = (int, float, np.integer, np.floating)
+_PER_FOOT_KEYS = frozenset({"w_grf_left", "w_grf_right"})
+REQUIRED_BOUNDARY_KEYS = frozenset(
+    "mass_total_kg gravity_mps2 com_pos_m com_acc_mps2 centroidal_ang_mom_rate_nm".split()
+)
+PERMITTED_BOUNDARY_KEYS = REQUIRED_BOUNDARY_KEYS | _PER_FOOT_KEYS | {"w_l5s1_net"}
+FORBIDDEN_UPPER_INTERNAL_KEYS = frozenset(
+    ("w_grip_internal", "tau_wrist_internal", "grip_nullspace_alpha", "shaft_internal_strain")
+)
+
+
+class DecouplingContractError(Exception):
+    """Base exception for the GRF loop-decoupling contract."""
+
+
+class DecouplingTypeError(DecouplingContractError, TypeError):
+    """Bool, string, None or any other non-numeric boundary leaf."""
+
+
+class DecouplingRecursionError(DecouplingContractError, ValueError):
+    """Nesting beyond MAX_NESTING_DEPTH, or a cyclic container reference."""
+
+
+class DecouplingDomainError(DecouplingContractError, ValueError):
+    """Shape mismatch, non-finite/overflowing value, or non-positive mass."""
+
+
+class SignalBoundaryError(DecouplingContractError, ValueError):
+    """Upper-loop internals or unsplit base keys crossing the L5/S1 boundary."""
+
+
+class DecouplingInvariantError(DecouplingContractError, RuntimeError):
+    """A postcondition or physical decoupling invariant is violated."""
+
+
+def _leaves(value: Any, depth: int = 0, active: set[int] | None = None) -> list[float]:
+    """Flatten numeric containers to floats, failing closed on cycles, depth and leaf types."""
+    seen = set() if active is None else active
+    if isinstance(value, np.ndarray):
+        value, depth = value.tolist(), depth + 1
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        if depth > MAX_NESTING_DEPTH or id(value) in seen:
+            raise DecouplingRecursionError(f"cyclic container or depth > {MAX_NESTING_DEPTH}")
+        seen.add(id(value))
+        leaves = [leaf for child in value for leaf in _leaves(child, depth + 1, seen)]
+        seen.discard(id(value))
+        return leaves
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, _LEAF_TYPES):
+        raise DecouplingTypeError(f"unsupported boundary leaf: {type(value).__name__}")
+    number = float(value)
+    if not np.isfinite(number) or abs(number) > MAX_ABS_COMPONENT:
+        raise DecouplingDomainError(f"non-finite or overflowing component: {number!r}")
+    return [number]
+
+
+def _vector(value: Any, name: str, size: int) -> np.ndarray:
+    """Validate a flat (size,) vector as a read-only float64 array."""
+    arr = np.asarray(_leaves(value), dtype=np.float64)
+    if arr.shape != (size,):
+        raise DecouplingDomainError(f"{name} must have shape ({size},), got {arr.shape}")
+    arr.setflags(write=False)
+    return arr
+
+
+def _tolerance(value: Any) -> float:
+    """Validate a non-negative finite absolute tolerance."""
+    tol = float(_vector(value, "tol", 1)[0])
+    if tol < 0.0:
+        raise DecouplingDomainError(f"tol must be non-negative, got {tol!r}")
+    return tol
+
+
+def _validate_boundary_state(state: Any) -> Mapping[str, Any]:
+    """Enforce the L5/S1 signal boundary before any numeric coercion (INV-1, INV-2)."""
+    if not isinstance(state, Mapping):
+        raise DecouplingTypeError(f"boundary state must be a mapping, got {type(state).__name__}")
+    keys = set(state.keys())
+    missing = REQUIRED_BOUNDARY_KEYS - keys
+    if missing:
+        raise DecouplingDomainError(f"boundary state is missing keys: {sorted(missing)}")
+    forbidden = keys & FORBIDDEN_UPPER_INTERNAL_KEYS
+    unexpected = keys - PERMITTED_BOUNDARY_KEYS
+    if forbidden or unexpected:
+        raise SignalBoundaryError(
+            f"internals {sorted(forbidden)} / unsplittable {sorted(unexpected)} at L5/S1"
+        )
+    return state
+
+
+def estimate_total_grf_wrench(
+    boundary_state: Mapping[str, Any], *, tol: float = 1e-9
+) -> np.ndarray:
+    """Total observable 6D GRF wrench reduced to the world origin (INV-1..INV-3)."""
+    state = _validate_boundary_state(boundary_state)
+    balance_tol = _tolerance(tol)
+    mass = float(_vector(state["mass_total_kg"], "mass_total_kg", 1)[0])
+    if mass <= 0.0:
+        raise DecouplingDomainError(f"mass_total_kg must be positive, got {mass!r}")
+    gravity = _vector(state["gravity_mps2"], "gravity_mps2", 3)
+    com = _vector(state["com_pos_m"], "com_pos_m", 3)
+    com_acc = _vector(state["com_acc_mps2"], "com_acc_mps2", 3)
+    spin = _vector(state["centroidal_ang_mom_rate_nm"], "centroidal_ang_mom_rate_nm", 3)
+    net_force = mass * (com_acc - gravity)
+    wrench = np.concatenate((net_force, np.cross(com, net_force) + spin)).astype(np.float64)
+    if not np.all(np.isfinite(wrench)):
+        raise DecouplingDomainError("total GRF wrench is not finite")
+    if _PER_FOOT_KEYS <= set(state.keys()):
+        measured = _vector(state["w_grf_left"], "w_grf_left", 6)
+        measured = measured + _vector(state["w_grf_right"], "w_grf_right", 6)
+        residual = float(np.linalg.norm(wrench - measured))
+        if residual > balance_tol:
+            raise DecouplingInvariantError(f"INV-3 residual {residual:.3e} > {balance_tol:.1e}")
+    wrench.setflags(write=False)
+    return wrench
+
+
+def audit_upper_loop_invariance(
+    boundary_state: Mapping[str, Any],
+    grip_nullspace_deltas: Sequence[Any],
+    *,
+    estimator_fn: Callable[[Mapping[str, Any], np.ndarray], Any],
+    tol: float = 1e-12,
+) -> None:
+    """Prove grip-nullspace circulation cannot perturb the total GRF wrench (INV-4)."""
+    state = _validate_boundary_state(boundary_state)
+    leak_tol = _tolerance(tol)
+    if not callable(estimator_fn):
+        raise DecouplingTypeError("estimator_fn must be callable")
+    if not isinstance(grip_nullspace_deltas, Sequence) or isinstance(
+        grip_nullspace_deltas, (str, bytes)
+    ):
+        raise DecouplingTypeError("grip_nullspace_deltas must be a sequence of 6D wrenches")
+    baseline = _vector(estimator_fn(state, np.zeros(6)), "estimator baseline", 6)
+    for index, delta in enumerate(grip_nullspace_deltas):
+        step = _vector(delta, f"grip_nullspace_deltas[{index}]", 6)
+        shifted = _vector(estimator_fn(state, step), f"estimator output[{index}]", 6)
+        leak = float(np.max(np.abs(shifted - baseline)))
+        if leak > leak_tol:
+            raise DecouplingInvariantError(f"INV-4 delta {index} leaks {leak:.3e} > {leak_tol:.1e}")
+
+
+def audit_lower_split_observability(
+    boundary_state: Mapping[str, Any],
+    *,
+    delta_stance: Any,
+    single_foot_solver_fn: Callable[[Mapping[str, Any]], Any],
+    tol: float = 1e-9,
+) -> None:
+    """Prove the L/R foot split is unobservable from floating-base state alone (INV-5)."""
+    state = _validate_boundary_state(boundary_state)
+    split_tol = _tolerance(tol)
+    if not callable(single_foot_solver_fn):
+        raise DecouplingTypeError("single_foot_solver_fn must be callable")
+    if not _PER_FOOT_KEYS <= set(state.keys()):
+        raise DecouplingDomainError("boundary state must declare both per-foot ground truths")
+    left = _vector(state["w_grf_left"], "w_grf_left", 6)
+    stance = _vector(delta_stance, "delta_stance", 6)
+    if not np.any(stance):
+        raise DecouplingDomainError("delta_stance must be a non-zero internal stance wrench")
+    observables = {key: value for key, value in state.items() if key not in _PER_FOOT_KEYS}
+    for truth in (left, left + stance):
+        claim = _vector(single_foot_solver_fn(observables), "solver output", 6)
+        residual = float(np.linalg.norm(claim - truth))
+        if residual > split_tol:
+            raise DecouplingInvariantError(f"INV-5 claim off {residual:.3e} > {split_tol:.1e}")
+
+
+def audit_l5s1_partition_balance(
+    w_grf_total: Any,
+    w_l5s1_upper_to_lower: Any,
+    w_lower_inertial_grav: Any,
+    *,
+    tol: float = 1e-9,
+) -> None:
+    """Enforce L5/S1 partition closure: w_grf_tot + w_L5S1 = w_lower_inertial_grav (INV-6)."""
+    balance_tol = _tolerance(tol)
+    total = _vector(w_grf_total, "w_grf_total", 6)
+    cut = _vector(w_l5s1_upper_to_lower, "w_l5s1_upper_to_lower", 6)
+    lower = _vector(w_lower_inertial_grav, "w_lower_inertial_grav", 6)
+    residual = float(np.linalg.norm(total + cut - lower))
+    if residual > balance_tol:
+        raise DecouplingInvariantError(f"INV-6 residual {residual:.3e} > {balance_tol:.1e}")

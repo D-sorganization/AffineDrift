@@ -1,0 +1,160 @@
+"""Clean-room contract tests for upper/lower closed-loop GRF decoupling (Refs #5968)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pytest
+
+from src.affinedrift.verification.grf_loop_decoupling import (
+    DecouplingDomainError,
+    DecouplingInvariantError,
+    DecouplingRecursionError,
+    DecouplingTypeError,
+    SignalBoundaryError,
+    audit_l5s1_partition_balance,
+    audit_lower_split_observability,
+    audit_upper_loop_invariance,
+    estimate_total_grf_wrench,
+)
+
+
+def _valid_boundary_state() -> dict[str, Any]:
+    # Right-handed Z-up SI: m = 80 kg, g = [0, 0, -9.81], c = [0.1, -0.05, 0.95]
+    # c_ddot = [1.5, -0.5, 2.19] -> f_tot = 80 * [1.5, -0.5, 12.0] = [120, -40, 960] N
+    c = np.array([0.10, -0.05, 0.95], dtype=np.float64)
+    f_tot = np.array([120.0, -40.0, 960.0], dtype=np.float64)
+    h_dot = np.array([5.0, -12.0, 8.0], dtype=np.float64)
+    tau_tot = np.cross(c, f_tot) + h_dot
+    w_tot = np.concatenate([f_tot, tau_tot])
+    w_left = 0.55 * w_tot
+    w_right = 0.45 * w_tot
+    return {
+        "mass_total_kg": 80.0,
+        "gravity_mps2": [0.0, 0.0, -9.81],
+        "com_pos_m": c.tolist(),
+        "com_acc_mps2": [1.5, -0.5, 2.19],
+        "centroidal_ang_mom_rate_nm": h_dot.tolist(),
+        "w_grf_left": w_left.tolist(),
+        "w_grf_right": w_right.tolist(),
+        "w_l5s1_net": [45.0, -15.0, -420.0, 12.0, 28.0, 4.0],
+    }
+
+
+def test_rejects_bool_disguised_as_int() -> None:
+    state = _valid_boundary_state()
+    state["mass_total_kg"] = True
+    with pytest.raises(DecouplingTypeError):
+        estimate_total_grf_wrench(state)
+
+    state2 = _valid_boundary_state()
+    state2["com_pos_m"] = [0.1, False, 0.95]
+    with pytest.raises(DecouplingTypeError):
+        estimate_total_grf_wrench(state2)
+
+
+def test_rejects_cyclic_and_deep_containers() -> None:
+    cyclic: dict[str, Any] = _valid_boundary_state()
+    cyclic["com_pos_m"] = []
+    cyclic["com_pos_m"].append(cyclic["com_pos_m"])
+    with pytest.raises(DecouplingRecursionError):
+        estimate_total_grf_wrench(cyclic)
+
+    deep: Any = 1.0
+    for _ in range(12):
+        deep = [deep]
+    bad_deep = _valid_boundary_state()
+    bad_deep["com_pos_m"] = deep
+    with pytest.raises(DecouplingRecursionError):
+        estimate_total_grf_wrench(bad_deep)
+
+
+@pytest.mark.parametrize("bad_scalar", [float("nan"), float("inf"), -float("inf"), 1e155])
+def test_rejects_nan_inf_and_overflow(bad_scalar: float) -> None:
+    state = _valid_boundary_state()
+    state["com_acc_mps2"] = [bad_scalar, 0.0, 1.0]
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state)
+
+
+def test_signal_boundary_blocks_upper_internal_keys() -> None:
+    state = _valid_boundary_state()
+    state["w_grip_internal"] = [50.0, -50.0, 0.0, 2.0, -2.0, 1.0]
+    with pytest.raises(SignalBoundaryError):
+        estimate_total_grf_wrench(state)
+
+
+def test_balanced_decoupled_fixture_passes() -> None:
+    state = _valid_boundary_state()
+    w_est = estimate_total_grf_wrench(state)
+    w_meas = np.array(state["w_grf_left"]) + np.array(state["w_grf_right"])
+    assert w_est.dtype == np.float64
+    assert w_est.shape == (6,)
+    assert np.allclose(w_est, w_meas, atol=1e-9, rtol=0.0)
+
+
+def test_estimate_returns_read_only_float64() -> None:
+    w_est = estimate_total_grf_wrench(_valid_boundary_state())
+    with pytest.raises(ValueError):
+        w_est[0] = 1.0
+
+
+def test_nonpositive_mass_and_missing_keys_rejected() -> None:
+    state = _valid_boundary_state()
+    state["mass_total_kg"] = 0.0
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state)
+
+    state["mass_total_kg"] = -12.5
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state)
+
+    missing = _valid_boundary_state()
+    del missing["com_acc_mps2"]
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(missing)
+
+
+def test_coupled_upper_leak_implementation_fails() -> None:
+    state = _valid_boundary_state()
+    grip_deltas = [
+        np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64),
+        np.array([85.0, -30.0, 15.0, 4.5, -3.2, 6.1], dtype=np.float64),
+    ]
+    # Decoupled reference passes
+    audit_upper_loop_invariance(
+        state,
+        grip_deltas,
+        estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+    )
+    # Coupled implementation leaking 1% of internal grip circulation MUST fail
+    with pytest.raises(DecouplingInvariantError):
+        audit_upper_loop_invariance(
+            state,
+            grip_deltas,
+            estimator_fn=lambda st, grip: estimate_total_grf_wrench(st) + 0.01 * grip,
+        )
+
+
+def test_coupled_single_foot_claim_fails_nullspace_swap() -> None:
+    state = _valid_boundary_state()
+    delta_stance = np.array([35.0, -20.0, 0.0, 0.0, 0.0, 5.0], dtype=np.float64)
+    # A solver claiming unique left-foot recovery solely from total floating-base state
+    # fails to distinguish (w_L, w_R) from (w_L + delta, w_R - delta).
+    with pytest.raises(DecouplingInvariantError):
+        audit_lower_split_observability(
+            state,
+            delta_stance=delta_stance,
+            single_foot_solver_fn=lambda st: 0.5 * estimate_total_grf_wrench(st),
+        )
+
+
+def test_l5s1_sign_flip_fails_partition_audit() -> None:
+    state = _valid_boundary_state()
+    w_tot = estimate_total_grf_wrench(state)
+    w_l5s1 = np.array(state["w_l5s1_net"], dtype=np.float64)
+    w_lower_inertial_grav = w_tot + w_l5s1
+    audit_l5s1_partition_balance(w_tot, w_l5s1, w_lower_inertial_grav)
+    with pytest.raises(DecouplingInvariantError):
+        audit_l5s1_partition_balance(w_tot, -w_l5s1, w_lower_inertial_grav)
