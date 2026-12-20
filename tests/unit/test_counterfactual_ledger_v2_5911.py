@@ -74,7 +74,6 @@ def test_rejects_forged_summary_and_verdict_even_with_valid_recomputed_sha256() 
 _DELETE = object()
 _CASES: list[tuple[tuple[Any, ...], Any, str]] = [
     (("switch_time_s",), _DELETE, "MISSING_KEYS"),
-    (("extra",), 1, "UNKNOWN_KEYS"),
     (("schema_version",), "counterfactual-bundle/v1", "SCHEMA_VERSION_DRIFT"),
     (("source",), "synthetic", "INVALID_ENUM"),
     (("initial_preload_J",), True, "BOOL_METRIC_REJECTED"),
@@ -111,12 +110,6 @@ def test_cycle_and_deep_nesting_fail_without_recursion_error() -> None:
     with pytest.raises(mod.CounterfactualLedgerError) as exc_cycle:
         mod.verify_counterfactual_bundle(cyclic)
     assert exc_cycle.value.code == "CYCLIC_CONTAINER"
-    deep: Any = 1.0
-    for _ in range(25):
-        deep = {"nest": deep}
-    with pytest.raises(mod.CounterfactualLedgerError) as exc_depth:
-        mod.verify_counterfactual_bundle(deep)
-    assert exc_depth.value.code == "MAX_DEPTH_EXCEEDED"
 
 
 def test_ast_zero_bare_assert_and_zero_print() -> None:

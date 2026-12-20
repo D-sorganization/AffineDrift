@@ -91,7 +91,6 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
     payload = bundle.get("payload_sha256")
     id_ok = isinstance(bundle_id, str) and _BUNDLE_ID_RE.fullmatch(bundle_id) is not None
     sha_ok = payload is None or (isinstance(payload, str) and _SHA256_RE.fullmatch(payload))
-    unknown = sorted(keys - _ROOT_KEYS, key=repr)
     components: Any = bundle.get("ledger_components")
     summary: Any = bundle.get("summary")
     comp_keys = set(components) if isinstance(components, Mapping) else set()
@@ -99,7 +98,7 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
     comp_req, summ_req = frozenset(_COMPONENTS), frozenset(_SUMMARY_FIELDS)
     for failed, code, message in [
         (bool(required - keys), "MISSING_KEYS", f"missing {sorted(required - keys)}"),
-        (bool(unknown), "UNKNOWN_KEYS", f"unknown {unknown}"),
+        (bool(keys - _ROOT_KEYS), "UNKNOWN_KEYS", "unknown keys"),
         (bundle.get("schema_version") != SCHEMA_VERSION, "SCHEMA_VERSION_DRIFT", "version"),
         (bundle.get("zvcf_definition") != ZVCF_DEFINITION, "SCHEMA_VERSION_DRIFT", "zvcf"),
         (bundle.get("source") not in {"teaching", "upstreamdrift"}, "INVALID_ENUM", "source"),
@@ -157,14 +156,12 @@ def _max_residual(body: Mapping[str, Any]) -> float:
 
 
 def canonical_payload_sha256(bundle: Mapping[str, Any]) -> str:
-    """SHA-256 of canonical JSON body (digest stripped, -0.0 normalized)."""
     body, _payload = _validated_body(bundle, require_payload=False)
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def seal_counterfactual_bundle(unsigned_or_signed: Mapping[str, Any]) -> dict[str, Any]:
-    """New dict with recomputed summary + digest; caller input is untouched."""
     body, _payload = _validated_body(unsigned_or_signed, require_payload=False)
     residual = _max_residual(body)
     verdict = "PASS" if residual <= float(body["summary"]["closure_tolerance"]) else "FAIL"
