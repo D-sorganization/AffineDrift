@@ -88,6 +88,12 @@ _CASES: list[tuple[tuple[Any, ...], Any, str]] = [
     (("ledger_components", "shaft_flex", 0), 10**400, "NON_FINITE_METRIC"),
     (("switch_time_s",), 0.25, "OUT_OF_BOUNDS"),
     (("summary", "frame_count"), 4, "LENGTH_MISMATCH"),
+    (("time_s", 1), 0.0, "TIMEBASE_INVALID"),
+    (("switch_time_s",), float("inf"), "NON_FINITE_METRIC"),
+    (("initial_preload_J",), "1.25", "NON_FINITE_METRIC"),
+    (("summary", "frame_count"), 3.0, "INVALID_STRUCTURE"),
+    (("summary", "closure_tolerance"), -1e-9, "OUT_OF_BOUNDS"),
+    (("time_s",), "not-a-series", "INVALID_STRUCTURE"),
 ]
 
 
@@ -106,6 +112,30 @@ def test_dbc_preconditions_fail_closed(
     with pytest.raises(mod.CounterfactualLedgerError) as exc:
         mod.verify_counterfactual_bundle(root)
     assert exc.value.code == expected_code
+
+
+def test_forged_summary_check_uses_relative_not_bare_absolute_tolerance() -> None:
+    bundle = _valid_unsigned()
+    scale = 1e12
+    for name in ("coriolis_centrifugal", "shaft_flex", "gravity", "contact", "zvcf_control"):
+        bundle["ledger_components"][name] = [scale] * 3
+    bundle["ledger_components"]["total"] = [5 * scale] * 3
+    sealed = mod.seal_counterfactual_bundle(bundle)
+    assert sealed["summary"]["max_closure_residual"] == 0.0
+    # A 1e-9 absolute wobble is negligible at 1e12 scale (1e-21 relative):
+    # it must not be treated as a forged summary.
+    sealed["summary"]["max_closure_residual"] = 1e-9
+    sealed["payload_sha256"] = mod.canonical_payload_sha256(sealed)
+    receipt = mod.verify_counterfactual_bundle(sealed)
+    assert receipt.recomputed_max_residual == 0.0
+
+
+def test_cycle_and_deep_nesting_fail_without_recursion_error() -> None:
+    cyclic: dict[str, Any] = _valid_unsigned()
+    cyclic["self_cycle"] = cyclic
+    with pytest.raises(mod.CounterfactualLedgerError) as exc_cycle:
+        mod.verify_counterfactual_bundle(cyclic)
+    assert exc_cycle.value.code == "CYCLIC_CONTAINER"
 
 
 def test_ast_zero_bare_assert_and_zero_print() -> None:

@@ -23,6 +23,7 @@ _ROOT_KEYS = frozenset(
 _SUMMARY_FIELDS = ("frame_count", "closure_tolerance", "max_closure_residual", "verdict")
 _BUNDLE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,63}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_RESIDUAL_REL_TOL = 1e-12  # scaled by ledger magnitude; never a bare absolute
 
 
 class CounterfactualLedgerError(ValueError):
@@ -186,7 +187,14 @@ def verify_counterfactual_bundle(bundle: Mapping[str, Any]) -> VerifiedLedgerRec
         _fail("DIGEST_MISMATCH", "digest mismatch")
     summary = body["summary"]
     residual = _max_residual(body)
-    if abs(residual - float(summary["max_closure_residual"])) > 1e-15:
+    declared_residual = float(summary["max_closure_residual"])
+    magnitude = max(
+        abs(residual),
+        abs(declared_residual),
+        *(abs(float(v)) for series in body["ledger_components"].values() for v in series),
+        1.0,
+    )
+    if abs(residual - declared_residual) > _RESIDUAL_REL_TOL * magnitude:
         _fail("FORGED_SUMMARY_METRIC", "declared residual forged")
     verdict = "PASS" if residual <= float(summary["closure_tolerance"]) else "FAIL"
     if summary["verdict"] != verdict:
