@@ -187,6 +187,37 @@ def test_dot_segment_pattern_fails_closed(pattern: str) -> None:
         quarto_glob_matches(pattern, DRAFT)
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "RESEARCH/**",
+        "Research/**",
+        "research/ALPHA-WAR/**",
+        "**/*.MD",
+        "*.MD",
+        "research/alpha-war/draft/alpha-war-v0.MD",
+        "research./**",
+        "research/alpha-war./**",
+        "research/alpha-war/draft/alpha-war-v0.md ",
+    ],
+)
+def test_case_or_trailing_variant_pattern_fails_closed(pattern: str) -> None:
+    """A pattern matching the draft only case-folded / Windows-stripped raises, not excluded."""
+    with pytest.raises(ValueError, match="ambiguous"):
+        quarto_glob_matches(pattern, DRAFT)
+
+
+def test_case_variant_exclude_fails_closed() -> None:
+    """A case-variant ``!`` exclude is uninterpretable, so it raises instead of excluding."""
+    with pytest.raises(ValueError, match="ambiguous"):
+        render_includes(["**/*.md", "!RESEARCH/**"], DRAFT)
+
+
+def test_case_variant_pattern_for_another_path_is_not_ambiguous() -> None:
+    """Case variants that do not reach the given path stay ordinary non-matches."""
+    assert quarto_glob_matches("RESEARCH/**", "articles/alpha-war-x.md") is False
+
+
 def test_negated_render_pattern_excludes_a_draft_again() -> None:
     """A later smart ``!`` pattern removes the draft, while ``!..research/**`` does not."""
     assert render_includes(["research/**/*.md"], DRAFT) is True

@@ -130,7 +130,22 @@ def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False
     regex = _glob_to_regex(normalized)
     parts = rel_path.split("/")
     candidates = ["/".join(parts[: n + 1]) for n in range(len(parts))]
-    return any(regex.match(candidate) for candidate in candidates)
+    if any(regex.match(candidate) for candidate in candidates):
+        return True
+    variant_regex = _glob_to_regex(_variant_form(normalized))
+    if any(variant_regex.match(_variant_form(candidate)) for candidate in candidates):
+        raise ValueError(f"ambiguous glob pattern: {pattern!r}")
+    return False
+
+
+def _variant_form(path: str) -> str:
+    """Return the case-folded, Windows-stripped form of ``path`` for ambiguity checks.
+
+    Windows filesystems are case-insensitive and strip trailing dots and spaces
+    from path components, so ``RESEARCH/**`` or ``research./**`` can select a
+    draft there while an exact-case matcher on a case-sensitive host misses it.
+    """
+    return "/".join(segment.rstrip(". ").casefold() for segment in path.split("/"))
 
 
 def render_includes(patterns: list[str], rel_path: str) -> bool:
