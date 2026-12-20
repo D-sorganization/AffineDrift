@@ -320,3 +320,52 @@ def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:
         isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
         for n in ast.walk(tree)
     )
+
+
+def test_dangling_citation_key_fails_closed_even_with_simulation_refs() -> None:
+    claims = [
+        {
+            "claim_id": "C05-09",
+            "chapter_anchor": "ch05",
+            "page_anchor": "6th-ed-p72",
+            "verdict": "Contradicted",
+            "falsification_label": "refuted",
+            "citation_keys": ("does_not_exist",),
+            "simulation_refs": ("sim:fake",),
+        },
+        {
+            "claim_id": "C05-10",
+            "chapter_anchor": "ch05",
+            "page_anchor": "6th-ed-p73",
+            "verdict": "Supported",
+            "falsification_label": "confirmed",
+            "citation_keys": ("roberts2001contacttime", "also_missing"),
+        },
+    ]
+    ledger = build_evidence_ledger(claims, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    report = verify_evidence_ledger(ledger)
+    rules = {(finding.claim_id, finding.rule_id) for finding in report.findings}
+    assert ("C05-09", "UNRESOLVED_CITATION_KEY") in rules
+    assert ("C05-10", "UNRESOLVED_CITATION_KEY") in rules
+    assert report.passed is False and report.exit_code == EXIT_AUDIT_FAILED
+
+
+def test_hygiene_scan_covers_metadata_keys_not_only_values() -> None:
+    claims = _baseline_claims()
+    claims[0]["metadata"] = {"th_12d4322306a1": "panel", "OCR dump": "scan"}
+    ledger = build_evidence_ledger(
+        claims, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+    )
+    report = verify_evidence_ledger(ledger)
+    assert [(f.claim_id, f.rule_id) for f in report.findings] == [("C01-06", "CLEAN_ROOM_HYGIENE")]
+    assert report.passed is False and report.exit_code == EXIT_AUDIT_FAILED
+
+
+def test_depth_guard_traverses_mapping_keys() -> None:
+    nested_key: object = "leaf"
+    for _ in range(20):
+        nested_key = (nested_key,)
+    payload = {nested_key: "value"}
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(payload, max_depth=16)
+    inspect_nested_payload(payload, max_depth=32)

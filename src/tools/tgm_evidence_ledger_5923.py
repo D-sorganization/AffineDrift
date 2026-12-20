@@ -198,7 +198,9 @@ def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPT
             raise PayloadCycleOrDepthError("payload contains a cyclic reference")
         active_ids.add(id(node))
         stack.append((node, depth, False))
-        kids: list[object] = list(node.values()) if isinstance(node, Mapping) else list(node)
+        kids: list[object] = (
+            [*node.keys(), *node.values()] if isinstance(node, Mapping) else list(node)
+        )
         for child in kids:
             if isinstance(child, containers):
                 stack.append((child, depth + 1, True))
@@ -285,7 +287,7 @@ def _hygiene_finding(entry: ClaimLedgerEntry) -> LedgerAuditFinding | None:
     """Flag leaked panel tokens or OCR/scan artifacts in any ledger text field."""
     surface = [entry.claim_id, entry.chapter_anchor, entry.page_anchor, entry.verdict]
     surface += [entry.falsification_label, *entry.citation_keys, *entry.simulation_refs]
-    surface += [entry.legacy_row_id or "", *entry.metadata.values()]
+    surface += [entry.legacy_row_id or "", *entry.metadata.keys(), *entry.metadata.values()]
     hit = any(PANEL_TOKEN.search(t) or any(m in t for m in OCR_MARKERS) for t in surface)
     if hit:
         return LedgerAuditFinding(entry.claim_id, "CLEAN_ROOM_HYGIENE", "leaked panel/OCR token")
@@ -300,6 +302,14 @@ def _backing_rules(entry: ClaimLedgerEntry, ledger: EvidenceLedger) -> list[tupl
     if VERDICT_TO_LABEL.get(verdict) != label:
         rules.append(("VERDICT_LABEL_MISMATCH", f"{label!r} breaks the {verdict!r} pairing"))
     resolved = [key for key in entry.citation_keys if key in sources]
+    dangling = [key for key in entry.citation_keys if key not in sources]
+    if dangling:
+        rules.append(
+            (
+                "UNRESOLVED_CITATION_KEY",
+                f"citation key(s) {sorted(dangling)!r} absent from the ledger",
+            )
+        )
     if label in FALSIFIABLE_LABELS and not resolved and not entry.simulation_refs:
         rules.append(("UNSUPPORTED_FALSIFICATION_LABEL", "no resolved citation key or sim anchor"))
     adverse = verdict in ADVERSE_VERDICTS or label == "refuted"
