@@ -117,8 +117,23 @@ def load_yaml_strict(text: Any) -> Any:
         return loader.get_single_data()
     except CitationParityContractError:
         raise
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError, TypeError) as exc:
         raise _err("MALFORMED_YAML", "YAML failed to parse") from exc
+
+
+def _read_text(path: Path) -> str:
+    """Read a UTF-8 target, mapping decode/read failures to typed exit 13."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise _err("UNREADABLE_TARGET", "target file is not readable UTF-8 text") from exc
+
+
+def _no_citations(msg: str) -> CitationParityContractError:
+    """Build a missing/empty-corpus error for files without citations."""
+    return CitationParityContractError(
+        ParityExitCode.MISSING_OR_EMPTY_CORPUS, "NO_READABLE_CITATIONS", msg
+    )
 
 
 @dataclass(frozen=True)
@@ -195,29 +210,34 @@ def load_canonical_registry(path: Path) -> dict[str, Any]:
         "MISSING_TARGET_FILE",
         "registry file is missing",
     )
-    parsed = load_yaml_strict(path.read_text(encoding="utf-8"))
+    parsed = load_yaml_strict(_read_text(path))
     _normalize(parsed)
     return dict(parsed)
 
 
 def _citations(text: str) -> list[Any]:
-    """Return citations parsed from Markdown frontmatter."""
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    if not lines or lines[0] != "---":
-        return []
-    closing = next((i for i in range(1, len(lines)) if lines[i] == "---"), None)
+    """Return citations parsed from Markdown frontmatter, failing closed if none."""
+    cleaned = text.removeprefix("\ufeff")
+    lines = cleaned.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if not lines or lines[0].rstrip() != "---":
+        raise _no_citations("file has no readable frontmatter citations")
+    closing = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None)
     _req(closing is not None, "MALFORMED_FRONTMATTER", "frontmatter lacks a closing delimiter")
     parsed = load_yaml_strict("\n".join(lines[1:closing]))
     if parsed is None:
-        return []
+        raise _no_citations("file has no readable frontmatter citations")
     _req(isinstance(parsed, Mapping), "MALFORMED_FRONTMATTER", "frontmatter root must be a mapping")
     _guard_acyclic(parsed)
+    if "citations" not in parsed:
+        raise _no_citations("file has no readable frontmatter citations")
     citations = parsed.get("citations", [])
     _req(
         isinstance(citations, Sequence) and not isinstance(citations, (str, bytes)),
         "INVALID_CITATIONS",
         "citations must be a list",
     )
+    if len(citations) == 0:
+        raise _no_citations("file has no readable frontmatter citations")
     return list(citations)
 
 
@@ -344,9 +364,12 @@ def check_corpus_parity(
         require_contract(
             resolved.is_file(), corpus_err, "MISSING_TARGET_FILE", "target file is missing"
         )
-        for entry in _citations(resolved.read_text(encoding="utf-8")):
+        for entry in _citations(_read_text(resolved)):
             checked += 1
             violations.extend(_citation_violations(entry, symbols, repo, sha, root, rel))
+    require_contract(
+        checked > 0, corpus_err, "NO_READABLE_CITATIONS", "corpus has no readable citations"
+    )
     ordered = tuple(sorted(violations, key=lambda v: (v.file_path, v.symbol, v.rule_code)))
     if any(v.rule_code in _DEAD for v in ordered):
         code = ParityExitCode.DEAD_CITATION_LINK

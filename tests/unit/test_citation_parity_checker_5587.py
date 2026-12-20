@@ -13,6 +13,7 @@ from src.core.citation_parity_checker import (
     CitationParityContractError,
     ParityExitCode,
     check_corpus_parity,
+    load_canonical_registry,
     load_yaml_strict,
     main,
 )
@@ -157,3 +158,108 @@ def test_module_contains_zero_assert_and_zero_print() -> None:
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"
         ]
     )
+
+
+def _forged_body(opening: str, key: str = "citations") -> str:
+    return (
+        f"{opening}\n{key}:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n"
+        f"    value: {GRAVITY_M_S2}\n    unit: m/s^2\n"
+        f"    upstream_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n---\nBody.\n"
+    )
+
+
+@pytest.mark.parametrize("opening", ["\ufeff---", "--- "], ids=["bom", "trailing-space"])
+def test_bom_or_trailing_space_fence_forged_citation_is_checked(
+    tmp_path: Path, opening: str
+) -> None:
+    path = _write_doc(tmp_path, "articles/forged.md", _forged_body(opening))
+    report = check_corpus_parity(CANONICAL, [path], tmp_path)
+    _check(report.exit_code == ParityExitCode.VALUE_OR_SYMBOL_DRIFT)
+    _check(report.checked_citations == 1)
+    _check(any(v.rule_code == "CONSTANT_VALUE_DRIFT" for v in report.violations))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _forged_body("---", key="citation"),
+        _forged_body("---", key="title"),
+        "# No frontmatter\nBody.\n",
+        "---\ncitations: []\n---\nBody.\n",
+        "---\ntitle: No citations key\n---\nBody.\n",
+    ],
+)
+def test_no_readable_citations_fails_closed_exit_12(tmp_path: Path, body: str) -> None:
+    path = _write_doc(tmp_path, "articles/empty.md", body)
+    with pytest.raises(CitationParityContractError) as exc_info:
+        check_corpus_parity(CANONICAL, [path], tmp_path)
+    _check(exc_info.value.exit_code == ParityExitCode.MISSING_OR_EMPTY_CORPUS)
+
+
+def test_mixed_corpus_with_unreadable_file_fails_closed(tmp_path: Path) -> None:
+    good = _write_doc(
+        tmp_path,
+        "articles/good.md",
+        _forged_body("---").replace(str(GRAVITY_M_S2), "9.80665"),
+    )
+    bad = _write_doc(tmp_path, "articles/no-frontmatter.md", "# Body only\n")
+    with pytest.raises(CitationParityContractError) as exc_info:
+        check_corpus_parity(CANONICAL, [good, bad], tmp_path)
+    _check(exc_info.value.exit_code == ParityExitCode.MISSING_OR_EMPTY_CORPUS)
+
+
+def test_invalid_utf8_corpus_is_typed_exit_13(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reg = _write_doc(
+        tmp_path,
+        "reg.yaml",
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        "    unit: m/s^2\n    tol: 1.0e-9\n",
+    )
+    bad = tmp_path / "articles" / "bad.md"
+    bad.parent.mkdir(parents=True, exist_ok=True)
+    bad.write_bytes(b"\xff\xfe---\ncitations: []\n---\n")
+    with pytest.raises(CitationParityContractError) as exc_info:
+        check_corpus_parity(CANONICAL, [bad], tmp_path)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(bad)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
+
+
+def test_invalid_utf8_registry_is_typed_exit_13(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reg = tmp_path / "reg.yaml"
+    reg.write_bytes(b"\xff\xfe symbols: {}\n")
+    doc = _write_doc(tmp_path, "ok.md", _forged_body("---"))
+    with pytest.raises(CitationParityContractError) as exc_info:
+        load_canonical_registry(reg)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
+
+
+def test_impossible_date_is_typed_exit_13(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(CitationParityContractError) as exc_info:
+        load_yaml_strict("when: 2026-13-45\n")
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    doc = _write_doc(
+        tmp_path,
+        "articles/dated.md",
+        "---\ncitations:\n  - symbol: g_0\n    when: 2026-13-45\n---\n",
+    )
+    with pytest.raises(CitationParityContractError) as exc_doc:
+        check_corpus_parity(CANONICAL, [doc], tmp_path)
+    _check(exc_doc.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    reg = _write_doc(
+        tmp_path, "reg.yaml", "upstream_sha: " + SHA40 + "\nwhen: 2026-13-45\nsymbols: {}\n"
+    )
+    code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
