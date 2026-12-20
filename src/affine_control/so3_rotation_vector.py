@@ -11,6 +11,8 @@ wrong-shape inputs are rejected fail-closed with ``ValueError``.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Set as AbstractSet
 
 import numpy as np
 from numpy.typing import NDArray
@@ -26,17 +28,60 @@ type Array = NDArray[np.float64]
 SMALL_ANGLE = 1e-8  # below this, theta/sin(theta) is evaluated by its Taylor series
 PI_SIGN_TOL = 1e-13  # below this sin(theta), the skew part cannot fix the axis sign
 TWO_PI = 2.0 * math.pi
-_REJECTED_KINDS = frozenset({"b", "c", "O", "U", "S"})
+_ALLOWED_KINDS = frozenset({"i", "u", "f"})
+_MAX_SEQUENCE_DEPTH = 16
+_REJECTED_TYPES = (str, bytes, bytearray, memoryview, Mapping, AbstractSet, Iterator)
+
+
+def _reject_nested_bool_and_invalid(
+    value: object,
+    name: str,
+    *,
+    _depth: int = 0,
+    _seen: set[int] | None = None,
+) -> None:
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must contain real numbers, not bool")
+    if isinstance(value, (np.generic, np.ndarray)):
+        if value.dtype.kind not in _ALLOWED_KINDS:
+            raise ValueError(f"{name} must have a real numeric dtype, got {value.dtype}")
+        return
+    if isinstance(value, _REJECTED_TYPES):
+        raise ValueError(
+            f"{name} must be a real numeric scalar or array-like, got {type(value).__name__}"
+        )
+    if isinstance(value, range):
+        return
+    if isinstance(value, Iterable):
+        if _depth >= _MAX_SEQUENCE_DEPTH:
+            raise ValueError(f"{name} exceeds maximum nesting depth ({_MAX_SEQUENCE_DEPTH})")
+        seen = set() if _seen is None else _seen
+        obj_id = id(value)
+        if obj_id in seen:
+            raise ValueError(f"{name} contains a cyclic container reference")
+        seen.add(obj_id)
+        try:
+            for item in value:
+                _reject_nested_bool_and_invalid(item, name, _depth=_depth + 1, _seen=seen)
+        finally:
+            seen.remove(obj_id)
 
 
 def _float_array(value: object, name: str) -> Array:
-    """Coerce to a finite float64 array; reject bool/complex/object/str fail-closed."""
-    raw = np.asarray(value)
-    if raw.dtype.kind in _REJECTED_KINDS:
-        raise ValueError(f"{name} must be a real float64 array, got dtype kind {raw.dtype.kind!r}")
-    array = np.array(raw, dtype=np.float64, copy=True)
+    """Coerce to a finite float64 array; reject bool/non-real/cyclic fail-closed."""
+    _reject_nested_bool_and_invalid(value, name)
+    try:
+        raw = np.asarray(value)
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise ValueError(f"{name} could not be converted to a numeric array") from exc
+    if raw.dtype.kind not in _ALLOWED_KINDS:
+        raise ValueError(f"{name} must have a real numeric dtype, got {raw.dtype}")
+    try:
+        array = np.array(raw, dtype=np.float64, copy=True)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} could not be converted to float64") from exc
     if not bool(np.isfinite(array).all()):
-        raise ValueError(f"{name} must be finite")
+        raise ValueError(f"{name} must contain only finite real values")
     return array
 
 
@@ -145,13 +190,18 @@ def unwrap_angles(sequence: object, discontinuity: float = math.pi) -> Array:
     angles = _float_array(sequence, "angle sequence")
     if angles.ndim != 1 or angles.size == 0:
         raise ValueError(f"angle sequence must be a non-empty 1-D array, got shape {angles.shape}")
-    steps = np.diff(angles)
-    reduced = (steps + math.pi) % TWO_PI - math.pi  # whole turns of 2*pi, never 2*disc
-    reduced[(reduced == -math.pi) & (steps > 0.0)] = math.pi  # +pi step stays +pi
-    correction = reduced - steps
-    correction[np.abs(steps) < discontinuity] = 0.0
-    out = angles.copy()
-    out[1:] += np.cumsum(correction)  # add to the samples: untouched ones stay bit-exact
+    with np.errstate(over="ignore", invalid="ignore"):
+        steps = np.diff(angles)
+        if not bool(np.isfinite(steps).all()):
+            raise ValueError("sequence step differences must be finite in float64")
+        reduced = (steps + math.pi) % TWO_PI - math.pi  # whole turns of 2*pi, never 2*disc
+        reduced[(reduced == -math.pi) & (steps > 0.0)] = math.pi  # +pi step stays +pi
+        correction = reduced - steps
+        correction[np.abs(steps) < discontinuity] = 0.0
+        out = angles.copy()
+        out[1:] += np.cumsum(correction)  # add to the samples: untouched ones stay bit-exact
+    if not bool(np.isfinite(out).all()):
+        raise ValueError("unwrapped angles overflowed finite float64")
     return out
 
 
