@@ -189,3 +189,71 @@ def test_loader_rejects_missing_required_field(tmp_path: Path) -> None:
     del frames[0]["time_s"]
     with pytest.raises(ClosedChainHandLoadError, match="time_s"):
         _load(tmp_path, document, _manifest())
+
+
+def _sample_in(document: dict[str, object], name: str) -> dict[str, object]:
+    frames = cast(list[dict[str, object]], document["frames"])
+    return cast(dict[str, object], frames[0][name])
+
+
+def test_loader_rejects_wrong_opposing_force_cancellation(tmp_path: Path) -> None:
+    """Cancellation must equal ||f_L|| + ||f_R|| - ||F|| (module contract)."""
+    document = _document()
+    _sample_in(document, "baseline")["opposing_force_cancellation"] = 9.0
+    with pytest.raises(ClosedChainHandLoadError, match="cancellation"):
+        _load(tmp_path, document, _manifest(), name="bad_cancellation.json")
+
+
+def test_loader_rejects_numeric_cancellation_with_unavailable_forces(tmp_path: Path) -> None:
+    """A derived cancellation cannot be numeric when a hand force is missing."""
+    document = _document()
+    baseline = _sample_in(document, "baseline")
+    baseline["f_L_N"] = UNAVAILABLE
+    with pytest.raises(ClosedChainHandLoadError, match="cancellation"):
+        _load(tmp_path, document, _manifest(), name="orphan_cancellation.json")
+
+
+def test_tuple_vectors_validate_like_json_lists() -> None:
+    """Programmatic Vec3 tuples validate, matching the Quantity type alias."""
+    document = _document()
+    frames = cast(list[dict[str, object]], document["frames"])
+    midhands = cast(dict[str, object], frames[0]["midhands"])
+    total = cast(dict[str, object], midhands["total"])
+    total["force_N"] = (4.0, 0.0, 0.0)
+    record = ClosedChainHandLoadRecord.model_validate(document)
+    assert record.frames[0].total.force_n == (4.0, 0.0, 0.0)
+
+
+def test_loader_rejects_negative_squared_force_objective(tmp_path: Path) -> None:
+    """A squared-force objective cannot be negative."""
+    document = _document()
+    j_f = cast(dict[str, object], document["j_f"])
+    j_f["baseline"] = -1.0
+    with pytest.raises(ClosedChainHandLoadError, match="j_f"):
+        _load(tmp_path, document, _manifest(), name="negative_jf.json")
+
+
+def test_loader_rejects_min_objective_above_baseline(tmp_path: Path) -> None:
+    """The min-squared-force candidate cannot score above the baseline."""
+    document = _document()
+    j_f = cast(dict[str, object], document["j_f"])
+    j_f["min_squared_force"] = 99.0
+    with pytest.raises(ClosedChainHandLoadError, match="j_f"):
+        _load(tmp_path, document, _manifest(), name="min_above_baseline.json")
+
+
+def test_loader_rejects_forward_replayed_infeasible_sample(tmp_path: Path) -> None:
+    """A forward-replayed candidate cannot simultaneously be infeasible."""
+    document = _document()
+    _sample_in(document, "min_squared_force")["infeasible"] = True
+    with pytest.raises(ClosedChainHandLoadError, match="forward-replayed"):
+        _load(tmp_path, document, _manifest(), name="replayed_infeasible.json")
+
+
+def test_loader_rejects_non_increasing_frame_times(tmp_path: Path) -> None:
+    """Frame times must strictly increase so time weighting stays defined."""
+    document = _document()
+    frames = cast(list[dict[str, object]], document["frames"])
+    frames[1]["time_s"] = 0.0
+    with pytest.raises(ClosedChainHandLoadError, match="time_s"):
+        _load(tmp_path, document, _manifest(), name="duplicate_time.json")

@@ -15,6 +15,7 @@ from src.affine_control.closed_chain_hand_load_schema import (
     ClosedChainHandLoadError,
     ClosedChainHandLoadRecord,
     UpstreamManifest,
+    cancellation_error,
     superposition_error,
 )
 
@@ -81,12 +82,19 @@ def _require_provenance(record: ClosedChainHandLoadRecord, manifest: UpstreamMan
 
 
 def _require_superposition(record: ClosedChainHandLoadRecord) -> None:
-    """Require ZTCF + ZVCF = Total on every numeric midhands channel."""
+    """Require ZTCF + ZVCF = Total and the cancellation identity on every frame."""
     tolerance = record.superposition_tolerance
     for index, frame in enumerate(record.frames):
         message = superposition_error(frame, tolerance)
         if message is not None:
             _reject(f"frames[{index}] {message}")
+        for name, sample in (
+            ("baseline", frame.baseline),
+            ("min_squared_force", frame.min_squared_force),
+        ):
+            message = cancellation_error(sample, frame.total.force_n, tolerance)
+            if message is not None:
+                _reject(f"frames[{index}].{name} {message}")
 
 
 def load_closed_chain_hand_load(

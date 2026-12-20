@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Annotated, Literal, TypeGuard
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 DOCUMENT_SCHEMA_VERSION = "affinedrift.closed-chain-hand-load/v1"
 MANIFEST_SCHEMA_VERSION = "upstreamdrift.closed-chain-hand-load-manifest/v1"
@@ -48,7 +48,7 @@ def _quantity(value: object) -> Quantity:
     """Keep an explicit unavailable vector instead of substituting zeros."""
     if value == UNAVAILABLE:
         return UNAVAILABLE
-    if not isinstance(value, list) or len(value) != VECTOR_WIDTH:
+    if not isinstance(value, list | tuple) or len(value) != VECTOR_WIDTH:
         raise ValueError(f"must be a {VECTOR_WIDTH}-vector or {UNAVAILABLE}")
     return (_finite(value[0]), _finite(value[1]), _finite(value[2]))
 
@@ -84,6 +84,13 @@ class HandSample(_Model):
     opposing_force_cancellation: ScalarField
     status: AllocationStatus
     infeasible: bool
+
+    @model_validator(mode="after")
+    def _validate_replay_feasibility(self) -> HandSample:
+        """A forward-replayed candidate is a feasible replay, never infeasible."""
+        if self.status == "forward-replayed" and self.infeasible:
+            raise ValueError("forward-replayed sample cannot be infeasible")
+        return self
 
 
 class Midhands(_Model):
@@ -138,6 +145,23 @@ class SquaredForce(_Model):
     baseline: ScalarField
     min_squared_force: ScalarField
 
+    @model_validator(mode="after")
+    def _validate_objectives(self) -> SquaredForce:
+        """Squared-force objectives are non-negative and min does not exceed baseline."""
+        for name, value in (
+            ("baseline", self.baseline),
+            ("min_squared_force", self.min_squared_force),
+        ):
+            if isinstance(value, float) and value < 0:
+                raise ValueError(f"j_f.{name} squared-force objective cannot be negative")
+        if (
+            isinstance(self.baseline, float)
+            and isinstance(self.min_squared_force, float)
+            and self.min_squared_force > self.baseline
+        ):
+            raise ValueError("j_f.min_squared_force cannot exceed j_f.baseline")
+        return self
+
 
 class ClosedChainHandLoadRecord(_Model):
     """One v1 closed-chain hand-load export. ``example_data`` marks a synthetic example."""
@@ -149,6 +173,14 @@ class ClosedChainHandLoadRecord(_Model):
     j_f: SquaredForce
     frames: list[Frame] = Field(min_length=1)
     provenance: Provenance
+
+    @model_validator(mode="after")
+    def _validate_frame_times(self) -> ClosedChainHandLoadRecord:
+        """Frame time_s values strictly increase so time weighting is defined."""
+        times = [frame.time_s for frame in self.frames]
+        if any(later <= earlier for earlier, later in zip(times, times[1:], strict=False)):
+            raise ValueError("frames time_s must strictly increase")
+        return self
 
 
 class UpstreamManifest(_Model):
@@ -181,6 +213,32 @@ def _channel_error(
         residual = abs((ztcf[index] + zvcf[index]) - total[index])
         if residual > tolerance + tolerance * abs(total[index]):
             return f"{name} violates ZTCF + ZVCF = Total"
+    return None
+
+
+def _norm(vector: Vec3) -> float:
+    """Euclidean norm of a 3-vector."""
+    return math.sqrt(sum(component * component for component in vector))
+
+
+def cancellation_error(sample: HandSample, total_force: Quantity, tolerance: float) -> str | None:
+    """Return why cancellation misses ``||f_L|| + ||f_R|| - ||F||``, or None if admissible.
+
+    An ``UNAVAILABLE`` cancellation is admissible; a numeric one requires numeric
+    hand forces and a numeric total force to be derived from.
+    """
+    cancellation = sample.opposing_force_cancellation
+    if cancellation == UNAVAILABLE:
+        return None
+    if not (
+        _is_number_vector(sample.f_l_n)
+        and _is_number_vector(sample.f_r_n)
+        and _is_number_vector(total_force)
+    ):
+        return "opposing_force_cancellation is numeric but a force input is UNAVAILABLE"
+    expected = _norm(sample.f_l_n) + _norm(sample.f_r_n) - _norm(total_force)
+    if abs(cancellation - expected) > tolerance + tolerance * abs(expected):
+        return "opposing_force_cancellation violates ||f_L|| + ||f_R|| - ||F||"
     return None
 
 
