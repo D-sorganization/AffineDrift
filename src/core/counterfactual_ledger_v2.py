@@ -7,14 +7,18 @@ import hmac
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, NoReturn
 
+import numpy as np
+
 SCHEMA_VERSION = "counterfactual-bundle/v2"
 ZVCF_DEFINITION = "control_only_v2"
 _CONTACTS = frozenset({"frozen_reaction", "resolved_contact"})
+_SOURCES = frozenset({"teaching", "upstreamdrift"})
+_VERDICTS = ("PASS", "FAIL")
 _COMPONENTS = ("coriolis_centrifugal", "shaft_flex", "gravity", "contact", "zvcf_control", "total")
 _ROOT_KEYS = frozenset(
     "schema_version bundle_id source contact_convention zvcf_definition time_s "
@@ -24,6 +28,11 @@ _SUMMARY_FIELDS = ("frame_count", "closure_tolerance", "max_closure_residual", "
 _BUNDLE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{2,63}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _RESIDUAL_REL_TOL = 1e-12  # scaled by ledger magnitude; never a bare absolute
+# NumPy 2 renamed np.bool_'s type to "bool", so __name__/__module__ sniffing both
+# miss it and let booleans coerce to 1.0; only the tuples below are reliable.
+# Left un-annotated on purpose: a tuple[type, ...] annotation blocks isinstance narrowing.
+_BOOL_TYPES = (bool, np.bool_)
+_REAL_TYPES = (int, float, np.integer, np.floating)
 
 
 class CounterfactualLedgerError(ValueError):
@@ -65,11 +74,16 @@ def _check_graph(node: Any, depth: int = 1, path: tuple[int, ...] = ()) -> None:
         _check_graph(child, depth + 1, path + (id(node),))
 
 
+def _is_token(value: Any, allowed: Collection[str]) -> bool:
+    """Report membership without hashing ``value``, so unhashable inputs reject cleanly."""
+    return isinstance(value, str) and value in allowed
+
+
 def _finite_float(value: Any, field: str) -> float:
-    """Coerce a non-bool numeric scalar to a finite float, normalizing -0.0."""
-    if isinstance(value, bool) or type(value).__name__ == "bool_":
+    """Coerce a non-bool real scalar to a finite float, normalizing -0.0."""
+    if isinstance(value, _BOOL_TYPES):
         _fail("BOOL_METRIC_REJECTED", f"{field} is bool")
-    if not isinstance(value, (int, float)) and type(value).__module__ != "numpy":
+    if not isinstance(value, _REAL_TYPES):
         _fail("NON_FINITE_METRIC", f"{field} is not numeric")
     try:
         result = float(value)
@@ -108,8 +122,8 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
         (bool(keys - _ROOT_KEYS), "UNKNOWN_KEYS", "unknown keys"),
         (bundle.get("schema_version") != SCHEMA_VERSION, "SCHEMA_VERSION_DRIFT", "version"),
         (bundle.get("zvcf_definition") != ZVCF_DEFINITION, "SCHEMA_VERSION_DRIFT", "zvcf"),
-        (bundle.get("source") not in {"teaching", "upstreamdrift"}, "INVALID_ENUM", "source"),
-        (bundle.get("contact_convention") not in _CONTACTS, "INVALID_ENUM", "contact"),
+        (not _is_token(bundle.get("source"), _SOURCES), "INVALID_ENUM", "source"),
+        (not _is_token(bundle.get("contact_convention"), _CONTACTS), "INVALID_ENUM", "contact"),
         (not id_ok or not sha_ok, "INVALID_STRUCTURE", "bundle_id/payload_sha256"),
         (not isinstance(components, Mapping), "INVALID_STRUCTURE", "components mapping"),
         (not isinstance(summary, Mapping), "INVALID_STRUCTURE", "summary mapping"),
@@ -127,7 +141,7 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
     tol = _finite_float(summary["closure_tolerance"], "closure_tolerance")
     declared = _finite_float(summary["max_closure_residual"], "max_closure_residual")
     frame_count = summary["frame_count"]
-    if isinstance(frame_count, bool) or type(frame_count).__name__ == "bool_":
+    if isinstance(frame_count, _BOOL_TYPES):
         _fail("BOOL_METRIC_REJECTED", "frame_count is bool")
     if not isinstance(frame_count, int):
         _fail("INVALID_STRUCTURE", "frame_count must be strict int")
@@ -135,7 +149,7 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
     length_ok = frame_count == len(time_s) and all(len(s) == len(time_s) for s in series.values())
     increasing = all(b > a for a, b in zip(time_s, time_s[1:], strict=False))
     for failed, code, message in [
-        (verdict not in ("PASS", "FAIL"), "INVALID_ENUM", "verdict"),
+        (not _is_token(verdict, _VERDICTS), "INVALID_ENUM", "verdict"),
         (not 2 <= len(time_s) <= 50_000 or not increasing, "TIMEBASE_INVALID", "timebase"),
         (not length_ok, "LENGTH_MISMATCH", "length mismatch"),
         (bool(time_s) and not time_s[0] <= switch <= time_s[-1], "OUT_OF_BOUNDS", "switch"),
@@ -157,14 +171,24 @@ def _validated_body(bundle: Any, *, require_payload: bool) -> tuple[dict[str, An
 def _max_residual(body: Mapping[str, Any]) -> float:
     """Recompute the max pointwise superposition closure residual."""
     rows = zip(*(body["ledger_components"][name] for name in _COMPONENTS), strict=True)
-    residual = max(
-        (abs(math.fsum(float(v) for v in row[:-1]) - float(row[-1])) for row in rows), default=0.0
-    )
+    try:
+        residual = max(
+            (abs(math.fsum(float(v) for v in row[:-1]) - float(row[-1])) for row in rows),
+            default=0.0,
+        )
+    except OverflowError:
+        _fail("NON_FINITE_METRIC", "component superposition overflows to infinity")
     return 0.0 if residual == 0.0 else residual
 
 
 def canonical_payload_sha256(bundle: Mapping[str, Any]) -> str:
-    """SHA-256 of the canonical JSON body (digest stripped, -0.0 normalized)."""
+    """SHA-256 of the canonical JSON body (digest stripped, -0.0 normalized).
+
+    The digest is unkeyed, so it proves canonical identity and integrity of a
+    body, not authenticity: data fabricated and re-sealed with
+    :func:`seal_counterfactual_bundle` verifies PASS by design. Provenance comes
+    from schema and manifest pinning, while the verdict is always recomputed.
+    """
     body, _payload = _validated_body(bundle, require_payload=False)
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

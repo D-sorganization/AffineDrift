@@ -3,9 +3,26 @@
   "$id": "https://d-sorganization.github.io/AffineDrift/schemas/counterfactual_bundle_v2.schema.json",
   "type": "object",
   "additionalProperties": false,
-  "minProperties": 11,
+  "required": [
+    "schema_version",
+    "bundle_id",
+    "source",
+    "contact_convention",
+    "zvcf_definition",
+    "time_s",
+    "switch_time_s",
+    "initial_preload_J",
+    "ledger_components",
+    "summary",
+    "payload_sha256"
+  ],
   "$defs": {
-    "series": { "type": "array", "minItems": 2, "items": { "type": "number" } }
+    "series": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 50000,
+      "items": { "type": "number" }
+    }
   },
   "properties": {
     "schema_version": { "const": "counterfactual-bundle/v2" },
@@ -22,7 +39,16 @@
     "switch_time_s": { "type": "number" },
     "initial_preload_J": { "type": "number", "minimum": 0 },
     "ledger_components": {
-      "minProperties": 6,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coriolis_centrifugal",
+        "shaft_flex",
+        "gravity",
+        "contact",
+        "zvcf_control",
+        "total"
+      ],
       "properties": {
         "coriolis_centrifugal": { "$ref": "#/$defs/series" },
         "shaft_flex": { "$ref": "#/$defs/series" },
@@ -33,7 +59,14 @@
       }
     },
     "summary": {
-      "minProperties": 4,
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frame_count",
+        "closure_tolerance",
+        "max_closure_residual",
+        "verdict"
+      ],
       "properties": {
         "frame_count": { "type": "integer", "minimum": 2 },
         "closure_tolerance": {
