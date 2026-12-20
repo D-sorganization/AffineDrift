@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 MAX_DEPTH = 16
-_SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+_SHA40_RE = re.compile(r"[0-9a-fA-F]{40}")
 _ANCHOR_RE = re.compile(r"^(.+)@([^/\s]+)/(.+?)(?:#L(\d+)-L(\d+))?$")
 _DEAD = frozenset(
     {
@@ -84,10 +84,17 @@ def _guard_acyclic(obj: Any, max_depth: int = MAX_DEPTH) -> None:
 
 
 def _as_finite_float(val: Any, field: str) -> float:
-    """Return a finite float, rejecting bool, NaN, and Inf."""
-    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+    """Return a finite float, rejecting bool, NaN, Inf and out-of-range magnitudes."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
         raise _err("NON_FINITE_OR_BOOL_NUMERIC", f"{field} must be a finite number")
-    return float(val) + 0.0
+    try:
+        number = float(val)
+    except OverflowError as exc:
+        # YAML preserves arbitrary-precision integers, so float() can overflow.
+        raise _err("NON_FINITE_OR_BOOL_NUMERIC", f"{field} exceeds the finite range") from exc
+    if not math.isfinite(number):
+        raise _err("NON_FINITE_OR_BOOL_NUMERIC", f"{field} must be a finite number")
+    return number + 0.0
 
 
 def _as_tolerance(val: Any, field: str) -> float:
@@ -160,7 +167,7 @@ def _normalize(canonical: Any) -> tuple[str, str, dict[str, dict[str, Any]]]:
     sha = canonical.get("upstream_sha")
     _req(sha is not None, "MISSING_UPSTREAM_PIN", "registry must pin upstream_sha")
     _req(
-        isinstance(sha, str) and bool(_SHA40_RE.match(sha)),
+        isinstance(sha, str) and bool(_SHA40_RE.fullmatch(sha)),
         "INVALID_UPSTREAM_SHA",
         "bad SHA pin",
     )
@@ -274,7 +281,7 @@ def _link_violations(
             add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
         else:
             a_repo, a_sha, _p, start, end = match.groups()
-            if a_repo != repo or not _SHA40_RE.match(a_sha):
+            if a_repo != repo or not _SHA40_RE.fullmatch(a_sha):
                 add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
             elif a_sha.lower() != sha.lower():
                 add("UPSTREAM_SHA_MISMATCH", "anchor SHA differs from pin")

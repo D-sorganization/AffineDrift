@@ -337,3 +337,102 @@ def test_impossible_date_is_typed_exit_13(
     code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)])
     _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
     _check("Traceback" not in capsys.readouterr().out)
+
+
+_HUGE_INT = "1" + "0" * 400
+
+
+@pytest.mark.parametrize("field", ["value", "tol"])
+def test_integer_beyond_float_range_is_typed_exit_13(
+    tmp_path: Path, field: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """YAML keeps arbitrary-precision ints, so float() can overflow: it must stay typed."""
+    reg = _write_doc(
+        tmp_path,
+        "reg.yaml",
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}}\n",
+    )
+    doc = _write_doc(
+        tmp_path,
+        "articles/huge.md",
+        "---\ncitations:\n  - symbol: g_0\n" + f"    {field}: {_HUGE_INT}\n---\n",
+    )
+    with pytest.raises(CitationParityContractError) as exc_info:
+        check_corpus_parity(load_canonical_registry(reg), [doc], tmp_path)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_info.value.code == "NON_FINITE_OR_BOOL_NUMERIC")
+    code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
+
+    huge_reg = _write_doc(
+        tmp_path,
+        "huge_reg.yaml",
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        f"symbols:\n  g_0: {{equation_id: EQ-1, unit: m/s^2, {field}: {_HUGE_INT}}}\n",
+    )
+    with pytest.raises(CitationParityContractError) as exc_reg:
+        load_canonical_registry(huge_reg)
+    _check(exc_reg.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+
+
+@pytest.mark.parametrize("pin", [SHA40, SHA40.upper(), "a" * 39, "a" * 41, "g" * 40])
+def test_upstream_sha_pin_must_be_exactly_forty_hex(tmp_path: Path, pin: str) -> None:
+    """A `$`-anchored pattern lets a trailing newline slip past, so the pin must fullmatch."""
+    reg = _write_doc(
+        tmp_path,
+        "reg.yaml",
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: '{pin}'\n"
+        "symbols:\n  g_0: {equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}\n",
+    )
+    if pin.lower() == SHA40:
+        _check(load_canonical_registry(reg)["upstream_sha"] == pin)
+        return
+    with pytest.raises(CitationParityContractError) as exc_info:
+        load_canonical_registry(reg)
+    _check(exc_info.value.code == "INVALID_UPSTREAM_SHA")
+
+
+def test_upstream_sha_pin_rejects_trailing_newline(tmp_path: Path) -> None:
+    reg = _write_doc(
+        tmp_path,
+        "reg.yaml",
+        f'upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: "{SHA40}\\n"\n'
+        "symbols:\n  g_0: {equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}\n",
+    )
+    with pytest.raises(CitationParityContractError) as exc_info:
+        load_canonical_registry(reg)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_info.value.code == "INVALID_UPSTREAM_SHA")
+
+
+@pytest.mark.parametrize(
+    "pin",
+    ["a" * 39, "a" * 41, "g" * 40, "main"],
+    ids=["short", "long", "non-hex", "branch-name"],
+)
+def test_anchor_sha_pin_length_is_exact(tmp_path: Path, pin: str) -> None:
+    """A malformed anchor pin must read as floating, never as a certified 40-hex pin."""
+    body = (
+        "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        f"    unit: m/s^2\n    upstream_anchor: D-sorganization/UpstreamDrift@{pin}/src/c.py#L1-L5\n"
+        "---\nBody.\n"
+    )
+    doc = _write_doc(tmp_path, "articles/anchor.md", body)
+    report = check_corpus_parity(CANONICAL, [doc], tmp_path)
+    _check(report.exit_code == ParityExitCode.DEAD_CITATION_LINK)
+    _check(any(v.rule_code == "FLOATING_UPSTREAM_REF" for v in report.violations))
+
+
+def test_anchor_matching_pattern_but_differing_pin_is_sha_mismatch(tmp_path: Path) -> None:
+    body = (
+        "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        "    unit: m/s^2\n    upstream_anchor: D-sorganization/UpstreamDrift@"
+        + "b" * 40
+        + "/src/c.py#L1-L5\n---\nBody.\n"
+    )
+    doc = _write_doc(tmp_path, "articles/mismatch.md", body)
+    report = check_corpus_parity(CANONICAL, [doc], tmp_path)
+    _check(report.exit_code == ParityExitCode.DEAD_CITATION_LINK)
+    _check(any(v.rule_code == "UPSTREAM_SHA_MISMATCH" for v in report.violations))
