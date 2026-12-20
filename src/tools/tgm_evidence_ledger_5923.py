@@ -95,11 +95,17 @@ def _require_tol(value: object) -> float:
     return tol
 
 
+def _require_sequence(value: object, name: str, item_kind: str) -> Sequence[object]:
+    """Return a real ``Sequence``, failing closed on str/bytes or non-sequences."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise LedgerTypeError(f"{name} must be a Sequence of {item_kind}")
+    return value
+
+
 def _require_names(value: object, name: str) -> tuple[str, ...]:
     """Return a tuple of text items from a non-string ``Sequence``."""
-    if isinstance(value, str) or not isinstance(value, Sequence):
-        raise LedgerTypeError(f"{name} must be a Sequence of str")
-    return tuple(_require_text(item, f"{name}[]") for item in value)
+    rows = _require_sequence(value, name, "str")
+    return tuple(_require_text(item, f"{name}[]") for item in rows)
 
 
 @dataclass(frozen=True)
@@ -135,7 +141,10 @@ class ClaimLedgerEntry:
         """Freeze a private copy so later caller mutation cannot leak into the ledger."""
         if not isinstance(self.metadata, Mapping):
             raise LedgerTypeError("metadata must be a Mapping")
-        copied = {str(key): str(value) for key, value in self.metadata.items()}
+        copied = {
+            _require_text(key, "metadata key"): _require_text(value, "metadata value")
+            for key, value in self.metadata.items()
+        }
         object.__setattr__(self, "metadata", MappingProxyType(copied))
 
 
@@ -207,11 +216,16 @@ def parse_draft_frontmatter(frontmatter_text: str) -> Mapping[str, object]:
         raise FrontmatterContractError("frontmatter --- delimiters are not closed")
     parsed: dict[str, object] = {}
     for line in lines[1:closing]:
+        if line[:1].isspace():
+            continue  # indented lines are nested YAML values, never top-level keys
         key, sep, raw = line.partition(":")
         if not sep or not key.strip():
             continue
+        name = key.strip()
+        if name in parsed:
+            raise FrontmatterContractError(f"duplicate frontmatter key {name!r}")
         scalar = raw.strip()
-        parsed[key.strip()] = True if scalar == "true" else False if scalar == "false" else scalar
+        parsed[name] = True if scalar == "true" else False if scalar == "false" else scalar
     if parsed.get("draft") is not True:
         raise FrontmatterContractError("frontmatter must carry draft: true as a bool")
     return MappingProxyType(parsed)
@@ -308,7 +322,7 @@ def _audit_claim(entry: ClaimLedgerEntry, ledger: EvidenceLedger) -> list[Ledger
 
     if ident == "C01-06" and (not entry.page_anchor or entry.measurement_dim != C01_06_DIM):
         add("C01_06_3D_MEASUREMENT_REQUIRED", "C01-06 needs a page anchor and dim-3 measurement")
-    if entry.feel_only_cue and entry.verdict != "Unfalsifiable":
+    if (entry.feel_only_cue or ident == "C02-27F") and entry.verdict != "Unfalsifiable":
         add("FEEL_ONLY_MUST_BE_UNFALSIFIABLE", "feel-only cues cannot carry a factual verdict")
     if ident == "C02-27" and (entry.verdict != "Partly supported" or SAME_RPM_REF not in refs):
         add("C02_27_SAME_RPM_RULE", "C02-27 needs Partly supported plus the same-rpm anchor")
@@ -349,17 +363,19 @@ def build_evidence_ledger(
     parse_draft_frontmatter(frontmatter_text)
     if not isinstance(row_id_map, Mapping):
         raise LedgerTypeError("row_id_map must be a Mapping")
-    inspect_nested_payload(list(raw_claims))
-    inspect_nested_payload(list(raw_citations))
+    claim_rows = _require_sequence(raw_claims, "raw_claims", "Mappings")
+    citation_rows = _require_sequence(raw_citations, "raw_citations", "Mappings")
+    inspect_nested_payload(list(claim_rows))
+    inspect_nested_payload(list(citation_rows))
     inspect_nested_payload(dict(row_id_map))
     claims: dict[str, ClaimLedgerEntry] = {}
-    for position, raw in enumerate(raw_claims):
+    for position, raw in enumerate(claim_rows):
         entry = _build_claim(raw, position)
         if entry.claim_id in claims:
             raise DuplicateClaimIdError(f"duplicate claim_id {entry.claim_id!r}")
         claims[entry.claim_id] = entry
     citations: dict[str, CitationSource] = {}
-    for position, raw in enumerate(raw_citations):
+    for position, raw in enumerate(citation_rows):
         source = _build_citation(raw, position)
         if source.bib_key in citations:
             raise DuplicateClaimIdError(f"duplicate bib_key {source.bib_key!r}")

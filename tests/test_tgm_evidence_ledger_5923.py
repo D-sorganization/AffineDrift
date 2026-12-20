@@ -12,6 +12,7 @@ from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_AUDIT_FAILED,
     EXIT_CONTRACT_ERROR,
     EXIT_OK,
+    ClaimLedgerEntry,
     DuplicateClaimIdError,
     FrontmatterContractError,
     LedgerTypeError,
@@ -225,6 +226,91 @@ def test_iterative_cycle_and_depth_guard_prevents_recursion_error() -> None:
         deep = {"nest": deep}
     with pytest.raises(PayloadCycleOrDepthError):
         inspect_nested_payload(deep, max_depth=16)
+
+
+@pytest.mark.parametrize("bad_container", [123, None, "draft", b"raw", {"claim_id": "C01-06"}])
+def test_non_sequence_claim_or_citation_container_fails_closed_with_exit_2(
+    bad_container: object,
+) -> None:
+    with pytest.raises(LedgerTypeError):
+        build_evidence_ledger(
+            bad_container,  # type: ignore[arg-type]
+            [ROBERTS_2001],
+            row_id_map={},
+            frontmatter_text=VALID_FM,
+        )
+    with pytest.raises(LedgerTypeError):
+        build_evidence_ledger(
+            _baseline_claims(),
+            bad_container,  # type: ignore[arg-type]
+            row_id_map={},
+            frontmatter_text=VALID_FM,
+        )
+    code = evaluate_ledger_payload(
+        bad_container,  # type: ignore[arg-type]
+        [ROBERTS_2001],
+        row_id_map={},
+        frontmatter_text=VALID_FM,
+    )
+    assert code == EXIT_CONTRACT_ERROR
+
+
+def test_metadata_key_and_value_coercion_bypass_is_closed() -> None:
+    claims = _baseline_claims()
+    claims[0]["metadata"] = {"bad\x00k": "bad\x00v", "num": 42}
+    with pytest.raises(LedgerTypeError):
+        build_evidence_ledger(claims, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    code = evaluate_ledger_payload(
+        claims, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+    poisoned: dict[str, object] = {"num": 42}
+    with pytest.raises(LedgerTypeError):
+        ClaimLedgerEntry(
+            claim_id="C09-01",
+            chapter_anchor="ch09",
+            page_anchor="6th-ed-p1",
+            verdict="Unfalsifiable",
+            falsification_label="unfalsifiable",
+            metadata=poisoned,  # type: ignore[arg-type]
+        )
+
+
+def test_c02_27f_feel_only_ruling_holds_when_flag_is_cleared() -> None:
+    claims = [
+        {
+            "claim_id": "C02-27F",
+            "chapter_anchor": "ch06",
+            "page_anchor": "6th-ed-p59",
+            "verdict": "Supported",
+            "falsification_label": "confirmed",
+            "citation_keys": ("roberts2001contacttime",),
+            "feel_only_cue": False,
+        }
+    ]
+    ledger = build_evidence_ledger(claims, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    report = verify_evidence_ledger(ledger)
+    rules = {(finding.claim_id, finding.rule_id) for finding in report.findings}
+    assert ("C02-27F", "FEEL_ONLY_MUST_BE_UNFALSIFIABLE") in rules
+    assert report.passed is False and report.exit_code == EXIT_AUDIT_FAILED
+
+
+@pytest.mark.parametrize(
+    "bypass_fm",
+    [
+        "---\nformat:\n  draft: true\n---\n",
+        "---\ndraft: false\ndraft: true\n---\n",
+        "---\ndraft: true\ndraft: false\n---\n",
+        "---\n\tdraft: true\n---\n",
+    ],
+)
+def test_nested_or_duplicate_draft_keys_cannot_unlock_frontmatter(bypass_fm: str) -> None:
+    with pytest.raises(FrontmatterContractError):
+        parse_draft_frontmatter(bypass_fm)
+    code = evaluate_ledger_payload(
+        _baseline_claims(), [ROBERTS_2001], row_id_map={}, frontmatter_text=bypass_fm
+    )
+    assert code == EXIT_CONTRACT_ERROR
 
 
 def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:
