@@ -19,6 +19,8 @@ from src.affinedrift.verification.grf_loop_decoupling import (
     estimate_total_grf_wrench,
 )
 
+GRAVITY_M_S2 = 9.81
+
 
 def _valid_boundary_state() -> dict[str, Any]:
     # Right-handed Z-up SI: m = 80 kg, g = [0, 0, -9.81], c = [0.1, -0.05, 0.95]
@@ -32,7 +34,7 @@ def _valid_boundary_state() -> dict[str, Any]:
     w_right = 0.45 * w_tot
     return {
         "mass_total_kg": 80.0,
-        "gravity_mps2": [0.0, 0.0, -9.81],
+        "gravity_mps2": [0.0, 0.0, -GRAVITY_M_S2],
         "com_pos_m": c.tolist(),
         "com_acc_mps2": [1.5, -0.5, 2.19],
         "centroidal_ang_mom_rate_nm": h_dot.tolist(),
@@ -158,3 +160,16 @@ def test_l5s1_sign_flip_fails_partition_audit() -> None:
     audit_l5s1_partition_balance(w_tot, w_l5s1, w_lower_inertial_grav)
     with pytest.raises(DecouplingInvariantError):
         audit_l5s1_partition_balance(w_tot, -w_l5s1, w_lower_inertial_grav)
+
+
+def test_l5s1_partition_uses_relative_tolerance() -> None:
+    scale = 1e9
+    w_tot = np.array([scale, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+    w_cut = np.zeros(6, dtype=np.float64)
+    # Absolute residual 1e-3 >> default tol, but relative residual 1e-12 << 1e-9.
+    w_lower = w_tot + np.array([1e-3, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+    audit_l5s1_partition_balance(w_tot, w_cut, w_lower)
+    # A forged record off by 1% must still fail at large scale.
+    forged = w_tot + np.array([0.01 * scale, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+    with pytest.raises(DecouplingInvariantError):
+        audit_l5s1_partition_balance(w_tot, w_cut, forged)

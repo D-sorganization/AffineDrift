@@ -80,11 +80,17 @@ def _vector(value: Any, name: str, size: int) -> np.ndarray:
 
 
 def _tolerance(value: Any) -> float:
-    """Validate a non-negative finite absolute tolerance."""
+    """Validate a non-negative finite relative tolerance."""
     tol = float(_vector(value, "tol", 1)[0])
     if tol < 0.0:
         raise DecouplingDomainError(f"tol must be non-negative, got {tol!r}")
     return tol
+
+
+def _relative_limit(tol: float, *values: np.ndarray) -> float:
+    """Scale ``tol`` by the largest operand norm (never a bare absolute bound)."""
+    scale = max([1.0, *(float(np.linalg.norm(value)) for value in values)])
+    return tol * scale
 
 
 def _validate_boundary_state(state: Any) -> Mapping[str, Any]:
@@ -125,8 +131,9 @@ def estimate_total_grf_wrench(
         measured = _vector(state["w_grf_left"], "w_grf_left", 6)
         measured = measured + _vector(state["w_grf_right"], "w_grf_right", 6)
         residual = float(np.linalg.norm(wrench - measured))
-        if residual > balance_tol:
-            raise DecouplingInvariantError(f"INV-3 residual {residual:.3e} > {balance_tol:.1e}")
+        limit = _relative_limit(balance_tol, wrench, measured)
+        if residual > limit:
+            raise DecouplingInvariantError(f"INV-3 residual {residual:.3e} > {limit:.1e}")
     wrench.setflags(write=False)
     return wrench
 
@@ -152,8 +159,9 @@ def audit_upper_loop_invariance(
         step = _vector(delta, f"grip_nullspace_deltas[{index}]", 6)
         shifted = _vector(estimator_fn(state, step), f"estimator output[{index}]", 6)
         leak = float(np.max(np.abs(shifted - baseline)))
-        if leak > leak_tol:
-            raise DecouplingInvariantError(f"INV-4 delta {index} leaks {leak:.3e} > {leak_tol:.1e}")
+        limit = _relative_limit(leak_tol, baseline, shifted)
+        if leak > limit:
+            raise DecouplingInvariantError(f"INV-4 delta {index} leaks {leak:.3e} > {limit:.1e}")
 
 
 def audit_lower_split_observability(
@@ -178,8 +186,9 @@ def audit_lower_split_observability(
     for truth in (left, left + stance):
         claim = _vector(single_foot_solver_fn(observables), "solver output", 6)
         residual = float(np.linalg.norm(claim - truth))
-        if residual > split_tol:
-            raise DecouplingInvariantError(f"INV-5 claim off {residual:.3e} > {split_tol:.1e}")
+        limit = _relative_limit(split_tol, claim, truth)
+        if residual > limit:
+            raise DecouplingInvariantError(f"INV-5 claim off {residual:.3e} > {limit:.1e}")
 
 
 def audit_l5s1_partition_balance(
@@ -195,5 +204,6 @@ def audit_l5s1_partition_balance(
     cut = _vector(w_l5s1_upper_to_lower, "w_l5s1_upper_to_lower", 6)
     lower = _vector(w_lower_inertial_grav, "w_lower_inertial_grav", 6)
     residual = float(np.linalg.norm(total + cut - lower))
-    if residual > balance_tol:
-        raise DecouplingInvariantError(f"INV-6 residual {residual:.3e} > {balance_tol:.1e}")
+    limit = _relative_limit(balance_tol, total + cut, lower)
+    if residual > limit:
+        raise DecouplingInvariantError(f"INV-6 residual {residual:.3e} > {limit:.1e}")
