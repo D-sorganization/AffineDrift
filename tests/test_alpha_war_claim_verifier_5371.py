@@ -65,9 +65,7 @@ def test_ztcf_share_rejects_invalid_inputs(args: tuple[object, ...]) -> None:
         verify_ztcf_share(*args)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    "bad_tol", [0.0, -0.1, 1.0, 1.5, float("nan"), float("inf"), True, "0.01"]
-)
+@pytest.mark.parametrize("bad_tol", [0.0, -0.1, 1.0, 1.5, float("nan"), float("inf"), True, "0.01"])
 def test_relative_tolerance_validated(bad_tol: object) -> None:
     """rel_tol must be a finite number in (0, 1)."""
     with pytest.raises(ValueError):
