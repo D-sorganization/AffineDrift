@@ -171,6 +171,22 @@ def test_doubled_separator_fails_closed() -> None:
         quarto_glob_matches("research//alpha-war/**", DRAFT)
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "/./research/**",
+        "research/./alpha-war/**",
+        "research/alpha-war/draft/../draft/**",
+        "research/../research/**",
+        "../research/**",
+    ],
+)
+def test_dot_segment_pattern_fails_closed(pattern: str) -> None:
+    """Internal ``.``/``..`` segments are rejected, not matched literally and missed."""
+    with pytest.raises(ValueError, match="dot-segment"):
+        quarto_glob_matches(pattern, DRAFT)
+
+
 def test_negated_render_pattern_excludes_a_draft_again() -> None:
     """A later smart ``!`` pattern removes the draft, while ``!..research/**`` does not."""
     assert render_includes(["research/**/*.md"], DRAFT) is True

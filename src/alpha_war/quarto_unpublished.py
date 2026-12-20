@@ -100,6 +100,8 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
     if anchored:
         cleaned = cleaned[1:]
     cleaned = cleaned.rstrip("/")
+    if cleaned not in ("", ".") and any(segment in (".", "..") for segment in cleaned.split("/")):
+        raise ValueError(f"dot-segment in pattern: {pattern!r}")
     if is_exclude and not cleaned:
         raise ValueError(f"empty glob pattern: {pattern!r}")
     if any(ch in _UNSUPPORTED_GLOB_CHARS for ch in cleaned):
