@@ -103,8 +103,9 @@ class _StrictLoader(yaml.SafeLoader):
 
 def load_yaml_strict(text: Any) -> Any:
     _req(isinstance(text, str), "INVALID_YAML_TEXT", "YAML input must be text")
+    loader = _StrictLoader(text)
     try:
-        return yaml.load(text, Loader=_StrictLoader)  # noqa: S506 reason: SafeLoader subclass
+        return loader.get_single_data()
     except CitationParityContractError:
         raise
     except yaml.YAMLError as exc:
