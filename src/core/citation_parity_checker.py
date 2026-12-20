@@ -124,7 +124,7 @@ def load_yaml_strict(text: Any) -> Any:
         return loader.get_single_data()
     except CitationParityContractError:
         raise
-    except (yaml.YAMLError, ValueError, TypeError) as exc:
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as exc:
         raise _err("MALFORMED_YAML", "YAML failed to parse") from exc
 
 
@@ -260,6 +260,13 @@ def _local_dead(local_ref: Any, root: Path) -> bool:
         return True
 
 
+def _digit_str_gt(left: str, right: str) -> bool:
+    """Compare digit strings by magnitude without int() digit limits."""
+    a_str = left.lstrip("0") or "0"
+    b_str = right.lstrip("0") or "0"
+    return (len(a_str), a_str) > (len(b_str), b_str)
+
+
 def _link_violations(
     entry: Any, repo: str, sha: str, root: Path, rel: str, symbol: str
 ) -> list[ParityViolation]:
@@ -285,7 +292,7 @@ def _link_violations(
                 add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
             elif a_sha.lower() != sha.lower():
                 add("UPSTREAM_SHA_MISMATCH", "anchor SHA differs from pin")
-            if start is not None and end is not None and int(start) > int(end):
+            if start is not None and end is not None and _digit_str_gt(start, end):
                 add("INVALID_LINE_RANGE", "anchor line range is inverted")
     local_ref = entry.get("local_ref")
     if local_ref is not None and _local_dead(local_ref, root):

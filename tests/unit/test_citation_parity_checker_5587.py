@@ -425,6 +425,31 @@ def test_anchor_sha_pin_length_is_exact(tmp_path: Path, pin: str) -> None:
     _check(any(v.rule_code == "FLOATING_UPSTREAM_REF" for v in report.violations))
 
 
+def test_deeply_nested_yaml_is_typed_exit_13(tmp_path: Path) -> None:
+    """The YAML parser recurses before the depth guard, so it must stay typed."""
+    doc = _write_doc(
+        tmp_path, "articles/deep.md", "---\ncitations: " + "[" * 2000 + "]" * 2000 + "\n---\n"
+    )
+    with pytest.raises(CitationParityContractError) as exc_info:
+        check_corpus_parity(CANONICAL, [doc], tmp_path)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+
+
+def test_huge_anchor_line_numbers_do_not_escape_typed_exit(
+    tmp_path: Path,
+) -> None:
+    """int() rejects >4300 digits; line-range comparison must not raise bare ValueError."""
+    huge = "9" * 5000
+    body = (
+        "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        f"    unit: m/s^2\n    upstream_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L{huge}-L{huge}\n"
+        "---\nBody.\n"
+    )
+    doc = _write_doc(tmp_path, "articles/huge-lines.md", body)
+    report = check_corpus_parity(CANONICAL, [doc], tmp_path)
+    _check(report.exit_code == ParityExitCode.CLEAN)
+
+
 def test_anchor_matching_pattern_but_differing_pin_is_sha_mismatch(tmp_path: Path) -> None:
     body = (
         "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
