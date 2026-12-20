@@ -121,6 +121,9 @@ def test_verify_recomputes_and_rejects_forged_record():
     forged = {**record, "body": "no link", "passed": True}
     assert not verify_closes_verdict(forged)
     assert not verify_closes_verdict({**record, "passed": "yes"})
+    missing_reason = {key: value for key, value in record.items() if key != "reason"}
+    assert not verify_closes_verdict(missing_reason)
+    assert not verify_closes_verdict({**record, "reason": True})
 
 
 def test_cli_report_only_and_strict_exit_codes():

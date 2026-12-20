@@ -136,8 +136,8 @@ def verify_closes_verdict(record: object) -> bool:
     claimed = record.get("passed")
     if not isinstance(claimed, bool) or claimed != verdict.passed:
         return False
-    matches: bool = record.get("reason", verdict.reason) == verdict.reason
-    return matches
+    claimed_reason = record.get("reason")
+    return isinstance(claimed_reason, str) and claimed_reason == verdict.reason
 
 
 _VALUE_OPTIONS = frozenset({"--title", "--body", "--label", "--author", "--event-name"})
