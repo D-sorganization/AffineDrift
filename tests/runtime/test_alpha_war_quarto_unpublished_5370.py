@@ -180,6 +180,13 @@ def test_negated_render_pattern_excludes_a_draft_again() -> None:
     assert render_includes(["research/**/*.md", "!..research/**"], DRAFT) is True
 
 
+@pytest.mark.parametrize("pattern", ["!", "!/", "!./"])
+def test_empty_negated_pattern_fails_closed(pattern: str) -> None:
+    """A ``!`` with no glob body is uninterpretable, so it raises instead of excluding."""
+    with pytest.raises(ValueError, match="empty glob"):
+        render_includes(["*.md", pattern], DRAFT)
+
+
 @pytest.mark.parametrize(
     "item",
     [
