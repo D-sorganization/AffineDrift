@@ -13,6 +13,9 @@ from numpy.typing import NDArray
 PlateSide = Literal["lead", "trail"]
 
 _GEOM_EPS = 1e-15
+_CLOSURE_TOL = 1e-12
+_DEFAULT_REL_TOL = 1e-9
+_DEFAULT_ABS_TOL = 1e-12
 
 
 class SinglePlateContractError(ValueError):
@@ -21,6 +24,10 @@ class SinglePlateContractError(ValueError):
 
 class SupportPolygonContractError(SinglePlateContractError):
     """Raised when a support polygon is degenerate, non-convex, or not CCW."""
+
+
+class AsymmetryVerificationError(SinglePlateContractError):
+    """Raised when a declared report disagrees with the recomputed verdict."""
 
 
 def _require(
@@ -57,6 +64,27 @@ def _as_nonneg_f64(value: object, name: str) -> float:
     out = _as_finite_f64(value, name)
     _require(out >= 0.0, f"{name} must be >= 0, got {out}")
     return out
+
+
+def _as_int(value: object, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise SinglePlateContractError(f"{name} must be an integer, got {type(value).__name__}")
+    return int(value)
+
+
+def _as_bool(value: object, name: str) -> bool:
+    _require(isinstance(value, (bool, np.bool_)), f"{name} must be a bool, got {value!r}")
+    return bool(value)
+
+
+def _as_rel_tol(value: object, name: str = "rel_tol") -> float:
+    out = _as_finite_f64(value, name)
+    _require(0.0 <= out < 1.0, f"{name} must satisfy 0 <= {name} < 1, got {out}")
+    return out
+
+
+def _close(declared: float, recomputed: float, rel_tol: float, abs_tol: float) -> bool:
+    return math.isclose(declared, recomputed, rel_tol=rel_tol, abs_tol=abs_tol)
 
 
 def _as_f64_array(
@@ -202,6 +230,27 @@ class SinglePlateInversionReport:
     closure_residual_norm: float
     w_inferred_unmeasured: NDArray[np.float64]
 
+    def __post_init__(self) -> None:
+        _require(
+            self.plate_under in ("lead", "trail"),
+            f"plate_under must be 'lead' or 'trail', got {self.plate_under!r}",
+        )
+        overdet = _as_int(self.linear_overdetermination_eqs, "linear_overdetermination_eqs")
+        object.__setattr__(self, "linear_overdetermination_eqs", overdet)
+        _require(overdet == 0, "linear_overdetermination_eqs must be 0 for a single plate")
+        closure = _as_finite_f64(self.closure_residual_norm, "closure_residual_norm")
+        object.__setattr__(self, "closure_residual_norm", closure)
+        _require(closure >= 0.0, f"closure_residual_norm must be >= 0, got {closure}")
+        _require(
+            closure <= _CLOSURE_TOL,
+            f"closure_residual_norm must be <= {_CLOSURE_TOL}, got {closure}",
+        )
+        object.__setattr__(
+            self,
+            "w_inferred_unmeasured",
+            _freeze(_as_f64_vec(self.w_inferred_unmeasured, 6, "w_inferred_unmeasured")),
+        )
+
 
 @dataclass(frozen=True)
 class FeasibilityReport:
@@ -216,6 +265,37 @@ class FeasibilityReport:
     cop_xy_m: tuple[float, float] | None
     cop_margin_m: float | None
 
+    def __post_init__(self) -> None:
+        flags: dict[str, bool] = {}
+        for field in ("fz_nonnegative", "friction_cone", "cop_inside", "detected"):
+            flags[field] = _as_bool(getattr(self, field), field)
+            object.__setattr__(self, field, flags[field])
+        for field in ("fz_margin_N", "friction_margin_N"):
+            object.__setattr__(self, field, _as_finite_f64(getattr(self, field), field))
+        _require(
+            not flags["friction_cone"] or flags["fz_nonnegative"],
+            "friction_cone requires fz_nonnegative",
+        )
+        _require(
+            flags["detected"]
+            == (not (flags["fz_nonnegative"] and flags["friction_cone"] and flags["cop_inside"])),
+            "detected must equal not (fz_nonnegative and friction_cone and cop_inside)",
+        )
+        both_none = self.cop_xy_m is None and self.cop_margin_m is None
+        both_set = self.cop_xy_m is not None and self.cop_margin_m is not None
+        _require(both_none or both_set, "cop_xy_m and cop_margin_m must be both None or both set")
+        if both_set and self.cop_xy_m is not None:
+            _require(
+                isinstance(self.cop_xy_m, tuple) and len(self.cop_xy_m) == 2,
+                "cop_xy_m must be a tuple of length 2",
+            )
+            cop_xy: tuple[float, float] = self.cop_xy_m
+            cop = tuple(_as_finite_f64(v, "cop_xy_m[]") for v in cop_xy)
+            object.__setattr__(self, "cop_xy_m", cop)
+            object.__setattr__(
+                self, "cop_margin_m", _as_finite_f64(self.cop_margin_m, "cop_margin_m")
+            )
+
 
 @dataclass(frozen=True)
 class DetectorAsymmetryReport:
@@ -227,6 +307,30 @@ class DetectorAsymmetryReport:
     asymmetry_delta: int
     lead_cases: tuple[FeasibilityReport, ...]
     trail_cases: tuple[FeasibilityReport, ...]
+
+    def __post_init__(self) -> None:
+        for field in ("n_cases", "lead_plate_detected", "trail_plate_detected", "asymmetry_delta"):
+            object.__setattr__(self, field, _as_int(getattr(self, field), field))
+        _require(self.n_cases >= 0, f"n_cases must be >= 0, got {self.n_cases}")
+        for field in ("lead_cases", "trail_cases"):
+            cases = getattr(self, field)
+            _require(
+                isinstance(cases, tuple) and all(isinstance(c, FeasibilityReport) for c in cases),
+                f"{field} must be a tuple of FeasibilityReport",
+            )
+            _require(len(cases) == self.n_cases, f"{field} length must equal n_cases")
+        lead_count = sum(1 for c in self.lead_cases if c.detected)
+        trail_count = sum(1 for c in self.trail_cases if c.detected)
+        _require(
+            self.lead_plate_detected == lead_count, "lead_plate_detected must count lead_cases"
+        )
+        _require(
+            self.trail_plate_detected == trail_count, "trail_plate_detected must count trail_cases"
+        )
+        _require(
+            self.asymmetry_delta == self.lead_plate_detected - self.trail_plate_detected,
+            "asymmetry_delta must equal lead_plate_detected - trail_plate_detected",
+        )
 
 
 def invert_single_plate_wrench(
@@ -273,8 +377,8 @@ def invert_single_plate_wrench(
         np.linalg.norm((w_m_base + _shift_wrench(w_u_inferred, p_u, p_base)) - w_total)
     )
     _require(
-        closure_norm <= 1e-12,
-        f"closure_residual_norm exceeded 1e-12: {closure_norm}",
+        closure_norm <= _CLOSURE_TOL,
+        f"closure_residual_norm exceeded {_CLOSURE_TOL}: {closure_norm}",
     )
 
     return SinglePlateInversionReport(
@@ -386,3 +490,159 @@ def evaluate_lead_vs_trail_asymmetry(
         lead_cases=tuple(lead_cases),
         trail_cases=tuple(trail_cases),
     )
+
+
+def _compare_feasibility(
+    declared: FeasibilityReport,
+    recomputed: FeasibilityReport,
+    rel_tol: float,
+    abs_tol: float,
+    label: str,
+) -> None:
+    for field in ("fz_nonnegative", "friction_cone", "cop_inside", "detected"):
+        _require(
+            bool(getattr(declared, field)) == bool(getattr(recomputed, field)),
+            f"{label}.{field} forged: declared {getattr(declared, field)!r} "
+            f"!= recomputed {getattr(recomputed, field)!r}",
+            AsymmetryVerificationError,
+        )
+    for field in ("fz_margin_N", "friction_margin_N"):
+        _require(
+            _close(
+                float(getattr(declared, field)), float(getattr(recomputed, field)), rel_tol, abs_tol
+            ),
+            f"{label}.{field} forged: declared {getattr(declared, field)!r} "
+            f"!= recomputed {getattr(recomputed, field)!r}",
+            AsymmetryVerificationError,
+        )
+    _require(
+        (declared.cop_xy_m is None) == (recomputed.cop_xy_m is None),
+        f"{label}.cop_xy_m presence forged",
+        AsymmetryVerificationError,
+    )
+    if recomputed.cop_xy_m is not None and declared.cop_xy_m is not None:
+        for axis, got, want in zip("xy", declared.cop_xy_m, recomputed.cop_xy_m, strict=True):
+            _require(
+                _close(float(got), float(want), rel_tol, abs_tol),
+                f"{label}.cop_{axis}_m forged: declared {got!r} != recomputed {want!r}",
+                AsymmetryVerificationError,
+            )
+        _require(
+            _close(float(declared.cop_margin_m), float(recomputed.cop_margin_m), rel_tol, abs_tol),  # type: ignore[arg-type]
+            f"{label}.cop_margin_m forged",
+            AsymmetryVerificationError,
+        )
+
+
+def verify_feasibility_report(
+    wrench_local: NDArray[np.float64],
+    hull_xy_m: NDArray[np.float64],
+    declared: FeasibilityReport,
+    *,
+    mu_friction: float,
+    fz_min_N: float = 1e-9,
+    tol: float = 1e-12,
+    rel_tol: float = _DEFAULT_REL_TOL,
+    abs_tol: float = _DEFAULT_ABS_TOL,
+) -> FeasibilityReport:
+    """Recompute one feasibility verdict and reject a forged declared record.
+
+    Floats agree within ``rel_tol``/``abs_tol`` (relative to the recomputed
+    magnitude, so the check scales with load); booleans and CoP presence
+    must match exactly. Returns the recomputed report; inputs unmutated.
+    """
+    _require(isinstance(declared, FeasibilityReport), "declared must be a FeasibilityReport")
+    rel = _as_rel_tol(rel_tol)
+    abs_t = _as_nonneg_f64(abs_tol, "abs_tol")
+    recomputed = evaluate_physical_feasibility(
+        wrench_local, hull_xy_m, mu_friction=mu_friction, fz_min_N=fz_min_N, tol=tol
+    )
+    _compare_feasibility(declared, recomputed, rel, abs_t, "feasibility")
+    return recomputed
+
+
+def verify_single_plate_inversion(
+    state: BilateralStanceState,
+    declared: SinglePlateInversionReport,
+    residual_base: NDArray[np.float64] | None = None,
+    *,
+    rel_tol: float = _DEFAULT_REL_TOL,
+    abs_tol: float = _DEFAULT_ABS_TOL,
+) -> SinglePlateInversionReport:
+    """Recompute a single-plate inversion and reject a forged declared record."""
+    _require(isinstance(state, BilateralStanceState), "state must be a BilateralStanceState")
+    _require(
+        isinstance(declared, SinglePlateInversionReport),
+        "declared must be a SinglePlateInversionReport",
+    )
+    rel = _as_rel_tol(rel_tol)
+    abs_t = _as_nonneg_f64(abs_tol, "abs_tol")
+    recomputed = invert_single_plate_wrench(
+        state, plate_under=declared.plate_under, residual_base=residual_base
+    )
+    _require(
+        declared.linear_overdetermination_eqs == recomputed.linear_overdetermination_eqs,
+        "linear_overdetermination_eqs forged",
+        AsymmetryVerificationError,
+    )
+    _require(
+        _close(declared.closure_residual_norm, recomputed.closure_residual_norm, rel, abs_t),
+        "closure_residual_norm forged",
+        AsymmetryVerificationError,
+    )
+    _require(
+        bool(
+            np.allclose(
+                declared.w_inferred_unmeasured,
+                recomputed.w_inferred_unmeasured,
+                rtol=rel,
+                atol=abs_t,
+            )
+        ),
+        "w_inferred_unmeasured forged: declared record disagrees with recomputation",
+        AsymmetryVerificationError,
+    )
+    return recomputed
+
+
+def verify_detector_asymmetry(
+    state: BilateralStanceState,
+    residuals_base: Sequence[NDArray[np.float64]],
+    declared: DetectorAsymmetryReport,
+    *,
+    fz_min_N: float = 1e-9,
+    tol: float = 1e-12,
+    rel_tol: float = _DEFAULT_REL_TOL,
+    abs_tol: float = _DEFAULT_ABS_TOL,
+) -> DetectorAsymmetryReport:
+    """Recompute the lead-vs-trail asymmetry verdict and reject forged records.
+
+    Every count and per-case feasibility flag/margin/CoP in ``declared``
+    must match a fresh ``evaluate_lead_vs_trail_asymmetry`` recomputation
+    (floats within relative tolerances). Returns the recomputed report.
+    """
+    _require(isinstance(state, BilateralStanceState), "state must be a BilateralStanceState")
+    _require(
+        isinstance(declared, DetectorAsymmetryReport),
+        "declared must be a DetectorAsymmetryReport",
+    )
+    rel = _as_rel_tol(rel_tol)
+    abs_t = _as_nonneg_f64(abs_tol, "abs_tol")
+    recomputed = evaluate_lead_vs_trail_asymmetry(state, residuals_base, fz_min_N=fz_min_N, tol=tol)
+    _require(
+        declared.n_cases == recomputed.n_cases
+        and declared.lead_plate_detected == recomputed.lead_plate_detected
+        and declared.trail_plate_detected == recomputed.trail_plate_detected
+        and declared.asymmetry_delta == recomputed.asymmetry_delta,
+        "declared asymmetry counts forged: "
+        f"{(declared.n_cases, declared.lead_plate_detected, declared.trail_plate_detected, declared.asymmetry_delta)} "
+        f"!= recomputed {(recomputed.n_cases, recomputed.lead_plate_detected, recomputed.trail_plate_detected, recomputed.asymmetry_delta)}",
+        AsymmetryVerificationError,
+    )
+    for side, declared_cases, recomputed_cases in (
+        ("lead", declared.lead_cases, recomputed.lead_cases),
+        ("trail", declared.trail_cases, recomputed.trail_cases),
+    ):
+        for idx, (got, want) in enumerate(zip(declared_cases, recomputed_cases, strict=True)):
+            _compare_feasibility(got, want, rel, abs_t, f"{side}_cases[{idx}]")
+    return recomputed
