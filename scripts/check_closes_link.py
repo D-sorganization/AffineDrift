@@ -4,13 +4,17 @@ The single parser reused by ``.github/workflows/pr-body-lint.yml``:
 design-by-contract inputs (title/body/labels/author/event) in,
 an immutable verdict out. Wrong-type inputs (including bool, which is
 an ``int`` subclass, and ``None``) are rejected before any coercion.
+Non-counting markdown (html comments, fenced/inline code, blockquote
+lines) is stripped before any keyword scan, and only same-repo or
+``D-sorganization``-qualified targets inside GitHub's id range count.
 """
 
 import argparse
 import logging
+import os
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -18,7 +22,12 @@ logger = logging.getLogger(__name__)
 
 WAIVER_LABEL = "closes-waiver"
 MERGE_GROUP_EVENT = "merge_group"
+SUPPORTED_EVENTS = frozenset({"pull_request", "pull_request_target"})
 BOT_AUTHORS = frozenset({"dependabot", "renovate"})
+MAX_TITLE_LEN = 1024
+MAX_BODY_LEN = 262_144
+MAX_ISSUE_ID = 2_147_483_647
+WARNING_PREFIX = "::warning title=Closes-Link Check (Report-Only)::"
 
 _EXEMPT_PREFIXES = (
     "chore",
@@ -35,12 +44,34 @@ _EXEMPT_PREFIXES = (
 )
 _REQUIRED_PREFIXES = ("feat", "fix")
 _PREFIX_RE = re.compile(r"^\s*([A-Za-z]+)(?:\([^)\r\n]*\))?!?:")
-_ISSUE_REF = r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#\d+"
 _CLOSING_RE = re.compile(
-    r"\b(?:closes?|closed|fixes|fixed|resolves?|resolved)\s*:?\s*" + _ISSUE_REF,
-    re.IGNORECASE,
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?[ \t]+([^\r\n]+)", re.IGNORECASE
 )
-_REFS_RE = re.compile(r"\brefs?\s*:?\s*" + _ISSUE_REF, re.IGNORECASE)
+_REFS_RE = re.compile(r"(?i:refs?|references)\s*:?[ \t]+([^\r\n]+)")
+_SAME_REPO_TARGET_RE = re.compile(r"#([1-9][0-9]{0,9})")
+_ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]{0,9})")
+_TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
+
+# Ordered non-counting markdown regions; each stripped span becomes "\n"
+# so neighbouring tokens cannot concatenate into a synthetic link.
+_SANITIZERS = (
+    re.compile(r"<!--[\s\S]*?(?:-->|\Z)"),
+    re.compile(r"(?m)^[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^[ \t]{0,3}\1[ \t]*$|\Z)"),
+    re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)"),
+    re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$"),
+)
+
+
+class ClosesLinkContractError(Exception):
+    """Base contract violation; the CLI maps it to exit code 2."""
+
+
+class ClosesLinkTypeError(ClosesLinkContractError, TypeError):
+    """Rejected runtime type (bool as int, non-string title/body/labels)."""
+
+
+class ClosesLinkValueError(ClosesLinkContractError, ValueError):
+    """Rejected value (NUL bytes, oversize field, bad event, bad id range)."""
 
 
 @dataclass(frozen=True)
@@ -53,17 +84,52 @@ class ClosesVerdict:
 
 def _require_str(name: str, value: object) -> str:
     if isinstance(value, bool) or not isinstance(value, str):
-        raise TypeError(f"{name} must be str, got {type(value).__name__}")
+        raise ClosesLinkTypeError(f"{name} must be str, got {type(value).__name__}")
     return value
 
 
+def _require_title(value: object) -> str:
+    title = _require_str("title", value)
+    if "\x00" in title or len(title) > MAX_TITLE_LEN:
+        raise ClosesLinkValueError("title must be NUL-free and at most 1024 characters")
+    if not title.strip():
+        raise ClosesLinkValueError("title must be non-empty")
+    return title
+
+
+def _require_body(value: object) -> str:
+    if value is None:
+        return ""
+    body = _require_str("body", value)
+    if "\x00" in body or len(body) > MAX_BODY_LEN:
+        raise ClosesLinkValueError("body must be NUL-free and at most 262144 characters")
+    return body
+
+
+def _label_name(item: object) -> str:
+    if isinstance(item, str):
+        return item
+    if isinstance(item, Mapping) and isinstance(item.get("name"), str):
+        return cast(str, item["name"])
+    raise ClosesLinkTypeError("label must be a str or a mapping with a str 'name'")
+
+
 def _require_labels(value: object) -> tuple[str, ...]:
-    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
-        raise TypeError("labels must be a sequence of str, not a string or scalar")
-    labels = tuple(value)
-    for label in labels:
-        _require_str("label", label)
-    return labels
+    if not isinstance(value, (list, tuple)):
+        raise ClosesLinkTypeError("labels must be a list or tuple of labels")
+    if len(value) > 256:
+        raise ClosesLinkValueError("labels must be at most 256 entries")
+    names = tuple(_label_name(item) for item in value)
+    if any("\x00" in name for name in names):
+        raise ClosesLinkValueError("label must be NUL-free")
+    return names
+
+
+def _require_event_name(value: object) -> str:
+    event_name = _require_str("event_name", value)
+    if event_name != MERGE_GROUP_EVENT and event_name not in SUPPORTED_EVENTS:
+        raise ClosesLinkValueError(f"unsupported event_name: {event_name!r}")
+    return event_name
 
 
 def _prefix_of(title: str) -> str:
@@ -76,29 +142,64 @@ def _is_bot_author(author: str) -> bool:
     return any(normalized == name or normalized.startswith(f"{name}[") for name in BOT_AUTHORS)
 
 
+def sanitize_markdown(body: str) -> str:
+    """Strip non-counting markdown regions in the spec's fixed order."""
+    for pattern in _SANITIZERS:
+        body = pattern.sub("\n", body)
+    return body
+
+
+def _valid_target(token: str) -> bool:
+    candidate = token.strip().rstrip(".,;:)]")
+    if not candidate:
+        return False
+    match = _SAME_REPO_TARGET_RE.fullmatch(candidate)
+    if match is not None:
+        return 1 <= int(match.group(1)) <= MAX_ISSUE_ID
+    match = _ORG_TARGET_RE.fullmatch(candidate)
+    if match is None:
+        return False
+    repo = match.group(1)
+    if repo.startswith(".") or repo.endswith("."):
+        return False
+    return 1 <= int(match.group(2)) <= MAX_ISSUE_ID
+
+
+def _iter_targets(raw_targets: str) -> Iterator[str]:
+    for token in _TARGET_SEPARATOR_RE.split(raw_targets):
+        if token.strip():
+            yield token
+
+
+def _has_valid_target(pattern: re.Pattern[str], text: str) -> bool:
+    for match in pattern.finditer(text):
+        if any(_valid_target(token) for token in _iter_targets(match.group(1))):
+            return True
+    return False
+
+
 def evaluate_closes_link(
     *,
     title: str,
-    body: str,
+    body: str | None,
     labels: Sequence[str],
     author: str = "",
     event_name: str = "pull_request",
 ) -> ClosesVerdict:
     """Evaluate the closes-link rule for one PR.
 
-    Preconditions: title/body/author/event_name are ``str`` and labels is
-    a sequence of ``str``; a non-empty title is required. Violations
-    raise ``TypeError``/``ValueError`` rather than being coerced.
+    Preconditions: title/author/event_name are ``str``, body is ``str`` or
+    ``None`` and labels is a list/tuple of ``str`` (or ``{"name": str}``).
+    Violations raise :class:`ClosesLinkContractError` rather than being
+    coerced; callers map them to exit code 2.
     """
-    title = _require_str("title", title)
-    body = _require_str("body", body)
+    event_name = _require_event_name(event_name)
     author = _require_str("author", author)
-    event_name = _require_str("event_name", event_name)
-    labels = _require_labels(labels)
-    if not title.strip():
-        raise ValueError("title must be non-empty")
     if event_name == MERGE_GROUP_EVENT:
         return ClosesVerdict(True, "merge_group_noop")
+    title = _require_title(title)
+    body = _require_body(body)
+    labels = _require_labels(labels)
     if _is_bot_author(author):
         return ClosesVerdict(True, "bot_author_exempt")
     prefix = _prefix_of(title)
@@ -106,11 +207,15 @@ def evaluate_closes_link(
         return ClosesVerdict(True, "exempt_prefix")
     if prefix not in _REQUIRED_PREFIXES:
         return ClosesVerdict(True, "not_feat_or_fix")
-    if _CLOSING_RE.search(body):
+    sanitized = sanitize_markdown(body)
+    if _has_valid_target(_CLOSING_RE, sanitized):
         return ClosesVerdict(True, "closing_link_present")
+    has_refs = _has_valid_target(_REFS_RE, sanitized)
     if WAIVER_LABEL in labels:
-        return ClosesVerdict(True, "closes_waiver_label")
-    if _REFS_RE.search(body):
+        if has_refs:
+            return ClosesVerdict(True, "closes_waiver_label")
+        return ClosesVerdict(False, "waiver_missing_refs")
+    if has_refs:
         return ClosesVerdict(False, "refs_only_without_waiver")
     return ClosesVerdict(False, "missing_issue_link")
 
@@ -138,6 +243,17 @@ def verify_closes_verdict(record: object) -> bool:
         return False
     claimed_reason = record.get("reason")
     return isinstance(claimed_reason, str) and claimed_reason == verdict.reason
+
+
+def _append_step_summary(line: str) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"- {line}\n")
+    except OSError:
+        logger.debug("step summary is not writable", exc_info=True)
 
 
 _VALUE_OPTIONS = frozenset({"--title", "--body", "--label", "--author", "--event-name"})
@@ -170,22 +286,30 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entry point; report-only mode warns but exits 0."""
+    """CLI entry point: 0 pass/exempt/report-only, 1 enforced miss, 2 contract."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     raw_argv = sys.argv[1:] if argv is None else argv
     for item in raw_argv:
         _require_str("argv item", item)
     args = _build_parser().parse_args(_normalize_argv(raw_argv))
-    verdict = evaluate_closes_link(
-        title=args.title,
-        body=args.body,
-        labels=args.label,
-        author=args.author,
-        event_name=args.event_name,
-    )
-    level = logging.INFO if verdict.passed else logging.WARNING
-    logger.log(level, "closes-link verdict: passed=%s reason=%s", verdict.passed, verdict.reason)
-    if verdict.passed or args.report_only:
+    try:
+        verdict = evaluate_closes_link(
+            title=args.title,
+            body=args.body,
+            labels=args.label,
+            author=args.author,
+            event_name=args.event_name,
+        )
+    except ClosesLinkContractError as exc:
+        logger.error("closes-link contract violation: %s", exc)
+        return 2
+    logger.info("closes-link verdict: passed=%s reason=%s", verdict.passed, verdict.reason)
+    if verdict.passed:
+        return 0
+    if args.report_only:
+        line = f"{WARNING_PREFIX}{verdict.reason}"
+        logger.warning("%s", line)
+        _append_step_summary(line)
         return 0
     return 1
 
