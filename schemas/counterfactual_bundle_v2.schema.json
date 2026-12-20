@@ -1,22 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://d-sorganization.github.io/AffineDrift/schemas/counterfactual_bundle_v2.schema.json",
-  "title": "CounterfactualBundleV2",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schema_version",
-    "bundle_id",
-    "source",
-    "contact_convention",
-    "zvcf_definition",
-    "time_s",
-    "switch_time_s",
-    "initial_preload_J",
-    "ledger_components",
-    "summary",
-    "payload_sha256"
-  ],
+  "minProperties": 11,
+  "$defs": {
+    "series": { "type": "array", "minItems": 2, "items": { "type": "number" } }
+  },
   "properties": {
     "schema_version": { "const": "counterfactual-bundle/v2" },
     "bundle_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$" },
@@ -30,68 +20,32 @@
       "items": { "type": "number" }
     },
     "switch_time_s": { "type": "number" },
-    "initial_preload_J": { "type": "number", "minimum": 0.0 },
+    "initial_preload_J": { "type": "number", "minimum": 0 },
     "ledger_components": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "coriolis_centrifugal",
-        "shaft_flex",
-        "gravity",
-        "contact",
-        "zvcf_control",
-        "total"
-      ],
+      "minProperties": 6,
       "properties": {
-        "coriolis_centrifugal": {
-          "type": "array",
-          "minItems": 2,
-          "items": { "type": "number" }
-        },
-        "shaft_flex": {
-          "type": "array",
-          "minItems": 2,
-          "items": { "type": "number" }
-        },
-        "gravity": {
-          "type": "array",
-          "minItems": 2,
-          "items": { "type": "number" }
-        },
-        "contact": {
-          "type": "array",
-          "minItems": 2,
-          "items": { "type": "number" }
-        },
-        "zvcf_control": {
-          "type": "array",
-          "minItems": 2,
-          "items": { "type": "number" }
-        },
-        "total": {
-          "type": "array",
-          "minItems": 2,
-          "items": { "type": "number" }
-        }
+        "coriolis_centrifugal": { "$ref": "#/$defs/series" },
+        "shaft_flex": { "$ref": "#/$defs/series" },
+        "gravity": { "$ref": "#/$defs/series" },
+        "contact": { "$ref": "#/$defs/series" },
+        "zvcf_control": { "$ref": "#/$defs/series" },
+        "total": { "$ref": "#/$defs/series" }
       }
     },
     "summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "frame_count",
-        "closure_tolerance",
-        "max_closure_residual",
-        "verdict"
-      ],
+      "minProperties": 4,
       "properties": {
         "frame_count": { "type": "integer", "minimum": 2 },
         "closure_tolerance": {
           "type": "number",
-          "exclusiveMinimum": 0.0,
+          "exclusiveMinimum": 0,
           "maximum": 1e-6
         },
-        "max_closure_residual": { "type": "number", "minimum": 0.0 },
+        "max_closure_residual": { "type": "number", "minimum": 0 },
         "verdict": { "enum": ["PASS", "FAIL"] }
       }
     },
