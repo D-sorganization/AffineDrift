@@ -90,19 +90,42 @@ def _tolerance(value: Any) -> float:
     return tol
 
 
-def _relative_limit(tol: float, *values: np.ndarray) -> float:
-    """Scale ``tol`` by the largest operand norm (never a bare absolute bound).
+def _scaled_norm(value: np.ndarray, name: str) -> float:
+    """2-norm computed with max-abs pre-scaling, so no raw component is ever squared.
 
-    Norms are max-abs pre-scaled: at magnitudes the leaf gate permits, squaring raw
-    components overflows to ``inf`` and would make every residual check vacuous.
+    Squaring leaves past sqrt(float64 max) overflows ``x.dot(x)`` to ``inf``, letting a
+    caller compare a residual the verifier never evaluated (and, on ``nan``, silently
+    pass). The pre-scaled form is exactly homogeneous - a uniformly scaled input keeps
+    its verdict - and returns a finite float64 for every representable magnitude; a
+    magnitude that still cannot be represented raises instead of returning a verdict.
     """
-    scale = 1.0
-    for value in values:
-        peak = float(np.max(np.abs(value))) if value.size else 0.0
-        if not np.isfinite(peak):
-            raise DecouplingDomainError(f"non-finite operand magnitude: {peak!r}")
-        if peak > 0.0:
-            scale = max(scale, peak * float(np.linalg.norm(value / peak)))
+    peak = float(np.max(np.abs(value))) if value.size else 0.0
+    if not np.isfinite(peak):
+        raise DecouplingDomainError(f"non-finite operand magnitude: {name} peak={peak!r}")
+    if peak == 0.0:
+        return 0.0
+    norm = peak * float(np.linalg.norm(value / peak))
+    if not np.isfinite(norm):
+        raise DecouplingDomainError(f"operand magnitude overflows float64: {name} peak={peak!r}")
+    return norm
+
+
+def _difference(actual: np.ndarray, expected: np.ndarray, name: str) -> np.ndarray:
+    """Subtract validated operands, rejecting any magnitude that overflows the difference."""
+    diff: np.ndarray = actual - expected
+    if not np.all(np.isfinite(diff)):
+        raise DecouplingDomainError(f"non-finite {name} difference: magnitude overflows float64")
+    return diff
+
+
+def _residual(actual: np.ndarray, expected: np.ndarray, name: str) -> float:
+    """Scale-safe distance between two operands; never ``inf``/``nan`` (INV-3/5/6)."""
+    return _scaled_norm(_difference(actual, expected, name), name)
+
+
+def _relative_limit(tol: float, *values: np.ndarray) -> float:
+    """Scale ``tol`` by the largest operand norm (never a bare absolute bound)."""
+    scale = max((1.0, *(_scaled_norm(value, "operand") for value in values)))
     limit = tol * scale
     if not np.isfinite(limit):
         raise DecouplingDomainError(f"relative limit is not finite: tol={tol!r} scale={scale!r}")
@@ -147,7 +170,7 @@ def estimate_total_grf_wrench(
     if _PER_FOOT_KEYS <= set(state.keys()):
         measured = _vector(state["w_grf_left"], "w_grf_left", 6)
         measured = measured + _vector(state["w_grf_right"], "w_grf_right", 6)
-        residual = float(np.linalg.norm(wrench - measured))
+        residual = _residual(wrench, measured, "INV-3")
         limit = _relative_limit(balance_tol, wrench, measured)
         if residual > limit:
             raise DecouplingInvariantError(f"INV-3 residual {residual:.3e} > {limit:.1e}")
@@ -175,7 +198,7 @@ def audit_upper_loop_invariance(
     for index, delta in enumerate(grip_nullspace_deltas):
         step = _vector(delta, f"grip_nullspace_deltas[{index}]", 6)
         shifted = _vector(estimator_fn(state, step), f"estimator output[{index}]", 6)
-        leak = float(np.max(np.abs(shifted - baseline)))
+        leak = float(np.max(np.abs(_difference(shifted, baseline, "INV-4"))))
         limit = _relative_limit(leak_tol, baseline, shifted)
         if leak > limit:
             raise DecouplingInvariantError(f"INV-4 delta {index} leaks {leak:.3e} > {limit:.1e}")
@@ -202,7 +225,7 @@ def audit_lower_split_observability(
     observables = {key: value for key, value in state.items() if key not in _PER_FOOT_KEYS}
     for truth in (left, left + stance):
         claim = _vector(single_foot_solver_fn(observables), "solver output", 6)
-        residual = float(np.linalg.norm(claim - truth))
+        residual = _residual(claim, truth, "INV-5")
         limit = _relative_limit(split_tol, claim, truth)
         if residual > limit:
             raise DecouplingInvariantError(f"INV-5 claim off {residual:.3e} > {limit:.1e}")
@@ -220,7 +243,8 @@ def audit_l5s1_partition_balance(
     total = _vector(w_grf_total, "w_grf_total", 6)
     cut = _vector(w_l5s1_upper_to_lower, "w_l5s1_upper_to_lower", 6)
     lower = _vector(w_lower_inertial_grav, "w_lower_inertial_grav", 6)
-    residual = float(np.linalg.norm(total + cut - lower))
-    limit = _relative_limit(balance_tol, total + cut, lower)
+    combined: np.ndarray = total + cut
+    residual = _residual(combined, lower, "INV-6")
+    limit = _relative_limit(balance_tol, combined, lower)
     if residual > limit:
         raise DecouplingInvariantError(f"INV-6 residual {residual:.3e} > {limit:.1e}")

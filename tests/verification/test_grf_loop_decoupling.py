@@ -191,6 +191,79 @@ def test_l5s1_sign_flip_fails_partition_audit() -> None:
         audit_l5s1_partition_balance(w_tot, -w_l5s1, w_lower_inertial_grav)
 
 
+def _opposed_huge_state(residual_scale: float) -> dict[str, Any]:
+    """Boundary state whose INV-3 residual is exactly 1e150 * residual_scale.
+
+    mass 1e10 kg with com_acc [1e140 * residual_scale, 0, 0] gives a net force of
+    1e150 * residual_scale against grounded zero feet; every leaf stays inside the
+    1e150 gate while scale 1e5 pushes the residual past sqrt(float64 max), so the
+    raw square overflows.
+    """
+    acc = 1e140 * residual_scale
+    return {
+        "mass_total_kg": 1e10,
+        "gravity_mps2": [0.0, 0.0, 0.0],
+        "com_pos_m": [0.1, 0.0, 0.0],
+        "com_acc_mps2": [acc, 0.0, 0.0],
+        "centroidal_ang_mom_rate_nm": [0.0, 0.0, 0.0],
+        "w_grf_left": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "w_grf_right": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    }
+
+
+def _finite_evidence(exc: BaseException, contract: str) -> None:
+    if "inf" in str(exc) or "nan" in str(exc):
+        raise AssertionError(f"{contract} verdict came from an unevaluated residual: {exc}")
+
+
+def test_huge_residual_verdict_matches_unscaled_verdict() -> None:
+    # Paired scale invariance: the same residual scaled 1e5 (2e150 -> 2e155, whose
+    # square overflows float64) must keep the unscaled verdict, not a vacuous raise.
+    estimate_total_grf_wrench(_opposed_huge_state(1.0), tol=3.0)
+    estimate_total_grf_wrench(_opposed_huge_state(1e5), tol=3.0)
+
+
+def test_square_overflowing_residual_is_rejected_with_finite_evidence() -> None:
+    # A residual crafted so the raw square overflows must be an explicit, evidence-
+    # backed rejection (the evaluated residual compared against the scaled limit).
+    with pytest.raises(DecouplingInvariantError) as excinfo:
+        estimate_total_grf_wrench(_opposed_huge_state(1e5), tol=1e-9)
+    _finite_evidence(excinfo.value, "INV-3")
+
+
+@pytest.mark.parametrize("poison", [float("nan"), float("inf")])
+def test_non_finite_and_huge_finite_share_an_explicit_rejection(poison: float) -> None:
+    # Same tol that accepts the well-scaled residual: non-finite leaves are typed
+    # rejections, so neither non-finite nor huge-finite input ends in a silent pass.
+    state = _opposed_huge_state(1e5)
+    state["com_acc_mps2"] = [poison, 0.0, 0.0]
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state, tol=3.0)
+
+
+def test_boundary_audits_reject_huge_inputs_with_finite_evidence() -> None:
+    # INV-4/5/6 magnitude handling must match the scale-safe INV-3 contract.
+    huge = np.full(6, 1e150, dtype=np.float64)
+    with pytest.raises(DecouplingInvariantError) as inv6:
+        audit_l5s1_partition_balance(huge, huge, -huge)
+    _finite_evidence(inv6.value, "INV-6")
+    with pytest.raises(DecouplingInvariantError) as inv5:
+        audit_lower_split_observability(
+            _opposed_huge_state(1e5),
+            delta_stance=np.full(6, 1e149, dtype=np.float64),
+            single_foot_solver_fn=lambda st: np.zeros(6, dtype=np.float64),
+        )
+    _finite_evidence(inv5.value, "INV-5")
+    with pytest.raises(DecouplingInvariantError) as inv4:
+        audit_upper_loop_invariance(
+            _opposed_huge_state(1e5),
+            [huge],
+            estimator_fn=lambda st, grip: np.asarray(grip, dtype=np.float64),
+            tol=1e-12,
+        )
+    _finite_evidence(inv4.value, "INV-4")
+
+
 def test_l5s1_partition_uses_relative_tolerance() -> None:
     scale = 1e9
     w_tot = np.array([scale, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
