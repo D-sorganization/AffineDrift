@@ -14,7 +14,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -53,13 +53,15 @@ _ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]
 _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 
 # Ordered non-counting markdown regions; each stripped span becomes "\n"
-# so neighbouring tokens cannot concatenate into a synthetic link.
-_SANITIZERS = (
-    re.compile(r"<!--[\s\S]*?(?:-->|\Z)"),
-    re.compile(r"(?m)^[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^[ \t]{0,3}\1[ \t]*$|\Z)"),
-    re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)"),
-    re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$"),
-)
+# so neighbouring tokens cannot concatenate into a synthetic link. Fenced
+# code blocks are stripped by _strip_fenced_blocks between the comment and
+# inline-code passes, in the same fixed order.
+_HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?(?:-->|\Z)")
+_INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)")
+_BLOCKQUOTE_RE = re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$")
+
+MAX_FENCE_INDENT = 3
+_FENCE_CHARS = frozenset({"`", "~"})
 
 
 class ClosesLinkContractError(Exception):
@@ -142,11 +144,61 @@ def _is_bot_author(author: str) -> bool:
     return any(normalized == name or normalized.startswith(f"{name}[") for name in BOT_AUTHORS)
 
 
+def _fence_indent(line: str) -> int:
+    """Leading whitespace budget shared by fence openers and closers (0-3 chars)."""
+    indent = 0
+    while indent < len(line) and indent < MAX_FENCE_INDENT and line[indent] in " \t":
+        indent += 1
+    return indent
+
+
+def _fence_run(text: str, char: str) -> int:
+    """Length of the leading run of ``char`` in ``text``."""
+    return len(text) - len(text.lstrip(char))
+
+
+def _strip_fenced_blocks(body: str) -> str:
+    """Replace fenced code blocks with one newline in a single linear pass.
+
+    Total over every string: each line is inspected once, so no input can
+    make it backtrack, and an unclosed fence runs to the end of the body.
+    It mirrors a CommonMark subset: an opener is 0-3 whitespace characters of
+    indent plus a run of at least three backticks or tildes (a backtick
+    opener's info string may not contain a backtick), and a closer is the
+    opener's character with a run at least as long as the opener, followed
+    only by spaces or tabs.
+    """
+    kept: list[str] = []
+    lines = body.split("\n")
+    fence_char = ""
+    fence_len = 0
+    for line in lines:
+        content = line[:-1] if line.endswith("\r") else line
+        content = content[_fence_indent(content) :]
+        if fence_char:
+            run = _fence_run(content, fence_char)
+            if run >= fence_len and not content[run:].strip(" \t"):
+                fence_char = ""
+                kept.append("")
+            continue
+        char = content[:1]
+        if char in _FENCE_CHARS:
+            run = _fence_run(content, char)
+            if run >= 3 and not (char == "`" and "`" in content[run:]):
+                fence_char, fence_len = char, run
+                continue
+        kept.append(line)
+    if fence_char:
+        kept.append("")
+    return "\n".join(kept)
+
+
 def sanitize_markdown(body: str) -> str:
     """Strip non-counting markdown regions in the spec's fixed order."""
-    for pattern in _SANITIZERS:
-        body = pattern.sub("\n", body)
-    return body
+    body = _HTML_COMMENT_RE.sub("\n", body)
+    body = _strip_fenced_blocks(body)
+    body = _INLINE_CODE_RE.sub("\n", body)
+    return _BLOCKQUOTE_RE.sub("\n", body)
 
 
 def _valid_target(token: str) -> bool:
@@ -165,17 +217,19 @@ def _valid_target(token: str) -> bool:
     return 1 <= int(match.group(2)) <= MAX_ISSUE_ID
 
 
-def _iter_targets(raw_targets: str) -> Iterator[str]:
-    for token in _TARGET_SEPARATOR_RE.split(raw_targets):
-        if token.strip():
-            yield token
+def _leading_target(raw_targets: str) -> str:
+    """First entry of a separator-joined target list (``and``/comma)."""
+    return _TARGET_SEPARATOR_RE.split(raw_targets, maxsplit=1)[0]
 
 
 def _has_valid_target(pattern: re.Pattern[str], text: str) -> bool:
-    for match in pattern.finditer(text):
-        if any(_valid_target(token) for token in _iter_targets(match.group(1))):
-            return True
-    return False
+    """True when a keyword is followed by a list led by a valid target.
+
+    A list that starts with a separator (``Closes and#6174``) or an invalid
+    token (``Closes 42, and #6174``) never counts: GitHub closes none of
+    those, and a false pass is worse than a false red.
+    """
+    return any(_valid_target(_leading_target(match.group(1))) for match in pattern.finditer(text))
 
 
 def evaluate_closes_link(
