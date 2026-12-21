@@ -294,9 +294,9 @@ def test_max_visits_override_is_validated_like_max_depth(bad_visits: object) -> 
 
 def test_max_visits_override_tightens_the_bound_without_a_cycle_or_depth_breach() -> None:
     payload: list[object] = [{"left": "a"}, {"right": "b"}]
-    inspect_nested_payload(payload, max_visits=3)
+    inspect_nested_payload(payload, max_visits=7)
     with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload(payload, max_visits=2)
+        inspect_nested_payload(payload, max_visits=6)
     assert "visit" in str(exc_info.value).lower()
     inspect_nested_payload("flat_scalar", max_visits=0)
 
@@ -333,20 +333,27 @@ class _CountingWideMapping(Mapping[str, int]):
         return 0
 
 
-def test_single_node_fan_out_escapes_the_visit_cap_as_a_named_limitation() -> None:
-    """The cap charges containers, not one node's fan-out: this pins today's behaviour.
+def test_single_node_fan_out_fails_closed_without_materialising_the_node() -> None:
+    """One node's fan-out is charged per pulled occurrence, streamed one child at a time.
 
-    Written first as ``pytest.raises(PayloadCycleOrDepthError)`` it failed with ``DID NOT
-    RAISE``: one mapping is one visit however many members it reports, because keys, values
-    and children are materialised before any descendant is charged and leaves are never
-    charged. Streaming children and counting occurrences is #6217's contract, so this
-    records the limitation rather than promising a bound the walk does not enforce.
+    Failing-first against the eager walk this raised nothing while pulling every key
+    (``2 * width`` pulls) and every value, because children were materialised before any
+    descendant was charged and leaves were never charged.
     """
     wide = _CountingWideMapping(MAX_PAYLOAD_VISITS * 2)
-    inspect_nested_payload(wide)
-    assert wide.key_pulls == 2 * wide.width
-    assert wide.value_lookups == wide.width
-    assert wide.key_pulls + wide.value_lookups > MAX_PAYLOAD_VISITS
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        inspect_nested_payload(wide)
+    assert "visit" in str(exc_info.value).lower()
+    assert wide.key_pulls < wide.width
+    assert wide.value_lookups < wide.width
+    assert wide.key_pulls + wide.value_lookups <= MAX_PAYLOAD_VISITS + 2
+
+
+def test_wide_scalar_children_are_charged_as_occurrences() -> None:
+    payload = {f"k{index}": index for index in range(MAX_PAYLOAD_VISITS)}
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        inspect_nested_payload(payload)
+    assert "visit" in str(exc_info.value).lower()
 
 
 @pytest.mark.parametrize("bad_container", [123, None, "draft", b"raw", {"claim_id": "C01-06"}])

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final
+from typing import Final, cast
 
 SCHEMA_VERSION: Final[str] = "affinedrift.tgm-evidence-ledger/v1"
 EXIT_OK: Final[int] = 0
@@ -20,12 +20,12 @@ EXIT_CONTRACT_ERROR: Final[int] = 2
 MAX_PAYLOAD_DEPTH: Final[int] = 16
 # Depth bounds the length of a path, not the work: a shared diamond MAX_PAYLOAD_DEPTH levels
 # deep visits 2**16 - 1 = 65535 containers and still clears every depth check. The visit
-# budget counts entered containers only: leaves are never charged and a container's
-# immediate keys, values and children are materialised before any descendant is charged, so
-# this bounds the walk's container count, not its allocation or running time. Legitimate
-# payloads are flat rows: measured, 4096 container visits admit 1024 fully populated rows
-# (dict plus metadata plus two key tuples) against the few dozen this manuscript carries,
-# while a shared diamond doubles per level and is refused before its two-way fan-out grows.
+# budget charges every pulled node occurrence -- the root, each entered container, and each
+# key, value or child as it is streamed -- so one node's fan-out is bounded too, not only its
+# descendants. It still does not bound a single leaf's size. Legitimate payloads are flat
+# rows: one fully populated row is about 23 node occurrences, so 4096 visits admit roughly
+# 170 such rows against the few dozen this manuscript carries, while a shared diamond
+# doubles per level and is refused before its two-way fan-out grows.
 MAX_PAYLOAD_VISITS: Final[int] = 4096
 PRIMARY_ACCESS_TIERS: Final[frozenset[str]] = frozenset({"full-text", "textbook"})
 VALID_ACCESS_TIERS: Final[frozenset[str]] = PRIMARY_ACCESS_TIERS | {"abstract-only", "secondary"}
@@ -196,6 +196,16 @@ class LedgerVerificationReport:
     exit_code: int
 
 
+def _iter_children(node: object) -> Iterator[object]:
+    """Yield one node's members lazily: keys then values for mappings, items otherwise."""
+    if isinstance(node, Mapping):
+        for key in node:
+            yield key
+            yield node[key]
+    else:
+        yield from cast(Iterable[object], node)
+
+
 def inspect_nested_payload(
     payload: object,
     *,
@@ -204,45 +214,43 @@ def inspect_nested_payload(
 ) -> None:
     """Iteratively reject cyclic, over-deep or over-worked payloads without recursing.
 
-    Postcondition: at most ``max_visits`` containers are entered, and a depth, cycle or
-    visit refusal each carries its own message. The budget counts entered containers only,
-    so it bounds how many containers the walk enters -- not the walk's total work or
-    allocation. A container's immediate keys, values and children are materialised before
-    any descendant is charged, leaves are never charged, and ``build_evidence_ledger``
-    walks a copy of each registry before re-reading the live input. One node with a huge
-    fan-out, or a container holding many leaves, can therefore allocate far more than
-    ``max_visits`` implies, and a one-shot caller container can be drained by that copy.
+    Postcondition: at most ``max_visits`` node occurrences are pulled -- the root, every
+    entered container, and every key, value or leaf as it is streamed one at a time -- and
+    a depth, cycle or visit refusal each carries its own message. Children are never
+    materialised as a list first, so a single node's fan-out fails closed within the same
+    budget as its descendants. The budget does not bound one leaf's size (a huge str or
+    bytes leaf is one occurrence), and ``build_evidence_ledger`` still walks a shallow copy
+    of each registry before re-reading the live rows.
     """
     max_depth = _require_bound(max_depth, "max_depth")
     max_visits = _require_bound(max_visits, "max_visits")
     containers = (Mapping, list, tuple, set, frozenset)
-    stack: list[tuple[object, int, bool]] = [(payload, 0, True)]
-    active_ids: set[int] = set()
-    visits = 0
-    while stack:
-        node, depth, entering = stack.pop()
-        if not isinstance(node, containers):
-            continue
-        if not entering:
-            active_ids.discard(id(node))
+    if not isinstance(payload, containers):
+        return
+    visits = 1
+    if visits > max_visits:
+        raise PayloadCycleOrDepthError(f"payload exceeds max_visits={max_visits} node visits")
+    active_ids: set[int] = {id(payload)}
+    frames: list[tuple[Iterator[object], int, int]] = [(_iter_children(payload), id(payload), 0)]
+    while frames:
+        iterator, node_id, depth = frames[-1]
+        try:
+            child = next(iterator)
+        except StopIteration:
+            frames.pop()
+            active_ids.discard(node_id)
             continue
         visits += 1
-        if depth > max_depth:
-            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
-        if id(node) in active_ids:
-            raise PayloadCycleOrDepthError("payload contains a cyclic reference")
+        if isinstance(child, containers):
+            if depth + 1 > max_depth:
+                raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
+            if id(child) in active_ids:
+                raise PayloadCycleOrDepthError("payload contains a cyclic reference")
         if visits > max_visits:
-            raise PayloadCycleOrDepthError(
-                f"payload exceeds max_visits={max_visits} container visits"
-            )
-        active_ids.add(id(node))
-        stack.append((node, depth, False))
-        kids: list[object] = (
-            [*node.keys(), *node.values()] if isinstance(node, Mapping) else list(node)
-        )
-        for child in kids:
-            if isinstance(child, containers):
-                stack.append((child, depth + 1, True))
+            raise PayloadCycleOrDepthError(f"payload exceeds max_visits={max_visits} node visits")
+        if isinstance(child, containers):
+            active_ids.add(id(child))
+            frames.append((_iter_children(child), id(child), depth + 1))
 
 
 def parse_draft_frontmatter(frontmatter_text: str) -> Mapping[str, object]:
