@@ -18,6 +18,13 @@ EXIT_OK: Final[int] = 0
 EXIT_AUDIT_FAILED: Final[int] = 1
 EXIT_CONTRACT_ERROR: Final[int] = 2
 MAX_PAYLOAD_DEPTH: Final[int] = 16
+# Depth bounds the length of a path, not the work: a shared diamond MAX_PAYLOAD_DEPTH levels
+# deep visits 2**16 - 1 = 65535 containers and still clears every depth check. Legitimate
+# payloads are flat rows, so their container count grows linearly -- measured, 4096 visits
+# admit roughly 1000 fully populated rows (dict plus metadata plus two key tuples) against the
+# few dozen this manuscript carries -- while a shared structure doubles per level and is
+# refused long before the fan-out is walked.
+MAX_PAYLOAD_VISITS: Final[int] = 4096
 PRIMARY_ACCESS_TIERS: Final[frozenset[str]] = frozenset({"full-text", "textbook"})
 VALID_ACCESS_TIERS: Final[frozenset[str]] = PRIMARY_ACCESS_TIERS | {"abstract-only", "secondary"}
 ADVERSE_VERDICTS: Final[frozenset[str]] = frozenset({"Contradicted", "Misapplied physics"})
@@ -72,6 +79,15 @@ def _require_int(value: object, name: str) -> int:
     """Return the int, refusing bool and any float/string coercion."""
     if type(value) is not int:
         raise LedgerTypeError(f"{name} must be int (bool refused)")
+    return value
+
+
+def _require_bound(value: object, name: str) -> int:
+    """Return a walk bound, refusing bool, non-int and negative overrides alike."""
+    if type(value) is not int:
+        raise LedgerContractError(f"{name} must be a non-negative int")
+    if value < 0:
+        raise LedgerContractError(f"{name} must be a non-negative int")
     return value
 
 
@@ -178,13 +194,23 @@ class LedgerVerificationReport:
     exit_code: int
 
 
-def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPTH) -> None:
-    """Iteratively reject cyclic or over-deep payloads without recursing."""
-    if type(max_depth) is not int or max_depth < 0:
-        raise LedgerContractError("max_depth must be a non-negative int")
+def inspect_nested_payload(
+    payload: object,
+    *,
+    max_depth: int = MAX_PAYLOAD_DEPTH,
+    max_visits: int = MAX_PAYLOAD_VISITS,
+) -> None:
+    """Iteratively reject cyclic, over-deep or over-worked payloads without recursing.
+
+    Postcondition: at most ``max_visits`` containers are entered, so the walk stays bounded
+    for any input, and a depth, cycle or visit refusal each carry their own message.
+    """
+    max_depth = _require_bound(max_depth, "max_depth")
+    max_visits = _require_bound(max_visits, "max_visits")
     containers = (Mapping, list, tuple, set, frozenset)
     stack: list[tuple[object, int, bool]] = [(payload, 0, True)]
     active_ids: set[int] = set()
+    visits = 0
     while stack:
         node, depth, entering = stack.pop()
         if not isinstance(node, containers):
@@ -192,10 +218,15 @@ def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPT
         if not entering:
             active_ids.discard(id(node))
             continue
+        visits += 1
         if depth > max_depth:
             raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
         if id(node) in active_ids:
             raise PayloadCycleOrDepthError("payload contains a cyclic reference")
+        if visits > max_visits:
+            raise PayloadCycleOrDepthError(
+                f"payload exceeds max_visits={max_visits} container visits"
+            )
         active_ids.add(id(node))
         stack.append((node, depth, False))
         kids: list[object] = (

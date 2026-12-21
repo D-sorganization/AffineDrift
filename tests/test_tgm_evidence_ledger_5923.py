@@ -12,9 +12,12 @@ from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_AUDIT_FAILED,
     EXIT_CONTRACT_ERROR,
     EXIT_OK,
+    MAX_PAYLOAD_DEPTH,
+    MAX_PAYLOAD_VISITS,
     ClaimLedgerEntry,
     DuplicateClaimIdError,
     FrontmatterContractError,
+    LedgerContractError,
     LedgerTypeError,
     NumericDomainError,
     PayloadCycleOrDepthError,
@@ -226,6 +229,78 @@ def test_iterative_cycle_and_depth_guard_prevents_recursion_error() -> None:
         deep = {"nest": deep}
     with pytest.raises(PayloadCycleOrDepthError):
         inspect_nested_payload(deep, max_depth=16)
+
+
+def _diamond(levels: int) -> list[object]:
+    """Return a shared-structure diamond whose every level reuses the level below twice."""
+    node: list[object] = ["leaf"]
+    for _ in range(levels - 1):
+        node = [node, node]
+    return node
+
+
+def test_shared_diamond_inside_depth_bounds_fails_closed_on_visits() -> None:
+    payload = _diamond(MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
+    message = str(exc_info.value)
+    assert "visit" in message.lower()
+    assert "cyclic" not in message.lower()
+    assert "max_depth" not in message
+    with pytest.raises(PayloadCycleOrDepthError) as raised:
+        inspect_nested_payload(payload, max_depth=4 * MAX_PAYLOAD_DEPTH)
+    assert "visit" in str(raised.value).lower()
+
+
+def test_deep_non_shared_payload_still_reports_depth_not_visits() -> None:
+    deep: dict[str, object] = {"leaf": "ok"}
+    for _ in range(25):
+        deep = {"nest": deep}
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        inspect_nested_payload(deep, max_depth=MAX_PAYLOAD_DEPTH)
+    message = str(exc_info.value)
+    assert "max_depth" in message
+    assert "visit" not in message.lower()
+
+
+@pytest.mark.parametrize("visits", [MAX_PAYLOAD_VISITS - 1, MAX_PAYLOAD_VISITS])
+def test_flat_payload_at_or_below_the_visit_cap_still_passes(visits: int) -> None:
+    inspect_nested_payload([{} for _ in range(visits - 1)])
+
+
+def test_flat_payload_one_visit_over_the_cap_fails_closed() -> None:
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        inspect_nested_payload([{} for _ in range(MAX_PAYLOAD_VISITS)])
+    assert "visit" in str(exc_info.value).lower()
+
+
+@pytest.mark.parametrize(
+    "bad_visits", [True, False, 3.0, "3", float("nan"), float("inf"), -1, None]
+)
+def test_max_visits_override_is_validated_like_max_depth(bad_visits: object) -> None:
+    with pytest.raises(LedgerContractError) as exc_info:
+        inspect_nested_payload(["leaf"], max_visits=bad_visits)  # type: ignore[arg-type]
+    assert "max_visits" in str(exc_info.value)
+
+
+def test_max_visits_override_tightens_the_bound_without_a_cycle_or_depth_breach() -> None:
+    payload: list[object] = [{"left": "a"}, {"right": "b"}]
+    inspect_nested_payload(payload, max_visits=3)
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        inspect_nested_payload(payload, max_visits=2)
+    assert "visit" in str(exc_info.value).lower()
+    inspect_nested_payload("flat_scalar", max_visits=0)
+
+
+def test_visit_cap_is_enforced_through_the_public_builder_with_exit_code_2() -> None:
+    wide: list[dict[str, object]] = [_baseline_claims()[0]] * (MAX_PAYLOAD_VISITS + 1)
+    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
+        build_evidence_ledger(wide, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    assert "visit" in str(exc_info.value).lower()
+    code = evaluate_ledger_payload(
+        wide, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
 
 
 @pytest.mark.parametrize("bad_container", [123, None, "draft", b"raw", {"claim_id": "C01-06"}])
