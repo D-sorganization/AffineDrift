@@ -17,6 +17,7 @@ from typing import Any
 import yaml
 
 MAX_DEPTH = 16
+MAX_NODES = 100_000
 _SHA40_RE = re.compile(r"[0-9a-fA-F]{40}")
 _ANCHOR_RE = re.compile(r"^(.+)@([^/\s]+)/(.+?)(?:#L(\d+)-L(\d+))?$")
 _DEAD = frozenset(
@@ -62,11 +63,15 @@ def _req(cond: bool, code: str, msg: str) -> None:
     require_contract(cond, ParityExitCode.PARSE_OR_CONTRACT_ERROR, code, msg)
 
 
-def _guard_acyclic(obj: Any, max_depth: int = MAX_DEPTH) -> None:
-    """Iteratively reject reference cycles and over-deep containers."""
+def _guard_acyclic(obj: Any, max_depth: int = MAX_DEPTH, max_nodes: int = MAX_NODES) -> None:
+    """Iteratively reject reference cycles, over-deep containers and fan-out past the budget."""
     stack: list[tuple[Any, int, frozenset[int]]] = [(obj, 0, frozenset())]
+    visited = 0
     while stack:
         node, depth, ancestors = stack.pop()
+        visited += 1
+        if visited > max_nodes:
+            raise _err("CONTAINER_NODE_BUDGET_EXCEEDED", "container exceeds the node budget")
         if depth > max_depth:
             raise _err("CYCLIC_OR_DEEP_CONTAINER", "container exceeds maximum depth")
         container = isinstance(node, (Mapping, AbstractSet)) or (
@@ -161,7 +166,38 @@ class ParityReport:
     violations: tuple[ParityViolation, ...] = ()
 
 
-def _normalize(canonical: Any) -> tuple[str, str, dict[str, dict[str, Any]]]:
+def _is_pinned_anchor(match: re.Match[str], repo: str) -> bool:
+    """Return whether a parsed anchor names `repo` at a 40-hex commit."""
+    return match.group(1) == repo and _SHA40_RE.fullmatch(match.group(2)) is not None
+
+
+def _require_provenance(definition: Mapping[str, Any], name: str, repo: str) -> None:
+    """Require a pinned source anchor or an explicit provenance note for one symbol."""
+    anchor = definition.get("source_anchor")
+    note = definition.get("provenance")
+    if anchor is not None:
+        match = _ANCHOR_RE.match(anchor) if isinstance(anchor, str) and anchor else None
+        _req(
+            match is not None and _is_pinned_anchor(match, repo),
+            "INVALID_SOURCE_ANCHOR",
+            f"{name}.source_anchor must pin {repo} at a 40-hex commit",
+        )
+    if note is not None:
+        _req(
+            isinstance(note, str) and bool(note.strip()),
+            "INVALID_PROVENANCE",
+            f"{name}.provenance must be non-empty text",
+        )
+    _req(
+        anchor is not None or note is not None,
+        "MISSING_SYMBOL_PROVENANCE",
+        f"{name} records no source_anchor or provenance",
+    )
+
+
+def _normalize(
+    canonical: Any, *, require_provenance: bool = False
+) -> tuple[str, str, dict[str, dict[str, Any]]]:
     """Validate and normalize the canonical registry."""
     _req(isinstance(canonical, Mapping), "INVALID_CANONICAL_REGISTRY", "registry must be a mapping")
     _guard_acyclic(canonical)
@@ -173,6 +209,7 @@ def _normalize(canonical: Any) -> tuple[str, str, dict[str, dict[str, Any]]]:
         "INVALID_UPSTREAM_SHA",
         "bad SHA pin",
     )
+    repo = str(canonical.get("upstream_repo", "D-sorganization/UpstreamDrift"))
     raw = canonical["symbols"]
     if isinstance(raw, Mapping):
         items = [(str(k), v) for k, v in raw.items()]
@@ -207,7 +244,8 @@ def _normalize(canonical: Any) -> tuple[str, str, dict[str, dict[str, Any]]]:
             "unit": str(definition["unit"]) if definition.get("unit") else None,
             "tol": _as_tolerance(definition["tol"], f"{name}.tol") if "tol" in definition else 0.0,
         }
-    repo = str(canonical.get("upstream_repo", "D-sorganization/UpstreamDrift"))
+        if require_provenance:
+            _require_provenance(definition, name, repo)
     return repo, str(sha), symbols
 
 
@@ -220,7 +258,7 @@ def load_canonical_registry(path: Path) -> dict[str, Any]:
         "registry file is missing",
     )
     parsed = load_yaml_strict(_read_text(path))
-    _normalize(parsed)
+    _normalize(parsed, require_provenance=True)
     return dict(parsed)
 
 
@@ -289,8 +327,8 @@ def _link_violations(
         if match is None:
             add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
         else:
-            a_repo, a_sha, _p, start, end = match.groups()
-            if a_repo != repo or not _SHA40_RE.fullmatch(a_sha):
+            _, a_sha, _p, start, end = match.groups()
+            if not _is_pinned_anchor(match, repo):
                 add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
             elif a_sha.lower() != sha.lower():
                 add("UPSTREAM_SHA_MISMATCH", "anchor SHA differs from pin")
