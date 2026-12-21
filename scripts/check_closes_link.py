@@ -7,6 +7,9 @@ an ``int`` subclass, and ``None``) are rejected before any coercion.
 Non-counting markdown (html comments, fenced/inline code, blockquote
 lines) is stripped before any keyword scan, and only same-repo or
 ``D-sorganization``-qualified targets inside GitHub's id range count.
+A declaration is bound to its leading target (GitHub documents
+``KEYWORD reference``, repeated in full per issue), and rejected members
+are reported as a fixed reason code plus a count, never as their text.
 """
 
 import argparse
@@ -27,6 +30,7 @@ BOT_AUTHORS = frozenset({"dependabot", "renovate"})
 MAX_TITLE_LEN = 1024
 MAX_BODY_LEN = 262_144
 MAX_ISSUE_ID = 2_147_483_647
+REJECTED_TARGET_REASON = "invalid_target_member"
 WARNING_PREFIX = "::warning title=Closes-Link Check (Report-Only)::"
 
 _EXEMPT_PREFIXES = (
@@ -96,18 +100,26 @@ class ClosesLinkValueError(ClosesLinkContractError, ValueError):
 
 @dataclass(frozen=True)
 class ClosesVerdict:
-    """Immutable verdict: ``passed``, a machine-stable ``reason`` and ``rejected`` members.
+    """Immutable verdict: ``passed``, a machine-stable ``reason`` and a redacted tally.
 
-    ``rejected`` records every target member a declaration listed that was not a
-    valid link (foreign org, out-of-range id, glued suffix), in body order. A
-    declaration still counts when another of its members is valid, so a
-    non-empty ``rejected`` can accompany ``passed=True``; it is diagnostic text
-    for the author, never part of the pass/fail decision.
+    ``rejected_reason`` is the fixed code ``invalid_target_member`` and
+    ``rejected_count`` the number of listed target members that were not valid
+    links (foreign org, out-of-range id, glued suffix). The offending text is
+    deliberately never stored: a rejected value must not reappear in a record,
+    a log line or an exception message. A declaration is bound to its leading
+    member, so a tally can accompany ``passed=True`` when a later member was
+    invalid; it is diagnostic, never part of the pass/fail decision.
     """
 
     passed: bool
     reason: str
-    rejected: tuple[str, ...] = ()
+    rejected_reason: str = ""
+    rejected_count: int = 0
+
+    def __post_init__(self) -> None:
+        expected = REJECTED_TARGET_REASON if self.rejected_count else ""
+        if self.rejected_count < 0 or self.rejected_reason != expected:
+            raise ClosesLinkValueError("rejected_reason must match a non-negative rejected_count")
 
 
 def _require_str(name: str, value: object) -> str:
@@ -296,29 +308,44 @@ def _declaration_members(raw_targets: str) -> tuple[str, ...]:
     return tuple(members)
 
 
-def _classify_declaration(raw_targets: str) -> tuple[bool, tuple[str, ...]]:
-    """Return ``(has_valid_member, rejected_members)`` for one keyword declaration.
+def _classify_declaration(raw_targets: str) -> tuple[bool, int]:
+    """Return ``(leading_member_is_valid, rejected_member_count)`` for one declaration.
 
-    A declaration counts when at least one member is a valid target, and every
-    member that is not is returned so the caller can name it. This is the
-    deliberate outcome for ``Closes #0, #6174``: GitHub still resolves #6174,
-    so the declaration passes while #0 is recorded, instead of refusing the
-    whole list and claiming the author linked nothing.
+    One rule, not two: the declaration counts exactly when its *first* member
+    is a valid target. GitHub documents a closing keyword as
+    ``KEYWORD reference`` and, for several issues, to repeat the full syntax
+    per issue (``Resolves #10, resolves #123``); a list led by an invalid
+    member (``Closes #0, #6174``) is therefore not a well-formed closing
+    instruction, and treating a later member as independent would report a
+    link GitHub may never resolve. A valid leading member still counts when a
+    later one is invalid; that later member is only tallied.
     """
     members = _declaration_members(raw_targets)
-    rejected = tuple(member for member in members if not _valid_target(member))
-    return len(rejected) < len(members), rejected
+    if not members:
+        return False, 0
+    rejected = sum(1 for member in members if not _valid_target(member))
+    return _valid_target(members[0]), rejected
 
 
-def _scan_declarations(pattern: re.Pattern[str], text: str) -> tuple[bool, tuple[str, ...]]:
-    """Evaluate every declaration the pattern finds: any pass, and all rejected members."""
+def _scan_declarations(pattern: re.Pattern[str], text: str) -> tuple[bool, int]:
+    """Evaluate every declaration the pattern finds: any pass, and the rejected tally."""
     accepted = False
-    rejected: list[str] = []
+    rejected = 0
     for match in pattern.finditer(text):
         declaration_accepted, declaration_rejected = _classify_declaration(match.group(1))
         accepted = accepted or declaration_accepted
-        rejected.extend(declaration_rejected)
-    return accepted, tuple(rejected)
+        rejected += declaration_rejected
+    return accepted, rejected
+
+
+def _verdict(passed: bool, reason: str, rejected_count: int) -> ClosesVerdict:
+    """Build a verdict, translating a tally into the fixed reason code."""
+    return ClosesVerdict(
+        passed,
+        reason,
+        REJECTED_TARGET_REASON if rejected_count else "",
+        rejected_count,
+    )
 
 
 def evaluate_closes_link(
@@ -355,13 +382,13 @@ def evaluate_closes_link(
     sanitized = sanitize_markdown(body)
     closing, rejected = _scan_declarations(_CLOSING_RE, sanitized)
     if closing:
-        return ClosesVerdict(True, "closing_link_present", rejected)
+        return _verdict(True, "closing_link_present", rejected)
     if WAIVER_LABEL in labels:
-        return ClosesVerdict(True, "closes_waiver_label", rejected)
+        return _verdict(True, "closes_waiver_label", rejected)
     refs, refs_rejected = _scan_declarations(_REFS_RE, sanitized)
     if refs:
-        return ClosesVerdict(False, "refs_only_without_waiver", rejected + refs_rejected)
-    return ClosesVerdict(False, "missing_issue_link", rejected + refs_rejected)
+        return _verdict(False, "refs_only_without_waiver", rejected + refs_rejected)
+    return _verdict(False, "missing_issue_link", rejected + refs_rejected)
 
 
 def verify_closes_verdict(record: object) -> bool:
@@ -447,8 +474,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ClosesLinkContractError as exc:
         logger.error("closes-link contract violation: %s", exc)
         return 2
-    if verdict.rejected:
-        logger.info("closes-link rejected target member(s): %s", ", ".join(verdict.rejected))
+    if verdict.rejected_count:
+        logger.info(
+            "closes-link rejected %d target member(s): %s",
+            verdict.rejected_count,
+            verdict.rejected_reason,
+        )
     logger.info("closes-link verdict: passed=%s reason=%s", verdict.passed, verdict.reason)
     if verdict.passed:
         return 0

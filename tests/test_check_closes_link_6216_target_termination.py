@@ -11,10 +11,15 @@ import logging
 
 import pytest
 
-from scripts.check_closes_link import evaluate_closes_link, main
+from scripts.check_closes_link import (
+    ClosesLinkValueError,
+    ClosesVerdict,
+    evaluate_closes_link,
+    main,
+)
 
 
-def _verdict(body, *, title="fix: probe"):
+def _verdict(body: str, *, title: str = "fix: probe") -> ClosesVerdict:
     return evaluate_closes_link(title=title, body=body, labels=())
 
 
@@ -118,36 +123,79 @@ def test_a_separator_terminates_the_target(body):
 
 
 @pytest.mark.parametrize(
-    ("body", "rejected"),
+    "body",
     [
-        ("Closes #0, #6174", "#0"),
-        ("Closes other-org/repo#9, #6174", "other-org/repo#9"),
-        ("Closes #2147483648, #6174", "#2147483648"),
-        ("Closes #6174, #6175abc", "#6175abc"),
+        "Closes #0, #6174",
+        "Closes other-org/repo#9, #6174",
+        "Closes #2147483648, #6174",
     ],
-    ids=["zero-id", "foreign-org", "out-of-range", "glued-second-member"],
+    ids=["zero-id", "foreign-org", "out-of-range"],
 )
-def test_valid_member_counts_while_the_invalid_one_is_recorded(body, rejected):
-    """Defined outcome for a mixed declaration: the valid member counts, the bad one is kept."""
+def test_a_list_led_by_an_invalid_member_is_refused(body: str) -> None:
+    """One rule: the first member is the one bound to the closing keyword.
+
+    GitHub documents ``KEYWORD reference`` and, for several issues, repeating
+    the full syntax per issue; a list whose leading member is not a valid
+    reference is not a well-formed closing instruction.
+    """
     verdict = _verdict(body)
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+    assert verdict.rejected_reason == "invalid_target_member"
+    assert verdict.rejected_count == 1
+
+
+def test_a_valid_leading_member_counts_even_when_a_later_one_is_invalid() -> None:
+    """The leading member decides; a later invalid member is only tallied."""
+    verdict = _verdict("Closes #6174, #6175abc")
     assert verdict.passed
     assert verdict.reason == "closing_link_present"
-    assert verdict.rejected == (rejected,)
+    assert verdict.rejected_reason == "invalid_target_member"
+    assert verdict.rejected_count == 1
 
 
-def test_all_invalid_members_fail_and_are_recorded_in_order():
-    """No valid member: the declaration fails and every rejected member is kept."""
+def test_all_invalid_members_fail_and_are_counted() -> None:
+    """No valid leading member: the declaration fails and every bad member is counted."""
     verdict = _verdict("Closes #0, other-org/repo#9")
     assert not verdict.passed
     assert verdict.reason == "missing_issue_link"
-    assert verdict.rejected == ("#0", "other-org/repo#9")
+    assert verdict.rejected_reason == "invalid_target_member"
+    assert verdict.rejected_count == 2
 
 
-def test_report_only_warning_records_the_rejected_member(caplog):
-    """The CLI log names the rejected member so the author can fix it."""
+def test_report_only_warning_records_only_a_code_and_count(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The CLI log carries the fixed reason code and a count, never the member text."""
     with caplog.at_level(logging.INFO):
         assert main(["--title", "feat: x", "--body", "Closes #0", "--report-only"]) == 0
-    assert "#0" in caplog.text
+    assert "invalid_target_member" in caplog.text
+    assert "1 target member" in caplog.text
+    assert "#0" not in caplog.text
+
+
+SENTINEL = "ZzSentinelQq"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        f"Closes #6174{SENTINEL}",
+        f"Closes other-org/{SENTINEL}#9, #6174",
+        f"Refs #6174{SENTINEL}",
+    ],
+    ids=["glued-suffix", "foreign-org", "refs-keyword"],
+)
+def test_a_rejected_target_is_never_echoed(body: str, caplog: pytest.LogCaptureFixture) -> None:
+    """Negative control: an identifying rejected value appears nowhere in the output."""
+    verdict = _verdict(body)
+    assert not verdict.passed
+    assert verdict.rejected_count >= 1
+    assert SENTINEL not in repr(verdict)
+    assert SENTINEL not in str(verdict)
+    with caplog.at_level(logging.INFO):
+        assert main(["--title", "feat: x", "--body", body, "--report-only"]) == 0
+    assert SENTINEL not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -155,8 +203,8 @@ def test_report_only_warning_records_the_rejected_member(caplog):
     [
         "Refs #6174 (tracker note)",
         "References #6174 — notes 中文",
-        "Refs #0 AND #6174",
-        "Refs #0 And #6174",
+        "Refs #6174 AND #6175",
+        "Refs #6174 And #6175",
     ],
     ids=[
         "refs-parenthetical-note",
@@ -165,13 +213,12 @@ def test_report_only_warning_records_the_rejected_member(caplog):
         "refs-title-case-And-list",
     ],
 )
-def test_refs_declarations_classify_as_refs_only(body):
+def test_refs_declarations_classify_as_refs_only(body: str) -> None:
     """The refs pattern must read the shared separator grammar like the closing one.
 
     ``_REFS_RE`` compiled only its keyword group with ``(?i:)``, leaving ``and``
-    in the shared target list lowercase-only: ``Refs #0 AND #6174`` captured
-    just ``#0``, lost the valid member and misclassified as
-    ``missing_issue_link``. The old to-end-of-line capture rejected the whole
+    in the shared target list lowercase-only, so an upper-case ``AND`` list lost
+    its trailing members. The old to-end-of-line capture rejected the whole
     trailing prose as one token instead.
     """
     verdict = _verdict(body)
@@ -179,11 +226,48 @@ def test_refs_declarations_classify_as_refs_only(body):
     assert verdict.reason == "refs_only_without_waiver"
 
 
-def test_closing_upper_case_AND_list_counts_the_valid_member():
+def test_a_refs_list_led_by_an_invalid_member_is_missing_not_refs_only() -> None:
+    """The leading rule applies to Refs too: no valid leading ref, no refs verdict."""
+    verdict = _verdict("Refs #0 AND #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+    assert verdict.rejected_count == 1
+
+
+def test_closing_upper_case_AND_list_counts_the_valid_member() -> None:
     """The closing pattern already folds case; pin the symmetric behavior."""
-    verdict = _verdict("Closes #0 AND #6174")
+    verdict = _verdict("Closes #6174 AND #6175")
     assert verdict.passed
     assert verdict.reason == "closing_link_present"
+
+
+@pytest.mark.parametrize("separator", ["AND", "And", "and"])
+def test_a_mixed_case_separator_is_walked_for_the_rejection_count(separator: str) -> None:
+    """Case folding of the member walk is observable through the tally.
+
+    A case-sensitive walk would stop after ``#6174`` and report no rejection.
+    """
+    verdict = _verdict(f"Closes #6174 {separator} #6175abc")
+    assert verdict.passed
+    assert verdict.rejected_count == 1
+
+
+@pytest.mark.parametrize(
+    ("rejected_reason", "rejected_count"),
+    [
+        ("", 1),
+        ("invalid_target_member", 0),
+        ("other_code", 1),
+        ("invalid_target_member", -1),
+    ],
+    ids=["code-missing", "count-missing", "wrong-code", "negative-count"],
+)
+def test_an_inconsistent_rejection_tally_is_a_contract_violation(
+    rejected_reason: str, rejected_count: int
+) -> None:
+    """DbC: the code and the count are one contract and cannot disagree."""
+    with pytest.raises(ClosesLinkValueError):
+        ClosesVerdict(True, "closing_link_present", rejected_reason, rejected_count)
 
 
 @pytest.mark.parametrize(
@@ -193,7 +277,7 @@ def test_closing_upper_case_AND_list_counts_the_valid_member():
         "Refs nothing",
     ],
 )
-def test_a_refs_keyword_with_no_valid_target_still_refuses(body):
+def test_a_refs_keyword_with_no_valid_target_still_refuses(body: str) -> None:
     """Refs termination stays fail-closed: prose never manufactures a target."""
     verdict = _verdict(body)
     assert not verdict.passed
