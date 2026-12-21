@@ -189,7 +189,7 @@ def _route_gap(key: str, raw: Mapping[str, object], origin: int) -> GapAssignmen
     elif destination != origin or origin not in VALID_V0_HOLD_ORIGINS or not rationale.strip():
         raise InvalidDestinationChildError(f"{key} v0_hold routing invalid")
     count, ids, signoff = _validate_clearance(key, raw)
-    return GapAssignment(key, origin, disposition, destination, count, ids, signoff, rationale)  # type: ignore[arg-type]
+    return GapAssignment(key, origin, disposition, destination, count, ids, signoff, rationale)
 
 
 def _validate_gaps(payload: Mapping[str, object]) -> tuple[GapAssignment, ...]:
