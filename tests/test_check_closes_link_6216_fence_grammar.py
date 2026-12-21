@@ -159,6 +159,60 @@ def test_deep_marker_runs_do_not_recurse():
     assert not _verdict("<!-- " * 200).passed
 
 
+@pytest.mark.parametrize("indent", [" ", "  ", "   "])
+def test_indented_fence_closes_on_matching_indent(indent):
+    """An opener indented 1-3 spaces closes on a closer with the same indent."""
+    body = f"{indent}```\ncode\n{indent}```\nCloses #6174"
+    verdict = _verdict(body)
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_indented_closer_with_trailing_spaces_still_closes():
+    """Trailing whitespace after an indented closer is not fence content."""
+    body = "  ```\ncode\n  ```   \nCloses #6174"
+    assert _verdict(body).passed
+
+
+def test_fence_at_maximum_permitted_indent_closes():
+    """Three spaces is the deepest indent the opener grammar permits."""
+    assert _verdict("   ```\ncode\n   ```\nCloses #6174").passed
+
+
+def test_closer_one_space_past_the_indent_limit_does_not_close():
+    """A 4-space run is indented code, so the fence stays open over the link."""
+    verdict = _verdict("   ```\ncode\n    ```\nCloses #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_opener_one_space_past_the_indent_limit_is_not_a_fence():
+    """A 4-space run opens no fence, so the following link still counts."""
+    assert _verdict("    ```\nCloses #6174").passed
+
+
+def test_comment_opener_inside_inline_code_is_inert():
+    """A literal ``<!--`` in a code span cannot swallow a link later on the line."""
+    body = "Use the literal `<!--` marker here; Closes #6174"
+    verdict = _verdict(body)
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_real_comment_containing_a_link_does_not_count():
+    """A link inside a real html comment stays non-counting."""
+    verdict = _verdict("Summary of the change.\n<!-- Closes #6174 -->")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_same_line_without_the_code_span_hides_the_link():
+    """Proves the code span is what keeps the comment marker inert."""
+    verdict = _verdict("Use the literal <!-- marker here; Closes #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
 def test_str_subclass_is_accepted_as_str():
     """Existing _require_str accepts str subclasses; the scanner does too."""
 

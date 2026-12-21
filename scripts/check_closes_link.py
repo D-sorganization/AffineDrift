@@ -52,15 +52,16 @@ _SAME_REPO_TARGET_RE = re.compile(r"#([1-9][0-9]{0,9})")
 _ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]{0,9})")
 _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 
-# Fences and html comments are resolved positionally by the scanner in
-# sanitize_markdown(); these strip the remaining non-counting regions.
-# Each stripped span becomes "\n" so neighbouring tokens cannot
-# concatenate into a synthetic link.
-_FENCE_OPENER_RE = re.compile(r"[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)")
-_SANITIZERS = (
-    re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)"),
-    re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$"),
-)
+# Fences, inline code spans and html comments are resolved positionally by
+# the scanner in sanitize_markdown(); the blockquote pattern strips the
+# remaining non-counting region. Each stripped span becomes "\n" so
+# neighbouring tokens cannot concatenate into a synthetic link.
+# MAX_FENCE_INDENT is the CommonMark limit; four or more spaces start an
+# indented code block instead of a fence line.
+MAX_FENCE_INDENT = 3
+_FENCE_OPENER_RE = re.compile(rf"[ \t]{{0,{MAX_FENCE_INDENT}}}(`{{3,}}|~{{3,}})([^\r\n]*)")
+_INLINE_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)")
+_BLOCKQUOTE_RE = re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$")
 
 
 class ClosesLinkContractError(Exception):
@@ -154,6 +155,16 @@ def _fence_opener_at(body: str, start: int) -> tuple[str, int] | None:
     return run[0], len(run)
 
 
+def _is_fence_closer(line: str, char: str, run_length: int) -> bool:
+    """A closer indents at most MAX_FENCE_INDENT and runs at least opener length."""
+    trimmed = line.rstrip(" \t\r")
+    indent = len(trimmed) - len(trimmed.lstrip(" \t"))
+    if indent > MAX_FENCE_INDENT:
+        return False
+    run = trimmed[indent:]
+    return len(run) >= run_length and run == char * len(run)
+
+
 def _fence_end(body: str, start: int, char: str, run_length: int) -> int:
     """Index just past the closing fence line; unclosed fences run to end of body."""
     position = start
@@ -161,8 +172,7 @@ def _fence_end(body: str, start: int, char: str, run_length: int) -> int:
     while position < length:
         line_end = body.find("\n", position)
         stop = length if line_end < 0 else line_end
-        line = body[position:stop].rstrip(" \t\r")
-        if len(line) >= run_length and line == char * len(line):
+        if _is_fence_closer(body[position:stop], char, run_length):
             return length if line_end < 0 else line_end + 1
         if line_end < 0:
             return length
@@ -173,13 +183,13 @@ def _fence_end(body: str, start: int, char: str, run_length: int) -> int:
 def sanitize_markdown(body: str) -> str:
     """Strip non-counting markdown regions in one left-to-right scan.
 
-    Fences and html comments are resolved by position: whichever starts
-    first owns the span, so a comment opened inside a fence is fence
-    content and a fence opened inside a comment is comment text. A fence
-    closes on a run of its own character at least as long as the opener,
-    and an unclosed fence or comment runs to end of body (less text
-    searched, never more). Inline code spans and blockquoted lines are
-    stripped afterwards.
+    Fences, inline code spans and html comments are resolved by position:
+    whichever starts first owns the span, so a comment opened inside a
+    fence or a code span is inert, and a fence opened inside a comment is
+    comment text. A fence closes on a run of its own character, indented
+    at most MAX_FENCE_INDENT, at least as long as the opener; an unclosed
+    fence, code span or comment runs to end of body (less text searched,
+    never more). Blockquoted lines are stripped afterwards.
     """
     kept: list[str] = []
     position = 0
@@ -195,6 +205,11 @@ def sanitize_markdown(body: str) -> str:
                 )
                 kept.append("\n")
                 continue
+        code_span = _INLINE_CODE_SPAN_RE.match(body, position)
+        if code_span is not None:
+            position = code_span.end()
+            kept.append("\n")
+            continue
         if body.startswith("<!--", position):
             comment_end = body.find("-->", position + 4)
             position = length if comment_end < 0 else comment_end + 3
@@ -202,10 +217,7 @@ def sanitize_markdown(body: str) -> str:
             continue
         kept.append(body[position])
         position += 1
-    text = "".join(kept)
-    for pattern in _SANITIZERS:
-        text = pattern.sub("\n", text)
-    return text
+    return _BLOCKQUOTE_RE.sub("\n", "".join(kept))
 
 
 def _valid_target(token: str) -> bool:
