@@ -87,18 +87,28 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          # Seed the job-local cache from the persistent runner cache with hard
-          # links: keeps per-job isolation while pinned Python versions resolve on
-          # self-hosted runners (no hosted fallback).
-          _src_tc="${RUNNER_TOOL_CACHE:-${RUNNER_WORKSPACE}/../_tool}"
-          _dst_tc="${RUNNER_TEMP}/hostedtoolcache"
-          if [ -d "$_src_tc" ] && [ "$_src_tc" != "$_dst_tc" ]; then
-            mkdir -p "$_dst_tc"
-            cp -al "$_src_tc"/. "$_dst_tc"/ 2>/dev/null || true
-          fi
+          # Inside Docker the redirect below points RUNNER_TOOL_CACHE at a
+          # job-local directory; seed it first from the persistent runner cache
+          # with hard links so pinned versions resolve without re-download.
+          # A failed link pass (cross-device layouts link directories but not
+          # payloads) must not masquerade as a warm cache: discard the partial
+          # tree, retry with a real copy, and if both fail, say so loudly.
           if [ -f /.dockerenv ]; then
-            mkdir -p "$RUNNER_TEMP/hostedtoolcache"
-            echo "RUNNER_TOOL_CACHE=$RUNNER_TEMP/hostedtoolcache" >> "$GITHUB_ENV"
+            _dst_tc="${RUNNER_TEMP}/hostedtoolcache"
+            mkdir -p "$_dst_tc"
+            _src_tc="${RUNNER_TOOL_CACHE:-${RUNNER_WORKSPACE}/../_tool}"
+            if [ -d "$_src_tc" ] && [ "$_src_tc" != "$_dst_tc" ]; then
+              if ! cp -al "$_src_tc"/. "$_dst_tc"/ 2>/dev/null; then
+                rm -rf "$_dst_tc"
+                mkdir -p "$_dst_tc"
+                cp -a "$_src_tc"/. "$_dst_tc"/ 2>/dev/null || {
+                  rm -rf "$_dst_tc"
+                  mkdir -p "$_dst_tc"
+                  echo "::warning::tool-cache hard-link and copy seed both failed; setup-python will re-resolve from the network"
+                }
+              fi
+            fi
+            echo "RUNNER_TOOL_CACHE=$_dst_tc" >> "$GITHUB_ENV"
           fi
 
       - name: Set up Python
