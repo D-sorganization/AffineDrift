@@ -12,8 +12,10 @@ from typing import Any
 import pytest
 
 from src.core.citation_parity_checker import (
+    MAX_NODES,
     CitationParityContractError,
     ParityExitCode,
+    _guard_acyclic,
     check_corpus_parity,
     load_canonical_registry,
     load_yaml_strict,
@@ -55,7 +57,9 @@ def test_clean_pass_and_cli_exit_zero(tmp_path: Path) -> None:
         tmp_path,
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
-        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n    unit: m/s^2\n    tol: 1.0e-9\n",
+        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n    unit: m/s^2\n"
+        "    tol: 1.0e-9\n"
+        f"    source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n",
     )
     ref = _write_doc(tmp_path, "docs/NOTATION.md", "# Canonical Notation\n")
     doc = _write_doc(
@@ -317,6 +321,75 @@ def test_shipped_registry_satisfies_the_canonical_contract() -> None:
         _check(definition.get("value") is not None, f"{name} lacks a canonical value")
         _check(definition.get("unit"), f"{name} lacks a canonical unit")
         _check(definition.get("equation_id"), f"{name} lacks a canonical equation id")
+        # A canonical value nobody can trace back to a definition is an unverifiable fact.
+        _check(
+            bool(definition.get("source_anchor") or definition.get("provenance")),
+            f"{name} records no source_anchor or provenance",
+        )
+
+
+def _registry_text(*, symbol_body: str) -> str:
+    return (
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        f"symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        f"    unit: m/s^2\n    tol: 1.0e-9\n{symbol_body}"
+    )
+
+
+def test_file_registry_symbols_must_record_provenance(tmp_path: Path) -> None:
+    """A registry file accepts a symbol only with a pinned anchor or an explicit note."""
+    bare = _write_doc(tmp_path, "bare.yaml", _registry_text(symbol_body=""))
+    with pytest.raises(CitationParityContractError) as exc_bare:
+        load_canonical_registry(bare)
+    _check(exc_bare.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_bare.value.code == "MISSING_SYMBOL_PROVENANCE")
+
+    bad_anchors = [
+        '    source_anchor: ""\n',
+        "    source_anchor: D-sorganization/UpstreamDrift@main/src/c.py\n",
+        f"    source_anchor: D-sorganization/Other@{SHA40}/src/c.py\n",
+        "    source_anchor: 42\n",
+    ]
+    for bad_anchor in bad_anchors:
+        reg = _write_doc(tmp_path, "bad_anchor.yaml", _registry_text(symbol_body=bad_anchor))
+        with pytest.raises(CitationParityContractError) as exc_anchor:
+            load_canonical_registry(reg)
+        _check(exc_anchor.value.code == "INVALID_SOURCE_ANCHOR")
+
+    blank_note = _write_doc(
+        tmp_path, "blank_note.yaml", _registry_text(symbol_body="    provenance: '  '\n")
+    )
+    with pytest.raises(CitationParityContractError) as exc_note:
+        load_canonical_registry(blank_note)
+    _check(exc_note.value.code == "INVALID_PROVENANCE")
+
+
+def test_file_registry_accepts_a_pinned_anchor_or_a_provenance_note(tmp_path: Path) -> None:
+    """Both documented forms must load: a verifiable anchor, or where the bound came from."""
+    anchor_text = (
+        "D-sorganization/UpstreamDrift@" f"{SHA40}/src/shared/python/core/physics_constants.py#L52"
+    )
+    anchored = _write_doc(
+        tmp_path, "anchored.yaml", _registry_text(symbol_body=f"    source_anchor: {anchor_text}\n")
+    )
+    loaded = load_canonical_registry(anchored)["symbols"]["g_0"]
+    _check(loaded["source_anchor"] == anchor_text)
+
+    note = "    provenance: carried from the #6204 seed; no definition at the pinned commit\n"
+    noted = _write_doc(tmp_path, "noted.yaml", _registry_text(symbol_body=note))
+    _check(load_canonical_registry(noted)["symbols"]["g_0"]["provenance"].startswith("carried"))
+
+
+def test_width_unbounded_container_walk_stops_at_the_node_budget() -> None:
+    """Depth alone cannot bound an alias fan-out, so the walk needs a node budget."""
+    _check(isinstance(MAX_NODES, int) and 0 < MAX_NODES <= 1_000_000)
+    wide: list[list[int]] = [[index, index + 1, index + 2] for index in range(4)]
+    _guard_acyclic(wide, max_nodes=64)
+    with pytest.raises(CitationParityContractError) as exc_budget:
+        _guard_acyclic(wide, max_nodes=5)
+    _check(exc_budget.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_budget.value.code == "CONTAINER_NODE_BUDGET_EXCEEDED")
+    _guard_acyclic(wide)
 
 
 def test_impossible_date_is_typed_exit_13(
@@ -353,7 +426,8 @@ def test_integer_beyond_float_range_is_typed_exit_13(
         tmp_path,
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
-        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}}\n",
+        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9,"
+        f" source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py}}\n",
     )
     doc = _write_doc(
         tmp_path,
@@ -386,7 +460,8 @@ def test_upstream_sha_pin_must_be_exactly_forty_hex(tmp_path: Path, pin: str) ->
         tmp_path,
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: '{pin}'\n"
-        "symbols:\n  g_0: {equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}\n",
+        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9,"
+        f" source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py}}\n",
     )
     if pin.lower() == SHA40:
         _check(load_canonical_registry(reg)["upstream_sha"] == pin)
@@ -526,7 +601,8 @@ def _write_canonical_registry(root: Path) -> Path:
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
         "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
-        "    unit: m/s^2\n    tol: 1.0e-9\n",
+        "    unit: m/s^2\n    tol: 1.0e-9\n"
+        f"    source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n",
     )
 
 
