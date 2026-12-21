@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import math
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +9,7 @@ import pytest
 
 from src.tools.xfactor_kinematic_sequence_5408 import (
     XFactorContractError,
+    _helical_axial_deg,
     build_synthetic_swing_rotations,
     compute_cheetham_stretch,
     compute_xfactor_stretch_rate,
@@ -403,3 +405,131 @@ def test_module_clears_ci_docstring_gate() -> None:
     findings = check_ast_issues(MODULE_PATH.read_text(encoding="utf-8"), MODULE_PATH)
     undocumented = sorted(msg for _, msg, _ in findings if "missing docstring" in msg.lower())
     assert undocumented == []
+
+
+def _rodrigues(axis: tuple[float, float, float], angle_rad: float) -> np.ndarray:
+    """Build an active right-handed SO(3) rotation matrix via Rodrigues' formula."""
+    unit = np.asarray(axis, dtype=np.float64)
+    unit = unit / float(np.linalg.norm(unit))
+    skew = np.array(
+        [
+            [0.0, -unit[2], unit[1]],
+            [unit[2], 0.0, -unit[0]],
+            [-unit[1], unit[0], 0.0],
+        ],
+        dtype=np.float64,
+    )
+    return np.eye(3) + math.sin(angle_rad) * skew + (1.0 - math.cos(angle_rad)) * (skew @ skew)
+
+
+# --- Issue #6223: typed recursion failure (F1) and 180-deg helical sign (F2) -
+
+
+def _cyclic_and_deep_inputs() -> list[tuple[str, object]]:
+    """Build cyclic and deeply nested containers that must raise the contract error."""
+    self_list: list[object] = []
+    self_list.append(self_list)
+
+    deep_list: object = 0.0
+    for _ in range(500):
+        deep_list = [deep_list]
+
+    cyc_list: list[object] = []
+    cyc_tuple: tuple[object, ...] = (cyc_list,)
+    cyc_list.append(cyc_tuple)
+
+    return [
+        ("self-referential-list", self_list),
+        ("depth-500-list", deep_list),
+        ("cyclic-tuple-via-list", cyc_list),
+    ]
+
+
+@pytest.mark.parametrize(("label", "bad_input"), _cyclic_and_deep_inputs())
+def test_cyclic_and_deep_inputs_raise_contract_error(label: str, bad_input: object) -> None:
+    """F1: cyclic/deep inputs must raise XFactorContractError, never raw RecursionError."""
+    with pytest.raises(XFactorContractError, match="depth"):
+        compute_cheetham_stretch(bad_input, 0, 1, unit="deg")  # type: ignore[arg-type]
+    with pytest.raises(XFactorContractError, match="depth"):
+        compute_xfactor_stretch_rate([0.0, 1.0], dt_s=bad_input, unit="deg/s")  # type: ignore[arg-type]
+
+
+def test_shared_non_cyclic_row_is_accepted() -> None:
+    """F1 guard: a DAG (same list object reused) is not cyclic and stays valid."""
+    row = [0.0, 0.0, 1.0]
+    omega = [row, [0.0, 0.0, 5.0], row]
+    t = np.array([0.0, 0.1, 0.2], dtype=np.float64)
+    res = validate_kinematic_sequence_peaks(
+        {"pelvis": omega, "thorax": [row, row, [0.0, 0.0, 9.0]]},  # type: ignore[dict-item]
+        t,
+        component_kind="world_z",
+        declared_component="world_z",
+        segment_order=("pelvis", "thorax"),
+    )
+    assert res.peak_times_s == {"pelvis": 0.1, "thorax": 0.2}
+    assert res.is_proximal_to_distal is True
+
+
+@pytest.mark.parametrize(
+    ("axis", "expected_deg"),
+    [
+        ((0.0, 0.0, 1.0), 180.0),
+        ((0.6, 0.0, -0.8), 144.0),
+        ((0.1, 0.2, -0.97), 180.0 * (0.97 / math.sqrt(0.1**2 + 0.2**2 + 0.97**2))),
+        ((0.8, 0.0, -0.6), -108.0),
+        ((1.0, 0.0, -1.0), -180.0 / math.sqrt(2.0)),
+        ((1.0, 0.0, 0.0), 0.0),
+        ((0.0, 1.0, 0.0), 0.0),
+    ],
+)
+def test_helical_axial_180_deg_is_canonical_for_equivalent_axes(
+    axis: tuple[float, float, float], expected_deg: float
+) -> None:
+    """F2: at 180 deg, R(axis, pi) and R(-axis, pi) match with largest-|component| > 0."""
+    neg_axis = (-axis[0], -axis[1], -axis[2])
+    r_pos = _rodrigues(axis, math.pi)
+    r_neg = _rodrigues(neg_axis, math.pi)
+    assert _helical_axial_deg(r_pos) == pytest.approx(expected_deg, abs=1e-12)
+    assert _helical_axial_deg(r_neg) == pytest.approx(expected_deg, abs=1e-12)
+
+
+def test_helical_axial_180_deg_via_public_entrypoint() -> None:
+    """F2: non-gimbal-locked 180-deg poses return canonical helical_axial_deg publicly."""
+    for axis, expected_deg in (
+        ((0.6, 0.0, -0.8), 144.0),
+        ((0.1, 0.2, -0.97), 180.0 * (0.97 / math.sqrt(0.1**2 + 0.2**2 + 0.97**2))),
+    ):
+        neg_axis = (-axis[0], -axis[1], -axis[2])
+        val_pos = evaluate_xfactor_variants(np.eye(3), _rodrigues(axis, math.pi))[
+            "helical_axial_deg"
+        ]
+        val_neg = evaluate_xfactor_variants(np.eye(3), _rodrigues(neg_axis, math.pi))[
+            "helical_axial_deg"
+        ]
+        assert val_pos == pytest.approx(expected_deg, abs=1e-12)
+        assert val_neg == pytest.approx(expected_deg, abs=1e-12)
+
+
+def test_helical_axial_pure_180_yaw_agrees_with_other_variants() -> None:
+    """F2: pure 180-deg yaw yields +180.0 across all five X-factor variants."""
+    r_p, r_t = build_synthetic_swing_rotations((0.0, 0.0, 0.0), (180.0, 0.0, 0.0))
+    res = evaluate_xfactor_variants(r_p, r_t)
+    for key in (
+        "transverse_2d_deg",
+        "cardan_zyx_deg",
+        "cardan_xyz_deg",
+        "vector_projected_deg",
+        "helical_axial_deg",
+    ):
+        assert res[key] == pytest.approx(180.0, abs=1e-12)
+
+
+def test_helical_axial_near_pi_below_threshold_keeps_skew_sign() -> None:
+    """F2 guard: away from 180 deg, R(u, theta) and R(-u, theta) keep opposite signs."""
+    angle = math.radians(179.9)
+    axis = (0.6, 0.0, -0.8)
+    neg_axis = (-0.6, 0.0, 0.8)
+    val_pos = evaluate_xfactor_variants(np.eye(3), _rodrigues(axis, angle))["helical_axial_deg"]
+    val_neg = evaluate_xfactor_variants(np.eye(3), _rodrigues(neg_axis, angle))["helical_axial_deg"]
+    assert val_pos == pytest.approx(-179.9 * 0.8, abs=1e-10)
+    assert val_neg == pytest.approx(179.9 * 0.8, abs=1e-10)
