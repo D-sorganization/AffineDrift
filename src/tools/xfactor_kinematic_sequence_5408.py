@@ -32,6 +32,8 @@ import numpy as np
 
 SO3_TOL = 1e-10
 GIMBAL_TOL = 1e-7
+_MAX_SEQUENCE_DEPTH = 100
+_HELICAL_AXIS_TOL = 1e-12
 _COMPONENT_KINDS = frozenset({"world_z", "segment_axial", "euclidean_norm"})
 
 
@@ -53,15 +55,21 @@ def _canon_zero(val: float) -> float:
     return 0.0 if val == 0.0 else float(val)
 
 
-def _reject_bool(obj: object, name: str) -> None:
-    """Refuse a bool anywhere inside a sequence input, before coercion hides it.
+def _reject_bool(obj: object, name: str, *, depth: int = 0) -> None:
+    """Refuse a bool or overly nested container before coercion hides it.
 
     ``np.asarray([0.0, True])`` silently becomes ``[0.0, 1.0]`` and a nested bool
     array is widened by the enclosing dtype, so a flag has to be rejected while it
     is still visible as a bool: a bool is not a number for this module and is
-    never read as 0/1. An array whose dtype is already float or int is trusted,
+    never read as 0/1. Nesting beyond ``_MAX_SEQUENCE_DEPTH`` (including cyclic
+    lists/tuples) raises :class:`XFactorContractError` instead of leaking a raw
+    ``RecursionError``. An array whose dtype is already float or int is trusted,
     because that widening is a decision the caller made outside this boundary.
     """
+    _require(
+        depth <= _MAX_SEQUENCE_DEPTH,
+        f"{name} exceeds maximum nesting depth ({_MAX_SEQUENCE_DEPTH})",
+    )
     _require(
         not isinstance(obj, (bool, np.bool_)), f"{name} must not be bool; a flag is not a number"
     )
@@ -69,7 +77,7 @@ def _reject_bool(obj: object, name: str) -> None:
         _require(obj.dtype.kind != "b", f"{name} must not be bool; a flag is not a number")
     elif isinstance(obj, (list, tuple)):
         for item in obj:
-            _reject_bool(item, name)
+            _reject_bool(item, name, depth=depth + 1)
 
 
 def _as_finite_float(x: object, name: str) -> float:
@@ -178,27 +186,40 @@ def _zyx(z_deg: float, y_deg: float, x_deg: float) -> np.ndarray:
     return cast(np.ndarray, _rz(z_deg) @ _ry(y_deg) @ _rx(x_deg))
 
 
+def _canonical_pi_axis(rel: np.ndarray, cos_th: float) -> np.ndarray:
+    """Extract a unit rotation axis at ``theta == pi`` with canonical sign.
+
+    At 180 degrees ``axis`` and ``-axis`` denote the same rotation matrix, so the
+    sign is fixed by taking the largest-diagonal column of the symmetric outer
+    product ``u u^T = ((R + R^T) / 2 - cos(theta) I) / (1 - cos(theta))`` and
+    keeping that largest-magnitude component positive (ties break to the earliest
+    coordinate index: x, then y, then z).
+    """
+    outer = (0.5 * (rel + rel.T) - cos_th * np.eye(3)) / (1.0 - cos_th)
+    pivot = int(np.argmax(np.diag(outer)))
+    axis = outer[:, pivot]
+    return cast(np.ndarray, axis / float(np.linalg.norm(axis)))
+
+
 def _helical_axial_deg(rel: np.ndarray) -> float:
-    """Return the signed helical-rotation angle (deg) projected on the z axis."""
-    cos_th = float(np.clip((np.trace(rel) - 1.0) / 2.0, -1.0, 1.0))
-    theta = math.acos(cos_th)
-    if theta < 1e-12:
-        vec = 0.5 * np.array([rel[2, 1] - rel[1, 2], rel[0, 2] - rel[2, 0], rel[1, 0] - rel[0, 1]])
-        return _canon_zero(math.degrees(float(vec[2])))
-    sin_th = math.sin(theta)
-    if abs(sin_th) > 1e-12:
-        axis = np.array([rel[2, 1] - rel[1, 2], rel[0, 2] - rel[2, 0], rel[1, 0] - rel[0, 1]]) / (
-            2.0 * sin_th
-        )
+    """Return the signed helical-rotation angle (deg) projected on the z axis.
+
+    Uses ``atan2(|vee(R - R^T)| / 2, (tr R - 1) / 2)`` so float64 cancellation in
+    ``acos`` cannot corrupt rotations near 180 degrees. Within
+    ``_HELICAL_AXIS_TOL`` of 180 degrees, :func:`_canonical_pi_axis` fixes the
+    ambiguous axis sign by making the largest-magnitude component positive
+    (earliest-index tie-break).
+    """
+    vee = np.array([rel[2, 1] - rel[1, 2], rel[0, 2] - rel[2, 0], rel[1, 0] - rel[0, 1]])
+    sin_th = 0.5 * float(np.linalg.norm(vee))
+    cos_th = 0.5 * (float(np.trace(rel)) - 1.0)
+    theta = math.atan2(sin_th, cos_th)
+    if theta < _HELICAL_AXIS_TOL:
+        return _canon_zero(math.degrees(0.5 * float(vee[2])))
+    if theta >= math.pi - _HELICAL_AXIS_TOL:
+        axis = _canonical_pi_axis(rel, cos_th)
     else:
-        diag = np.sqrt(np.maximum((np.diag(rel) + 1.0) / 2.0, 0.0))
-        axis = diag
-        if axis[0] >= axis[1] and axis[0] >= axis[2] and axis[0] > 0:
-            axis = np.array([axis[0], rel[0, 1] / (2 * axis[0]), rel[0, 2] / (2 * axis[0])])
-        elif axis[1] > 0:
-            axis = np.array([rel[0, 1] / (2 * axis[1]), axis[1], rel[1, 2] / (2 * axis[1])])
-        else:
-            axis = np.array([rel[0, 2] / (2 * axis[2]), rel[1, 2] / (2 * axis[2]), axis[2]])
+        axis = vee / (2.0 * sin_th)
     return _canon_zero(math.degrees(theta * float(axis[2])))
 
 
