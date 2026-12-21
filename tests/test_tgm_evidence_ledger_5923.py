@@ -681,6 +681,119 @@ def test_over_wide_caller_container_fails_closed_in_the_ledger_builder() -> None
         )
 
 
+class _OneShotSequence(Sequence[object]):
+    """Sequence over a stream: its members are yielded once, then the stream is spent."""
+
+    def __init__(self, items: Sequence[object]) -> None:
+        self._items = tuple(items)
+        self.consumed = 0
+        self.spent = False
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __getitem__(self, index: int) -> object:
+        return self._items[index]
+
+    def __iter__(self) -> Iterator[object]:
+        if self.spent:
+            return iter(())
+        self.spent = True
+        for item in self._items:
+            self.consumed += 1
+            yield item
+
+
+def test_one_shot_caller_sequence_is_read_exactly_once_and_the_ledger_uses_that_read() -> None:
+    claims = _baseline_claims()
+    stream = _OneShotSequence(claims)
+    ledger = build_evidence_ledger(
+        stream, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+    )
+    # A second enumeration of the now-spent stream would have produced an empty ledger.
+    assert sorted(ledger.claims_by_id) == ["C01-06", "C02-19", "C02-27", "C02-27F", "CG-03"]
+    assert stream.consumed == len(claims)
+    assert verify_evidence_ledger(ledger).passed is True
+
+
+def test_text_name_collection_is_read_once_inside_the_same_snapshot() -> None:
+    keys = _OneShotSequence(("roberts2001contacttime",))
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": keys,
+    }
+    ledger = build_evidence_ledger(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert ledger.claims_by_id["C07-01"].citation_keys == ("roberts2001contacttime",)
+    assert keys.consumed == 1
+
+
+def test_guard_returns_the_snapshot_it_validated_instead_of_the_live_payload() -> None:
+    rows: list[object] = [{"cell": "leaf"}]
+    source: dict[str, object] = {"rows": rows}
+    snapshot = inspect_nested_payload(source, max_depth=MAX_PAYLOAD_DEPTH)
+    rows.append("mutated")
+    assert snapshot == {"rows": ({"cell": "leaf"},)}
+
+
+def test_documented_contract_errors_fire_on_the_snapshot_not_after_a_spent_stream() -> None:
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": _OneShotSequence((7,)),
+    }
+    with pytest.raises(LedgerTypeError, match="citation_keys"):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+
+
+class _CursorMapping(Mapping[str, str]):
+    """Mapping over a one-pass cursor: the first walk drains it, later walks see nothing."""
+
+    def __init__(self, pairs: dict[str, str]) -> None:
+        self._pairs = tuple(pairs.items())
+        self.walks = 0
+        self.spent = False
+
+    def __len__(self) -> int:
+        return len(self._pairs)
+
+    def __getitem__(self, key: str) -> str:
+        return dict(self._pairs)[key]
+
+    def _walk(self, rows: object) -> Iterator[str]:
+        self.walks += 1
+        return iter(rows)  # type: ignore[call-overload]
+
+    def __iter__(self) -> Iterator[str]:
+        if self.spent:
+            return iter(())
+        self.spent = True
+        return self._walk([key for key, _ in self._pairs])
+
+    def items(self) -> Iterator[tuple[str, str]]:  # type: ignore[override]
+        if self.spent:
+            return iter(())
+        self.spent = True
+        return self._walk(self._pairs)
+
+
+def test_one_shot_caller_mapping_is_read_exactly_once_and_the_ledger_keeps_its_rows() -> None:
+    pairs = _CursorMapping({"C12-04": "C02-19"})
+    ledger = build_evidence_ledger(
+        _baseline_claims(), [ROBERTS_2001], row_id_map=pairs, frontmatter_text=VALID_FM
+    )
+    assert ledger.row_id_map["C12-04"] == "C02-19"
+    assert pairs.walks == 1
+
+
 def _drive_ledger(payload: dict[str, object]) -> tuple[str, int]:
     """Return the error class the builder raised (or ``none``) and the CLI exit code."""
     raised = "none"
