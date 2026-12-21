@@ -368,12 +368,15 @@ class _PayloadFreezer:
 
     def _open(self, node: object, depth: int) -> _FreezeFrame | _FrozenTwin | None:
         """Count one occurrence; return a frame, a memoised twin, or ``None`` for a leaf."""
-        if not _is_container(node):
-            self._charge_node()
-            return None
-        if id(node) in self._active_ids:
+        if _is_container(node) and id(node) in self._active_ids:
             raise PayloadCycleOrDepthError("payload contains a cyclic reference")
-        self._charge_node()
+        if self._visited == self._max_nodes:
+            raise PayloadWidthBudgetError(
+                f"payload exceeds the {self._max_nodes}-node width budget"
+            )
+        self._visited += 1
+        if not _is_container(node):
+            return None
         if depth > self._max_depth:
             raise PayloadCycleOrDepthError(f"payload exceeds max_depth={self._max_depth}")
         entry = self._memo.get(id(node))
@@ -386,14 +389,6 @@ class _PayloadFreezer:
             return twin
         self._active_ids.add(id(node))
         return _FreezeFrame(node, depth, _container_kind(node), _child_nodes(node), [])
-
-    def _charge_node(self) -> None:
-        """Charge one node occurrence against the width budget, refusing at the limit."""
-        if self._visited == self._max_nodes:
-            raise PayloadWidthBudgetError(
-                f"payload exceeds the {self._max_nodes}-node width budget"
-            )
-        self._visited += 1
 
     def _leaf(self, node: object) -> object:
         """Copy caller-mutable leaves once per identity under the byte budget.
@@ -490,12 +485,11 @@ def inspect_nested_payload(
     Depth is validated per occurrence, not per first visit: a twin records the deepest
     container below it and every reuse re-checks ``depth + that depth`` against ``max_depth``,
     so the verdict cannot depend on which path reached a shared structure first. A repeated
-    container on the active path is refused as a cycle before depth or the width budget is
-    considered. Depth beyond ``max_depth`` raises ``PayloadCycleOrDepthError``; more than
-    ``max_nodes`` visited nodes, over containers *and* leaves, or more than ``max_bytes``
-    copied bytes, raises ``PayloadWidthBudgetError``. Mapping keys that are unhashable or
-    collide after freezing, and set members that collide after freezing, raise
-    ``LedgerTypeError``.
+    container on the active path is refused as a cycle before depth or width is charged.
+    Depth beyond ``max_depth`` raises ``PayloadCycleOrDepthError``; more than ``max_nodes``
+    visited nodes, over containers *and* leaves, or more than ``max_bytes`` copied bytes,
+    raises ``PayloadWidthBudgetError``. Mapping keys that are unhashable or collide after
+    freezing, and set members that collide after freezing, raise ``LedgerTypeError``.
 
     Trusted in-process input: the guard bounds traversal nodes and copied bytes (leaves it
     does not copy are retained, not sized), and is no security boundary. Documented failures
