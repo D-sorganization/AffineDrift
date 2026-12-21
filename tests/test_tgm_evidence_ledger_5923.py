@@ -552,16 +552,33 @@ def test_mutable_leaves_are_copied_so_caller_mutation_cannot_change_the_snapshot
     assert snapshot["raw"] == b"abc"
     assert snapshot["view"] == b"abc"
     assert isinstance(snapshot["view"], bytes)
-    assert snapshot["samples"] == array.array("i", [1, 2, 3])
+    assert snapshot["samples"] == (1, 2, 3)
+    with pytest.raises(TypeError):
+        snapshot["samples"][0] = 99  # type: ignore[index]
 
 
-def test_array_leaf_retention_is_a_private_copy_and_is_documented_as_mutable() -> None:
+def test_array_leaf_is_frozen_to_an_immutable_tuple() -> None:
     samples = array.array("i", [1, 2, 3])
     snapshot = inspect_nested_payload({"samples": samples}, max_depth=1)
-    assert snapshot["samples"] is not samples
-    assert snapshot["samples"] == samples
+    assert snapshot["samples"] == (1, 2, 3)
+    assert isinstance(snapshot["samples"], tuple)
     samples[0] = 99
-    assert snapshot["samples"][0] == 1
+    assert snapshot["samples"] == (1, 2, 3)
+    with pytest.raises(TypeError):
+        snapshot["samples"][0] = 99  # type: ignore[index]
+
+
+class _MutableLeaf:
+    """Arbitrary caller object the freezer neither walks nor copies."""
+
+    def __init__(self) -> None:
+        self.value = 1
+
+
+def test_unknown_leaf_is_retained_by_identity_as_documented() -> None:
+    leaf = _MutableLeaf()
+    snapshot = inspect_nested_payload({"leaf": leaf}, max_depth=1)
+    assert snapshot["leaf"] is leaf
 
 
 def test_binary_leaf_bytes_are_copied_in_full_but_charge_a_single_node() -> None:
@@ -770,10 +787,19 @@ def test_node_budget_boundary_is_exact_and_legitimate_wide_payloads_still_pass()
         inspect_nested_payload(leaves, max_depth=0, max_nodes=MAX_PAYLOAD_NODES - 1)
 
 
-@pytest.mark.parametrize("bad_budget", [True, -1, 3.5, "10", None])
+BAD_BOUND_VALUES: list[object] = [True, -1, 3.5, float("nan"), float("inf"), "10", None]
+
+
+@pytest.mark.parametrize("bad_budget", BAD_BOUND_VALUES)
 def test_bad_node_budget_is_a_contract_error(bad_budget: object) -> None:
     with pytest.raises(LedgerContractError):
         inspect_nested_payload([], max_depth=0, max_nodes=bad_budget)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad_depth", BAD_BOUND_VALUES)
+def test_bad_depth_budget_is_a_contract_error(bad_depth: object) -> None:
+    with pytest.raises(LedgerContractError):
+        inspect_nested_payload([], max_depth=bad_depth, max_nodes=0)  # type: ignore[arg-type]
 
 
 def test_over_wide_caller_container_fails_closed_in_the_ledger_builder() -> None:

@@ -24,9 +24,9 @@ The snapshot keeps the caller's container kind: mappings become ``MappingProxyTy
 Sequence contract by being converted first. Exactly once is per identity: a container reached
 through several edges is enumerated once and its frozen twin is shared, and the twin records
 the deepest container below it so every reuse is still validated against the depth at the
-reuse site. Caller-mutable leaves (``bytearray``, ``memoryview``, ``array.array``) are copied
-instead of retained, and the text-name collections are consumed under the same
-``MAX_PAYLOAD_NODES`` bound as the walk.
+reuse site. Caller-mutable leaves are never retained: ``bytearray``/``memoryview`` copy to ``bytes``
+and ``array.array`` freezes to ``tuple``; any other leaf is retained by identity, and
+text-name collections are consumed under the same ``MAX_PAYLOAD_NODES`` bound as the walk.
 
 The memo is per root: each ``inspect_nested_payload`` call starts a fresh freezer with its own
 memo, so two roots never share frozen twins, the same input reached through two roots is frozen
@@ -400,18 +400,18 @@ class _PayloadFreezer:
         """Return a leaf, copying caller-mutable storage so later mutation cannot leak in.
 
         ``str``, ``bytes`` and ``range`` are immutable and returned as-is. A ``bytearray`` or
-        ``memoryview`` is copied into immutable ``bytes``, and an ``array.array`` into a private
-        array of the same typecode: the snapshot never aliases memory the caller can still write.
-        The array copy is the snapshot's one mutable leaf -- it is private, so mutating it only
-        changes the snapshot, and callers must treat it as read-only. The copy is proportional to
-        the caller's leaf: the node budget counts visited nodes, not copied bytes.
+        ``memoryview`` is copied into immutable ``bytes``, and an ``array.array`` freezes to a
+        ``tuple`` of its primitive members, the frozen form of every other sequence: for these
+        types the snapshot never aliases memory the caller can still write. Any other leaf is
+        retained by identity, so callers must not mutate it through their own reference. The
+        copy is proportional to the caller's leaf: the node budget counts nodes, not bytes.
         """
         if isinstance(node, memoryview):
             return node.tobytes()
         if isinstance(node, bytearray):
             return bytes(node)
         if isinstance(node, array.array):
-            return array.array(node.typecode, node)
+            return tuple(node)
         return node
 
     def _close(self, frame: _FreezeFrame) -> _FrozenTwin:
@@ -476,9 +476,9 @@ def inspect_nested_payload(
     a Sequence contract as an ordered value. Text and ``range`` leaves are returned as-is;
     ``range``/``array.array`` are counted as one node each and never walked. Caller-mutable
     leaves are copied instead of retained: ``bytearray``/``memoryview`` become immutable
-    ``bytes`` and ``array.array`` becomes a private array of the same typecode -- the snapshot's
-    one mutable leaf, private to the snapshot and to be treated as read-only -- so later
-    mutation of the caller's object cannot change the snapshot. ``max_nodes`` counts visited nodes,
+    ``bytes`` and ``array.array`` freezes to a ``tuple`` of its members, so later mutation of
+    the caller's object cannot change the snapshot for these types. Any other leaf is retained
+    by identity, so callers must not mutate it through their own reference. ``max_nodes`` counts,
     not bytes: a binary or array leaf is copied in full and its byte volume is the caller's leaf
     size. Callers must consume the snapshot instead of re-deriving the payload.
 
