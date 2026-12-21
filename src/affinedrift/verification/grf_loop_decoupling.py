@@ -64,6 +64,9 @@ def _leaves(value: Any, depth: int = 0, active: set[int] | None = None) -> list[
         return leaves
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, _LEAF_TYPES):
         raise DecouplingTypeError(f"unsupported boundary leaf: {type(value).__name__}")
+    # Gate integer magnitude before coercion: float(10**400) raises a raw OverflowError.
+    if isinstance(value, (int, np.integer)) and abs(int(value)) > MAX_ABS_COMPONENT:
+        raise DecouplingDomainError(f"overflowing component: {value!r}")
     number = float(value)
     if not np.isfinite(number) or abs(number) > MAX_ABS_COMPONENT:
         raise DecouplingDomainError(f"non-finite or overflowing component: {number!r}")
@@ -88,9 +91,22 @@ def _tolerance(value: Any) -> float:
 
 
 def _relative_limit(tol: float, *values: np.ndarray) -> float:
-    """Scale ``tol`` by the largest operand norm (never a bare absolute bound)."""
-    scale = max([1.0, *(float(np.linalg.norm(value)) for value in values)])
-    return tol * scale
+    """Scale ``tol`` by the largest operand norm (never a bare absolute bound).
+
+    Norms are max-abs pre-scaled: at magnitudes the leaf gate permits, squaring raw
+    components overflows to ``inf`` and would make every residual check vacuous.
+    """
+    scale = 1.0
+    for value in values:
+        peak = float(np.max(np.abs(value))) if value.size else 0.0
+        if not np.isfinite(peak):
+            raise DecouplingDomainError(f"non-finite operand magnitude: {peak!r}")
+        if peak > 0.0:
+            scale = max(scale, peak * float(np.linalg.norm(value / peak)))
+    limit = tol * scale
+    if not np.isfinite(limit):
+        raise DecouplingDomainError(f"relative limit is not finite: tol={tol!r} scale={scale!r}")
+    return limit
 
 
 def _validate_boundary_state(state: Any) -> Mapping[str, Any]:
@@ -105,7 +121,8 @@ def _validate_boundary_state(state: Any) -> Mapping[str, Any]:
     unexpected = keys - PERMITTED_BOUNDARY_KEYS
     if forbidden or unexpected:
         raise SignalBoundaryError(
-            f"internals {sorted(forbidden)} / unsplittable {sorted(unexpected)} at L5/S1"
+            f"internals {sorted(forbidden, key=str)} / "
+            f"unsplittable {sorted(unexpected, key=str)} at L5/S1"
         )
     return state
 

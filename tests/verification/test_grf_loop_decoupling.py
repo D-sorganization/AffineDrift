@@ -80,6 +80,35 @@ def test_rejects_nan_inf_and_overflow(bad_scalar: float) -> None:
         estimate_total_grf_wrench(state)
 
 
+def test_oversized_integer_leaf_is_domain_error_not_overflow() -> None:
+    # float(10**400) raises a raw OverflowError; the guard must fail closed instead.
+    state = _valid_boundary_state()
+    state["mass_total_kg"] = 10**400
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state)
+
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(_valid_boundary_state(), tol=10**400)
+
+
+def test_relative_tolerance_cannot_saturate_to_inf() -> None:
+    # Both leaves are within MAX_ABS_COMPONENT, so the wrench (~1e300) is finite, but
+    # squaring it overflows the operand norm to inf and made INV-3 vacuous before.
+    state = _valid_boundary_state()
+    state["mass_total_kg"] = 1e150
+    state["com_acc_mps2"] = [1e150, 0.0, 0.0]
+    with pytest.raises(DecouplingInvariantError):
+        estimate_total_grf_wrench(state)
+
+
+def test_boundary_error_sorts_mixed_unexpected_keys() -> None:
+    state = _valid_boundary_state()
+    state[3] = 1.0  # type: ignore[index]
+    state["zzz_extra"] = 1.0
+    with pytest.raises(SignalBoundaryError):
+        estimate_total_grf_wrench(state)
+
+
 def test_signal_boundary_blocks_upper_internal_keys() -> None:
     state = _valid_boundary_state()
     state["w_grip_internal"] = [50.0, -50.0, 0.0, 2.0, -2.0, 1.0]
