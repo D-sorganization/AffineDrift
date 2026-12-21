@@ -52,11 +52,12 @@ _SAME_REPO_TARGET_RE = re.compile(r"#([1-9][0-9]{0,9})")
 _ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]{0,9})")
 _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 
-# Ordered non-counting markdown regions; each stripped span becomes "\n"
-# so neighbouring tokens cannot concatenate into a synthetic link.
+# Fences and html comments are resolved positionally by the scanner in
+# sanitize_markdown(); these strip the remaining non-counting regions.
+# Each stripped span becomes "\n" so neighbouring tokens cannot
+# concatenate into a synthetic link.
+_FENCE_OPENER_RE = re.compile(r"[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)")
 _SANITIZERS = (
-    re.compile(r"<!--[\s\S]*?(?:-->|\Z)"),
-    re.compile(r"(?m)^[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^[ \t]{0,3}\1[ \t]*$|\Z)"),
     re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)"),
     re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$"),
 )
@@ -142,11 +143,69 @@ def _is_bot_author(author: str) -> bool:
     return any(normalized == name or normalized.startswith(f"{name}[") for name in BOT_AUTHORS)
 
 
+def _fence_opener_at(body: str, start: int) -> tuple[str, int] | None:
+    """Return the fence character and opening run length for a line-start opener."""
+    match = _FENCE_OPENER_RE.match(body, start)
+    if match is None:
+        return None
+    run = match.group(1)
+    if run[0] == "`" and "`" in match.group(2):
+        return None
+    return run[0], len(run)
+
+
+def _fence_end(body: str, start: int, char: str, run_length: int) -> int:
+    """Index just past the closing fence line; unclosed fences run to end of body."""
+    position = start
+    length = len(body)
+    while position < length:
+        line_end = body.find("\n", position)
+        stop = length if line_end < 0 else line_end
+        line = body[position:stop].rstrip(" \t\r")
+        if len(line) >= run_length and line == char * len(line):
+            return length if line_end < 0 else line_end + 1
+        if line_end < 0:
+            return length
+        position = line_end + 1
+    return length
+
+
 def sanitize_markdown(body: str) -> str:
-    """Strip non-counting markdown regions in the spec's fixed order."""
+    """Strip non-counting markdown regions in one left-to-right scan.
+
+    Fences and html comments are resolved by position: whichever starts
+    first owns the span, so a comment opened inside a fence is fence
+    content and a fence opened inside a comment is comment text. A fence
+    closes on a run of its own character at least as long as the opener,
+    and an unclosed fence or comment runs to end of body (less text
+    searched, never more). Inline code spans and blockquoted lines are
+    stripped afterwards.
+    """
+    kept: list[str] = []
+    position = 0
+    length = len(body)
+    while position < length:
+        if position == 0 or body[position - 1] == "\n":
+            opener = _fence_opener_at(body, position)
+            if opener is not None:
+                char, run_length = opener
+                line_end = body.find("\n", position)
+                position = (
+                    length if line_end < 0 else _fence_end(body, line_end + 1, char, run_length)
+                )
+                kept.append("\n")
+                continue
+        if body.startswith("<!--", position):
+            comment_end = body.find("-->", position + 4)
+            position = length if comment_end < 0 else comment_end + 3
+            kept.append("\n")
+            continue
+        kept.append(body[position])
+        position += 1
+    text = "".join(kept)
     for pattern in _SANITIZERS:
-        body = pattern.sub("\n", body)
-    return body
+        text = pattern.sub("\n", text)
+    return text
 
 
 def _valid_target(token: str) -> bool:

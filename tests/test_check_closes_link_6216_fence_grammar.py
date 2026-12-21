@@ -1,0 +1,168 @@
+"""Failing-first tests for the fence/comment grammar of the closes-link sanitizer (#6216).
+
+The scanner must resolve fences and html comments by position in one
+left-to-right pass: whichever construct starts first owns the span, a
+fence closes on a run of the same character at least as long as its
+opener, and an unclosed construct runs to end of body. All tests go
+through the public ``evaluate_closes_link``/``verify_closes_verdict`` API.
+"""
+
+import pytest
+
+from scripts.check_closes_link import evaluate_closes_link, verify_closes_verdict
+
+
+def _verdict(body, *, title="feat: x", labels=()):
+    return evaluate_closes_link(title=title, body=body, labels=labels)
+
+
+def test_four_tick_closer_closes_three_tick_fence():
+    """Defect 1: a longer closing run still closes the fence; the link after counts."""
+    verdict = _verdict("```\ncode\n````\nCloses #6174")
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_matching_fence_run_still_closes():
+    """Regression guard: an exact-length closer keeps working."""
+    assert _verdict("```\ncode\n```\nCloses #6174").passed
+
+
+def test_shorter_closer_does_not_close_the_fence():
+    """A shorter run is fence content, so the trailing link stays inside the fence."""
+    verdict = _verdict("````\ncode\n```\nCloses #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_unclosed_comment_inside_fence_does_not_eat_the_body():
+    """Defect 2: the fence starts first and owns the span; the link after it counts."""
+    assert _verdict("```\n<!-- unclosed\n```\nCloses #6174").passed
+
+
+def test_fence_inside_comment_is_comment_text():
+    """A comment that starts first owns the fence markers; the link after it counts."""
+    body = "<!--\n```\nCloses #6174\n```\n-->\nCloses #6174"
+    assert _verdict(body).passed
+
+
+def test_unclosed_fence_hides_the_rest_of_the_body():
+    """Fail-closed: an unclosed fence removes to end of body."""
+    verdict = _verdict("```\nCloses #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_unclosed_comment_hides_the_rest_of_the_body():
+    """Fail-closed: an unclosed comment removes to end of body."""
+    verdict = _verdict("Summary of the change.\n<!-- unclosed")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_plain_body_without_link_stays_fail_closed():
+    """No fence, no comment, no link: the gate still fails."""
+    verdict = _verdict("Just a summary.")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_link_only_inside_a_fence_does_not_count():
+    """The raw-search false green: a fenced link must not satisfy the gate."""
+    verdict = _verdict("```\nCloses #6174\n```")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_refs_outside_fence_keeps_existing_reason():
+    """Existing semantics: Refs without a waiver reports refs_only_without_waiver."""
+    verdict = _verdict("Refs #6174")
+    assert not verdict.passed
+    assert verdict.reason == "refs_only_without_waiver"
+
+
+def test_tilde_fence_around_decoy_then_real_link():
+    """Tilde fences strip their content; the real link after them counts."""
+    assert _verdict("~~~\nCloses #9999 decoy\n~~~\nCloses #6174").passed
+
+
+def test_verify_rejects_forged_pass_for_fenced_link():
+    """The verifier recomputes through the scanner and rejects a forged pass."""
+    forged = {
+        "title": "feat: x",
+        "body": "```\nCloses #6174\n```",
+        "labels": [],
+        "passed": True,
+        "reason": "closing_link_present",
+    }
+    assert not verify_closes_verdict(forged)
+
+
+def test_verify_accepts_genuine_record_for_longer_closer():
+    """The verifier inherits the grammar fix for a genuine record."""
+    body = "```\ncode\n````\nCloses #6174"
+    genuine = _verdict(body)
+    record = {
+        "title": "feat: x",
+        "body": body,
+        "labels": [],
+        "passed": genuine.passed,
+        "reason": genuine.reason,
+    }
+    assert verify_closes_verdict(record)
+
+
+def test_empty_body_is_missing_issue_link():
+    """An empty body is a valid str and simply has no link."""
+    verdict = _verdict("")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "```\ncode\n````\nCloses #6174",
+        "````\ncode\n```\nCloses #6174",
+        "```\n<!-- unclosed\n```\nCloses #6174",
+        "<!--\n```\nCloses #6174\n```\n-->\nCloses #6174",
+        "```\nCloses #6174\n```",
+    ],
+)
+def test_crlf_and_lf_bodies_get_identical_verdicts(body):
+    """The scanner treats \\r\\n exactly like \\n."""
+    assert _verdict(body) == _verdict(body.replace("\n", "\r\n"))
+
+
+@pytest.mark.parametrize("body", [123, True, b"Closes #1"])
+def test_non_string_body_raises_type_error(body):
+    """DbC: non-string bodies are rejected before the scanner sees them."""
+    with pytest.raises(TypeError):
+        _verdict(body)
+
+
+def test_none_body_follows_the_base_branch_contract():
+    """Base branch (PR 6206) normalizes None to ''; keep that contract."""
+    assert _verdict(None) == _verdict("")
+
+
+def test_huge_fence_runs_are_handled_linearly():
+    """10^4 backticks complete without backtracking blowup (suite speed is the assert)."""
+    run = "`" * 10_000
+    assert _verdict(f"{run}\ncode\n{run}\nCloses #6174").passed
+    assert not _verdict(f"{run}\nCloses #6174").passed
+
+
+def test_deep_marker_runs_do_not_recurse():
+    """Comments do not nest: the first --> closes, and an unclosed run is fail-closed."""
+    assert _verdict("<!-- " * 200 + "\n-->\nCloses #6174").passed
+    assert not _verdict("<!-- " * 200).passed
+
+
+def test_str_subclass_is_accepted_as_str():
+    """Existing _require_str accepts str subclasses; the scanner does too."""
+
+    class Body(str):
+        pass
+
+    assert _verdict(Body("Closes #6174")).passed
