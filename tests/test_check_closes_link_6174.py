@@ -51,14 +51,12 @@ def test_feat_without_link_fails():
 
 
 def test_refs_only_needs_waiver():
-    """Refs passes only with the closes-waiver label; a bare waiver needs a target."""
+    """Refs passes only with the closes-waiver label, and the label alone passes."""
     assert not evaluate_closes_link(title="feat: x", body="Refs #6174", labels=()).passed
     assert evaluate_closes_link(
         title="feat: x", body="Refs #6174", labels=("closes-waiver",)
     ).passed
-    assert not evaluate_closes_link(
-        title="feat: x", body="summary", labels=("closes-waiver",)
-    ).passed
+    assert evaluate_closes_link(title="feat: x", body="summary", labels=("closes-waiver",)).passed
 
 
 def test_bot_author_substring_lookalikes_are_not_exempt():

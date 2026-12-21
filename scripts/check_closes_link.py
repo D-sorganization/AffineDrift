@@ -47,7 +47,7 @@ _PREFIX_RE = re.compile(r"^\s*([A-Za-z]+)(?:\([^)\r\n]*\))?!?:")
 _CLOSING_RE = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?[ \t]+([^\r\n]+)", re.IGNORECASE
 )
-_REFS_RE = re.compile(r"(?i:refs?|references)\s*:?[ \t]+([^\r\n]+)")
+_REFS_RE = re.compile(r"(?i:\b(?:refs?|references))\s*:?[ \t]+([^\r\n]+)")
 _SAME_REPO_TARGET_RE = re.compile(r"#([1-9][0-9]{0,9})")
 _ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]{0,9})")
 _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
@@ -191,7 +191,9 @@ def evaluate_closes_link(
     Preconditions: title/author/event_name are ``str``, body is ``str`` or
     ``None`` and labels is a list/tuple of ``str`` (or ``{"name": str}``).
     Violations raise :class:`ClosesLinkContractError` rather than being
-    coerced; callers map them to exit code 2.
+    coerced; callers map them to exit code 2. The ``merge_group`` event
+    returns its no-op verdict before payload validation, because #6174
+    requires that path never to fail the check.
     """
     event_name = _require_event_name(event_name)
     author = _require_str("author", author)
@@ -210,12 +212,9 @@ def evaluate_closes_link(
     sanitized = sanitize_markdown(body)
     if _has_valid_target(_CLOSING_RE, sanitized):
         return ClosesVerdict(True, "closing_link_present")
-    has_refs = _has_valid_target(_REFS_RE, sanitized)
     if WAIVER_LABEL in labels:
-        if has_refs:
-            return ClosesVerdict(True, "closes_waiver_label")
-        return ClosesVerdict(False, "waiver_missing_refs")
-    if has_refs:
+        return ClosesVerdict(True, "closes_waiver_label")
+    if _has_valid_target(_REFS_RE, sanitized):
         return ClosesVerdict(False, "refs_only_without_waiver")
     return ClosesVerdict(False, "missing_issue_link")
 

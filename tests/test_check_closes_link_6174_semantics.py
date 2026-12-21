@@ -1,8 +1,8 @@
 """Failing-first tests for the #6174 gate-semantics slice (spec sections 2.3-2.5, table T06-T16).
 
 The evaluator in ``scripts/check_closes_link.py`` must ignore non-counting
-markdown regions, accept only the spec's target grammar, couple the
-``closes-waiver`` label to a valid ``Refs`` target, reject unsupported
+markdown regions, accept only the spec's target grammar, honour the
+``closes-waiver`` label as the exemption it is in #6174, reject unsupported
 events, and map contract violations to CLI exit code 2.
 """
 
@@ -103,15 +103,31 @@ def test_accepted_closing_and_target_grammar(body):
     assert _evaluate(body, title="fix: edge").passed
 
 
-def test_waiver_requires_a_valid_refs_target():
-    """T15/T16: the waiver only passes with a valid Refs target."""
+def test_waiver_alone_passes_because_the_label_is_the_exemption():
+    """T15/T16: #6174 says a feat:/fix: PR with neither link passes with the label."""
     waived = {"labels": ("closes-waiver",)}
     assert _evaluate("Refs D-sorganization/AffineDrift#6174", **waived).passed
     assert not _evaluate("Refs #6174").passed
     bare_waiver = _evaluate("no link at all", **waived)
-    assert not bare_waiver.passed
-    assert bare_waiver.reason == "waiver_missing_refs"
-    assert not _evaluate("Refs #0", **waived).passed
+    assert bare_waiver.passed
+    assert bare_waiver.reason == "closes_waiver_label"
+    assert _evaluate("Refs #0", **waived).passed
+
+
+@pytest.mark.parametrize("body", ["prefs #6174", "xrefs #6174", "norefs: #6174"])
+def test_refs_keyword_needs_a_word_boundary(body):
+    """A word merely ending in 'refs' is not a Refs keyword (pre-change regex anchored it)."""
+    verdict = _evaluate(body)
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_merge_group_is_a_noop_even_for_a_malformed_payload():
+    """T06: the merge_group path must not fail the check, so it precedes payload validation."""
+    assert _evaluate(None, title=None, labels=None, event_name="merge_group").passed
+    assert _evaluate(None, title=None, labels=None, event_name="merge_group").reason == (
+        "merge_group_noop"
+    )
 
 
 @pytest.mark.parametrize(
