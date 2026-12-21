@@ -44,13 +44,22 @@ _EXEMPT_PREFIXES = (
 )
 _REQUIRED_PREFIXES = ("feat", "fix")
 _PREFIX_RE = re.compile(r"^\s*([A-Za-z]+)(?:\([^)\r\n]*\))?!?:")
+_TARGET_SEPARATOR = r",|\band\b"
+_REPO_NAME = r"[A-Za-z0-9_.-]+"
+_OWNER_REPO = rf"{_REPO_NAME}/{_REPO_NAME}"
+_TARGET_NUMBER = r"[1-9][0-9]{0,9}"
+# Shape only: any owner/repo and any digit run reach _valid_target(), which
+# owns the org and id-range rules. The run stops at the first character that
+# cannot belong to a target, so trailing prose is never captured as one.
+_TARGET = rf"(?:{_OWNER_REPO})?#[0-9]+"
+_TARGET_LIST = rf"{_TARGET}(?:[ \t]*(?:{_TARGET_SEPARATOR})[ \t]*{_TARGET})*"
 _CLOSING_RE = re.compile(
-    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?[ \t]+([^\r\n]+)", re.IGNORECASE
+    rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?[ \t]+({_TARGET_LIST})", re.IGNORECASE
 )
-_REFS_RE = re.compile(r"(?i:\b(?:refs?|references))\s*:?[ \t]+([^\r\n]+)")
-_SAME_REPO_TARGET_RE = re.compile(r"#([1-9][0-9]{0,9})")
-_ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]{0,9})")
-_TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
+_REFS_RE = re.compile(rf"(?i:\b(?:refs?|references))\s*:?[ \t]+({_TARGET_LIST})")
+_SAME_REPO_TARGET_RE = re.compile(rf"#({_TARGET_NUMBER})")
+_ORG_TARGET_RE = re.compile(rf"(?i:d-sorganization)/({_REPO_NAME})#({_TARGET_NUMBER})")
+_TARGET_SEPARATOR_RE = re.compile(_TARGET_SEPARATOR, re.IGNORECASE)
 
 # Blockquote lines are stripped before the positional scan in
 # sanitize_markdown(), so a marker inside a quoted example can neither open
