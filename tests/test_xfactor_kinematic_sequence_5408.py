@@ -127,3 +127,17 @@ def test_module_has_zero_assert_and_zero_print_for_python_O() -> None:
         isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
         for n in ast.walk(tree)
     )
+
+
+def test_module_clears_ci_docstring_gate() -> None:
+    """Pin the blocking `Static checks` step: `python3 -m src.tools.code_quality_check`.
+
+    The gate walks every ``FunctionDef`` in ``src/`` — private helpers included —
+    and fails the lane on any undocumented one, which in turn reddens
+    `quality-gate`.
+    """
+    from src.tools.code_quality.ast_analyzer import check_ast_issues
+
+    findings = check_ast_issues(MODULE_PATH.read_text(encoding="utf-8"), MODULE_PATH)
+    undocumented = sorted(msg for _, msg, _ in findings if "missing docstring" in msg.lower())
+    assert undocumented == []

@@ -23,15 +23,21 @@ class XFactorContractError(ValueError):
 
 
 def _require(cond: bool, msg: str) -> None:
+    """Raise :class:`XFactorContractError` unless ``cond`` holds.
+
+    Used instead of ``assert`` so every contract stays live under ``python -O``.
+    """
     if not cond:
         raise XFactorContractError(msg)
 
 
 def _canon_zero(val: float) -> float:
+    """Collapse ``-0.0`` onto ``0.0`` so equal results compare equal."""
     return 0.0 if val == 0.0 else float(val)
 
 
 def _as_finite_float(x: object, name: str) -> float:
+    """Return ``x`` as a finite real ``float``, rejecting bool and complex first."""
     _require(not isinstance(x, (bool, np.bool_)), f"{name} must not be bool")
     _require(not isinstance(x, (complex, np.complexfloating)), f"{name} must not be complex")
     _require(
@@ -44,6 +50,11 @@ def _as_finite_float(x: object, name: str) -> float:
 
 
 def _as_finite_array(arr: object, name: str, ndim: int) -> np.ndarray:
+    """Return ``arr`` as a fresh finite ``float64`` array of exactly ``ndim`` dims.
+
+    Ragged, non-numeric and str/bytes inputs are rejected before coercion so no
+    raw ``ValueError``/``TypeError`` escapes the contract.
+    """
     _require(arr is not None, f"{name} must not be None")
     _require(not isinstance(arr, (str, bytes)), f"{name} must not be str/bytes")
     _require(isinstance(arr, (np.ndarray, list, tuple)), f"{name} must be an array or sequence")
@@ -59,6 +70,7 @@ def _as_finite_array(arr: object, name: str, ndim: int) -> np.ndarray:
 
 
 def _validate_so3(mat: object, name: str) -> np.ndarray:
+    """Return ``mat`` as a rotation matrix, rejecting reflections and drift from SO(3)."""
     rot = _as_finite_array(mat, name, 2)
     _require(rot.shape == (3, 3), f"{name} must have shape (3, 3)")
     resid = float(np.linalg.norm(rot.T @ rot - np.eye(3), ord="fro"))
@@ -69,12 +81,14 @@ def _validate_so3(mat: object, name: str) -> np.ndarray:
 
 
 def _validate_index(idx: object, name: str) -> int:
+    """Return ``idx`` as an ``int``, rejecting bool which would silently pass as 0/1."""
     _require(not isinstance(idx, (bool, np.bool_)), f"{name} must not be bool")
     _require(isinstance(idx, (int, np.integer)), f"{name} must be an integer")
     return int(cast("int | np.integer[Any]", idx))
 
 
 def _as_angle_triple(vals: object, name: str) -> tuple[float, float, float]:
+    """Return ``vals`` as three finite degrees, from either an array or a sequence."""
     if isinstance(vals, np.ndarray):
         arr = _as_finite_array(vals, name, 1)
         _require(arr.shape == (3,), f"{name} must have length 3")
@@ -90,25 +104,30 @@ def _as_angle_triple(vals: object, name: str) -> tuple[float, float, float]:
 
 
 def _rz(deg: float) -> np.ndarray:
+    """Return the active right-handed rotation about the world z-axis."""
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
 
 
 def _ry(deg: float) -> np.ndarray:
+    """Return the active right-handed rotation about the world y-axis."""
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]], dtype=np.float64)
 
 
 def _rx(deg: float) -> np.ndarray:
+    """Return the active right-handed rotation about the world x-axis."""
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]], dtype=np.float64)
 
 
 def _zyx(z_deg: float, y_deg: float, x_deg: float) -> np.ndarray:
+    """Return ``Rz(z) @ Ry(y) @ Rx(x)``, the yaw-pitch-roll convention used here."""
     return cast(np.ndarray, _rz(z_deg) @ _ry(y_deg) @ _rx(x_deg))
 
 
 def _helical_axial_deg(rel: np.ndarray) -> float:
+    """Return the signed helical-rotation angle (deg) projected on the z axis."""
     cos_th = float(np.clip((np.trace(rel) - 1.0) / 2.0, -1.0, 1.0))
     theta = math.acos(cos_th)
     if theta < 1e-12:
@@ -212,6 +231,7 @@ def evaluate_xfactor_variants(R_pelvis: np.ndarray, R_thorax: np.ndarray) -> dic
 
 
 def _xfactor_array(xfactor_deg: object) -> np.ndarray:
+    """Return a sampled X-factor series as a finite 1-D array of length >= 2."""
     arr = _as_finite_array(xfactor_deg, "xfactor_deg", 1)
     _require(arr.shape[0] >= 2, "xfactor_deg must have length >= 2")
     return arr
@@ -255,6 +275,7 @@ def compute_xfactor_stretch_rate(
 def _component_values(
     omega: np.ndarray, kind: str, axes: np.ndarray | None, name: str
 ) -> np.ndarray:
+    """Reduce per-sample angular velocity to the one scalar component being gated."""
     if kind == "world_z":
         return np.array(omega[:, 2], dtype=np.float64, copy=True)
     if kind == "euclidean_norm":
