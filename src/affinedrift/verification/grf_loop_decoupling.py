@@ -1,15 +1,22 @@
-"""Design-by-Contract verification of upper/lower closed-loop GRF decoupling (Refs #5968).
+"""Design-by-Contract checks of upper/lower closed-loop GRF decoupling (Refs #5968).
 
 The golfer-club multibody is cut at L5/S1 and only wrenches reduced to the world origin are
-observable across that cut; each public function states the invariance (INV-1..6) it enforces.
-Wrenches are ``w = [f, tau]`` in np.float64, right-handed Z-up SI, and guards are explicit
-``if ...: raise ...`` so ``python -O`` cannot strip them.
+observable across that cut. Every wrench in this module - per-foot ground truths, internal
+stance wrenches, estimator and solver outputs - is a 6D vector ``w = [f, tau]`` in
+np.float64, in the right-handed Z-up world frame, reduced to the world origin. Guards are
+explicit ``if ...: raise ...`` so ``python -O`` cannot strip them.
+
+The public audits are checks with stated coverage, not proofs: INV-4 checks a declared,
+rank-verified grip-nullspace witness and INV-5 pins two admissible foot-wrench
+alternatives, but neither establishes the property for every nullspace direction or load
+case outside what is declared and exercised.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -50,6 +57,49 @@ class DecouplingInvariantError(DecouplingContractError, RuntimeError):
     """A postcondition or physical decoupling invariant is violated."""
 
 
+@dataclass(frozen=True)
+class GripNullspaceWitness:
+    """Declared grip-nullspace directions, in the world frame at the world origin.
+
+    ``basis`` holds one 6D wrench direction per row; ``coverage`` is the number of
+    independent directions the caller asserts the basis carries. The audit verifies that
+    the basis really carries at least ``coverage`` independent directions (numerical
+    rank), but the span itself is trusted: it cannot be derived here without the grip
+    Jacobian. A witness is not a proof of invariance - directions outside ``span(basis)``
+    are never exercised.
+    """
+
+    basis: Any
+    coverage: int
+
+
+@dataclass(frozen=True)
+class GripNullspaceQuery:
+    """One evaluation request for the upper-loop total-GRF estimator.
+
+    ``basis`` is the validated, read-only ``(k, 6)`` grip-nullspace basis in the world
+    frame reduced to the world origin; ``direction`` is the row being evaluated, or
+    ``None`` for the unperturbed (zero grip circulation) baseline. Carrying the whole
+    basis in one query object keeps the callback single-argument and lets a Jacobian
+    witness be added later without changing its arity.
+    """
+
+    boundary_state: Mapping[str, Any]
+    basis: np.ndarray
+    direction: int | None
+
+
+class GripNullspaceEstimator(Protocol):
+    """Evaluator of the 6D total GRF wrench for one grip-nullspace query.
+
+    Returns a 6D wrench in the world frame reduced to the world origin. The callback is a
+    per-query evaluator only: the basis and its declared coverage are owned and verified
+    by ``audit_upper_loop_invariance``, never trusted from the callback.
+    """
+
+    def __call__(self, query: GripNullspaceQuery, /) -> np.ndarray: ...
+
+
 def _leaves(value: Any, depth: int = 0, active: set[int] | None = None) -> list[float]:
     """Flatten numeric containers to floats, failing closed on cycles, depth and leaf types."""
     seen = set() if active is None else active
@@ -88,6 +138,47 @@ def _tolerance(value: Any) -> float:
     if tol < 0.0:
         raise DecouplingDomainError(f"tol must be non-negative, got {tol!r}")
     return tol
+
+
+def _matrix(value: Any, name: str, columns: int) -> np.ndarray:
+    """Validate a nonempty 2D (rows, columns) matrix as a read-only float64 array."""
+    rows = value.tolist() if isinstance(value, np.ndarray) else value
+    if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+        raise DecouplingTypeError(f"{name} must be a sequence of rows")
+    validated = [_vector(row, f"{name}[{index}]", columns) for index, row in enumerate(rows)]
+    if not validated:
+        raise DecouplingDomainError(f"{name} must be nonempty")
+    matrix = np.vstack(validated)
+    matrix.setflags(write=False)
+    return matrix
+
+
+def _validated_witness(value: Any) -> GripNullspaceWitness:
+    """Check a grip-nullspace witness's declared coverage against its actual rank."""
+    if not isinstance(value, GripNullspaceWitness):
+        raise DecouplingTypeError(
+            f"grip_nullspace_witness must be a GripNullspaceWitness, got {type(value).__name__}"
+        )
+    basis = _matrix(value.basis, "grip_nullspace_witness.basis", 6)
+    coverage = value.coverage
+    if isinstance(coverage, (bool, np.bool_)) or not isinstance(coverage, (int, np.integer)):
+        raise DecouplingTypeError(f"coverage must be an integer, got {type(coverage).__name__}")
+    declared = int(coverage)
+    if declared < 1:
+        raise DecouplingDomainError(f"coverage must be at least 1, got {declared}")
+    peaks = np.max(np.abs(basis), axis=1)
+    if np.any(peaks == 0.0):
+        raise DecouplingDomainError(
+            "grip_nullspace_witness.basis rows must be nonzero: a zero row is not a direction"
+        )
+    # Rank is invariant to the nonzero row scaling, which keeps the SVD finite at 1e150.
+    rank = int(np.linalg.matrix_rank(basis / peaks[:, None]))
+    if rank < declared:
+        raise DecouplingDomainError(
+            f"declared coverage {declared} exceeds the basis rank {rank}: a sampled check "
+            "cannot certify directions the witness does not carry"
+        )
+    return GripNullspaceWitness(basis=basis, coverage=declared)
 
 
 def _scaled_norm(value: np.ndarray, name: str) -> float:
@@ -195,44 +286,46 @@ def estimate_total_grf_wrench(
 
 def audit_upper_loop_invariance(
     boundary_state: Mapping[str, Any],
-    grip_nullspace_deltas: Sequence[Any],
+    grip_nullspace_witness: GripNullspaceWitness,
     *,
-    estimator_fn: Callable[[Mapping[str, Any], np.ndarray], Any],
+    estimator_fn: GripNullspaceEstimator,
     tol: float = 1e-12,
 ) -> None:
-    """Prove grip-nullspace circulation cannot perturb the total GRF wrench (INV-4)."""
+    """Check the total-GRF estimator over a declared grip-nullspace basis (INV-4).
+
+    This is a sampled regression check, not a proof of invariance. The witness declares
+    a basis of 6D grip-nullspace wrenches and the number of independent directions it
+    claims to cover; the audit verifies that the basis carries at least that many
+    independent directions (numerical rank) and checks the estimator along every
+    supplied row within the declared relative tolerance. Invariance outside
+    ``span(basis)`` is not established, and the span itself is trusted rather than
+    derived from a grip Jacobian.
+
+    Every wrench is in the world frame reduced to the world origin. The estimator is
+    queried through ``GripNullspaceQuery``: one argument carrying the validated basis
+    and the row being evaluated (``None`` for the zero-circulation baseline), so a
+    Jacobian or basis witness can be added to the query without changing its arity.
+    """
     state = _validate_boundary_state(boundary_state)
     leak_tol = _tolerance(tol)
     if not callable(estimator_fn):
         raise DecouplingTypeError("estimator_fn must be callable")
-    if not isinstance(grip_nullspace_deltas, Sequence) or isinstance(
-        grip_nullspace_deltas, (str, bytes)
-    ):
-        raise DecouplingTypeError("grip_nullspace_deltas must be a sequence of 6D wrenches")
-    if len(grip_nullspace_deltas) == 0:
-        raise DecouplingDomainError(
-            "grip_nullspace_deltas must be nonempty: with no declared witness INV-4 would "
-            "report a pass without ever exercising a perturbation"
+    witness = _validated_witness(grip_nullspace_witness)
+    baseline = _vector(
+        estimator_fn(GripNullspaceQuery(state, witness.basis, None)), "estimator baseline", 6
+    )
+    for index in range(witness.basis.shape[0]):
+        shifted = _vector(
+            estimator_fn(GripNullspaceQuery(state, witness.basis, index)),
+            f"estimator output[{index}]",
+            6,
         )
-    steps = [
-        _vector(delta, f"grip_nullspace_deltas[{index}]", 6)
-        for index, delta in enumerate(grip_nullspace_deltas)
-    ]
-    if not any(np.any(step) for step in steps):
-        raise DecouplingDomainError(
-            "grip_nullspace_deltas must declare at least one nonzero 6D wrench witness: "
-            "all-zero witnesses cannot perturb the estimator, so INV-4 would report a pass "
-            "having tested nothing"
-        )
-    baseline = _vector(estimator_fn(state, np.zeros(6)), "estimator baseline", 6)
-    for index, step in enumerate(steps):
-        shifted = _vector(estimator_fn(state, step), f"estimator output[{index}]", 6)
         diff = _difference(shifted, baseline, "INV-4")
         for label, block, limit in _wrench_limits(leak_tol, baseline, shifted):
             leak = float(np.max(np.abs(diff[block])))
             if leak > limit:
                 raise DecouplingInvariantError(
-                    f"INV-4 delta {index} {label} leaks {leak:.3e} > {limit:.1e}"
+                    f"INV-4 direction {index} {label} leaks {leak:.3e} > {limit:.1e}"
                 )
 
 
@@ -243,26 +336,63 @@ def audit_lower_split_observability(
     single_foot_solver_fn: Callable[[Mapping[str, Any]], Any],
     tol: float = 1e-9,
 ) -> None:
-    """Prove the L/R foot split is unobservable from floating-base state alone (INV-5)."""
+    """Check the L/R foot split is unobservable from floating-base state alone (INV-5).
+
+    Two-sided per-foot truth: both ``w_grf_left`` and ``w_grf_right`` are required and
+    used; a state carrying only one foot is refused, because a one-sided truth cannot
+    pin the opposed alternative.
+
+    Wrench frames and origins: every wrench here - both per-foot ground truths,
+    ``delta_stance`` and the solver output - is a 6D wrench in the right-handed Z-up
+    world frame, reduced to the world origin. A per-foot wrench quoted without its
+    frame and origin is not interpretable and is not accepted here.
+
+    External-load assumption: gravity and the two ground-reaction wrenches are the only
+    external loads. The declared pair must therefore sum to the centroidal Newton-Euler
+    total GRF wrench (the INV-3 balance), and the two alternatives ``(w_L, w_R)`` and
+    ``(w_L + delta_stance, w_R - delta_stance)`` are admissible under the same bilateral
+    contact model: they share the origin and total, and differ by an opposite internal
+    wrench. Unilateral and friction-cone feasibility is not checked.
+
+    The solver is evaluated once, on the observables alone, and must match the left-foot
+    truth of *both* alternatives within ``tol``. A single-valued function of the
+    observables cannot do that when the alternatives differ, which is the unobservability
+    claim.
+    """
     state = _validate_boundary_state(boundary_state)
     split_tol = _tolerance(tol)
     if not callable(single_foot_solver_fn):
         raise DecouplingTypeError("single_foot_solver_fn must be callable")
     if not _PER_FOOT_KEYS <= set(state.keys()):
-        raise DecouplingDomainError("boundary state must declare both per-foot ground truths")
+        raise DecouplingDomainError(
+            "boundary state must declare both per-foot ground truths: a one-sided truth "
+            "cannot pin the two admissible alternatives"
+        )
+    total = estimate_total_grf_wrench(state)
     left = _vector(state["w_grf_left"], "w_grf_left", 6)
+    right = _vector(state["w_grf_right"], "w_grf_right", 6)
     stance = _vector(delta_stance, "delta_stance", 6)
     if not np.any(stance):
         raise DecouplingDomainError("delta_stance must be a non-zero internal stance wrench")
+    alternatives = ((left, right), (left + stance, right - stance))
+    for index, (alternative_left, alternative_right) in enumerate(alternatives):
+        pair = alternative_left + alternative_right
+        diff = _difference(pair, total, f"INV-5 alternative {index}")
+        for label, block, limit in _wrench_limits(split_tol, pair, total):
+            residual = _scaled_norm(diff[block], f"INV-5 alternative {index} {label}")
+            if residual > limit:
+                raise DecouplingInvariantError(
+                    f"INV-5 alternative {index} {label} off total {residual:.3e} > {limit:.1e}"
+                )
     observables = {key: value for key, value in state.items() if key not in _PER_FOOT_KEYS}
-    for truth in (left, left + stance):
-        claim = _vector(single_foot_solver_fn(observables), "solver output", 6)
-        diff = _difference(claim, truth, "INV-5")
-        for label, block, limit in _wrench_limits(split_tol, claim, truth):
+    claim = _vector(single_foot_solver_fn(observables), "solver output", 6)
+    for index, (alternative_left, _alternative_right) in enumerate(alternatives):
+        diff = _difference(claim, alternative_left, "INV-5")
+        for label, block, limit in _wrench_limits(split_tol, claim, alternative_left):
             residual = _scaled_norm(diff[block], f"INV-5 {label}")
             if residual > limit:
                 raise DecouplingInvariantError(
-                    f"INV-5 {label} claim off {residual:.3e} > {limit:.1e}"
+                    f"INV-5 {label} claim off alternative {index} " f"{residual:.3e} > {limit:.1e}"
                 )
 
 

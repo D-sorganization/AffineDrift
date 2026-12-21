@@ -12,6 +12,7 @@ from src.affinedrift.verification.grf_loop_decoupling import (
     DecouplingInvariantError,
     DecouplingRecursionError,
     DecouplingTypeError,
+    GripNullspaceWitness,
     SignalBoundaryError,
     audit_l5s1_partition_balance,
     audit_lower_split_observability,
@@ -149,23 +150,24 @@ def test_nonpositive_mass_and_missing_keys_rejected() -> None:
 
 def test_coupled_upper_leak_implementation_fails() -> None:
     state = _valid_boundary_state()
-    grip_deltas = [
-        np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64),
-        np.array([85.0, -30.0, 15.0, 4.5, -3.2, 6.1], dtype=np.float64),
-    ]
+    witness = GripNullspaceWitness(basis=[_grip_direction()], coverage=1)
+
     # Decoupled reference passes
     audit_upper_loop_invariance(
         state,
-        grip_deltas,
-        estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+        witness,
+        estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
     )
+
     # Coupled implementation leaking 1% of internal grip circulation MUST fail
+    def leaking(query: Any) -> np.ndarray:
+        base = estimate_total_grf_wrench(query.boundary_state)
+        if query.direction is None:
+            return base
+        return base + 0.01 * query.basis[query.direction]
+
     with pytest.raises(DecouplingInvariantError):
-        audit_upper_loop_invariance(
-            state,
-            grip_deltas,
-            estimator_fn=lambda st, grip: estimate_total_grf_wrench(st) + 0.01 * grip,
-        )
+        audit_upper_loop_invariance(state, witness, estimator_fn=leaking)
 
 
 def test_coupled_single_foot_claim_fails_nullspace_swap() -> None:
@@ -248,8 +250,12 @@ def test_boundary_audits_reject_huge_inputs_with_finite_evidence() -> None:
         audit_l5s1_partition_balance(huge, huge, -huge)
     _finite_evidence(inv6.value, "INV-6")
     with pytest.raises(DecouplingInvariantError) as inv5:
+        balanced = _opposed_huge_state(1.0)
+        half = (0.5 * np.array([1e150, 0.0, 0.0, 0.0, 0.0, 0.0])).tolist()
+        balanced["w_grf_left"] = half
+        balanced["w_grf_right"] = half
         audit_lower_split_observability(
-            _opposed_huge_state(1e5),
+            balanced,
             delta_stance=np.full(6, 1e149, dtype=np.float64),
             single_foot_solver_fn=lambda st: np.zeros(6, dtype=np.float64),
         )
@@ -257,8 +263,10 @@ def test_boundary_audits_reject_huge_inputs_with_finite_evidence() -> None:
     with pytest.raises(DecouplingInvariantError) as inv4:
         audit_upper_loop_invariance(
             _opposed_huge_state(1e5),
-            [huge],
-            estimator_fn=lambda st, grip: np.asarray(grip, dtype=np.float64),
+            GripNullspaceWitness(basis=[huge], coverage=1),
+            estimator_fn=lambda query: (
+                np.zeros(6) if query.direction is None else query.basis[query.direction]
+            ),
             tol=1e-12,
         )
     _finite_evidence(inv4.value, "INV-4")
@@ -283,13 +291,13 @@ def test_l5s1_partition_uses_relative_tolerance() -> None:
 
 
 def test_upper_loop_audit_rejects_empty_delta_sequence() -> None:
-    # An empty sequence never calls the estimator with a perturbation, so INV-4
-    # would report a pass having tested nothing.
+    # An empty witness cannot exercise anything, so INV-4 would report a pass
+    # having tested nothing.
     with pytest.raises(DecouplingDomainError, match="nonempty"):
         audit_upper_loop_invariance(
             _valid_boundary_state(),
-            [],
-            estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+            GripNullspaceWitness(basis=[], coverage=0),
+            estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
         )
 
 
@@ -300,17 +308,16 @@ def test_upper_loop_audit_rejects_all_zero_witnesses() -> None:
     with pytest.raises(DecouplingDomainError, match="nonzero"):
         audit_upper_loop_invariance(
             _valid_boundary_state(),
-            all_zero,
-            estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+            GripNullspaceWitness(basis=all_zero, coverage=1),
+            estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
         )
 
 
 def test_upper_loop_audit_accepts_one_nonzero_witness() -> None:
-    witness = np.array([85.0, -30.0, 15.0, 4.5, -3.2, 6.1], dtype=np.float64)
     audit_upper_loop_invariance(
         _valid_boundary_state(),
-        [witness],
-        estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+        GripNullspaceWitness(basis=[_grip_direction()], coverage=1),
+        estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
     )
 
 
@@ -359,3 +366,122 @@ def test_force_residual_cannot_hide_behind_moment_budget_inv3() -> None:
     state["w_grf_left"] = w_left.tolist()
     with pytest.raises(DecouplingInvariantError, match="force"):
         estimate_total_grf_wrench(state)
+
+
+# ---------------------------------------------------------------------------
+# Claim narrowing: INV-4 is a sampled basis check whose declared coverage is
+# verified, and INV-5 pins a two-sided pair of admissible alternatives.
+# ---------------------------------------------------------------------------
+
+
+def _stance_delta() -> np.ndarray:
+    """Internal stance wrench: equal and opposite between the feet, same total."""
+    return np.array([35.0, -20.0, 0.0, 0.0, 0.0, 5.0], dtype=np.float64)
+
+
+def _grip_direction() -> np.ndarray:
+    return np.array([85.0, -30.0, 15.0, 4.5, -3.2, 6.1], dtype=np.float64)
+
+
+def test_upper_loop_witness_coverage_must_match_basis_rank() -> None:
+    # Two identical rows span one direction; declaring two is certifying beyond
+    # what the witness carries, so the audit must fail loudly.
+    direction = _grip_direction()
+    witness = GripNullspaceWitness(basis=[direction, direction], coverage=2)
+    with pytest.raises(DecouplingDomainError, match="coverage"):
+        audit_upper_loop_invariance(
+            _valid_boundary_state(),
+            witness,
+            estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
+        )
+
+
+def test_upper_loop_witness_coverage_cannot_exceed_rows() -> None:
+    witness = GripNullspaceWitness(basis=[_grip_direction()], coverage=2)
+    with pytest.raises(DecouplingDomainError, match="coverage"):
+        audit_upper_loop_invariance(
+            _valid_boundary_state(),
+            witness,
+            estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
+        )
+
+
+def test_upper_loop_estimator_receives_the_whole_basis_once() -> None:
+    # One query object carrying the validated basis (and the row index) per call:
+    # the callback is no longer a two-positional-argument pair that cannot carry
+    # the witness the claim needs.
+    seen: list[Any] = []
+
+    def estimator(query: Any) -> np.ndarray:
+        seen.append(query)
+        return estimate_total_grf_wrench(query.boundary_state)
+
+    basis = [_grip_direction(), np.array([0.0, 0.0, 0.0, 1.0, -1.0, 0.5])]
+    audit_upper_loop_invariance(
+        _valid_boundary_state(),
+        GripNullspaceWitness(basis=basis, coverage=2),
+        estimator_fn=estimator,
+    )
+    assert len(seen) == 3  # baseline + one call per basis row
+    assert seen[0].direction is None
+    assert [query.direction for query in seen[1:]] == [0, 1]
+    assert all(query.basis.shape == (2, 6) for query in seen)
+
+
+def test_inv5_solver_is_evaluated_once_and_cannot_alternate() -> None:
+    # Two calls let a solver return a different answer each time and satisfy both
+    # truths; a single-valued function of the observables cannot.
+    state = _valid_boundary_state()
+    left = np.array(state["w_grf_left"], dtype=np.float64)
+    delta = _stance_delta()
+    outputs = iter([left, left + delta])
+    with pytest.raises(DecouplingInvariantError):
+        audit_lower_split_observability(
+            state,
+            delta_stance=delta,
+            single_foot_solver_fn=lambda observables: next(outputs),
+        )
+
+
+def test_inv5_refuses_inconsistent_per_foot_pair() -> None:
+    # A pair that does not sum to the observable total is not an admissible
+    # alternative set, even when a solver can satisfy each truth separately.
+    state = _valid_boundary_state()
+    state["w_grf_right"] = (
+        np.array(state["w_grf_right"], dtype=np.float64) + np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    ).tolist()
+    left = np.array(state["w_grf_left"], dtype=np.float64)
+    delta = _stance_delta()
+    outputs = iter([left, left + delta])
+    with pytest.raises(DecouplingInvariantError):
+        audit_lower_split_observability(
+            state,
+            delta_stance=delta,
+            single_foot_solver_fn=lambda observables: next(outputs),
+        )
+
+
+def test_inv5_indistinguishable_alternatives_are_accepted() -> None:
+    # A stance wrench inside the tolerance leaves the alternatives indistinguishable,
+    # so an honest single-valued solver is accepted. A distinguishable stance cannot
+    # be matched by one output at all: that is the unobservability claim exercised
+    # by test_inv5_solver_is_evaluated_once_and_cannot_alternate.
+    state = _valid_boundary_state()
+    left = np.array(state["w_grf_left"], dtype=np.float64)
+    tiny = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 1e-12], dtype=np.float64)
+    audit_lower_split_observability(
+        state,
+        delta_stance=tiny,
+        single_foot_solver_fn=lambda observables: left,
+    )
+
+
+def test_inv5_one_sided_truth_is_refused() -> None:
+    state = _valid_boundary_state()
+    del state["w_grf_right"]
+    with pytest.raises(DecouplingDomainError, match="one-sided|both per-foot"):
+        audit_lower_split_observability(
+            state,
+            delta_stance=_stance_delta(),
+            single_foot_solver_fn=lambda observables: np.zeros(6),
+        )
