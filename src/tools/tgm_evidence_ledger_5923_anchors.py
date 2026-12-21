@@ -8,7 +8,8 @@ Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Reso
 2. ``simulation_refs`` (``@sec-...`` Quarto section labels and ``sim:...`` identifiers) against
    an immutable ``AnchorRegistry``.
 3. ``chapter_anchor`` (including ``+``-joined compound anchors such as ``ch08+ch12``) and
-   ``page_anchor`` against the registry's chapter-to-page mapping.
+   ``page_anchor`` against the registry's caller-supplied chapter-to-page mapping (not
+   derived from the repository; an empty mapping fails closed).
 
 Every unverified, missing, out-of-range, or path-escaping anchor fails closed with
 ``AnchorVerificationError`` (a ``LedgerContractError`` mapping to ``EXIT_CONTRACT_ERROR``).
@@ -165,6 +166,7 @@ def load_repo_anchor_registry(
 
     ``sim_ids`` and ``chapter_pages`` default to empty so un-registered ``sim:...`` and
     chapter/page anchors fail closed unless explicitly supplied by a verified registry.
+    ``chapter_pages`` is caller-supplied, not derived from the repository by this loader.
     """
     if not isinstance(repo_root, Path):
         raise LedgerTypeError("repo_root must be a Path")
@@ -202,21 +204,33 @@ def _resolve_bib_path(raw_path: str, repo_root: Path) -> Path:
 
 
 def _entry_closed_in_slice(slice_text: str, entry_match: re.Match[str]) -> bool:
-    """Return True when the BibTeX entry starting at ``entry_match`` closes inside the slice."""
+    """Return True when the BibTeX entry starting at ``entry_match`` closes inside the slice.
+
+    Braces inside double-quoted field values are ignored (with backslash escapes honored)
+    so a quoted ``}`` cannot fake closure of a truncated entry, and a quoted ``{`` cannot
+    block closure of a complete one.
+    """
     open_index = slice_text.find("{", entry_match.start())
     if open_index == -1:
         return False
     depth = 0
-    prev = ""
-    for ch in slice_text[open_index:]:
-        if prev != "\\":
+    in_quotes = False
+    index = open_index
+    while index < len(slice_text):
+        ch = slice_text[index]
+        if ch == "\\":
+            index += 2
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes:
             if ch == "{":
                 depth += 1
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
                     return True
-        prev = ch if prev != "\\" or ch != "\\" else ""
+        index += 1
     return False
 
 
@@ -233,6 +247,9 @@ def verify_citation_anchor(source: CitationSource, repo_root: Path) -> None:
         raise LedgerTypeError("source must be a CitationSource")
     if not isinstance(repo_root, Path):
         raise LedgerTypeError("repo_root must be a Path")
+    for bound_name, bound in (("line_start", source.line_start), ("line_end", source.line_end)):
+        if isinstance(bound, bool) or not isinstance(bound, int):
+            raise LedgerTypeError(f"{bound_name} must be an int (not bool/float/str/None)")
     bib_file = _resolve_bib_path(source.bib_path, repo_root)
     try:
         lines = bib_file.read_text(encoding="utf-8").splitlines()
@@ -276,7 +293,11 @@ def verify_simulation_ref(ref: str, claim_id: str, registry: AnchorRegistry) -> 
 
 
 def verify_chapter_page_anchor(entry: ClaimLedgerEntry, registry: AnchorRegistry) -> None:
-    """Verify ``entry.chapter_anchor`` and ``entry.page_anchor`` against ``registry``."""
+    """Verify chapter/page anchors against ``registry.chapter_pages``.
+
+    ``chapter_pages`` is a caller-supplied allow-list (``load_repo_anchor_registry`` does
+    not derive it from the repository); an empty mapping therefore fails closed.
+    """
     if not isinstance(entry, ClaimLedgerEntry):
         raise LedgerTypeError("entry must be a ClaimLedgerEntry")
     if not isinstance(registry, AnchorRegistry):

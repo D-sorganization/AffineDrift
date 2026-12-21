@@ -138,6 +138,66 @@ def test_bib_key_only_mentioned_in_note_text_fails_closed(tmp_path: Path) -> Non
         verify_citation_anchor(source, tmp_path)
 
 
+def test_bib_quoted_brace_does_not_close_truncated_entry(tmp_path: Path) -> None:
+    bib = tmp_path / "refs" / "q.bib"
+    bib.parent.mkdir(parents=True)
+    bib.write_text(
+        '@article{k2001,\n  title = "A } inside a quoted title",\n  year  = {2001},\n}\n',
+        encoding="utf-8",
+    )
+    truncated = CitationSource(
+        bib_key="k2001",
+        bib_path="refs/q.bib",
+        line_start=1,
+        line_end=2,
+        access_tier="full-text",
+    )
+    with pytest.raises(AnchorVerificationError):
+        verify_citation_anchor(truncated, tmp_path)
+    complete = CitationSource(
+        bib_key="k2001",
+        bib_path="refs/q.bib",
+        line_start=1,
+        line_end=4,
+        access_tier="full-text",
+    )
+    verify_citation_anchor(complete, tmp_path)
+
+
+def test_bib_quoted_open_brace_does_not_block_closure(tmp_path: Path) -> None:
+    bib = tmp_path / "refs" / "q.bib"
+    bib.parent.mkdir(parents=True)
+    bib.write_text(
+        '@article{k2001,\n  title = "A { inside a quoted title",\n  year  = {2001},\n}\n',
+        encoding="utf-8",
+    )
+    complete = CitationSource(
+        bib_key="k2001",
+        bib_path="refs/q.bib",
+        line_start=1,
+        line_end=4,
+        access_tier="full-text",
+    )
+    verify_citation_anchor(complete, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [True, False, 1.0, "1", None, float("nan"), float("inf"), float("-inf")],
+)
+def test_bib_line_bounds_reject_bool_non_int_and_non_finite(bad_value: object) -> None:
+    for start, end in [(bad_value, 2), (1, bad_value)]:
+        source = CitationSource(
+            bib_key="roberts2001contacttime",
+            bib_path="references/affine-drift.bib",
+            line_start=start,  # type: ignore[arg-type]
+            line_end=end,  # type: ignore[arg-type]
+            access_tier="full-text",
+        )
+        with pytest.raises((LedgerTypeError, AnchorVerificationError)):
+            verify_citation_anchor(source, REPO_ROOT)
+
+
 def test_bib_path_traversal_and_non_bib_suffix_fail_closed(tmp_path: Path) -> None:
     secret = tmp_path / "outside.bib"
     secret.write_text("@article{k,\n}\n", encoding="utf-8")
