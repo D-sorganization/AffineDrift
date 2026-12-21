@@ -1,4 +1,14 @@
-"""DbC verifier for the five unowned #5371 -> #5395 obligation gaps (pure, offline)."""
+"""DbC verifier for the five unowned #5371 -> #5395 obligation gaps (pure, offline).
+
+Precondition (Design by Contract): caller-supplied ``diff_changed_lines``,
+``changed_paths`` and ``publication_gate_locked`` must be *measured* by the
+caller from ``git diff`` and the layout, not merely asserted; this module
+validates their shape and policy consistency but does not read the repo.
+It is a state audit: an all-``v0_hold`` payload is accepted, so acceptance
+does not by itself prove any obligation was rehomed. A destination in
+``LOCKED_GATE_IDS`` (e.g. 5403) is intended: locked means its publication
+gate must stay locked, not that it is excluded as a destination.
+"""
 
 from __future__ import annotations
 
@@ -27,9 +37,20 @@ FORBIDDEN_EXACT_PATHS = frozenset(
         "_quarto.yml",
     }
 )
+MAX_DIFF_CHANGED_LINES = 399
+HELD_DIR_COMPONENTS = ("research", "alpha-war")
 CLR_ID_PATTERN = re.compile(r"^CLR-[0-9]{2}$")
-REFS_5371_PATTERN = re.compile(r"Refs\s+#5371\b")
-CLOSES_5371_PATTERN = re.compile(r"\b(?:closes|closed|fix|fixes|resolves)\s+#5371\b", re.I)
+_ISSUE_REF_5371 = r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#5371"
+# Superset of scripts/check_closes_link.py _CLOSING_RE: also bare ``fix``,
+# which GitHub auto-closes on. Guard must never fail open on a closing form.
+REFS_5371_PATTERN = re.compile(r"\brefs?\s*:?\s*" + _ISSUE_REF_5371 + r"\b", re.I)
+CLOSES_5371_PATTERN = re.compile(
+    r"\b(?:closes?|closed|fix(?:es|ed)?|resolves?|resolved)\s*:?\s*" + _ISSUE_REF_5371 + r"\b",
+    re.I,
+)
+FORBIDDEN_COMPONENT_TUPLES = frozenset(
+    tuple(part.lower() for part in p.replace("\\", "/").split("/")) for p in FORBIDDEN_EXACT_PATHS
+)
 
 
 class UnownedObligationsContractError(ValueError):
@@ -65,7 +86,12 @@ class GapAssignment:
 
 @dataclass(frozen=True)
 class UnownedObligationsReport:
-    """Recomputed verdict; counts derive from validated assignments."""
+    """Validated verdict; counts derive from assignments.
+
+    ``publication_gate_locked`` echoes the validated caller claim (see the
+    module precondition); ``ok``/``epic_5371_closeable`` are constants on
+    the only non-raising path and carry policy, not measured state.
+    """
 
     ok: bool
     epic_v0: int
@@ -102,7 +128,7 @@ def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
     locked = payload.get("locked_gate_ids")
     if not isinstance(locked, (list, tuple)) or any(type(v) is not int for v in locked):
         raise HoldOrOverlapError("locked_gate_ids must be a sequence of strict ints")
-    if frozenset(locked) != LOCKED_GATE_IDS or len(locked) != 3:
+    if frozenset(locked) != LOCKED_GATE_IDS or len(locked) != len(LOCKED_GATE_IDS):
         raise HoldOrOverlapError("locked_gate_ids must equal {5327, 5403, 5977}")
     paths = payload.get("changed_paths")
     if not isinstance(paths, (list, tuple)) or len(paths) == 0:
@@ -110,14 +136,19 @@ def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
     for path in paths:
         if not isinstance(path, str) or not path.strip():
             raise HoldOrOverlapError("changed_paths entries must be non-empty strings")
-        parts = path.replace("\\", "/").split("/")
+        raw_parts = path.strip().replace("\\", "/").split("/")
+        if ".." in raw_parts:
+            raise HoldOrOverlapError(f"changed path overlaps a held slice: {path}")
+        parts = tuple(p.casefold() for p in raw_parts if p not in ("", "."))
+        pairs = tuple(zip(parts, parts[1:], strict=False))
         forbidden = (
-            path.replace("\\", "/") in FORBIDDEN_EXACT_PATHS
-            or path.replace("\\", "/").startswith("research/alpha-war/")
+            parts in FORBIDDEN_COMPONENT_TUPLES
+            or HELD_DIR_COMPONENTS in pairs
+            or parts == HELD_DIR_COMPONENTS
             or "_quarto.yml" in parts
-            or any("sidekick" in part.lower() for part in parts)
+            or any("sidekick" in part for part in parts)
         )
-        if ".." in parts or forbidden:
+        if forbidden:
             raise HoldOrOverlapError(f"changed path overlaps a held slice: {path}")
 
 
@@ -162,7 +193,7 @@ def _route_gap(key: str, raw: Mapping[str, object], origin: int) -> GapAssignmen
 
 
 def _validate_gaps(payload: Mapping[str, object]) -> tuple[GapAssignment, ...]:
-    """Validate the exact five-gap origin bijection and route each gap."""
+    """Validate exact five-gap key set plus per-key origin equality; route gaps."""
     gaps = payload.get("gaps")
     if not isinstance(gaps, (list, tuple)) or len(gaps) != len(EXPECTED_GAP_ORIGINS):
         raise GapRegistryError("gaps must contain exactly the 5 expected items")
@@ -198,8 +229,8 @@ def audit_unowned_obligations(
         if _strict_int(payload.get(field), field) != want:
             raise NumericContractError(f"{field} must be {want}")
     lines = _strict_int(payload.get("diff_changed_lines"), "diff_changed_lines")
-    if not 0 <= lines <= 399:
-        raise NumericContractError("diff_changed_lines must be within 0..399")
+    if not 0 <= lines <= MAX_DIFF_CHANGED_LINES:
+        raise NumericContractError(f"diff_changed_lines must be within 0..{MAX_DIFF_CHANGED_LINES}")
     age = _finite_float(payload.get("evidence_age_days"), "evidence_age_days")
     if age < 0.0 or age > max_age:
         raise NumericContractError("evidence_age_days is negative or stale")
@@ -212,8 +243,8 @@ def audit_unowned_obligations(
         5395,
         assignments,
         rehomed,
-        5 - rehomed,
-        assignments[-1].clearance_item_count,
+        len(assignments) - rehomed,
+        sum(a.clearance_item_count for a in assignments),
         True,
         False,
     )

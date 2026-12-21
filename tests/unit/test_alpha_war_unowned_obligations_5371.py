@@ -156,5 +156,77 @@ def test_quarantines_held_paths_and_trailer_rules() -> None:
     validate_pr_trailer_refs_only("Refs #5371\nRefs #5395\n")
     with pytest.raises(UnownedObligationsContractError):
         validate_pr_trailer_refs_only("Closes #5371\n")
-    tree = ast.parse(Path("src/alpha_war/unowned_obligations_audit.py").read_text(encoding="utf-8"))
+    module_path = Path(__file__).resolve().parents[2] / "src/alpha_war/unowned_obligations_audit.py"
+    tree = ast.parse(module_path.read_text(encoding="utf-8"))
     assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))
+
+
+def test_trailer_guard_rejects_all_gitea_auto_close_spellings() -> None:
+    for body in [
+        "Fixed #5371",
+        "Resolved #5371",
+        "Close #5371",
+        "Closes: #5371",
+        "Fix #5371",
+        "fixes #5371",
+        "closed #5371",
+        "resolves #5371",
+        "fix: #5371",
+        "Refs #5371\nClosed #5371",
+    ]:
+        with pytest.raises(UnownedObligationsContractError):
+            validate_pr_trailer_refs_only(body)
+    for body in ["refs #5371", "REFS #5371", "Ref: #5371", "refs: #5371"]:
+        validate_pr_trailer_refs_only(body)
+    for bad in [None, 5371, True, ["Refs #5371"]]:
+        with pytest.raises((UnownedObligationsContractError, TypeError)):
+            validate_pr_trailer_refs_only(bad)  # type: ignore[arg-type]
+
+
+def test_quarantine_rejects_adversarial_spellings() -> None:
+    escapes = [
+        "./src/alpha_war/quarto_unpublished.py",
+        "src/alpha_war/./quarto_unpublished.py",
+        "src/alpha_war/QUARTO_UNPUBLISHED.PY",
+        "SRC/alpha_war/quarto_unpublished.py",
+        "src\\alpha_war\\QUARTO_UNPUBLISHED.PY",
+        "_QUARTO.yml",
+        "./_quarto.yml",
+        "research/Alpha-War/CLEARANCE_PENDING.md",
+        "RESEARCH/ALPHA-WAR/x.md",
+        "C:/repo/research/alpha-war/x.md",
+        "research/alpha-war",
+        "changes/5370-add-alpha-war-quarto-unpublished-render.MD",
+        "src/alpha_war/quarto_unpublished.py ",
+        " src/alpha_war/quarto_unpublished.py",
+        "src/alpha_war//quarto_unpublished.py",
+        "src/alpha_war/../alpha_war/quarto_unpublished.py",
+    ]
+    for path in escapes:
+        payload = _valid_payload()
+        payload["changed_paths"] = [path]
+        with pytest.raises(HoldOrOverlapError):
+            audit_unowned_obligations(payload)
+
+
+def test_rejects_bool_nan_inf_and_wrong_types_in_numeric_slots() -> None:
+    for field, bad in [
+        ("epic_v0", True),
+        ("epic_v0", 5371.0),
+        ("epic_v1", math.nan),
+        ("epic_v1", math.inf),
+        ("diff_changed_lines", False),
+        ("evidence_age_days", "15"),
+    ]:
+        payload = _valid_payload()
+        payload[field] = bad
+        with pytest.raises(NumericContractError):
+            audit_unowned_obligations(payload)
+    payload = _valid_payload()
+    payload["locked_gate_ids"] = [5327, 5403, True]
+    with pytest.raises(HoldOrOverlapError):
+        audit_unowned_obligations(payload)
+    payload = _valid_payload()
+    payload["gaps"][0]["origin_issue"] = math.nan  # type: ignore[index]
+    with pytest.raises((GapRegistryError, NumericContractError)):
+        audit_unowned_obligations(payload)
