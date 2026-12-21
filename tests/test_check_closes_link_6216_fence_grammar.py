@@ -5,8 +5,10 @@ left-to-right pass: whichever construct starts first owns the span, a
 fence closes on a run of the same character at least as long as its
 opener, and an unclosed fence or comment runs to end of body (an
 unmatched backtick run is not a code span and stays literal). Indent is
-counted in whitespace characters, a tab counting as one. All tests go
-through the public ``evaluate_closes_link``/``verify_closes_verdict`` API.
+counted in whitespace characters, a tab counting as one. Blockquoted
+lines are stripped before the scan, so a quoted example can neither open
+nor close a span over later author prose. All tests go through the
+public ``evaluate_closes_link``/``verify_closes_verdict`` API.
 """
 
 import pytest
@@ -129,6 +131,10 @@ def test_empty_body_is_missing_issue_link():
         "```\n<!-- unclosed\n```\nCloses #6174",
         "<!--\n```\nCloses #6174\n```\n-->\nCloses #6174",
         "```\nCloses #6174\n```",
+        "> Example output: <!-- not closed\nCloses #6174",
+        "> quoted ` tick here\nCloses #6174\nand another ` tick\n",
+        "> ```sh\n> $ echo hi\n> ```\nCloses #6174",
+        "<!-- author comment\n> -->\nCloses #6174",
     ],
 )
 def test_crlf_and_lf_bodies_get_identical_verdicts(body):
@@ -279,3 +285,38 @@ def test_unmatched_inline_tick_stays_literal():
     paired = _verdict("Note the `Closes #6174` span")
     assert not paired.passed
     assert paired.reason == "missing_issue_link"
+
+
+# --- Blockquote order: quotes are stripped before the scan, so they cannot
+# --- leak forward and hide the author's own unquoted prose below them.
+
+
+def test_dangling_comment_marker_in_a_quote_does_not_swallow_later_prose():
+    """A quoted example ending in an unterminated <!-- must not eat the link after it."""
+    body = "> Example output: <!-- not closed\nCloses #6174"
+    verdict = _verdict(body)
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_multiline_inline_tick_opened_in_a_quote_does_not_swallow_later_prose():
+    """A backtick run inside a quote cannot pair with a later one across author prose."""
+    body = "> quoted ` tick here\nCloses #6174\nand another ` tick\n"
+    verdict = _verdict(body)
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_quoted_fence_cannot_swallow_later_prose():
+    """A complete fenced example inside a quote hides nothing below it."""
+    verdict = _verdict("> ```sh\n> $ echo hi\n> ```\nCloses #6174")
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_quote_lines_neither_open_nor_close_a_comment():
+    """Chosen rule, fail-closed side: a comment opened in prose whose only --> sits on a
+    quote line stays unclosed, so the rest of the body hides."""
+    verdict = _verdict("<!-- author comment\n> -->\nCloses #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"

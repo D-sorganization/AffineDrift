@@ -52,10 +52,12 @@ _SAME_REPO_TARGET_RE = re.compile(r"#([1-9][0-9]{0,9})")
 _ORG_TARGET_RE = re.compile(r"(?i:d-sorganization)/([A-Za-z0-9_.-]+)#([1-9][0-9]{0,9})")
 _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 
-# Fences, inline code spans and html comments are resolved positionally by
-# the scanner in sanitize_markdown(); the blockquote pattern strips the
-# remaining non-counting region. Each stripped span becomes "\n" so
-# neighbouring tokens cannot concatenate into a synthetic link.
+# Blockquote lines are stripped before the positional scan in
+# sanitize_markdown(), so a marker inside a quoted example can neither open
+# nor close a span over later author prose; fences, inline code spans and
+# html comments in the remaining text are resolved by position. Each
+# stripped span becomes "\n" so neighbouring tokens cannot concatenate into
+# a synthetic link. The "\r?" keeps CRLF bodies verdict-identical to LF.
 # Indentation is measured in characters of " \t", a tab counting as one
 # character rather than as a tab stop, and MAX_FENCE_INDENT is that
 # character budget for openers and closers alike: four indenting
@@ -63,7 +65,7 @@ _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 MAX_FENCE_INDENT = 3
 _FENCE_OPENER_RE = re.compile(rf"[ \t]{{0,{MAX_FENCE_INDENT}}}(`{{3,}}|~{{3,}})([^\r\n]*)")
 _INLINE_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)")
-_BLOCKQUOTE_RE = re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$")
+_BLOCKQUOTE_RE = re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*\r?$")
 
 
 class ClosesLinkContractError(Exception):
@@ -185,18 +187,26 @@ def _fence_end(body: str, start: int, char: str, run_length: int) -> int:
 def sanitize_markdown(body: str) -> str:
     """Strip non-counting markdown regions in one left-to-right scan.
 
-    Fences, inline code spans and html comments are resolved by position:
-    whichever starts first owns the span, so a comment opened inside a
-    fence or a code span is inert, and a fence opened inside a comment is
-    comment text. A fence may be indented by at most MAX_FENCE_INDENT
-    whitespace characters, each space or tab counting as one character
-    (tabs are not expanded to a tab stop), and it closes on a run of its
-    own character at least as long as the opener, indented by no more
-    than that same character budget. An unclosed fence or comment runs to
-    end of body (less text searched, never more); an unmatched backtick
-    run is not a code span, so it stays literal and the scan continues
-    past it. Blockquoted lines are stripped afterwards.
+    Blockquoted lines are stripped first, before the scan, so quoting
+    cannot leak forward: a marker inside a quoted example is inert text
+    and can neither open nor close a span over the author's own prose
+    below the quote. The trade-off is that a quote line never closes a
+    span either, so a real comment whose only "-->" sits on a quote line
+    is unclosed and runs to end of body (fail-closed).
+
+    Fences, inline code spans and html comments in the remaining text
+    are then resolved by position: whichever starts first owns the span,
+    so a comment opened inside a fence or a code span is inert, and a
+    fence opened inside a comment is comment text. A fence may be
+    indented by at most MAX_FENCE_INDENT whitespace characters, each
+    space or tab counting as one character (tabs are not expanded to a
+    tab stop), and it closes on a run of its own character at least as
+    long as the opener, indented by no more than that same character
+    budget. An unclosed fence or comment runs to end of body (less text
+    searched, never more); an unmatched backtick run is not a code span,
+    so it stays literal and the scan continues past it.
     """
+    body = _BLOCKQUOTE_RE.sub("\n", body)
     kept: list[str] = []
     position = 0
     length = len(body)
@@ -223,7 +233,7 @@ def sanitize_markdown(body: str) -> str:
             continue
         kept.append(body[position])
         position += 1
-    return _BLOCKQUOTE_RE.sub("\n", "".join(kept))
+    return "".join(kept)
 
 
 def _valid_target(token: str) -> bool:
