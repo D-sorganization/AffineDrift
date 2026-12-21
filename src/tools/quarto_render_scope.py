@@ -2,13 +2,22 @@
 
 Shared by the "stays unpublished" contract tests so each one asks the same question the
 same way: would ``_quarto.yml`` render this path, and would the sitemap list its directory.
+The sitemap answer is an oracle: a script whose whole body is one literal binding is
+decided statically, and anything else is executed in an isolated interpreter (#6211).
+The oracle holds for honest scripts; code that deliberately forges its answer shares the
+interpreter and is out of scope.
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import re
+import secrets
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -146,29 +155,168 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
     return not any(_matches(glob, path) for glob in excludes)
 
 
+#: Name of the constant the sitemap oracle answers with.
+_SITEMAP_CONSTANT = "SITEMAP_CONTENT_DIRS"
+_EXEC_TIMEOUT_SECONDS = 30
+
+#: Runs the scanned script in an interpreter that ignores PYTHONPATH and user site, then
+#: reports the constant as the import left it. Static analysis cannot decide mutation
+#: escapes (#6211), so the script itself is asked instead of approximated.
+_EXEC_RUNNER = """
+import json, runpy, sys
+from pathlib import Path
+
+script = Path(sys.argv[1]).resolve()
+sentinel = sys.argv.pop(2)
+sys.path.insert(0, str(script.parent))
+for ancestor in script.parents:
+    if (ancestor / "pyproject.toml").is_file():
+        sys.path.insert(0, str(ancestor))
+        break
+
+try:
+    namespace = runpy.run_path(str(script), run_name="<sitemap_oracle>")
+except BaseException as exc:
+    answer = {"ok": False, "reason": f"import raised {type(exc).__name__}: {exc}"}
+else:
+    value = namespace.get("SITEMAP_CONTENT_DIRS")
+    if value is None:
+        answer = {"ok": False, "reason": "SITEMAP_CONTENT_DIRS is never bound at import time"}
+    elif isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
+        answer = {"ok": True, "dirs": list(value)}
+    else:
+        answer = {"ok": False, "reason": "SITEMAP_CONTENT_DIRS must be a list of strings"}
+sys.stdout.write(sentinel + json.dumps(answer) + "\\n")
+"""
+
+
+def _sole_literal_dirs(source: str) -> list[str] | None:
+    """Return the dirs when ``source`` is exactly one literal binding, else ``None``.
+
+    Only a body whose single statement binds the constant to a literal of strings is
+    decided statically: any other statement could mutate that same list at import time.
+    """
+    try:
+        body = ast.parse(source).body
+    except SyntaxError:
+        return None
+    if len(body) != 1:
+        return None
+    statement = body[0]
+    if isinstance(statement, ast.Assign):
+        targets, value = statement.targets, statement.value
+    elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+        targets, value = [statement.target], statement.value
+    else:
+        return None
+    if len(targets) != 1 or not isinstance(targets[0], ast.Name):
+        return None
+    if targets[0].id != _SITEMAP_CONSTANT or not isinstance(value, (ast.List, ast.Tuple)):
+        return None
+    dirs: list[str] = []
+    for element in value.elts:
+        if not isinstance(element, ast.Constant) or not isinstance(element.value, str):
+            return None
+        dirs.append(element.value)
+    return dirs
+
+
+def _answer_from_stdout(stdout: str, nonce: str, sitemap_script: Path) -> dict[str, Any]:
+    """Return the JSON object on the single answer line carrying this call's ``nonce``.
+
+    Exactly one line may carry the nonce and it must be the last non-empty line: a second
+    line, or any output after it, is ambiguity and is refused rather than ranked. This
+    catches stray, stale and late (``atexit``) output, not a script that forges the line
+    and exits before the runner answers -- that shares the interpreter and is out of
+    scope (#6211).
+
+    Raises:
+        ValueError: no nonce line, more than one, output after it, or not a JSON object.
+    """
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    matching = [line for line in lines if line.startswith(nonce)]
+    if len(matching) != 1 or lines[-1] != matching[0]:
+        raise ValueError(
+            f"sitemap oracle got no single trailing answer from {sitemap_script} "
+            f"({len(matching)} nonce line(s))"
+        )
+    try:
+        payload = json.loads(matching[0][len(nonce) :])
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"sitemap oracle answer is not JSON: {matching[0][:80]!r}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"sitemap oracle answer is not a JSON object: {payload!r}")
+    return payload
+
+
+def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
+    """Run ``sitemap_script`` in an isolated interpreter and report the live constant.
+
+    A per-call nonce prefixes the answer line so stray or stale output cannot be mistaken
+    for it, and a non-zero exit is refused. The scanned script shares this interpreter, so
+    a hostile script can still forge the line; #6211 rates that non-blocking and this guard
+    promises the honest-script contract only.
+
+    Raises:
+        ValueError: the oracle cannot run or import the script, exits non-zero, answers
+            without exactly one trailing nonce line, or reports a constant that is not a
+            list of strings. Every gap fails closed.
+    """
+    nonce = f"{secrets.token_hex(32)} "
+    command = [
+        sys.executable,
+        "-I",
+        "-c",
+        _EXEC_RUNNER,
+        str(sitemap_script),
+        nonce,
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=_EXEC_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(
+            f"sitemap oracle timed out after {_EXEC_TIMEOUT_SECONDS}s for {sitemap_script}"
+        ) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(f"sitemap oracle could not run {sitemap_script}: {exc}") from exc
+    if result.returncode != 0:
+        raise ValueError(
+            f"sitemap oracle subprocess exited {result.returncode} for {sitemap_script}"
+        )
+    answer = _answer_from_stdout(result.stdout, nonce, sitemap_script)
+    if answer.get("ok") is True:
+        dirs = answer.get("dirs")
+        if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+            return list(dirs)
+    raise ValueError(f"sitemap oracle refused {sitemap_script}: {answer.get('reason')}")
+
+
 def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
-    """Return the ``SITEMAP_CONTENT_DIRS`` literal assigned in ``sitemap_script``.
+    """Return the ``SITEMAP_CONTENT_DIRS`` the imported ``sitemap_script`` actually holds.
+
+    A body of one literal binding is answered statically; every other script is executed
+    in an isolated interpreter, so no accidental mutation, rebinding or aliasing escape can
+    leave the answer stale against what the real import would produce. A deliberately
+    adversarial script that forges the oracle's answer is out of scope (#6211): no
+    in-process oracle can be made unforgeable against the code it runs.
 
     Raises:
         FileNotFoundError: ``sitemap_script`` does not exist.
         TypeError: ``sitemap_script`` is not a ``Path``.
-        ValueError: the constant is missing or is not a list or tuple of strings.
+        ValueError: the constant is missing, is not a list or tuple of strings, or the
+            oracle cannot import the script.
     """
     if not isinstance(sitemap_script, Path):
         raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
     if not sitemap_script.is_file():
         raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
-    tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets, value = [node.target], node.value
-        else:
-            continue
-        if any(isinstance(t, ast.Name) and t.id == "SITEMAP_CONTENT_DIRS" for t in targets):
-            dirs = ast.literal_eval(value)
-            if isinstance(dirs, (list, tuple)) and all(isinstance(d, str) for d in dirs):
-                return list(dirs)
-            raise ValueError("SITEMAP_CONTENT_DIRS must be a list of strings")
-    raise ValueError("generate_sitemap.py missing SITEMAP_CONTENT_DIRS")
+    literal = _sole_literal_dirs(sitemap_script.read_text(encoding="utf-8"))
+    if literal is not None:
+        return literal
+    return _sitemap_dirs_by_exec(sitemap_script)
