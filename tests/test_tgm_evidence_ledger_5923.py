@@ -18,6 +18,7 @@ from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_CONTRACT_ERROR,
     EXIT_OK,
     MAX_PAYLOAD_DEPTH,
+    MAX_PAYLOAD_MATERIALIZED_BYTES,
     MAX_PAYLOAD_NODES,
     ClaimLedgerEntry,
     DuplicateClaimIdError,
@@ -615,6 +616,59 @@ def test_generous_array_simulation_ref_exits_two_without_materialising_the_tuple
     assert refs.materialisations == 0
 
 
+def test_repeated_reference_to_one_array_is_materialised_once_and_shared() -> None:
+    # Aggregate amplification (batch 99): every legal occurrence of a leaf charged one node,
+    # but every occurrence re-ran tuple(array), so N references copied the same payload N
+    # times while the counted node allowance barely moved.
+    shared = _CountingArray("i", range(1024))
+    snapshot = inspect_nested_payload([shared] * 64, max_depth=1)
+    assert shared.materialisations == 1
+    assert snapshot[0] is snapshot[-1]
+
+
+def test_copied_bytes_are_charged_once_per_identity_against_a_separate_budget() -> None:
+    # Asserted on the accounted budget, not on wall-clock time: one identity referenced twice
+    # is one copy and fits a 1024-byte budget; two distinct identities are two copies.
+    chunk = array.array("i", range(256))  # 1024 bytes
+    snapshot = inspect_nested_payload([chunk, chunk], max_depth=1, max_bytes=1024)
+    assert snapshot[0] is snapshot[1]
+    with pytest.raises(PayloadWidthBudgetError, match="byte budget"):
+        inspect_nested_payload(
+            [array.array("i", range(256)), array.array("i", range(256))],
+            max_depth=1,
+            max_bytes=1024,
+        )
+
+
+def test_binary_leaf_payload_dwarfs_its_single_counted_node() -> None:
+    # A memoryview is one node however many bytes it holds: the node budget alone cannot
+    # bound the copy, so the byte budget must refuse it before tobytes() runs.
+    view = memoryview(b"x" * 2048)
+    with pytest.raises(PayloadWidthBudgetError, match="byte budget"):
+        inspect_nested_payload({"blob": view}, max_depth=1, max_bytes=1024)
+
+
+def test_materialisation_budget_boundary_is_exact() -> None:
+    at_budget = inspect_nested_payload(
+        {"blob": bytearray(MAX_PAYLOAD_MATERIALIZED_BYTES)}, max_depth=1
+    )
+    assert len(at_budget["blob"]) == MAX_PAYLOAD_MATERIALIZED_BYTES
+    with pytest.raises(PayloadWidthBudgetError, match="byte budget"):
+        inspect_nested_payload({"blob": bytearray(MAX_PAYLOAD_MATERIALIZED_BYTES + 1)}, max_depth=1)
+
+
+def test_genuinely_large_honest_document_still_loads_under_both_budgets() -> None:
+    # 200 rows x 1024 ints = 800 KiB of copied leaves across ~1,000 nodes: large but honest,
+    # inside both budgets, so the byte budget is not a blanket refusal of legitimate input.
+    rows = [
+        {"values": array.array("i", range(1024)), "label": f"row-{index}"} for index in range(200)
+    ]
+    snapshot = inspect_nested_payload({"rows": rows}, max_depth=MAX_PAYLOAD_DEPTH)
+    assert len(snapshot["rows"]) == 200
+    assert len(snapshot["rows"][-1]["values"]) == 1024
+    assert snapshot["rows"][-1]["label"] == "row-199"
+
+
 class _MutableLeaf:
     """Arbitrary caller object the freezer neither walks nor copies."""
 
@@ -629,8 +683,9 @@ def test_unknown_leaf_is_retained_by_identity_as_documented() -> None:
 
 
 def test_binary_leaf_bytes_are_copied_in_full_but_charge_a_single_node() -> None:
-    blob = bytearray(b"x" * (1 << 20))
-    # Three nodes: the mapping, its key and the leaf. The leaf's byte volume is not counted.
+    blob = bytearray(b"x" * MAX_PAYLOAD_MATERIALIZED_BYTES)
+    # Three nodes: the mapping, its key and the leaf. The node count charges the leaf once;
+    # its byte volume is charged separately, sitting exactly on the materialisation budget.
     snapshot = inspect_nested_payload({"blob": blob}, max_depth=1, max_nodes=3)
     assert snapshot["blob"] == bytes(blob)
 
@@ -847,6 +902,14 @@ def test_bad_node_budget_is_a_contract_error(bad_budget: object) -> None:
 def test_bad_depth_budget_is_a_contract_error(bad_depth: object) -> None:
     with pytest.raises(LedgerContractError):
         inspect_nested_payload([], max_depth=bad_depth, max_nodes=0)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad_budget", BAD_BOUND_VALUES)
+def test_bad_byte_budget_is_a_contract_error(bad_budget: object) -> None:
+    with pytest.raises(LedgerContractError):
+        inspect_nested_payload(
+            [], max_depth=0, max_nodes=0, max_bytes=bad_budget  # type: ignore[arg-type]
+        )
 
 
 def test_over_wide_caller_container_fails_closed_in_the_ledger_builder() -> None:
