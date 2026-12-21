@@ -7,21 +7,27 @@ The payload guard is bounded on both axes an untrusted caller can inflate: nesti
 (``MAX_PAYLOAD_DEPTH``) and traversal width (``MAX_PAYLOAD_NODES`` visited nodes). A container
 that exceeds either budget is refused with a typed ``LedgerContractError`` subclass rather than
 materialised, so a caller cannot convert the guard into an unbounded walk or a ``MemoryError``.
+The node budget counts nodes, not bytes: a binary or array leaf is copied once in full, so its
+byte volume is the caller's leaf size, not something ``MAX_PAYLOAD_NODES`` bounds.
 
-Payloads are consumed as a single snapshot. ``inspect_nested_payload`` freezes and validates in
-one pass, and ``build_evidence_ledger`` reads each caller container — rows, row map and the
-nested text-name collections — exactly once, then builds from that snapshot. A caller set is
-never validated against one enumeration and consumed from another, so a lazily produced
-collection cannot pass the guard and then be read differently, and a container that can only be
-iterated once is spent by the call rather than silently emptied. Consume the snapshot; never
-re-derive the payload.
+Each caller container is consumed as a single snapshot. ``inspect_nested_payload`` freezes and
+validates one payload in one pass, and ``build_evidence_ledger`` reads each caller container —
+rows, row map and the nested text-name collections — exactly once, then builds from those
+snapshots. The snapshots are independent: claims, citations and the row map are three separate
+calls with their own memo and node budget, so an object shared between two of them is
+enumerated once per call. A caller set is never validated against one enumeration and consumed
+from another, so a lazily produced collection cannot pass the guard and then be read
+differently, and a container that can only be iterated once is spent by the call rather than
+silently emptied. Consume the snapshot; never re-derive the payload.
 
 The snapshot keeps the caller's container kind: mappings become ``MappingProxyType``, sets
 ``frozenset`` and ordered containers ``tuple``, so an unordered set can never satisfy a
 Sequence contract by being converted first. Exactly once is per identity: a container reached
-through several edges is enumerated once and its frozen twin is shared. Caller-mutable leaves
-(``bytearray``, ``memoryview``, ``array.array``) are copied instead of retained, and the
-text-name collections are consumed under the same ``MAX_PAYLOAD_NODES`` bound as the walk.
+through several edges is enumerated once and its frozen twin is shared, and the twin records
+the deepest container below it so every reuse is still validated against the depth at the
+reuse site. Caller-mutable leaves (``bytearray``, ``memoryview``, ``array.array``) are copied
+instead of retained, and the text-name collections are consumed under the same
+``MAX_PAYLOAD_NODES`` bound as the walk.
 """
 
 from __future__ import annotations
@@ -283,13 +289,28 @@ class _FreezeFrame:
     kind: str
     children: Iterator[object]
     frozen: list[object]
+    descendant_depth: int = 0
 
 
 @dataclass(frozen=True)
 class _FrozenTwin:
-    """A completed immutable twin, returned when the same identity is reached again."""
+    """A completed immutable twin, returned when the same identity is reached again.
+
+    ``descendant_depth`` is the greatest number of container edges from this twin's root to
+    any container inside it (0 when no descendant is a container), so a reuse at depth ``d``
+    can be validated as ``d + descendant_depth <= max_depth`` without re-walking the twin.
+    """
 
     value: object
+    descendant_depth: int
+
+
+@dataclass(frozen=True)
+class _MemoEntry:
+    """A memoised twin plus its source, kept alive so the source ``id`` cannot be reused."""
+
+    source: object
+    twin: _FrozenTwin
 
 
 class _PayloadFreezer:
@@ -298,7 +319,10 @@ class _PayloadFreezer:
     Exactly once is per identity, not per occurrence: each distinct container object is
     enumerated at most once per freeze, and a container reachable through several edges is
     represented by one shared frozen twin. Every occurrence is still charged against the node
-    budget, so a wide graph cannot convert repeated memo hits into unbounded work.
+    budget, so a wide graph cannot convert repeated memo hits into unbounded work. The depth
+    verdict is order-independent: a twin carries the deepest container below it and every
+    reuse is checked at its own depth, so reaching a shared structure shallow-first cannot
+    launder a deeper path.
     """
 
     def __init__(self, max_depth: int, max_nodes: int) -> None:
@@ -306,7 +330,7 @@ class _PayloadFreezer:
         self._max_depth = max_depth
         self._max_nodes = max_nodes
         self._active_ids: set[int] = set()
-        self._memo: dict[int, tuple[object, object]] = {}
+        self._memo: dict[int, _MemoEntry] = {}
         self._visited = 0
 
     def freeze(self, payload: object) -> object:
@@ -321,18 +345,24 @@ class _PayloadFreezer:
             frame = stack[-1]
             child = next(frame.children, _EXHAUSTED)
             if child is _EXHAUSTED:
-                frozen = self._close(stack.pop())
+                twin = self._close(stack.pop())
                 if not stack:
-                    return frozen
-                stack[-1].frozen.append(frozen)
+                    return twin.value
+                self._adopt(stack[-1], twin)
                 continue
             opened = self._open(child, frame.depth + 1)
             if opened is None:
                 frame.frozen.append(self._leaf(child))
             elif isinstance(opened, _FrozenTwin):
-                frame.frozen.append(opened.value)
+                self._adopt(frame, opened)
             else:
                 stack.append(opened)
+
+    @staticmethod
+    def _adopt(parent: _FreezeFrame, twin: _FrozenTwin) -> None:
+        """Append a frozen child and lift its deepest container into the parent's record."""
+        parent.frozen.append(twin.value)
+        parent.descendant_depth = max(parent.descendant_depth, 1 + twin.descendant_depth)
 
     def _open(self, node: object, depth: int) -> _FreezeFrame | _FrozenTwin | None:
         """Count one occurrence; return a frame, a memoised twin, or ``None`` for a leaf."""
@@ -343,13 +373,18 @@ class _PayloadFreezer:
         self._visited += 1
         if not _is_container(node):
             return None
-        if depth > self._max_depth:
-            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={self._max_depth}")
         if id(node) in self._active_ids:
             raise PayloadCycleOrDepthError("payload contains a cyclic reference")
-        twin = self._memo.get(id(node))
-        if twin is not None:
-            return _FrozenTwin(twin[1])
+        if depth > self._max_depth:
+            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={self._max_depth}")
+        entry = self._memo.get(id(node))
+        if entry is not None:
+            twin = entry.twin
+            if depth + twin.descendant_depth > self._max_depth:
+                raise PayloadCycleOrDepthError(
+                    f"payload exceeds max_depth={self._max_depth} through a shared reference"
+                )
+            return twin
         self._active_ids.add(id(node))
         return _FreezeFrame(node, depth, _container_kind(node), _child_nodes(node), [])
 
@@ -360,6 +395,9 @@ class _PayloadFreezer:
         ``str``, ``bytes`` and ``range`` are immutable and returned as-is. A ``bytearray`` or
         ``memoryview`` is copied into immutable ``bytes``, and an ``array.array`` into a private
         array of the same typecode: the snapshot never aliases memory the caller can still write.
+        The array copy is the snapshot's one mutable leaf -- it is private, so mutating it only
+        changes the snapshot, and callers must treat it as read-only. The copy is proportional to
+        the caller's leaf: the node budget counts nodes, not copied bytes.
         """
         if isinstance(node, memoryview):
             return node.tobytes()
@@ -369,7 +407,7 @@ class _PayloadFreezer:
             return array.array(node.typecode, node)
         return node
 
-    def _close(self, frame: _FreezeFrame) -> object:
+    def _close(self, frame: _FreezeFrame) -> _FrozenTwin:
         """Freeze a completed container, memoise it by identity, and release its active id."""
         self._active_ids.discard(id(frame.source))
         if frame.kind == _FROZEN_MAPPING:
@@ -378,8 +416,9 @@ class _PayloadFreezer:
             frozen = self._freeze_set(frame.frozen)
         else:
             frozen = tuple(frame.frozen)
-        self._memo[id(frame.source)] = (frame.source, frozen)
-        return frozen
+        twin = _FrozenTwin(frozen, frame.descendant_depth)
+        self._memo[id(frame.source)] = _MemoEntry(frame.source, twin)
+        return twin
 
     @staticmethod
     def _freeze_mapping(frozen: list[object]) -> Mapping[Any, Any]:
@@ -395,11 +434,14 @@ class _PayloadFreezer:
 
     @staticmethod
     def _freeze_set(frozen: list[object]) -> frozenset[object]:
-        """Freeze a set's members, refusing members that are unhashable after freezing."""
+        """Freeze a set's members, refusing unhashable or colliding members after freezing."""
         try:
-            return frozenset(frozen)
+            members = frozenset(frozen)
         except TypeError as exc:
             raise LedgerTypeError("set member is not hashable after freezing") from exc
+        if len(members) != len(frozen):
+            raise LedgerTypeError("set members collide after freezing")
+        return members
 
 
 def inspect_nested_payload(
@@ -427,12 +469,20 @@ def inspect_nested_payload(
     a Sequence contract as an ordered value. Text and ``range`` leaves are returned as-is;
     ``range``/``array.array`` are counted as one node each and never walked. Caller-mutable
     leaves are copied instead of retained: ``bytearray``/``memoryview`` become immutable
-    ``bytes`` and ``array.array`` becomes a private array, so later mutation of the caller's
-    object cannot change the snapshot. Callers must consume the snapshot instead of re-deriving
-    the payload. Depth beyond ``max_depth`` or a repeated container on the active path raises
-    ``PayloadCycleOrDepthError``; more than ``max_nodes`` visited nodes, counted over containers
-    *and* leaves, raises ``PayloadWidthBudgetError``. Frozen mapping keys that are unhashable or
-    collide after freezing raise ``LedgerTypeError`` rather than being silently dropped.
+    ``bytes`` and ``array.array`` becomes a private array of the same typecode -- the snapshot's
+    one mutable leaf, private to the snapshot and to be treated as read-only -- so later
+    mutation of the caller's object cannot change the snapshot. ``max_nodes`` counts nodes, not
+    bytes: a binary or array leaf is copied in full and its byte volume is the caller's leaf
+    size. Callers must consume the snapshot instead of re-deriving the payload.
+
+    Depth is validated per occurrence, not per first visit: a memoised twin records the deepest
+    container below it and every reuse re-checks ``depth + that depth`` against ``max_depth``,
+    so the verdict cannot depend on which path reached a shared structure first. A repeated
+    container on the active path is refused as a cycle before depth is considered. Depth beyond
+    ``max_depth`` raises ``PayloadCycleOrDepthError``; more than ``max_nodes`` visited nodes,
+    counted over containers *and* leaves, raises ``PayloadWidthBudgetError``. Frozen mapping
+    keys that are unhashable or collide after freezing, and set members that collide after
+    freezing, raise ``LedgerTypeError`` rather than being silently dropped.
     """
     if type(max_depth) is not int or max_depth < 0:
         raise LedgerContractError("max_depth must be a non-negative int")
@@ -626,11 +676,14 @@ def build_evidence_ledger(
 
     Snapshot guarantee: each caller container — rows, row map, and the nested text-name
     collections such as ``citation_keys`` — is read exactly once, at entry, into the snapshot
-    ``inspect_nested_payload`` validates; the ledger is then built from that snapshot alone, so a
-    container cannot be validated against one view and consumed from another. A container that can
-    only be iterated once (a stream or a generator-backed sequence) is accepted and consumed once,
-    and is spent by this call: do not reuse it afterwards, read the ledger instead. Over-wide,
-    over-deep or cyclic callers raise the ``LedgerContractError`` subclasses documented there.
+    ``inspect_nested_payload`` validates; the ledger is then built from those snapshots alone, so
+    a container cannot be validated against one view and consumed from another. The three
+    snapshots are independent: claims, citations and the row map are separate calls, each with
+    its own memo and node budget, so an object shared between two of them is enumerated once per
+    call. A container that can only be iterated once (a stream or a generator-backed sequence) is
+    accepted and consumed once, and is spent by this call: do not reuse it afterwards, read the
+    ledger instead. Over-wide, over-deep or cyclic callers raise the ``LedgerContractError``
+    subclasses documented there.
     """
     parse_draft_frontmatter(frontmatter_text)
     claim_rows = _snapshot_sequence(raw_claims, "raw_claims", "Mappings")

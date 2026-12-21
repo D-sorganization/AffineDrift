@@ -497,6 +497,42 @@ def test_custom_container_depth_parity_with_the_builtin_equivalent(kind: str) ->
         inspect_nested_payload(_chain(kind, beyond), max_depth=MAX_PAYLOAD_DEPTH)
 
 
+def _shared_dag() -> dict[str, object]:
+    """A DAG whose frozen twin holds one container below its root."""
+    return {"inner": {"leaf": "x"}}
+
+
+@pytest.mark.parametrize("order", ["shallow-then-deep", "deep-then-shallow"])
+def test_shared_dag_depth_is_validated_at_every_reuse_not_only_the_first_visit(
+    order: str,
+) -> None:
+    shared = _shared_dag()
+    payload = [shared, [shared]] if order == "shallow-then-deep" else [[shared], shared]
+    # The reused twin sits at depth 2 with one container below it, so its deepest container
+    # would be at 3: the second visit must be refused even though the twin is already frozen.
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(payload, max_depth=2)
+
+
+def test_shared_dag_exactly_at_the_depth_boundary_is_accepted_in_both_orders() -> None:
+    shared = _shared_dag()
+    inspect_nested_payload([shared], max_depth=2)
+    inspect_nested_payload([shared, shared], max_depth=2)
+    flat = {"leaf": "x"}
+    inspect_nested_payload([flat, [flat]], max_depth=2)
+    inspect_nested_payload([[flat], flat], max_depth=2)
+
+
+def test_cycle_is_refused_as_a_cycle_not_as_depth_exhaustion() -> None:
+    cyclic: dict[str, object] = {}
+    cyclic["self"] = cyclic
+    # max_depth=0 would also be exceeded one level down; the cycle must be the reported cause.
+    with pytest.raises(PayloadCycleOrDepthError, match="cyclic"):
+        inspect_nested_payload(cyclic, max_depth=0)
+    with pytest.raises(PayloadCycleOrDepthError, match="cyclic"):
+        inspect_nested_payload(cyclic, max_depth=10**6)
+
+
 def test_text_and_binary_views_stay_scalar_instead_of_being_walked() -> None:
     payload = {"text": "leaf" * 40, "raw": b"leaf" * 40, "view": memoryview(b"leaf")}
     inspect_nested_payload(payload, max_depth=0)
@@ -517,6 +553,22 @@ def test_mutable_leaves_are_copied_so_caller_mutation_cannot_change_the_snapshot
     assert snapshot["view"] == b"abc"
     assert isinstance(snapshot["view"], bytes)
     assert snapshot["samples"] == array.array("i", [1, 2, 3])
+
+
+def test_array_leaf_retention_is_a_private_copy_and_is_documented_as_mutable() -> None:
+    samples = array.array("i", [1, 2, 3])
+    snapshot = inspect_nested_payload({"samples": samples}, max_depth=1)
+    assert snapshot["samples"] is not samples
+    assert snapshot["samples"] == samples
+    samples[0] = 99
+    assert snapshot["samples"][0] == 1
+
+
+def test_binary_leaf_bytes_are_copied_in_full_but_charge_a_single_node() -> None:
+    blob = bytearray(b"x" * (1 << 20))
+    # Three nodes: the mapping, its key and the leaf. The leaf's byte volume is not counted.
+    snapshot = inspect_nested_payload({"blob": blob}, max_depth=1, max_nodes=3)
+    assert snapshot["blob"] == bytes(blob)
 
 
 def test_freeze_preserves_container_kind_instead_of_collapsing_everything_to_tuple() -> None:
@@ -568,6 +620,19 @@ def test_mapping_key_conversion_preserves_kind_or_raises_a_typed_error() -> None
 
 def test_mapping_keys_that_freeze_to_the_same_twin_are_refused_not_silently_lost() -> None:
     payload = {_SpanSequence([1]): "custom", (1,): "tuple"}
+    with pytest.raises(LedgerTypeError, match="collide"):
+        inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+class _HashableSequence(_SpanSequence):
+    """Sequence that is legal as a set member because it defines __hash__."""
+
+    def __hash__(self) -> int:
+        return 0
+
+
+def test_set_members_that_freeze_to_the_same_twin_are_refused_not_silently_collapsed() -> None:
+    payload = {_HashableSequence([1]), (1,)}
     with pytest.raises(LedgerTypeError, match="collide"):
         inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
 
