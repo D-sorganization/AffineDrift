@@ -153,8 +153,9 @@ class MatrixCase:
     max_seconds: float | None = None
 
 
-# Rows where #6218 (positional scanner, any-valid-target list scan) answers
-# differently from this branch are marked DIVERGES; the PR body records them.
+# #6218 landed first, so its positional scanner is the single sanitizer in the
+# base and these rows pin its answers. Rows marked RULE pin the leading-target
+# rule this branch owns, which the merged scanner keeps.
 MATRIX_CASES = (
     MatrixCase(
         "closed_comment_inside_fence",
@@ -164,11 +165,11 @@ MATRIX_CASES = (
         sanitized="\nCloses #6174",
     ),
     MatrixCase(
-        "unclosed_comment_inside_fence",  # DIVERGES: #6218 accepts
+        "unclosed_comment_inside_fence",
         "```\n<!-- inner\n```\nCloses #6174",
-        False,
-        "missing_issue_link",
-        sanitized="",
+        True,
+        "closing_link_present",
+        sanitized="\nCloses #6174",
     ),
     MatrixCase(
         "fence_inside_closed_comment",
@@ -203,10 +204,10 @@ MATRIX_CASES = (
         "closing_link_present",
     ),
     MatrixCase(
-        "quoted_dangling_comment_then_link",  # DIVERGES: #6218 accepts
+        "quoted_dangling_comment_then_link",
         "> Example: <!-- dangling\nCloses #6174",
-        False,
-        "missing_issue_link",
+        True,
+        "closing_link_present",
     ),
     MatrixCase(
         "explicit_crlf_fence",
@@ -216,20 +217,20 @@ MATRIX_CASES = (
         sanitized="\nCloses #6174\r\n",
     ),
     MatrixCase(
-        "inline_code_before_comment",  # DIVERGES: #6218 accepts
+        "inline_code_before_comment",
         "`<!--` Closes #6174",
-        False,
-        "missing_issue_link",
+        True,
+        "closing_link_present",
     ),
     MatrixCase(
-        "malformed_leading_target",  # DIVERGES: #6218 accepts (must preserve this)
+        "malformed_leading_target",  # RULE: only the leading member decides
         "Closes 42, and #6174",
         False,
         "missing_issue_link",
         sanitized="Closes 42, and #6174",
     ),
     MatrixCase(
-        "separator_leading_target",  # DIVERGES: #6218 accepts (must preserve this)
+        "separator_leading_target",  # RULE: a separator-led list closes nothing
         "Closes and#6174",
         False,
         "missing_issue_link",
