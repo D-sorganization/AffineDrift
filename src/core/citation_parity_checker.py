@@ -119,8 +119,10 @@ class _StrictLoader(yaml.SafeLoader):
 def load_yaml_strict(text: Any) -> Any:
     """Parse YAML text, rejecting duplicate keys."""
     _req(isinstance(text, str), "INVALID_YAML_TEXT", "YAML input must be text")
-    loader = _StrictLoader(text)
     try:
+        # Reader.__init__ scans for non-printable characters before get_single_data(),
+        # so constructing the loader raises ReaderError outside the parse call itself.
+        loader = _StrictLoader(text)
         return loader.get_single_data()
     except CitationParityContractError:
         raise

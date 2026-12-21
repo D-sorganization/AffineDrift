@@ -450,6 +450,43 @@ def test_huge_anchor_line_numbers_do_not_escape_typed_exit(
     _check(report.exit_code == ParityExitCode.CLEAN)
 
 
+@pytest.mark.parametrize(
+    "bad_char",
+    ["\x00", "\x0b", "\x1b", "\ufffe"],
+    ids=["nul", "vertical-tab", "escape", "non-character"],
+)
+def test_nonprintable_yaml_characters_stay_on_typed_exit_13(
+    tmp_path: Path, bad_char: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """PyYAML scans for non-printable characters in its Reader constructor, which runs
+    before ``get_single_data()``, so building the loader must be inside the guarded block."""
+    reg_text = (
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        "    unit: m/s^2\n    tol: 1.0e-9\n"
+    )
+    reg = _write_doc(tmp_path, "reg.yaml", reg_text)
+    doc = _write_doc(
+        tmp_path,
+        "articles/control.md",
+        _forged_body("---").replace("citations:", f"note: x{bad_char}y\ncitations:"),
+    )
+    with pytest.raises(CitationParityContractError) as exc_doc:
+        check_corpus_parity(CANONICAL, [doc], tmp_path)
+    _check(exc_doc.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    code = main(["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
+
+    dirty_reg = _write_doc(tmp_path, "dirty_reg.yaml", reg_text + f"# audit{bad_char}\n")
+    with pytest.raises(CitationParityContractError) as exc_reg:
+        load_canonical_registry(dirty_reg)
+    _check(exc_reg.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    code = main(["--registry", str(dirty_reg), "--repo-root", str(tmp_path), str(reg)])
+    _check(code == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check("Traceback" not in capsys.readouterr().out)
+
+
 def test_anchor_matching_pattern_but_differing_pin_is_sha_mismatch(tmp_path: Path) -> None:
     body = (
         "---\ncitations:\n  - symbol: g_0\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
