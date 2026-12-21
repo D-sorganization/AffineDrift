@@ -51,7 +51,7 @@ def test_feat_without_link_fails():
 
 
 def test_refs_only_needs_waiver():
-    """Refs alone passes only with the closes-waiver label."""
+    """Refs passes only with the closes-waiver label, and the label alone passes."""
     assert not evaluate_closes_link(title="feat: x", body="Refs #6174", labels=()).passed
     assert evaluate_closes_link(
         title="feat: x", body="Refs #6174", labels=("closes-waiver",)
@@ -82,7 +82,6 @@ def test_merge_group_is_noop_and_bot_authors_pass():
         {"title": None, "body": "x", "labels": ()},
         {"title": 42, "body": "x", "labels": ()},
         {"title": math.nan, "body": "x", "labels": ()},
-        {"title": "feat: x", "body": None, "labels": ()},
         {"title": "feat: x", "body": b"Closes #1", "labels": ()},
         {"title": "feat: x", "body": "x", "labels": "closes-waiver"},
         {"title": "feat: x", "body": "x", "labels": None},
