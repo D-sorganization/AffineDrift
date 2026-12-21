@@ -2,6 +2,11 @@
 
 Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Adverse
 rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1369-1379``.
+
+The payload guard is bounded on both axes an untrusted caller can inflate: nesting depth
+(``MAX_PAYLOAD_DEPTH``) and traversal width (``MAX_PAYLOAD_NODES`` visited nodes). A container
+that exceeds either budget is refused with a typed ``LedgerContractError`` subclass rather than
+materialised, so a caller cannot convert the guard into an unbounded walk or a ``MemoryError``.
 """
 
 from __future__ import annotations
@@ -9,7 +14,7 @@ from __future__ import annotations
 import array
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -20,6 +25,7 @@ EXIT_OK: Final[int] = 0
 EXIT_AUDIT_FAILED: Final[int] = 1
 EXIT_CONTRACT_ERROR: Final[int] = 2
 MAX_PAYLOAD_DEPTH: Final[int] = 16
+MAX_PAYLOAD_NODES: Final[int] = 10_000
 PRIMARY_ACCESS_TIERS: Final[frozenset[str]] = frozenset({"full-text", "textbook"})
 VALID_ACCESS_TIERS: Final[frozenset[str]] = PRIMARY_ACCESS_TIERS | {"abstract-only", "secondary"}
 ADVERSE_VERDICTS: Final[frozenset[str]] = frozenset({"Contradicted", "Misapplied physics"})
@@ -39,6 +45,7 @@ SAME_RPM_REF: Final[str] = "@sec-ch06-same-rpm"
 C01_06_DIM: Final[int] = 3
 _TEXT_TYPES: Final = (str, bytes, bytearray, memoryview)
 _LEAF_SEQUENCE_TYPES: Final[tuple[type[object], ...]] = (range, array.array)
+_EXHAUSTED: Final = object()
 type _PayloadContainer = Mapping[Any, Any] | AbstractSet[Any] | Sequence[Any]
 
 
@@ -64,6 +71,10 @@ class DuplicateClaimIdError(LedgerContractError):
 
 class PayloadCycleOrDepthError(LedgerContractError):
     """Cyclic or over-deep payload."""
+
+
+class PayloadWidthBudgetError(LedgerContractError):
+    """Payload exceeded the documented traversal width budget."""
 
 
 def _require_text(value: object, name: str) -> str:
@@ -198,31 +209,65 @@ def _is_container(value: object) -> TypeGuard[_PayloadContainer]:
     return isinstance(value, (Mapping, AbstractSet, Sequence))
 
 
-def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPTH) -> None:
-    """Iteratively reject cyclic or over-deep payloads without recursing."""
+def _child_nodes(node: _PayloadContainer) -> Iterator[object]:
+    """Yield a container's direct children lazily, never materialising a wide view."""
+    if isinstance(node, Mapping):
+        yield from node.keys()
+        yield from node.values()
+        return
+    yield from node
+
+
+def _payload_events(root: object) -> Iterator[tuple[object, int, bool]]:
+    """Yield ``(node, depth, entering)`` in pre-order, pulling one child at a time."""
+    yield (root, 0, True)
+    if not _is_container(root):
+        return
+    stack: list[tuple[Iterator[object], _PayloadContainer, int]] = [(_child_nodes(root), root, 0)]
+    while stack:
+        children, container, depth = stack[-1]
+        child = next(children, _EXHAUSTED)
+        if child is _EXHAUSTED:
+            stack.pop()
+            yield (container, depth, False)
+            continue
+        yield (child, depth + 1, True)
+        if _is_container(child):
+            stack.append((_child_nodes(child), child, depth + 1))
+
+
+def inspect_nested_payload(
+    payload: object,
+    *,
+    max_depth: int = MAX_PAYLOAD_DEPTH,
+    max_nodes: int = MAX_PAYLOAD_NODES,
+) -> None:
+    """Iteratively reject cyclic, over-deep, or over-wide payloads without recursing.
+
+    ``max_nodes`` is the documented width budget: at most that many payload nodes are visited,
+    counted over containers *and* leaves, and the walk stops with ``PayloadWidthBudgetError``
+    rather than materialising anything a caller container reports. Text, binary views, and the
+    leaf-only ``range``/``array.array`` sequences stay scalar and are counted as one node each.
+    """
     if type(max_depth) is not int or max_depth < 0:
         raise LedgerContractError("max_depth must be a non-negative int")
-    stack: list[tuple[object, int, bool]] = [(payload, 0, True)]
+    if type(max_nodes) is not int or max_nodes < 0:
+        raise LedgerContractError("max_nodes must be a non-negative int")
     active_ids: set[int] = set()
-    while stack:
-        node, depth, entering = stack.pop()
-        if not _is_container(node):
-            continue
+    visited = 0
+    for node, depth, entering in _payload_events(payload):
         if not entering:
             active_ids.discard(id(node))
             continue
-        if depth > max_depth:
-            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
-        if id(node) in active_ids:
-            raise PayloadCycleOrDepthError("payload contains a cyclic reference")
-        active_ids.add(id(node))
-        stack.append((node, depth, False))
-        kids: list[object] = (
-            [*node.keys(), *node.values()] if isinstance(node, Mapping) else list(node)
-        )
-        for child in kids:
-            if _is_container(child):
-                stack.append((child, depth + 1, True))
+        if _is_container(node):
+            if depth > max_depth:
+                raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
+            if id(node) in active_ids:
+                raise PayloadCycleOrDepthError("payload contains a cyclic reference")
+            active_ids.add(id(node))
+        if visited == max_nodes:
+            raise PayloadWidthBudgetError(f"payload exceeds the {max_nodes}-node width budget")
+        visited += 1
 
 
 def parse_draft_frontmatter(frontmatter_text: str) -> Mapping[str, object]:
@@ -394,9 +439,9 @@ def build_evidence_ledger(
         raise LedgerTypeError("row_id_map must be a Mapping")
     claim_rows = _require_sequence(raw_claims, "raw_claims", "Mappings")
     citation_rows = _require_sequence(raw_citations, "raw_citations", "Mappings")
-    inspect_nested_payload(list(claim_rows))
-    inspect_nested_payload(list(citation_rows))
-    inspect_nested_payload(dict(row_id_map))
+    inspect_nested_payload(claim_rows)
+    inspect_nested_payload(citation_rows)
+    inspect_nested_payload(row_id_map)
     claims: dict[str, ClaimLedgerEntry] = {}
     for position, raw in enumerate(claim_rows):
         entry = _build_claim(raw, position)
@@ -429,7 +474,11 @@ def evaluate_ledger_payload(
     row_id_map: Mapping[str, str],
     frontmatter_text: str,
 ) -> int:
-    """Return the deterministic CLI code: 0 pass, 1 audit violation, 2 contract error."""
+    """Return the deterministic CLI code: 0 pass, 1 audit violation, 2 contract error.
+
+    Exit 2 covers every ``LedgerContractError`` and ``LedgerTypeError`` branch of the builder,
+    including the cycle/depth guard and the ``MAX_PAYLOAD_NODES`` width budget.
+    """
     try:
         ledger = build_evidence_ledger(
             raw_claims, raw_citations, row_id_map=row_id_map, frontmatter_text=frontmatter_text

@@ -18,12 +18,15 @@ from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_CONTRACT_ERROR,
     EXIT_OK,
     MAX_PAYLOAD_DEPTH,
+    MAX_PAYLOAD_NODES,
     ClaimLedgerEntry,
     DuplicateClaimIdError,
     FrontmatterContractError,
+    LedgerContractError,
     LedgerTypeError,
     NumericDomainError,
     PayloadCycleOrDepthError,
+    PayloadWidthBudgetError,
     build_evidence_ledger,
     evaluate_ledger_payload,
     inspect_nested_payload,
@@ -580,3 +583,202 @@ def test_deque_and_counter_remain_walked_as_containers() -> None:
     counts: Counter[object] = Counter({("a",): 1})
     with pytest.raises(PayloadCycleOrDepthError):
         inspect_nested_payload(counts, max_depth=0)
+
+
+class _EndlessSequence(Sequence[object]):
+    """Sequence reporting a huge width and yielding leaves lazily, storing none of them."""
+
+    def __init__(self, width: int = 10**9, pull_limit: int = 200_000) -> None:
+        self._width = width
+        self._pull_limit = pull_limit
+        self.pulls = 0
+
+    def __len__(self) -> int:
+        return self._width
+
+    def __getitem__(self, index: int) -> object:
+        self.pulls += 1
+        return index
+
+    def __iter__(self) -> Iterator[object]:
+        for index in range(min(self._width, self._pull_limit)):
+            self.pulls += 1
+            yield index
+
+
+class _EndlessMapping(Mapping[int, object]):
+    """Mapping reporting a huge width and iterating its keys lazily."""
+
+    def __init__(self, width: int = 10**9, pull_limit: int = 200_000) -> None:
+        self._width = width
+        self._pull_limit = pull_limit
+        self.pulls = 0
+
+    def __len__(self) -> int:
+        return self._width
+
+    def __iter__(self) -> Iterator[int]:
+        for index in range(min(self._width, self._pull_limit)):
+            self.pulls += 1
+            yield index
+
+    def __getitem__(self, key: int) -> object:
+        return key
+
+
+def _self_cycle() -> dict[str, object]:
+    node: dict[str, object] = {}
+    node["self"] = node
+    return node
+
+
+def test_over_wide_caller_sequence_is_refused_within_the_documented_node_budget() -> None:
+    rows = _EndlessSequence()
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(rows, max_depth=MAX_PAYLOAD_DEPTH)
+    assert time.perf_counter() - started < 0.5
+    # Incremental: the walk stops at the budget instead of materialising the reported width.
+    assert rows.pulls <= MAX_PAYLOAD_NODES + 1
+
+
+def test_over_wide_caller_mapping_is_refused_within_the_documented_node_budget() -> None:
+    rows = _EndlessMapping()
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(rows, max_depth=MAX_PAYLOAD_DEPTH)
+    assert time.perf_counter() - started < 0.5
+    assert rows.pulls <= MAX_PAYLOAD_NODES + 1
+
+
+def test_node_budget_boundary_is_exact_and_legitimate_wide_payloads_still_pass() -> None:
+    leaves = [f"row-{index}" for index in range(MAX_PAYLOAD_NODES - 1)]
+    inspect_nested_payload(leaves, max_depth=0)
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload([*leaves, "one-more"], max_depth=0)
+    inspect_nested_payload(leaves, max_depth=0, max_nodes=MAX_PAYLOAD_NODES)
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(leaves, max_depth=0, max_nodes=MAX_PAYLOAD_NODES - 1)
+
+
+@pytest.mark.parametrize("bad_budget", [True, -1, 3.5, "10", None])
+def test_bad_node_budget_is_a_contract_error(bad_budget: object) -> None:
+    with pytest.raises(LedgerContractError):
+        inspect_nested_payload([], max_depth=0, max_nodes=bad_budget)  # type: ignore[arg-type]
+
+
+def test_over_wide_caller_container_fails_closed_in_the_ledger_builder() -> None:
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        build_evidence_ledger(
+            _EndlessSequence(), [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+        )
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        build_evidence_ledger(
+            _baseline_claims(),
+            [ROBERTS_2001],
+            row_id_map=_EndlessMapping(),  # type: ignore[arg-type]
+            frontmatter_text=VALID_FM,
+        )
+
+
+def _drive_ledger(payload: dict[str, object]) -> tuple[str, int]:
+    """Return the error class the builder raised (or ``none``) and the CLI exit code."""
+    raised = "none"
+    try:
+        build_evidence_ledger(
+            payload["claims"],  # type: ignore[arg-type]
+            payload["citations"],  # type: ignore[arg-type]
+            row_id_map=payload["row_id_map"],  # type: ignore[arg-type]
+            frontmatter_text=payload["frontmatter_text"],  # type: ignore[arg-type]
+        )
+    except (LedgerContractError, LedgerTypeError) as exc:
+        raised = type(exc).__name__
+    code = evaluate_ledger_payload(
+        payload["claims"],  # type: ignore[arg-type]
+        payload["citations"],  # type: ignore[arg-type]
+        row_id_map=payload["row_id_map"],  # type: ignore[arg-type]
+        frontmatter_text=payload["frontmatter_text"],  # type: ignore[arg-type]
+    )
+    return raised, code
+
+
+def _valid_payload() -> dict[str, object]:
+    return {
+        "claims": _baseline_claims(),
+        "citations": [ROBERTS_2001],
+        "row_id_map": {"C12-04": "C02-19"},
+        "frontmatter_text": VALID_FM,
+    }
+
+
+def _exit_code_cases() -> list[tuple[str, dict[str, object], str, int]]:
+    """One payload per mapped branch: (label, payload, raised class name, exit code)."""
+    nan_claims = _baseline_claims()
+    nan_claims[0]["confidence_tol"] = float("nan")
+    duplicate_claims = _baseline_claims()
+    duplicate_claims.append(dict(duplicate_claims[0]))
+    cyclic_claims = _baseline_claims()
+    cyclic_claims[0]["metadata"] = _self_cycle()
+    uncited_claims = _baseline_claims()
+    uncited_claims[0]["citation_keys"] = ("missing_key",)
+    return [
+        ("pass", _valid_payload(), "none", EXIT_OK),
+        (
+            "audit-violation",
+            _valid_payload() | {"claims": uncited_claims},
+            "none",
+            EXIT_AUDIT_FAILED,
+        ),
+        (
+            "frontmatter",
+            _valid_payload() | {"frontmatter_text": "---\ndraft: false\n---\n"},
+            "FrontmatterContractError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "payload-type",
+            _valid_payload() | {"claims": 123},
+            "LedgerTypeError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "numeric-domain",
+            _valid_payload() | {"claims": nan_claims},
+            "NumericDomainError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "duplicate-id",
+            _valid_payload() | {"claims": duplicate_claims},
+            "DuplicateClaimIdError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "cycle",
+            _valid_payload() | {"claims": cyclic_claims},
+            "PayloadCycleOrDepthError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "width-budget",
+            _valid_payload() | {"claims": _EndlessSequence()},
+            "PayloadWidthBudgetError",
+            EXIT_CONTRACT_ERROR,
+        ),
+    ]
+
+
+EXIT_CODE_CASES = _exit_code_cases()
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_error", "expected_code"),
+    [case[1:] for case in EXIT_CODE_CASES],
+    ids=[case[0] for case in EXIT_CODE_CASES],
+)
+def test_each_error_class_maps_to_the_documented_exit_code(
+    payload: dict[str, object], expected_error: str, expected_code: int
+) -> None:
+    raised, code = _drive_ledger(payload)
+    assert raised == expected_error
+    assert code == expected_code
