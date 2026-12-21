@@ -120,6 +120,268 @@ def test_rejects_improper_so3_and_out_of_range_indices() -> None:
             compute_cheetham_stretch(xf, anchor_idx=a, peak_idx=p, unit="deg")
 
 
+def _swing_omega() -> dict[str, np.ndarray]:
+    """Reference proximal-to-distal world-z angular velocities (rad/s)."""
+    return {
+        "pelvis": np.array([[0, 0, 1], [0, 0, 8], [0, 0, 4], [0, 0, 2], [0, 0, 1]], float),
+        "thorax": np.array([[0, 0, 1], [0, 0, 5], [0, 0, 12], [0, 0, 6], [0, 0, 2]], float),
+        "lead_arm": np.array([[0, 0, 1], [0, 0, 3], [0, 0, 7], [0, 0, 18], [0, 0, 5]], float),
+        "club": np.array([[0, 0, 1], [0, 0, 2], [0, 0, 5], [0, 0, 10], [0, 0, 30]], float),
+    }
+
+
+# --- Item 1: pre-coercion representability and finite-output guards ---------
+
+
+@pytest.mark.parametrize(
+    "bad_series",
+    [
+        [0.0, True, 2.0],
+        [True, False, 1.0],
+        (0.0, 1.0, np.bool_(True)),
+        np.array([True, False, True]),
+        np.array([[True, False, False], [False, True, False], [False, False, True]]),
+        [np.array([0, 0, 1]), np.array([0, 0, 1], dtype=bool)],
+    ],
+)
+def test_bool_is_refused_as_a_number_in_every_input_shape(bad_series: object) -> None:
+    """A bool is not a sample value: it is refused, not silently read as 0/1."""
+    with pytest.raises(XFactorContractError, match="bool"):
+        compute_cheetham_stretch(bad_series, 0, 2, unit="deg")  # type: ignore[arg-type]
+
+
+def test_bool_is_refused_in_sequence_grid_and_axis_inputs() -> None:
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    omega = _swing_omega()
+    with pytest.raises(XFactorContractError, match="bool"):
+        validate_kinematic_sequence_peaks(
+            omega,
+            [0.0, 0.1, True, 0.3, 0.4],
+            component_kind="world_z",
+            declared_component="world_z",
+        )
+    with pytest.raises(XFactorContractError, match="bool"):
+        validate_kinematic_sequence_peaks(
+            {
+                "pelvis": [[0, 0, 1], [0, True, 2], [0, 0, 1], [0, 0, 1], [0, 0, 1]],
+                "thorax": omega["thorax"],
+            },
+            t,
+            component_kind="world_z",
+            declared_component="world_z",
+            segment_order=("pelvis", "thorax"),
+        )
+    with pytest.raises(XFactorContractError, match="bool"):
+        validate_kinematic_sequence_peaks(
+            omega,
+            t,
+            component_kind="segment_axial",
+            declared_component="segment_axial",
+            segment_axes={"pelvis": [True, False, False, False, False], "thorax": np.ones((5, 3))},
+        )
+
+
+def test_scalars_outside_the_float64_range_raise_the_contract_not_overflow_error() -> None:
+    with pytest.raises(XFactorContractError):
+        build_synthetic_swing_rotations((10**400, 0.0, 0.0), (-90.0, 0.0, 0.0))
+    xf = np.array([0.0, 1.0, 2.0], float)
+    with pytest.raises(XFactorContractError):
+        compute_xfactor_stretch_rate(xf, 10**400, unit="deg/s")
+    with pytest.raises(XFactorContractError):
+        compute_xfactor_stretch_rate(xf, np.longdouble("1e4930"), unit="deg/s")
+    with pytest.raises(XFactorContractError):
+        compute_cheetham_stretch([0.0, 10**400], 0, 1, unit="deg")
+
+
+@pytest.mark.filterwarnings("ignore:overflow:RuntimeWarning")
+def test_stretch_and_rate_refuse_an_unrepresentable_result() -> None:
+    with pytest.raises(XFactorContractError, match="finite"):
+        compute_cheetham_stretch(np.array([-1e308, 1e308], float), 0, 1, unit="deg")
+    with pytest.raises(XFactorContractError, match="finite"):
+        compute_xfactor_stretch_rate(np.array([-1e308, 1e308], float), 1.0, unit="deg/s")
+    with pytest.raises(XFactorContractError, match="finite"):
+        compute_xfactor_stretch_rate(np.array([0.0, 1e300], float), 1e-20, unit="deg/s")
+
+
+@pytest.mark.filterwarnings("ignore:overflow:RuntimeWarning")
+def test_norm_and_axis_projection_refuse_an_unrepresentable_result() -> None:
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    blown = np.full((5, 3), 1e308, float)
+    with pytest.raises(XFactorContractError, match="finite"):
+        validate_kinematic_sequence_peaks(
+            {"pelvis": blown, "thorax": _swing_omega()["thorax"]},
+            t,
+            component_kind="euclidean_norm",
+            declared_component="euclidean_norm",
+            segment_order=("pelvis", "thorax"),
+        )
+    # An axis whose norm overflows used to normalise to zero and report a silent
+    # 0.0 rad/s peak; the projection must be refused instead.
+    with pytest.raises(XFactorContractError, match="finite"):
+        validate_kinematic_sequence_peaks(
+            {
+                "pelvis": np.array([[0, 0, 1], [0, 0, 8], [0, 0, 4], [0, 0, 2], [0, 0, 1]], float),
+                "thorax": _swing_omega()["thorax"],
+            },
+            t,
+            component_kind="segment_axial",
+            declared_component="segment_axial",
+            segment_order=("pelvis", "thorax"),
+            segment_axes={"pelvis": blown, "thorax": np.ones((5, 3), float)},
+        )
+
+
+# --- Item 2: pinned reporting semantics ------------------------------------
+
+
+def test_cheetham_stretch_is_unwrapped_and_reports_anchor_and_peak() -> None:
+    """Delta is plain sample arithmetic: no +/-360 reduction, both indices echoed."""
+    wrapped = compute_cheetham_stretch(np.array([179.0, -179.0], float), 0, 1, unit="deg")
+    assert wrapped.delta_deg == pytest.approx(-358.0, abs=1e-12)
+    assert (wrapped.anchor_idx, wrapped.peak_idx) == (0, 1)
+    assert wrapped.unit == "deg"
+    forward = compute_cheetham_stretch(np.array([0.0, 45.0, 52.0], float), 0, 2, unit="deg")
+    assert forward.delta_deg == pytest.approx(52.0, abs=1e-12)
+    assert forward.anchor_idx == 0 and forward.peak_idx == 2
+
+
+def test_cheetham_stretch_refuses_a_zero_width_window_but_allows_a_flat_one() -> None:
+    with pytest.raises(XFactorContractError, match="window"):
+        compute_cheetham_stretch(np.array([0.0, 45.0, 50.0], float), 1, 1, unit="deg")
+    flat = compute_cheetham_stretch(np.array([45.0, 45.0, 45.0], float), 0, 2, unit="deg")
+    assert flat.delta_deg == 0.0
+
+
+def test_stretch_rate_window_units_and_tie_policy() -> None:
+    xf = np.array([0.0, 45.0, 40.0, 85.0], float)
+    rate = compute_xfactor_stretch_rate(xf, 0.5, unit="deg/s")
+    assert rate.rates_deg_s == pytest.approx((90.0, -10.0, 90.0))
+    assert len(rate.rates_deg_s) == len(xf) - 1
+    assert rate.dt_s == 0.5
+    assert rate.peak_rate_deg_s == pytest.approx(90.0)  # magnitude tie -> earliest interval
+    assert compute_xfactor_stretch_rate(np.array([3.0, 3.0, 3.0], float), 0.1).rates_deg_s == (
+        0.0,
+        0.0,
+    )
+
+
+def test_sequence_refuses_a_flat_trace_instead_of_reporting_a_peak() -> None:
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    with pytest.raises(XFactorContractError, match="flat"):
+        validate_kinematic_sequence_peaks(
+            {"pelvis": np.zeros((5, 3)), "thorax": np.full((5, 3), 4.0)},
+            t,
+            component_kind="world_z",
+            declared_component="world_z",
+            segment_order=("pelvis", "thorax"),
+        )
+    with pytest.raises(XFactorContractError, match="flat"):
+        validate_kinematic_sequence_peaks(
+            {"pelvis": np.ones((5, 3)), "thorax": np.ones((5, 3))},
+            t,
+            component_kind="euclidean_norm",
+            declared_component="euclidean_norm",
+            segment_order=("pelvis", "thorax"),
+        )
+
+
+def test_sequence_refuses_a_single_segment_ordering_claim() -> None:
+    """One segment makes the ordering predicate vacuously true: that is not a pass."""
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    with pytest.raises(XFactorContractError, match="at least 2"):
+        validate_kinematic_sequence_peaks(
+            {"pelvis": _swing_omega()["pelvis"]},
+            t,
+            component_kind="world_z",
+            declared_component="world_z",
+            segment_order=("pelvis",),
+        )
+
+
+def test_sequence_peak_is_the_largest_magnitude_with_its_sign() -> None:
+    """An all-negative trace must peak on its fastest sample, not its quietest."""
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    negative = {seg: -arr for seg, arr in _swing_omega().items()}
+    res = validate_kinematic_sequence_peaks(
+        negative, t, component_kind="world_z", declared_component="world_z"
+    )
+    assert res.peak_times_s == {"pelvis": 0.1, "thorax": 0.2, "lead_arm": 0.3, "club": 0.4}
+    assert res.peak_values_rad_s["thorax"] == pytest.approx(-12.0)
+    assert res.peak_values_rad_s["club"] == pytest.approx(-30.0)
+    assert res.is_proximal_to_distal is True
+
+
+def test_sequence_ties_pick_the_earliest_sample_and_block_ordering() -> None:
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    tied_trace = np.array([[0, 0, 1], [0, 0, 5], [0, 0, -5], [0, 0, 2], [0, 0, 1]], float)
+    res = validate_kinematic_sequence_peaks(
+        {"pelvis": tied_trace, "thorax": _swing_omega()["thorax"]},
+        t,
+        component_kind="world_z",
+        declared_component="world_z",
+        segment_order=("pelvis", "thorax"),
+    )
+    assert res.peak_times_s["pelvis"] == pytest.approx(0.1)  # +/-5 tie -> earliest sample
+    assert res.peak_values_rad_s["pelvis"] == pytest.approx(5.0)
+    same = validate_kinematic_sequence_peaks(
+        {"pelvis": tied_trace, "thorax": tied_trace.copy()},
+        t,
+        component_kind="world_z",
+        declared_component="world_z",
+        segment_order=("pelvis", "thorax"),
+    )
+    assert same.peak_times_s["pelvis"] == same.peak_times_s["thorax"]
+    assert same.is_proximal_to_distal is False  # ordering is strict; a tie is not a pass
+
+
+def test_sequence_peak_may_sit_on_the_window_boundary() -> None:
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    omega = _swing_omega()
+    res = validate_kinematic_sequence_peaks(
+        omega, t, component_kind="world_z", declared_component="world_z"
+    )
+    assert res.peak_times_s["club"] == pytest.approx(0.4)  # last sample is a legal peak
+    assert res.component_kind == "world_z"
+    assert list(res.peak_times_s) == ["pelvis", "thorax", "lead_arm", "club"]
+
+
+def test_shared_axis_array_is_normalized_before_projection() -> None:
+    """One shared (N, 3) axis array: rows are normalized, so length is irrelevant."""
+    t = np.array([0.0, 0.1, 0.2, 0.3, 0.4], float)
+    omega = _swing_omega()
+    res = validate_kinematic_sequence_peaks(
+        {k: omega[k] for k in ("pelvis", "thorax")},
+        t,
+        component_kind="segment_axial",
+        declared_component="segment_axial",
+        segment_order=("pelvis", "thorax"),
+        segment_axes=np.tile(np.array([0.0, 0.0, 7.0]), (5, 1)),
+    )
+    assert res.peak_values_rad_s == {"pelvis": 8.0, "thorax": 12.0}
+    assert res.peak_times_s == {"pelvis": 0.1, "thorax": 0.2}
+    assert res.is_proximal_to_distal is True
+
+
+def test_ragged_and_wrong_length_inputs_are_refused_before_coercion() -> None:
+    with pytest.raises(XFactorContractError):
+        compute_cheetham_stretch([[0.0, 1.0], [2.0]], 0, 1, unit="deg")
+    with pytest.raises(XFactorContractError):
+        build_synthetic_swing_rotations(np.array([-45.0, 0.0]), np.array([-90.0, 0.0, 0.0]))
+
+
+def test_angle_triples_accept_arrays_and_identical_orientations_measure_zero() -> None:
+    """The ndarray branch of the angle triple is a live input shape."""
+    from_array = evaluate_xfactor_variants(
+        *build_synthetic_swing_rotations(np.array([-45.0, 0.0, 0.0]), np.array([-90.0, 0.0, 0.0]))
+    )
+    from_tuple = evaluate_xfactor_variants(
+        *build_synthetic_swing_rotations((-45.0, 0.0, 0.0), (-90.0, 0.0, 0.0))
+    )
+    assert from_array == from_tuple
+    R = build_synthetic_swing_rotations((20.0, -5.0, 3.0), (60.0, 11.0, -7.0))[1]
+    assert all(v == pytest.approx(0.0, abs=1e-12) for v in evaluate_xfactor_variants(R, R).values())
+
+
 def test_module_has_zero_assert_and_zero_print_for_python_O() -> None:
     tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
     assert not any(isinstance(n, ast.Assert) for n in ast.walk(tree))
