@@ -5,7 +5,9 @@ as ``K`` and the projected inverse inertia as ``W``; Chapter 19 called that same
 projected inverse inertia ``K``. NOTATION.md ("Constrained Acceleration and
 Projectors") fixes ``J_c``, ``K_c = J_c M^{-1} J_c^T`` and
 ``\\mathcal H_M = \\Pi_M M^{-1}`` instead, and reserves ``W`` for a weight/metric.
-Web (Quarto) and print (LaTeX) sources are checked together.
+Chapter 23 also wrote the quaternion coordinate-rate map as ``E``, which the rest
+of the book writes and declares as ``N(q)``. Web (Quarto) and print (LaTeX)
+sources are checked together.
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ POG = Path(__file__).resolve().parents[1] / "articles" / "The_Physics_of_Golf"
 CH23_CANONICAL = (
     r"J_c(q)v=0",
     r"\operatorname{rank}J_c(q)",
-    r"J_c=D\phi\,E",
+    r"\dot q=N(q)v",
+    r"J_c=D\phi\,N",
     r"\ker J_c(q)",
     r"[J_c^T\ J^T]^T",
     r"M\dot v+h=Bu+J_c^T\lambda,\qquad J_c\dot v+\dot J_c v=0.",
@@ -32,6 +35,8 @@ CH23_RETIRED = (
     r"A(q)v=0",
     r"\operatorname{rank}A(q)",
     r"A=D\phi",
+    r"\dot q=E(q)v",
+    r"J_c=D\phi\,E",
     r"\ker A(q)",
     r"[A^T\ J^T]^T",
     r"Bu+A^T\lambda",
