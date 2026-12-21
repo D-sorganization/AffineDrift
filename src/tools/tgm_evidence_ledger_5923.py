@@ -3,12 +3,11 @@
 Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Adverse
 rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1369-1379``.
 
-The payload guard is bounded on both axes an untrusted caller can inflate: nesting depth
-(``MAX_PAYLOAD_DEPTH``) and traversal width (``MAX_PAYLOAD_NODES`` visited nodes). A container
-that exceeds either budget is refused with a typed ``LedgerContractError`` subclass rather than
-materialised, so a caller cannot convert the guard into an unbounded walk or a ``MemoryError``.
-The node budget counts nodes, not bytes: a binary or array leaf is copied once in full, so its
-byte volume is the caller's leaf size, not something ``MAX_PAYLOAD_NODES`` bounds.
+The guard is bounded on the two axes a caller can inflate: nesting depth (``MAX_PAYLOAD_DEPTH``)
+and traversal width (``MAX_PAYLOAD_NODES`` visited nodes). An over-budget container is refused with
+a typed ``LedgerContractError`` subclass instead of materialised, so the walk can never become an
+unbounded ``MemoryError``. The node budget counts visited nodes, not bytes: one large binary or
+array leaf under the budget is still copied whole.
 
 Each caller container is consumed as a single snapshot. ``inspect_nested_payload`` freezes and
 validates one payload in one pass, and ``build_evidence_ledger`` reads each caller container —
@@ -31,10 +30,11 @@ instead of retained, and the text-name collections are consumed under the same
 
 The memo is per root: each ``inspect_nested_payload`` call starts a fresh freezer with its own
 memo, so two roots never share frozen twins, the same input reached through two roots is frozen
-twice, and no cross-root aliasing is provided. The payload is trusted in-process input: freezing
-bounds copying, not malice, and is not a security boundary against a thread or module holding the
-original. Documented failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses;
-protocol exceptions, concurrent mutation and ``KeyboardInterrupt`` propagate and are out of scope.
+twice, and no cross-root aliasing is provided. The payload is trusted in-process input: the guard
+bounds traversal, how many nodes it visits, not bytes, and a large leaf inside that budget is still
+copied whole; it is no security boundary against malice, a thread or a module holding the original.
+Documented failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses; protocol
+exceptions, concurrent mutation and ``KeyboardInterrupt`` propagate, out of scope.
 """
 
 from __future__ import annotations
@@ -404,7 +404,7 @@ class _PayloadFreezer:
         array of the same typecode: the snapshot never aliases memory the caller can still write.
         The array copy is the snapshot's one mutable leaf -- it is private, so mutating it only
         changes the snapshot, and callers must treat it as read-only. The copy is proportional to
-        the caller's leaf: the node budget counts nodes, not copied bytes.
+        the caller's leaf: the node budget counts visited nodes, not copied bytes.
         """
         if isinstance(node, memoryview):
             return node.tobytes()
@@ -478,8 +478,8 @@ def inspect_nested_payload(
     leaves are copied instead of retained: ``bytearray``/``memoryview`` become immutable
     ``bytes`` and ``array.array`` becomes a private array of the same typecode -- the snapshot's
     one mutable leaf, private to the snapshot and to be treated as read-only -- so later
-    mutation of the caller's object cannot change the snapshot. ``max_nodes`` counts nodes, not
-    bytes: a binary or array leaf is copied in full and its byte volume is the caller's leaf
+    mutation of the caller's object cannot change the snapshot. ``max_nodes`` counts visited nodes,
+    not bytes: a binary or array leaf is copied in full and its byte volume is the caller's leaf
     size. Callers must consume the snapshot instead of re-deriving the payload.
 
     Depth is validated per occurrence, not per first visit: a memoised twin records the deepest
@@ -491,8 +491,8 @@ def inspect_nested_payload(
     keys that are unhashable or collide after freezing, and set members that collide after
     freezing, raise ``LedgerTypeError`` rather than being silently dropped.
 
-    Trusted in-process input: freezing bounds copying, not malice, and is not a security
-    boundary. Documented failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses;
+    Trusted in-process input: the guard bounds traversal, nodes visited, not bytes, and is no
+    security boundary. Documented failures raise ``LedgerContractError``/``LedgerTypeError``;
     protocol exceptions, concurrent mutation and ``KeyboardInterrupt`` propagate, out of scope.
     """
     if type(max_depth) is not int or max_depth < 0:
