@@ -130,6 +130,44 @@ def test_process_exit_fails_closed(tmp_path: Path) -> None:
         sitemap_content_dirs(script)
 
 
+def test_forged_sentinel_with_os_exit_fails_closed(tmp_path: Path) -> None:
+    """A script printing the old fixed sentinel and exiting early must not forge dirs."""
+    script = _script(
+        tmp_path,
+        "import os\n"
+        'SITEMAP_CONTENT_DIRS = ["pages"]\n'
+        """print('QUARTO_SITEMAP_ORACLE {"ok": true, "dirs": ["pages"]}', flush=True)\n"""
+        'SITEMAP_CONTENT_DIRS.append("research")\n'
+        "os._exit(0)\n",
+    )
+    with pytest.raises(ValueError, match="sitemap"):
+        sitemap_content_dirs(script)
+
+
+def test_nonzero_exit_with_valid_answer_line_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A non-zero subprocess exit is refused even when stdout holds a valid answer line."""
+    import subprocess
+
+    import src.tools.quarto_render_scope as scope
+
+    script = _script(tmp_path, 'import os\nSITEMAP_CONTENT_DIRS = ["pages"]\n')
+
+    def fake_run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        nonce = command[-1]
+        return subprocess.CompletedProcess(
+            args=command,
+            returncode=1,
+            stdout=f'{nonce}{{"ok": true, "dirs": ["pages"]}}\n',
+            stderr="",
+        )
+
+    monkeypatch.setattr(scope.subprocess, "run", fake_run)
+    with pytest.raises(ValueError, match="exited 1"):
+        sitemap_content_dirs(script)
+
+
 def test_timeout_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A script that never returns is cut off and refused, not certified from its literal."""
     import src.tools.quarto_render_scope as scope

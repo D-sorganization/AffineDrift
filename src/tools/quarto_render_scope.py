@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -152,10 +153,8 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
     return not any(_matches(glob, path) for glob in excludes)
 
 
-#: Name of the constant the sitemap oracle answers with, and the sentinel its isolated
-#: subprocess prefixes the JSON answer with so foreign prints cannot fake a verdict.
+#: Name of the constant the sitemap oracle answers with.
 _SITEMAP_CONSTANT = "SITEMAP_CONTENT_DIRS"
-_EXEC_SENTINEL = "QUARTO_SITEMAP_ORACLE "
 _EXEC_TIMEOUT_SECONDS = 30
 
 #: Runs the scanned script in an interpreter that ignores PYTHONPATH and user site, then
@@ -166,6 +165,7 @@ import json, runpy, sys
 from pathlib import Path
 
 script = Path(sys.argv[1]).resolve()
+sentinel = sys.argv.pop(2)
 sys.path.insert(0, str(script.parent))
 for ancestor in script.parents:
     if (ancestor / "pyproject.toml").is_file():
@@ -184,7 +184,7 @@ else:
         answer = {"ok": True, "dirs": list(value)}
     else:
         answer = {"ok": False, "reason": "SITEMAP_CONTENT_DIRS must be a list of strings"}
-print(sys.argv[2] + json.dumps(answer))
+print(sentinel + json.dumps(answer))
 """
 
 
@@ -222,17 +222,23 @@ def _sole_literal_dirs(source: str) -> list[str] | None:
 def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
     """Run ``sitemap_script`` in an isolated interpreter and report the live constant.
 
+    A per-call random nonce prefixes the JSON answer line so a scanned script cannot
+    forge a verdict and exit early, and a non-zero exit code is refused even when a
+    matching answer line is present.
+
     Raises:
-        ValueError: the oracle cannot run the script, the script does not answer, or the
-            answered constant is not a list or tuple of strings. Every gap fails closed.
+        ValueError: the oracle cannot run the script, the subprocess exits non-zero,
+            the script does not answer with this call's nonce, or the answered constant
+            is not a list or tuple of strings. Every gap fails closed.
     """
+    nonce = f"{secrets.token_hex(32)} "
     command = [
         sys.executable,
         "-I",
         "-c",
         _EXEC_RUNNER,
         str(sitemap_script),
-        _EXEC_SENTINEL,
+        nonce,
     ]
     try:
         result = subprocess.run(
@@ -244,11 +250,15 @@ def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(f"sitemap oracle could not run {sitemap_script}: {exc}") from exc
+    if result.returncode != 0:
+        raise ValueError(
+            f"sitemap oracle subprocess exited {result.returncode} for {sitemap_script}"
+        )
     answer: dict[str, Any] | None = None
     for line in reversed(result.stdout.splitlines()):
-        if line.startswith(_EXEC_SENTINEL):
+        if line.startswith(nonce):
             try:
-                payload = json.loads(line[len(_EXEC_SENTINEL) :])
+                payload = json.loads(line[len(nonce) :])
             except json.JSONDecodeError:
                 break
             if isinstance(payload, dict):
