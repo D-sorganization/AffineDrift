@@ -275,3 +275,87 @@ def test_l5s1_partition_uses_relative_tolerance() -> None:
     forged = w_tot + np.array([0.01 * scale, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
     with pytest.raises(DecouplingInvariantError):
         audit_l5s1_partition_balance(w_tot, w_cut, forged)
+
+
+# ---------------------------------------------------------------------------
+# INV-4: a perturbation audit must exercise at least one nonzero witness.
+# ---------------------------------------------------------------------------
+
+
+def test_upper_loop_audit_rejects_empty_delta_sequence() -> None:
+    # An empty sequence never calls the estimator with a perturbation, so INV-4
+    # would report a pass having tested nothing.
+    with pytest.raises(DecouplingDomainError, match="nonempty"):
+        audit_upper_loop_invariance(
+            _valid_boundary_state(),
+            [],
+            estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+        )
+
+
+def test_upper_loop_audit_rejects_all_zero_witnesses() -> None:
+    # All-zero declared witnesses cannot perturb a linear estimator either: the
+    # audit would pass without ever exercising the nullspace circulation.
+    all_zero = [np.zeros(6, dtype=np.float64), [0.0] * 6]
+    with pytest.raises(DecouplingDomainError, match="nonzero"):
+        audit_upper_loop_invariance(
+            _valid_boundary_state(),
+            all_zero,
+            estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+        )
+
+
+def test_upper_loop_audit_accepts_one_nonzero_witness() -> None:
+    witness = np.array([85.0, -30.0, 15.0, 4.5, -3.2, 6.1], dtype=np.float64)
+    audit_upper_loop_invariance(
+        _valid_boundary_state(),
+        [witness],
+        estimator_fn=lambda st, _grip: estimate_total_grf_wrench(st),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Force (N) and moment (N.m) budgets must be independent: a residual that is
+# within budget in one unit but far outside it in the other must fail. Under a
+# single shared 6-norm both cases below pass, because the larger unit's
+# magnitude inflates the one budget that is supposed to cover both.
+# ---------------------------------------------------------------------------
+
+
+def test_moment_residual_cannot_hide_behind_force_budget_inv6() -> None:
+    w_tot = np.array([1e6, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+    w_cut = np.zeros(6, dtype=np.float64)
+    w_lower = np.array([1e6, 0.0, 0.0, 0.0, 0.0, 1e-4], dtype=np.float64)
+    with pytest.raises(DecouplingInvariantError, match="moment"):
+        audit_l5s1_partition_balance(w_tot, w_cut, w_lower)
+
+
+def test_force_residual_cannot_hide_behind_moment_budget_inv6() -> None:
+    w_tot = np.zeros(6, dtype=np.float64)
+    w_cut = np.zeros(6, dtype=np.float64)
+    w_lower = np.array([1e-4, 0.0, 0.0, 0.0, 0.0, 1e6], dtype=np.float64)
+    with pytest.raises(DecouplingInvariantError, match="force"):
+        audit_l5s1_partition_balance(w_tot, w_cut, w_lower)
+
+
+def test_moment_residual_cannot_hide_behind_force_budget_inv3() -> None:
+    state = _valid_boundary_state()
+    w_left = np.array(state["w_grf_left"], dtype=np.float64)
+    w_left[3] += 1e-7  # force block exact; moment error far outside a moment-only budget
+    state["w_grf_left"] = w_left.tolist()
+    with pytest.raises(DecouplingInvariantError, match="moment"):
+        estimate_total_grf_wrench(state)
+
+
+def test_force_residual_cannot_hide_behind_moment_budget_inv3() -> None:
+    state = _valid_boundary_state()
+    state["com_pos_m"] = [1e6, 0.0, 0.0]  # long moment arm makes the shared scale moment-dominated
+    bare = {k: v for k, v in state.items() if k not in ("w_grf_left", "w_grf_right")}
+    w_tot = estimate_total_grf_wrench(bare)
+    state["w_grf_left"] = (0.55 * w_tot).tolist()
+    state["w_grf_right"] = (0.45 * w_tot).tolist()
+    w_left = np.array(state["w_grf_left"], dtype=np.float64)
+    w_left[0] += 5e-6  # moment block exact; force error far outside a force-only budget
+    state["w_grf_left"] = w_left.tolist()
+    with pytest.raises(DecouplingInvariantError, match="force"):
+        estimate_total_grf_wrench(state)

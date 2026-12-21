@@ -118,11 +118,6 @@ def _difference(actual: np.ndarray, expected: np.ndarray, name: str) -> np.ndarr
     return diff
 
 
-def _residual(actual: np.ndarray, expected: np.ndarray, name: str) -> float:
-    """Scale-safe distance between two operands; never ``inf``/``nan`` (INV-3/5/6)."""
-    return _scaled_norm(_difference(actual, expected, name), name)
-
-
 def _relative_limit(tol: float, *values: np.ndarray) -> float:
     """Scale ``tol`` by the largest operand norm (never a bare absolute bound)."""
     scale = max((1.0, *(_scaled_norm(value, "operand") for value in values)))
@@ -130,6 +125,23 @@ def _relative_limit(tol: float, *values: np.ndarray) -> float:
     if not np.isfinite(limit):
         raise DecouplingDomainError(f"relative limit is not finite: tol={tol!r} scale={scale!r}")
     return limit
+
+
+_WRENCH_BLOCKS = (("force", slice(0, 3)), ("moment", slice(3, 6)))
+
+
+def _wrench_limits(tol: float, *operands: np.ndarray) -> list[tuple[str, slice, float]]:
+    """Independent budgets per physical block of a 6D wrench.
+
+    Force (N) and moment (N.m) are not commensurable, so one norm over all six
+    components lets a residual that is large in one unit hide behind the
+    magnitude of the other. Each block is scaled only by its own operands, and
+    no characteristic length is invented to convert between the units.
+    """
+    return [
+        (label, block, _relative_limit(tol, *(operand[block] for operand in operands)))
+        for label, block in _WRENCH_BLOCKS
+    ]
 
 
 def _validate_boundary_state(state: Any) -> Mapping[str, Any]:
@@ -170,10 +182,13 @@ def estimate_total_grf_wrench(
     if _PER_FOOT_KEYS <= set(state.keys()):
         measured = _vector(state["w_grf_left"], "w_grf_left", 6)
         measured = measured + _vector(state["w_grf_right"], "w_grf_right", 6)
-        residual = _residual(wrench, measured, "INV-3")
-        limit = _relative_limit(balance_tol, wrench, measured)
-        if residual > limit:
-            raise DecouplingInvariantError(f"INV-3 residual {residual:.3e} > {limit:.1e}")
+        diff = _difference(wrench, measured, "INV-3")
+        for label, block, limit in _wrench_limits(balance_tol, wrench, measured):
+            residual = _scaled_norm(diff[block], f"INV-3 {label}")
+            if residual > limit:
+                raise DecouplingInvariantError(
+                    f"INV-3 {label} residual {residual:.3e} > {limit:.1e}"
+                )
     wrench.setflags(write=False)
     return wrench
 
@@ -194,14 +209,31 @@ def audit_upper_loop_invariance(
         grip_nullspace_deltas, (str, bytes)
     ):
         raise DecouplingTypeError("grip_nullspace_deltas must be a sequence of 6D wrenches")
+    if len(grip_nullspace_deltas) == 0:
+        raise DecouplingDomainError(
+            "grip_nullspace_deltas must be nonempty: with no declared witness INV-4 would "
+            "report a pass without ever exercising a perturbation"
+        )
+    steps = [
+        _vector(delta, f"grip_nullspace_deltas[{index}]", 6)
+        for index, delta in enumerate(grip_nullspace_deltas)
+    ]
+    if not any(np.any(step) for step in steps):
+        raise DecouplingDomainError(
+            "grip_nullspace_deltas must declare at least one nonzero 6D wrench witness: "
+            "all-zero witnesses cannot perturb the estimator, so INV-4 would report a pass "
+            "having tested nothing"
+        )
     baseline = _vector(estimator_fn(state, np.zeros(6)), "estimator baseline", 6)
-    for index, delta in enumerate(grip_nullspace_deltas):
-        step = _vector(delta, f"grip_nullspace_deltas[{index}]", 6)
+    for index, step in enumerate(steps):
         shifted = _vector(estimator_fn(state, step), f"estimator output[{index}]", 6)
-        leak = float(np.max(np.abs(_difference(shifted, baseline, "INV-4"))))
-        limit = _relative_limit(leak_tol, baseline, shifted)
-        if leak > limit:
-            raise DecouplingInvariantError(f"INV-4 delta {index} leaks {leak:.3e} > {limit:.1e}")
+        diff = _difference(shifted, baseline, "INV-4")
+        for label, block, limit in _wrench_limits(leak_tol, baseline, shifted):
+            leak = float(np.max(np.abs(diff[block])))
+            if leak > limit:
+                raise DecouplingInvariantError(
+                    f"INV-4 delta {index} {label} leaks {leak:.3e} > {limit:.1e}"
+                )
 
 
 def audit_lower_split_observability(
@@ -225,10 +257,13 @@ def audit_lower_split_observability(
     observables = {key: value for key, value in state.items() if key not in _PER_FOOT_KEYS}
     for truth in (left, left + stance):
         claim = _vector(single_foot_solver_fn(observables), "solver output", 6)
-        residual = _residual(claim, truth, "INV-5")
-        limit = _relative_limit(split_tol, claim, truth)
-        if residual > limit:
-            raise DecouplingInvariantError(f"INV-5 claim off {residual:.3e} > {limit:.1e}")
+        diff = _difference(claim, truth, "INV-5")
+        for label, block, limit in _wrench_limits(split_tol, claim, truth):
+            residual = _scaled_norm(diff[block], f"INV-5 {label}")
+            if residual > limit:
+                raise DecouplingInvariantError(
+                    f"INV-5 {label} claim off {residual:.3e} > {limit:.1e}"
+                )
 
 
 def audit_l5s1_partition_balance(
@@ -244,7 +279,8 @@ def audit_l5s1_partition_balance(
     cut = _vector(w_l5s1_upper_to_lower, "w_l5s1_upper_to_lower", 6)
     lower = _vector(w_lower_inertial_grav, "w_lower_inertial_grav", 6)
     combined: np.ndarray = total + cut
-    residual = _residual(combined, lower, "INV-6")
-    limit = _relative_limit(balance_tol, combined, lower)
-    if residual > limit:
-        raise DecouplingInvariantError(f"INV-6 residual {residual:.3e} > {limit:.1e}")
+    diff = _difference(combined, lower, "INV-6")
+    for label, block, limit in _wrench_limits(balance_tol, combined, lower):
+        residual = _scaled_norm(diff[block], f"INV-6 {label}")
+        if residual > limit:
+            raise DecouplingInvariantError(f"INV-6 {label} residual {residual:.3e} > {limit:.1e}")
