@@ -568,6 +568,53 @@ def test_array_leaf_is_frozen_to_an_immutable_tuple() -> None:
         snapshot["samples"][0] = 99  # type: ignore[index]
 
 
+class _CountingArray(array.array):
+    """array.array subclass whose __iter__ records any attempt to materialise its members."""
+
+    def __new__(cls, typecode: str, initializer: object = b"") -> _CountingArray:
+        return super().__new__(cls, typecode, initializer)  # type: ignore[call-arg]
+
+    def __init__(self, typecode: str, initializer: object = b"") -> None:
+        self.materialisations = 0
+
+    def __iter__(self) -> Iterator[object]:
+        self.materialisations += 1
+        return super().__iter__()
+
+
+def test_generous_array_leaf_is_refused_before_its_tuple_is_materialised() -> None:
+    # Exact-head review (Claude, 410a7892): a wide array charged one node was tuple()d before
+    # any budget check, so a payload safe on base raised MemoryError instead of exiting 2.
+    wide = _CountingArray("B", bytes(MAX_PAYLOAD_NODES + 1))
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload({"samples": wide}, max_depth=1)
+    assert wide.materialisations == 0
+    assert time.perf_counter() - started < 0.5
+    room = MAX_PAYLOAD_NODES - 3  # the mapping, its key and the array node are already charged
+    fits = inspect_nested_payload({"samples": array.array("B", bytes(room))}, max_depth=1)
+    assert len(fits["samples"]) == room
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload({"samples": array.array("B", bytes(room + 1))}, max_depth=1)
+
+
+def test_generous_array_simulation_ref_exits_two_without_materialising_the_tuple() -> None:
+    refs = _CountingArray("B", bytes(MAX_PAYLOAD_NODES + 1))
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "simulation_refs": refs,
+    }
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+    assert refs.materialisations == 0
+
+
 class _MutableLeaf:
     """Arbitrary caller object the freezer neither walks nor copies."""
 
@@ -906,7 +953,9 @@ def test_name_collection_consumption_is_bounded_by_the_node_budget() -> None:
         "citation_keys": names,
     }
     started = time.perf_counter()
-    with pytest.raises(PayloadWidthBudgetError, match="name budget"):
+    # The freezer refuses the oversized array leaf at snapshot time (width budget) before
+    # _require_names reaches its member bound; both stay inside PayloadWidthBudgetError.
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
         build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
     assert time.perf_counter() - started < 0.5
 

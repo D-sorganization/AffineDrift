@@ -6,8 +6,8 @@ rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.
 The guard is bounded on the two axes a caller can inflate: nesting depth (``MAX_PAYLOAD_DEPTH``)
 and traversal width (``MAX_PAYLOAD_NODES`` visited nodes). An over-budget container is refused with
 a typed ``LedgerContractError`` subclass instead of materialised, so the walk can never become an
-unbounded ``MemoryError``. The node budget counts visited nodes, not bytes: one large binary or
-array leaf under the budget is still copied whole.
+unbounded ``MemoryError``. The node budget counts visited nodes, not bytes: a large binary leaf is
+copied whole, but an ``array.array`` over the budget remaining is refused before ``tuple`` runs.
 
 Each caller container is consumed as a single snapshot. ``inspect_nested_payload`` freezes and
 validates one payload in one pass, and ``build_evidence_ledger`` reads each caller container —
@@ -395,8 +395,7 @@ class _PayloadFreezer:
         self._active_ids.add(id(node))
         return _FreezeFrame(node, depth, _container_kind(node), _child_nodes(node), [])
 
-    @staticmethod
-    def _leaf(node: object) -> object:
+    def _leaf(self, node: object) -> object:
         """Return a leaf, copying caller-mutable storage so later mutation cannot leak in.
 
         ``str``, ``bytes`` and ``range`` are immutable and returned as-is. A ``bytearray`` or
@@ -404,13 +403,15 @@ class _PayloadFreezer:
         ``tuple`` of its primitive members, the frozen form of every other sequence: for these
         types the snapshot never aliases memory the caller can still write. Any other leaf is
         retained by identity, so callers must not mutate it through their own reference. The
-        copy is proportional to the caller's leaf: the node budget counts nodes, not bytes.
+        budget counts nodes, not bytes: binary copies run whole; an over-budget array is refused.
         """
         if isinstance(node, memoryview):
             return node.tobytes()
         if isinstance(node, bytearray):
             return bytes(node)
         if isinstance(node, array.array):
+            if len(node) > self._max_nodes - self._visited:
+                raise PayloadWidthBudgetError("array leaf exceeds the width budget")
             return tuple(node)
         return node
 
@@ -478,9 +479,9 @@ def inspect_nested_payload(
     leaves are copied instead of retained: ``bytearray``/``memoryview`` become immutable
     ``bytes`` and ``array.array`` freezes to a ``tuple`` of its members, so later mutation of
     the caller's object cannot change the snapshot for these types. Any other leaf is retained
-    by identity, so callers must not mutate it through their own reference. ``max_nodes`` counts,
-    not bytes: a binary or array leaf is copied in full and its byte volume is the caller's leaf
-    size. Callers must consume the snapshot instead of re-deriving the payload.
+    by identity, so callers must not mutate it through their own reference. ``max_nodes`` counts
+    nodes, not bytes: a binary leaf is copied in full; an ``array.array`` is refused before
+    ``tuple`` when its members exceed the budget remaining. Consume the snapshot, not the payload.
 
     Depth is validated per occurrence, not per first visit: a memoised twin records the deepest
     container below it and every reuse re-checks ``depth + that depth`` against ``max_depth``,
