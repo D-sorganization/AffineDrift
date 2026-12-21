@@ -36,11 +36,6 @@ def _gap(key: str, origin: int, destination: int, **overrides: object) -> dict[s
 
 
 def _valid_payload() -> dict[str, object]:
-    paths = [
-        "src/alpha_war/unowned_obligations_audit.py",
-        "tests/unit/test_alpha_war_unowned_obligations_5371.py",
-        "changes/5371-unowned-obligations-audit.md",
-    ]
     gaps = [
         _gap("steelman_check", 5365, 5397),
         _gap(
@@ -61,6 +56,11 @@ def _valid_payload() -> dict[str, object]:
             owner_signoff_required=True,
         ),
     ]
+    paths = [
+        "src/alpha_war/unowned_obligations_audit.py",
+        "tests/unit/test_alpha_war_unowned_obligations_5371.py",
+        "changes/5371-unowned-obligations-audit.md",
+    ]
     return {
         "epic_v0": 5371,
         "epic_v1": 5395,
@@ -73,50 +73,40 @@ def _valid_payload() -> dict[str, object]:
     }
 
 
-def _gaps(payload: dict[str, object]) -> list[dict[str, object]]:
-    return payload["gaps"]  # type: ignore[return-value]
-
-
 def test_valid_reframing_audit_report() -> None:
     payload = _valid_payload()
     snap = copy.deepcopy(payload)
     report = audit_unowned_obligations(payload, max_evidence_age_days=30.0)
     assert payload == snap
-    assert report.ok is True
-    assert report.rehomed_count == 4
-    assert report.v0_hold_count == 1
-    assert report.owner_clearance_count == 4
-    assert report.epic_5371_closeable is False
+    assert (report.ok, report.rehomed_count, report.v0_hold_count) == (True, 4, 1)
+    assert (report.owner_clearance_count, report.epic_5371_closeable) == (4, False)
 
 
 def test_rejects_bad_disposition_destination_and_forged_record() -> None:
     for bad in ["done", "superseded", "CLOSED", ""]:
         payload = _valid_payload()
-        _gaps(payload)[0]["disposition"] = bad
+        payload["gaps"][0]["disposition"] = bad  # type: ignore[index]
         with pytest.raises(UnauthorizedDispositionError):
             audit_unowned_obligations(payload)
-    for bad_dest in [5398, 5399, 5401, 5402, 5371, 5395, True]:
+    for bad_dest in [5398, 5399, 5401, 5402, 5395, True]:
         payload = _valid_payload()
-        _gaps(payload)[0]["destination_issue"] = bad_dest
+        payload["gaps"][0]["destination_issue"] = bad_dest  # type: ignore[index]
         with pytest.raises((InvalidDestinationChildError, NumericContractError)):
             audit_unowned_obligations(payload)
     forged = _valid_payload()
-    _gaps(forged)[0]["destination_issue"] = 5371
+    forged["gaps"][0]["destination_issue"] = 5371  # type: ignore[index]
     with pytest.raises(InvalidDestinationChildError):
         audit_unowned_obligations(forged)
-
-
-def test_rejects_duplicate_missing_or_misorigined_gaps() -> None:
     dup = _valid_payload()
-    _gaps(dup)[1]["gap_key"] = "steelman_check"
+    dup["gaps"][1]["gap_key"] = "steelman_check"  # type: ignore[index]
     with pytest.raises(GapRegistryError):
         audit_unowned_obligations(dup)
     missing = _valid_payload()
-    missing["gaps"] = _gaps(missing)[:-1]
+    missing["gaps"] = missing["gaps"][:-1]  # type: ignore[index]
     with pytest.raises(GapRegistryError):
         audit_unowned_obligations(missing)
     wrong = _valid_payload()
-    _gaps(wrong)[2]["origin_issue"] = 5365
+    wrong["gaps"][2]["origin_issue"] = 5365  # type: ignore[index]
     with pytest.raises(GapRegistryError):
         audit_unowned_obligations(wrong)
 
@@ -130,8 +120,8 @@ def test_enforces_exact_four_owner_clearance_items() -> None:
     ]
     for count, ids in cases:
         payload = _valid_payload()
-        _gaps(payload)[4]["clearance_item_count"] = count
-        _gaps(payload)[4]["clearance_ids"] = ids
+        payload["gaps"][4]["clearance_item_count"] = count  # type: ignore[index]
+        payload["gaps"][4]["clearance_ids"] = ids  # type: ignore[index]
         with pytest.raises((ClearanceCountError, NumericContractError)):
             audit_unowned_obligations(payload)
 

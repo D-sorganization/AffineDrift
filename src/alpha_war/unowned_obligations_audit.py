@@ -36,28 +36,17 @@ class UnownedObligationsContractError(ValueError):
     """Base error for every unowned-obligations contract violation."""
 
 
-class NumericContractError(UnownedObligationsContractError):
-    """A numeric field broke strict type/range hygiene."""
+def _make_error(name: str, doc: str) -> type[UnownedObligationsContractError]:
+    """Create a named contract-error subclass with the given docstring."""
+    return type(name, (UnownedObligationsContractError,), {"__doc__": doc})
 
 
-class GapRegistryError(UnownedObligationsContractError):
-    """Gap keys do not form the exact five-item origin bijection."""
-
-
-class UnauthorizedDispositionError(UnownedObligationsContractError):
-    """A gap declared a disposition other than the two authorized values."""
-
-
-class InvalidDestinationChildError(UnownedObligationsContractError):
-    """A gap routed to a destination its disposition does not authorize."""
-
-
-class ClearanceCountError(UnownedObligationsContractError):
-    """Owner-clearance items drifted from the exact four-item invariant."""
-
-
-class HoldOrOverlapError(UnownedObligationsContractError):
-    """Gate unlocked or changed paths overlap a hold."""
+NumericContractError = _make_error("NumericContractError", "Numeric hygiene failed.")
+GapRegistryError = _make_error("GapRegistryError", "Gap registry bijection failed.")
+UnauthorizedDispositionError = _make_error("UnauthorizedDispositionError", "Bad disposition.")
+InvalidDestinationChildError = _make_error("InvalidDestinationChildError", "Bad destination.")
+ClearanceCountError = _make_error("ClearanceCountError", "Bad clearance count.")
+HoldOrOverlapError = _make_error("HoldOrOverlapError", "Gate unlocked or overlap.")
 
 
 @dataclass(frozen=True)
@@ -106,20 +95,6 @@ def _finite_float(value: object, field: str) -> float:
     return number
 
 
-def _check_scalars(payload: Mapping[str, object], max_age: float) -> None:
-    """Validate epic ids, diff line budget, and evidence age."""
-    if _strict_int(payload.get("epic_v0"), "epic_v0") != 5371:
-        raise NumericContractError("epic_v0 must be 5371")
-    if _strict_int(payload.get("epic_v1"), "epic_v1") != 5395:
-        raise NumericContractError("epic_v1 must be 5395")
-    lines = _strict_int(payload.get("diff_changed_lines"), "diff_changed_lines")
-    if not 0 <= lines <= 399:
-        raise NumericContractError("diff_changed_lines must be within 0..399")
-    age = _finite_float(payload.get("evidence_age_days"), "evidence_age_days")
-    if age < 0.0 or age > max_age:
-        raise NumericContractError("evidence_age_days is negative or stale")
-
-
 def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
     """Validate the locked publication gate and held-path quarantine."""
     if payload.get("publication_gate_locked") is not True:
@@ -135,11 +110,10 @@ def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
     for path in paths:
         if not isinstance(path, str) or not path.strip():
             raise HoldOrOverlapError("changed_paths entries must be non-empty strings")
-        normalized = path.replace("\\", "/")
-        parts = normalized.split("/")
+        parts = path.replace("\\", "/").split("/")
         forbidden = (
-            normalized in FORBIDDEN_EXACT_PATHS
-            or normalized.startswith("research/alpha-war/")
+            path.replace("\\", "/") in FORBIDDEN_EXACT_PATHS
+            or path.replace("\\", "/").startswith("research/alpha-war/")
             or "_quarto.yml" in parts
             or any("sidekick" in part.lower() for part in parts)
         )
@@ -147,19 +121,17 @@ def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
             raise HoldOrOverlapError(f"changed path overlaps a held slice: {path}")
 
 
-def _validate_clearance(
-    gap_key: str, raw: Mapping[str, object]
-) -> tuple[int, tuple[str, ...], bool]:
+def _validate_clearance(key: str, raw: Mapping[str, object]) -> tuple[int, tuple[str, ...], bool]:
     """Validate clearance count, ids, and signoff for one gap."""
     count = _strict_int(raw.get("clearance_item_count"), "clearance_item_count")
     raw_ids = raw.get("clearance_ids")
     if isinstance(raw_ids, str) or not isinstance(raw_ids, (list, tuple)):
-        raise ClearanceCountError(f"{gap_key} clearance_ids must be a sequence of strings")
+        raise ClearanceCountError(f"{key} clearance_ids must be a sequence of strings")
     ids = tuple(raw_ids)
     if any(not isinstance(item, str) for item in ids):
-        raise ClearanceCountError(f"{gap_key} clearance_ids must be strings")
+        raise ClearanceCountError(f"{key} clearance_ids must be strings")
     signoff = raw.get("owner_signoff_required")
-    if gap_key == "owner_clearance_items":
+    if key == "owner_clearance_items":
         if count != 4 or len(ids) != 4 or len(set(ids)) != 4:
             raise ClearanceCountError("owner clearance must have exactly 4 distinct items")
         if any(CLR_ID_PATTERN.match(item) is None for item in ids):
@@ -167,11 +139,11 @@ def _validate_clearance(
         if signoff is not True:
             raise ClearanceCountError("owner_signoff_required must be True for clearance_items")
     elif count != 0 or ids != () or signoff is not False:
-        raise ClearanceCountError(f"{gap_key} must carry no clearance items")
+        raise ClearanceCountError(f"{key} must carry no clearance items")
     return count, ids, bool(signoff)
 
 
-def _route_gap(gap_key: str, raw: Mapping[str, object], origin: int) -> GapAssignment:
+def _route_gap(key: str, raw: Mapping[str, object], origin: int) -> GapAssignment:
     """Validate disposition routing and clearance for one gap."""
     disposition = raw.get("disposition")
     if disposition not in ("rehomed_5395", "v0_hold"):
@@ -179,16 +151,14 @@ def _route_gap(gap_key: str, raw: Mapping[str, object], origin: int) -> GapAssig
     destination = _strict_int(raw.get("destination_issue"), "destination_issue")
     rationale = raw.get("hold_rationale")
     if not isinstance(rationale, str):
-        raise InvalidDestinationChildError(f"{gap_key} hold_rationale must be a string")
+        raise InvalidDestinationChildError(f"{key} hold_rationale must be a string")
     if disposition == "rehomed_5395":
         if destination not in VALID_5395_DESTINATIONS:
-            raise InvalidDestinationChildError(f"{gap_key} destination {destination} not in v1 set")
+            raise InvalidDestinationChildError(f"{key} destination {destination} not in v1 set")
     elif destination != origin or origin not in VALID_V0_HOLD_ORIGINS or not rationale.strip():
-        raise InvalidDestinationChildError(
-            f"{gap_key} v0_hold requires origin destination and rationale"
-        )
-    count, ids, signoff = _validate_clearance(gap_key, raw)
-    return GapAssignment(gap_key, origin, disposition, destination, count, ids, signoff, rationale)  # type: ignore[arg-type]
+        raise InvalidDestinationChildError(f"{key} v0_hold routing invalid")
+    count, ids, signoff = _validate_clearance(key, raw)
+    return GapAssignment(key, origin, disposition, destination, count, ids, signoff, rationale)  # type: ignore[arg-type]
 
 
 def _validate_gaps(payload: Mapping[str, object]) -> tuple[GapAssignment, ...]:
@@ -207,12 +177,11 @@ def _validate_gaps(payload: Mapping[str, object]) -> tuple[GapAssignment, ...]:
     if set(by_key) != set(EXPECTED_GAP_ORIGINS):
         raise GapRegistryError(f"gap keys must be exactly {sorted(EXPECTED_GAP_ORIGINS)}")
     assignments = []
-    for key, expected_origin in EXPECTED_GAP_ORIGINS.items():
-        raw = by_key[key]
-        origin = _strict_int(raw.get("origin_issue"), "origin_issue")
-        if origin != expected_origin:
-            raise GapRegistryError(f"{key} origin must be {expected_origin}")
-        assignments.append(_route_gap(key, raw, origin))
+    for key, expected in EXPECTED_GAP_ORIGINS.items():
+        origin = _strict_int(by_key[key].get("origin_issue"), "origin_issue")
+        if origin != expected:
+            raise GapRegistryError(f"{key} origin must be {expected}")
+        assignments.append(_route_gap(key, by_key[key], origin))
     return tuple(assignments)
 
 
@@ -225,21 +194,30 @@ def audit_unowned_obligations(
     max_age = _finite_float(max_evidence_age_days, "max_evidence_age_days")
     if max_age <= 0.0 or max_age > 365.0:
         raise NumericContractError("max_evidence_age_days must be within (0.0, 365.0]")
-    _check_scalars(payload, max_age)
+    for field, want in (("epic_v0", 5371), ("epic_v1", 5395)):
+        if _strict_int(payload.get(field), field) != want:
+            raise NumericContractError(f"{field} must be {want}")
+    lines = _strict_int(payload.get("diff_changed_lines"), "diff_changed_lines")
+    if not 0 <= lines <= 399:
+        raise NumericContractError("diff_changed_lines must be within 0..399")
+    age = _finite_float(payload.get("evidence_age_days"), "evidence_age_days")
+    if age < 0.0 or age > max_age:
+        raise NumericContractError("evidence_age_days is negative or stale")
     _check_gate_and_paths(payload)
     assignments = _validate_gaps(payload)
-    clearance = next(a for a in assignments if a.gap_key == "owner_clearance_items")
-    return UnownedObligationsReport(
-        ok=True,
-        epic_v0=5371,
-        epic_v1=5395,
-        assignments=assignments,
-        rehomed_count=sum(1 for a in assignments if a.disposition == "rehomed_5395"),
-        v0_hold_count=sum(1 for a in assignments if a.disposition == "v0_hold"),
-        owner_clearance_count=clearance.clearance_item_count,
-        publication_gate_locked=True,
-        epic_5371_closeable=False,
+    rehomed = sum(1 for a in assignments if a.disposition == "rehomed_5395")
+    values = (
+        True,
+        5371,
+        5395,
+        assignments,
+        rehomed,
+        5 - rehomed,
+        assignments[-1].clearance_item_count,
+        True,
+        False,
     )
+    return UnownedObligationsReport(*values)
 
 
 def validate_pr_trailer_refs_only(pr_body: str) -> None:
