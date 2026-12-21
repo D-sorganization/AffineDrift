@@ -279,9 +279,17 @@ def test_flat_payload_one_visit_over_the_cap_fails_closed() -> None:
     "bad_visits", [True, False, 3.0, "3", float("nan"), float("inf"), -1, None]
 )
 def test_max_visits_override_is_validated_like_max_depth(bad_visits: object) -> None:
+    """Refuse an out-of-domain budget from the validator alone, on a leaf-free payload.
+
+    ``PayloadCycleOrDepthError`` derives from ``LedgerContractError``, so walking a container
+    lets the walk's own refusal satisfy ``pytest.raises`` and the row passes even when
+    ``_require_bound`` never runs. A scalar enters no container, so the only reachable raise is
+    the precondition, and the exact type separates it from the walk subclass.
+    """
     with pytest.raises(LedgerContractError) as exc_info:
-        inspect_nested_payload(["leaf"], max_visits=bad_visits)  # type: ignore[arg-type]
-    assert "max_visits" in str(exc_info.value)
+        inspect_nested_payload("flat_scalar", max_visits=bad_visits)  # type: ignore[arg-type]
+    assert type(exc_info.value) is LedgerContractError
+    assert "max_visits must be a non-negative int" in str(exc_info.value)
 
 
 def test_max_visits_override_tightens_the_bound_without_a_cycle_or_depth_breach() -> None:
