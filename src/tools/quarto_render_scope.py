@@ -2,13 +2,19 @@
 
 Shared by the "stays unpublished" contract tests so each one asks the same question the
 same way: would ``_quarto.yml`` render this path, and would the sitemap list its directory.
+The sitemap answer is an oracle: a script whose whole body is one literal binding is
+decided statically, and anything else is executed in an isolated interpreter (#6211).
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -146,29 +152,137 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
     return not any(_matches(glob, path) for glob in excludes)
 
 
+#: Name of the constant the sitemap oracle answers with, and the sentinel its isolated
+#: subprocess prefixes the JSON answer with so foreign prints cannot fake a verdict.
+_SITEMAP_CONSTANT = "SITEMAP_CONTENT_DIRS"
+_EXEC_SENTINEL = "QUARTO_SITEMAP_ORACLE "
+_EXEC_TIMEOUT_SECONDS = 30
+
+#: Runs the scanned script in an interpreter that ignores PYTHONPATH and user site, then
+#: reports the constant as the import left it. Static analysis cannot decide mutation
+#: escapes (#6211), so the script itself is asked instead of approximated.
+_EXEC_RUNNER = """
+import json, runpy, sys
+from pathlib import Path
+
+script = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(script.parent))
+for ancestor in script.parents:
+    if (ancestor / "pyproject.toml").is_file():
+        sys.path.insert(0, str(ancestor))
+        break
+
+try:
+    namespace = runpy.run_path(str(script), run_name="<sitemap_oracle>")
+except BaseException as exc:
+    answer = {"ok": False, "reason": f"import raised {type(exc).__name__}: {exc}"}
+else:
+    value = namespace.get("SITEMAP_CONTENT_DIRS")
+    if value is None:
+        answer = {"ok": False, "reason": "SITEMAP_CONTENT_DIRS is never bound at import time"}
+    elif isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
+        answer = {"ok": True, "dirs": list(value)}
+    else:
+        answer = {"ok": False, "reason": "SITEMAP_CONTENT_DIRS must be a list of strings"}
+print(sys.argv[2] + json.dumps(answer))
+"""
+
+
+def _sole_literal_dirs(source: str) -> list[str] | None:
+    """Return the dirs when ``source`` is exactly one literal binding, else ``None``.
+
+    Only a body whose single statement binds the constant to a literal of strings is
+    decided statically: any other statement could mutate that same list at import time.
+    """
+    try:
+        body = ast.parse(source).body
+    except SyntaxError:
+        return None
+    if len(body) != 1:
+        return None
+    statement = body[0]
+    if isinstance(statement, ast.Assign):
+        targets, value = statement.targets, statement.value
+    elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+        targets, value = [statement.target], statement.value
+    else:
+        return None
+    if len(targets) != 1 or not isinstance(targets[0], ast.Name):
+        return None
+    if targets[0].id != _SITEMAP_CONSTANT or not isinstance(value, (ast.List, ast.Tuple)):
+        return None
+    dirs: list[str] = []
+    for element in value.elts:
+        if not isinstance(element, ast.Constant) or not isinstance(element.value, str):
+            return None
+        dirs.append(element.value)
+    return dirs
+
+
+def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
+    """Run ``sitemap_script`` in an isolated interpreter and report the live constant.
+
+    Raises:
+        ValueError: the oracle cannot run the script, the script does not answer, or the
+            answered constant is not a list or tuple of strings. Every gap fails closed.
+    """
+    command = [
+        sys.executable,
+        "-I",
+        "-c",
+        _EXEC_RUNNER,
+        str(sitemap_script),
+        _EXEC_SENTINEL,
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=_EXEC_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(f"sitemap oracle could not run {sitemap_script}: {exc}") from exc
+    answer: dict[str, Any] | None = None
+    for line in reversed(result.stdout.splitlines()):
+        if line.startswith(_EXEC_SENTINEL):
+            try:
+                payload = json.loads(line[len(_EXEC_SENTINEL) :])
+            except json.JSONDecodeError:
+                break
+            if isinstance(payload, dict):
+                answer = payload
+            break
+    if answer is None:
+        raise ValueError(
+            f"sitemap oracle got no answer from {sitemap_script} (exit {result.returncode})"
+        )
+    if answer.get("ok") is True:
+        dirs = answer.get("dirs")
+        if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+            return list(dirs)
+    raise ValueError(f"sitemap oracle refused {sitemap_script}: {answer.get('reason')}")
+
+
 def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
-    """Return the ``SITEMAP_CONTENT_DIRS`` literal assigned in ``sitemap_script``.
+    """Return the ``SITEMAP_CONTENT_DIRS`` the imported ``sitemap_script`` actually holds.
+
+    A body of one literal binding is answered statically; every other script is executed
+    in an isolated interpreter, so no mutation, rebinding or aliasing escape can leave the
+    answer stale against what the real import would produce.
 
     Raises:
         FileNotFoundError: ``sitemap_script`` does not exist.
         TypeError: ``sitemap_script`` is not a ``Path``.
-        ValueError: the constant is missing or is not a list or tuple of strings.
+        ValueError: the constant is missing, is not a list or tuple of strings, or the
+            oracle cannot import the script.
     """
     if not isinstance(sitemap_script, Path):
         raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
     if not sitemap_script.is_file():
         raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
-    tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            targets, value = [node.target], node.value
-        else:
-            continue
-        if any(isinstance(t, ast.Name) and t.id == "SITEMAP_CONTENT_DIRS" for t in targets):
-            dirs = ast.literal_eval(value)
-            if isinstance(dirs, (list, tuple)) and all(isinstance(d, str) for d in dirs):
-                return list(dirs)
-            raise ValueError("SITEMAP_CONTENT_DIRS must be a list of strings")
-    raise ValueError("generate_sitemap.py missing SITEMAP_CONTENT_DIRS")
+    literal = _sole_literal_dirs(sitemap_script.read_text(encoding="utf-8"))
+    if literal is not None:
+        return literal
+    return _sitemap_dirs_by_exec(sitemap_script)
