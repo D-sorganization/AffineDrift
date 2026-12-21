@@ -9,9 +9,10 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final
+from typing import Any, Final, TypeGuard
 
 SCHEMA_VERSION: Final[str] = "affinedrift.tgm-evidence-ledger/v1"
 EXIT_OK: Final[int] = 0
@@ -35,6 +36,8 @@ PANEL_TOKEN: Final[re.Pattern[str]] = re.compile(r"th_[0-9a-f]{12}")
 OCR_MARKERS: Final[tuple[str, ...]] = ("OCR", "page scan", "scanned page", "scan dump")
 SAME_RPM_REF: Final[str] = "@sec-ch06-same-rpm"
 C01_06_DIM: Final[int] = 3
+_TEXT_TYPES: Final = (str, bytes, bytearray, memoryview)
+type _PayloadContainer = Mapping[Any, Any] | AbstractSet[Any] | Sequence[Any]
 
 
 class LedgerTypeError(TypeError):
@@ -178,16 +181,29 @@ class LedgerVerificationReport:
     exit_code: int
 
 
+def _is_container(value: object) -> TypeGuard[_PayloadContainer]:
+    """Shared container predicate: classify a payload node by ``collections.abc`` interface.
+
+    A concrete-type whitelist let custom ``Sequence`` and ``Set`` implementations escape the
+    cycle/depth walk, so membership is decided on the abstract interfaces (``Mapping``,
+    non-text ``Sequence``, ``Set``) and the built-in containers are accepted as before.
+    Text and binary views stay scalar even though they are ``Sequence`` instances, and can
+    never carry a cycle because their members are integers.
+    """
+    if isinstance(value, _TEXT_TYPES):
+        return False
+    return isinstance(value, (Mapping, AbstractSet, Sequence))
+
+
 def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPTH) -> None:
     """Iteratively reject cyclic or over-deep payloads without recursing."""
     if type(max_depth) is not int or max_depth < 0:
         raise LedgerContractError("max_depth must be a non-negative int")
-    containers = (Mapping, list, tuple, set, frozenset)
     stack: list[tuple[object, int, bool]] = [(payload, 0, True)]
     active_ids: set[int] = set()
     while stack:
         node, depth, entering = stack.pop()
-        if not isinstance(node, containers):
+        if not _is_container(node):
             continue
         if not entering:
             active_ids.discard(id(node))
@@ -202,7 +218,7 @@ def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPT
             [*node.keys(), *node.values()] if isinstance(node, Mapping) else list(node)
         )
         for child in kids:
-            if isinstance(child, containers):
+            if _is_container(child):
                 stack.append((child, depth + 1, True))
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,7 @@ from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_AUDIT_FAILED,
     EXIT_CONTRACT_ERROR,
     EXIT_OK,
+    MAX_PAYLOAD_DEPTH,
     ClaimLedgerEntry,
     DuplicateClaimIdError,
     FrontmatterContractError,
@@ -94,6 +97,98 @@ def _baseline_claims() -> list[dict[str, object]]:
             "legacy_row_id": "C12-04",
         },
     ]
+
+
+class _SpanMapping(Mapping[str, object]):
+    """Custom Mapping that is not a dict subclass."""
+
+    def __init__(self, items: dict[str, object]) -> None:
+        self._items = items
+
+    def __getitem__(self, key: str) -> object:
+        return self._items[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+class _SpanSequence(Sequence[object]):
+    """Custom Sequence that is not a list or tuple subclass."""
+
+    def __init__(self, items: list[object]) -> None:
+        self._items = items
+
+    def __getitem__(self, index: int) -> object:
+        return self._items[index]
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+class _SpanSet(AbstractSet[object]):
+    """Custom Set that is not a set or frozenset subclass."""
+
+    def __init__(self, items: list[object]) -> None:
+        self._items = items
+
+    def __contains__(self, other: object) -> bool:
+        return any(other is item for item in self._items)
+
+    def __iter__(self) -> Iterator[object]:
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+def _wrap(kind: str, child: object) -> object:
+    if kind == "mapping":
+        return _SpanMapping({"nest": child})
+    if kind == "sequence":
+        return _SpanSequence([child])
+    return _SpanSet([child])
+
+
+def _self_cyclic(kind: str) -> object:
+    if kind == "mapping":
+        holder: dict[str, object] = {}
+        cyclic = _SpanMapping(holder)
+        holder["self"] = cyclic
+        return cyclic
+    if kind == "sequence":
+        rows: list[object] = []
+        cyclic_seq = _SpanSequence(rows)
+        rows.append(cyclic_seq)
+        return cyclic_seq
+    members: list[object] = []
+    cyclic_set = _SpanSet(members)
+    members.append(cyclic_set)
+    return cyclic_set
+
+
+def _chain(kind: str, levels: int) -> object:
+    node: object = "leaf"
+    for _ in range(levels):
+        node = _wrap(kind, node)
+    return node
+
+
+def _builtin_chain(kind: str, levels: int) -> object:
+    node: object = "leaf"
+    for _ in range(levels):
+        if kind == "mapping":
+            node = {"nest": node}
+        elif kind == "sequence":
+            node = [node]
+        else:
+            node = frozenset((node,))
+    return node
+
+
+CONTAINER_KINDS = ("mapping", "sequence", "set")
 
 
 def test_valid_cited_verdicts_rulings_and_deep_immutability() -> None:
@@ -369,3 +464,81 @@ def test_depth_guard_traverses_mapping_keys() -> None:
     with pytest.raises(PayloadCycleOrDepthError):
         inspect_nested_payload(payload, max_depth=16)
     inspect_nested_payload(payload, max_depth=32)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_cycle_through_a_custom_container_is_caught_at_entry_and_as_descendant(
+    kind: str,
+) -> None:
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_self_cyclic(kind), max_depth=MAX_PAYLOAD_DEPTH)
+    nested = {"row": {"cells": [_self_cyclic(kind)]}}
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(nested, max_depth=MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_wrap(kind, _self_cyclic(kind)), max_depth=MAX_PAYLOAD_DEPTH)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_custom_container_depth_parity_with_the_builtin_equivalent(kind: str) -> None:
+    inside = MAX_PAYLOAD_DEPTH + 1
+    beyond = MAX_PAYLOAD_DEPTH + 2
+    inspect_nested_payload(_builtin_chain(kind, inside), max_depth=MAX_PAYLOAD_DEPTH)
+    inspect_nested_payload(_chain(kind, inside), max_depth=MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_builtin_chain(kind, beyond), max_depth=MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_chain(kind, beyond), max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_text_and_binary_views_stay_scalar_instead_of_being_walked() -> None:
+    payload = {"text": "leaf" * 40, "raw": b"leaf" * 40, "view": memoryview(b"leaf")}
+    inspect_nested_payload(payload, max_depth=0)
+    inspect_nested_payload(bytearray(b"leaf" * 40), max_depth=0)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload({"cells": ["leaf"]}, max_depth=0)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_custom_container_reached_twice_is_not_reported_as_a_cycle(kind: str) -> None:
+    shared = _wrap(kind, "leaf")
+    inspect_nested_payload([shared, shared], max_depth=MAX_PAYLOAD_DEPTH)
+    inspect_nested_payload({"a": shared, "b": shared}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_cycle_through_a_custom_sequence_in_key_position_is_caught() -> None:
+    holder: dict[object, object] = {}
+    holder[_SpanSequence([holder])] = "value"
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(holder, max_depth=MAX_PAYLOAD_DEPTH)
+
+    tuple_holder: dict[object, object] = {}
+    tuple_holder[(_SpanSequence([tuple_holder]),)] = "value"
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(tuple_holder, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_hashable_scalar_keys_are_still_accepted_by_the_guard() -> None:
+    inspect_nested_payload({(1, 2): "x", 3: "y", None: "z"}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_cycle_hidden_in_a_custom_container_fails_closed_in_the_ledger_builder(
+    kind: str,
+) -> None:
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Unfalsifiable",
+        "falsification_label": "unfalsifiable",
+    }
+    hidden = _self_cyclic(kind)
+    claim["metadata" if kind == "mapping" else "citation_keys"] = hidden
+    with pytest.raises(PayloadCycleOrDepthError):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    # Both the cycle guard and the later field guard exit 2, so only the class proves the walk.
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
