@@ -505,6 +505,28 @@ def test_text_and_binary_views_stay_scalar_instead_of_being_walked() -> None:
         inspect_nested_payload({"cells": ["leaf"]}, max_depth=0)
 
 
+def test_mutable_leaves_are_copied_so_caller_mutation_cannot_change_the_snapshot() -> None:
+    raw = bytearray(b"abc")
+    view = memoryview(raw)
+    samples = array.array("i", [1, 2, 3])
+    snapshot = inspect_nested_payload({"raw": raw, "view": view, "samples": samples}, max_depth=0)
+    raw[0] = ord("z")
+    view[1] = ord("z")
+    samples[0] = 99
+    assert snapshot["raw"] == b"abc"
+    assert snapshot["view"] == b"abc"
+    assert isinstance(snapshot["view"], bytes)
+    assert snapshot["samples"] == array.array("i", [1, 2, 3])
+
+
+def test_freeze_preserves_container_kind_instead_of_collapsing_everything_to_tuple() -> None:
+    snapshot = inspect_nested_payload(
+        {"names": {"b", "a"}, "rows": ["a"]}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert snapshot["names"] == frozenset({"a", "b"})
+    assert snapshot["rows"] == ("a",)
+
+
 @pytest.mark.parametrize("kind", CONTAINER_KINDS)
 def test_custom_container_reached_twice_is_not_reported_as_a_cycle(kind: str) -> None:
     shared = _wrap(kind, "leaf")
@@ -526,6 +548,28 @@ def test_cycle_through_a_custom_sequence_in_key_position_is_caught() -> None:
 
 def test_hashable_scalar_keys_are_still_accepted_by_the_guard() -> None:
     inspect_nested_payload({(1, 2): "x", 3: "y", None: "z"}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+class _HashableMapping(_SpanMapping):
+    """Mapping that is legal as a mapping key because it defines __hash__."""
+
+    def __hash__(self) -> int:
+        return 0
+
+
+def test_mapping_key_conversion_preserves_kind_or_raises_a_typed_error() -> None:
+    snapshot = inspect_nested_payload(
+        {(1, 2): "tuple", frozenset({1, 2}): "set"}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert dict(snapshot) == {(1, 2): "tuple", frozenset({1, 2}): "set"}
+    with pytest.raises(LedgerTypeError, match="mapping key"):
+        inspect_nested_payload({_HashableMapping({"k": "v"}): "value"}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_mapping_keys_that_freeze_to_the_same_twin_are_refused_not_silently_lost() -> None:
+    payload = {_SpanSequence([1]): "custom", (1,): "tuple"}
+    with pytest.raises(LedgerTypeError, match="collide"):
+        inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
 
 
 @pytest.mark.parametrize("kind", CONTAINER_KINDS)
@@ -716,6 +760,16 @@ def test_one_shot_caller_sequence_is_read_exactly_once_and_the_ledger_uses_that_
     assert verify_evidence_ledger(ledger).passed is True
 
 
+def test_shared_one_shot_sequence_is_read_once_per_identity_not_per_occurrence() -> None:
+    shared = _OneShotSequence(("roberts2001contacttime",))
+    snapshot = inspect_nested_payload(
+        {"left": shared, "right": shared}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert shared.consumed == 1
+    assert snapshot["left"] == ("roberts2001contacttime",)
+    assert snapshot["right"] is snapshot["left"]
+
+
 def test_text_name_collection_is_read_once_inside_the_same_snapshot() -> None:
     keys = _OneShotSequence(("roberts2001contacttime",))
     claim: dict[str, object] = {
@@ -731,6 +785,39 @@ def test_text_name_collection_is_read_once_inside_the_same_snapshot() -> None:
     )
     assert ledger.claims_by_id["C07-01"].citation_keys == ("roberts2001contacttime",)
     assert keys.consumed == 1
+
+
+def test_set_arriving_where_a_sequence_is_required_is_refused_not_coerced() -> None:
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": {"roberts2001contacttime"},
+    }
+    with pytest.raises(LedgerTypeError, match="citation_keys"):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+
+
+def test_name_collection_consumption_is_bounded_by_the_node_budget() -> None:
+    names = array.array("u", "n" * (MAX_PAYLOAD_NODES + 1))
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": names,
+    }
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="name budget"):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    assert time.perf_counter() - started < 0.5
 
 
 def test_guard_returns_the_snapshot_it_validated_instead_of_the_live_payload() -> None:
@@ -792,6 +879,16 @@ def test_one_shot_caller_mapping_is_read_exactly_once_and_the_ledger_keeps_its_r
     )
     assert ledger.row_id_map["C12-04"] == "C02-19"
     assert pairs.walks == 1
+
+
+def test_shared_one_shot_mapping_is_read_once_per_identity_not_per_occurrence() -> None:
+    shared = _CursorMapping({"k": "v"})
+    snapshot = inspect_nested_payload(
+        {"left": shared, "right": shared}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert shared.walks == 1
+    assert snapshot["left"] == {"k": "v"}
+    assert snapshot["right"] is snapshot["left"]
 
 
 def _drive_ledger(payload: dict[str, object]) -> tuple[str, int]:

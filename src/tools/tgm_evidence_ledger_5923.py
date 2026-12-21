@@ -15,6 +15,13 @@ never validated against one enumeration and consumed from another, so a lazily p
 collection cannot pass the guard and then be read differently, and a container that can only be
 iterated once is spent by the call rather than silently emptied. Consume the snapshot; never
 re-derive the payload.
+
+The snapshot keeps the caller's container kind: mappings become ``MappingProxyType``, sets
+``frozenset`` and ordered containers ``tuple``, so an unordered set can never satisfy a
+Sequence contract by being converted first. Exactly once is per identity: a container reached
+through several edges is enumerated once and its frozen twin is shared. Caller-mutable leaves
+(``bytearray``, ``memoryview``, ``array.array``) are copied instead of retained, and the
+text-name collections are consumed under the same ``MAX_PAYLOAD_NODES`` bound as the walk.
 """
 
 from __future__ import annotations
@@ -131,11 +138,22 @@ def _require_names(value: object, name: str) -> tuple[str, ...]:
 
     The collection is never read from the caller here: ``build_evidence_ledger`` snapshots it
     inside the same validated pass as the rows, so this only re-reads the snapshot. A member
-    that is not NUL-free ``str`` raises ``LedgerTypeError`` naming the collection. An exhausted
-    stream can therefore not shrink the collection into something that silently passes.
+    that is not NUL-free ``str`` raises ``LedgerTypeError`` naming the collection. Consumption
+    is bounded by ``MAX_PAYLOAD_NODES`` members, so a leaf-only sequence the freezer
+    deliberately does not walk (``range``, ``array.array``) cannot turn this into unbounded
+    work; exceeding the bound raises ``PayloadWidthBudgetError``.
     """
     rows = _require_sequence(value, name, "str")
-    return tuple(_require_text(item, f"{name}[]") for item in rows)
+    names: list[str] = []
+    members = iter(rows)
+    for _ in range(MAX_PAYLOAD_NODES):
+        item = next(members, _EXHAUSTED)
+        if item is _EXHAUSTED:
+            return tuple(names)
+        names.append(_require_text(item, f"{name}[]"))
+    if next(members, _EXHAUSTED) is not _EXHAUSTED:
+        raise PayloadWidthBudgetError(f"{name} exceeds the {MAX_PAYLOAD_NODES}-member name budget")
+    return tuple(names)
 
 
 @dataclass(frozen=True)
@@ -238,32 +256,66 @@ def _child_nodes(node: _PayloadContainer) -> Iterator[object]:
     yield from node
 
 
+_FROZEN_MAPPING: Final[str] = "mapping"
+_FROZEN_SET: Final[str] = "set"
+_FROZEN_SEQUENCE: Final[str] = "sequence"
+
+
+def _container_kind(node: _PayloadContainer) -> str:
+    """Classify a container so its frozen twin keeps the caller's container kind.
+
+    A node that is both a ``Set`` and a ``Sequence`` is frozen as a set: a set promises no
+    order, so reading it as ordered would be the unsafe choice.
+    """
+    if isinstance(node, Mapping):
+        return _FROZEN_MAPPING
+    if isinstance(node, AbstractSet):
+        return _FROZEN_SET
+    return _FROZEN_SEQUENCE
+
+
 @dataclass
 class _FreezeFrame:
     """One open container while its immutable twin is being built bottom-up."""
 
     source: object
     depth: int
-    is_mapping: bool
+    kind: str
     children: Iterator[object]
     frozen: list[object]
 
 
+@dataclass(frozen=True)
+class _FrozenTwin:
+    """A completed immutable twin, returned when the same identity is reached again."""
+
+    value: object
+
+
 class _PayloadFreezer:
-    """Builds a payload snapshot in one pass, enforcing the depth, cycle and width budgets."""
+    """Builds a payload snapshot in one pass, enforcing the depth, cycle and width budgets.
+
+    Exactly once is per identity, not per occurrence: each distinct container object is
+    enumerated at most once per freeze, and a container reachable through several edges is
+    represented by one shared frozen twin. Every occurrence is still charged against the node
+    budget, so a wide graph cannot convert repeated memo hits into unbounded work.
+    """
 
     def __init__(self, max_depth: int, max_nodes: int) -> None:
-        """Record both budgets and start with an empty active path and a zero node count."""
+        """Record both budgets and start with an empty active path, memo and node count."""
         self._max_depth = max_depth
         self._max_nodes = max_nodes
         self._active_ids: set[int] = set()
+        self._memo: dict[int, tuple[object, object]] = {}
         self._visited = 0
 
     def freeze(self, payload: object) -> object:
-        """Return the immutable snapshot of ``payload``, reading every container once."""
+        """Return the immutable snapshot of ``payload``, reading every identity once."""
         root = self._open(payload, 0)
         if root is None:
-            return payload
+            return self._leaf(payload)
+        if isinstance(root, _FrozenTwin):
+            return root.value
         stack: list[_FreezeFrame] = [root]
         while True:
             frame = stack[-1]
@@ -274,14 +326,16 @@ class _PayloadFreezer:
                     return frozen
                 stack[-1].frozen.append(frozen)
                 continue
-            child_frame = self._open(child, frame.depth + 1)
-            if child_frame is None:
-                frame.frozen.append(child)
+            opened = self._open(child, frame.depth + 1)
+            if opened is None:
+                frame.frozen.append(self._leaf(child))
+            elif isinstance(opened, _FrozenTwin):
+                frame.frozen.append(opened.value)
             else:
-                stack.append(child_frame)
+                stack.append(opened)
 
-    def _open(self, node: object, depth: int) -> _FreezeFrame | None:
-        """Count one node; return a frame for a container and ``None`` for a leaf."""
+    def _open(self, node: object, depth: int) -> _FreezeFrame | _FrozenTwin | None:
+        """Count one occurrence; return a frame, a memoised twin, or ``None`` for a leaf."""
         if self._visited == self._max_nodes:
             raise PayloadWidthBudgetError(
                 f"payload exceeds the {self._max_nodes}-node width budget"
@@ -293,16 +347,59 @@ class _PayloadFreezer:
             raise PayloadCycleOrDepthError(f"payload exceeds max_depth={self._max_depth}")
         if id(node) in self._active_ids:
             raise PayloadCycleOrDepthError("payload contains a cyclic reference")
+        twin = self._memo.get(id(node))
+        if twin is not None:
+            return _FrozenTwin(twin[1])
         self._active_ids.add(id(node))
-        return _FreezeFrame(node, depth, isinstance(node, Mapping), _child_nodes(node), [])
+        return _FreezeFrame(node, depth, _container_kind(node), _child_nodes(node), [])
+
+    @staticmethod
+    def _leaf(node: object) -> object:
+        """Return a leaf, copying caller-mutable storage so later mutation cannot leak in.
+
+        ``str``, ``bytes`` and ``range`` are immutable and returned as-is. A ``bytearray`` or
+        ``memoryview`` is copied into immutable ``bytes``, and an ``array.array`` into a private
+        array of the same typecode: the snapshot never aliases memory the caller can still write.
+        """
+        if isinstance(node, memoryview):
+            return node.tobytes()
+        if isinstance(node, bytearray):
+            return bytes(node)
+        if isinstance(node, array.array):
+            return array.array(node.typecode, node)
+        return node
 
     def _close(self, frame: _FreezeFrame) -> object:
-        """Return the immutable twin of a completed container and release its identity."""
+        """Freeze a completed container, memoise it by identity, and release its active id."""
         self._active_ids.discard(id(frame.source))
-        if not frame.is_mapping:
-            return tuple(frame.frozen)
-        pairs = zip(frame.frozen[0::2], frame.frozen[1::2], strict=True)
-        return MappingProxyType(dict(pairs))
+        if frame.kind == _FROZEN_MAPPING:
+            frozen: object = self._freeze_mapping(frame.frozen)
+        elif frame.kind == _FROZEN_SET:
+            frozen = self._freeze_set(frame.frozen)
+        else:
+            frozen = tuple(frame.frozen)
+        self._memo[id(frame.source)] = (frame.source, frozen)
+        return frozen
+
+    @staticmethod
+    def _freeze_mapping(frozen: list[object]) -> Mapping[Any, Any]:
+        """Pair frozen keys with their values, refusing unhashable or colliding keys."""
+        keys = frozen[0::2]
+        try:
+            pairs = dict(zip(keys, frozen[1::2], strict=True))
+        except TypeError as exc:
+            raise LedgerTypeError("mapping key is not hashable after freezing") from exc
+        if len(pairs) != len(keys):
+            raise LedgerTypeError("mapping keys collide after freezing")
+        return MappingProxyType(pairs)
+
+    @staticmethod
+    def _freeze_set(frozen: list[object]) -> frozenset[object]:
+        """Freeze a set's members, refusing members that are unhashable after freezing."""
+        try:
+            return frozenset(frozen)
+        except TypeError as exc:
+            raise LedgerTypeError("set member is not hashable after freezing") from exc
 
 
 def inspect_nested_payload(
@@ -316,18 +413,26 @@ def inspect_nested_payload(
     Entry precondition: ``max_depth`` and ``max_nodes`` are non-negative ``int`` values (``bool``
     refused); anything else raises ``LedgerContractError``.
 
-    Snapshot guarantee: the payload is read **exactly once**. Children are pulled one at a time
-    from live ``items()`` / ``__iter__`` views, nothing a caller reports as its width is ever
-    materialised, and no view is enumerated a second time. A container that can only be iterated
-    once — a stream, or a sequence backed by a generator — is therefore safe to pass here, but
-    this call spends it: keep using the returned snapshot and not the live object afterwards.
+    Snapshot guarantee: the payload is read **exactly once per identity**. Children are pulled
+    one at a time from live ``items()`` / ``__iter__`` views, nothing a caller reports as its
+    width is ever materialised, and no view is enumerated a second time. A container reachable
+    through several edges is enumerated once and its frozen twin is shared by every occurrence;
+    occurrences are still charged against ``max_nodes``. Separate calls are independent and do
+    not share that memo. A container that can only be iterated once — a stream, or a sequence
+    backed by a generator — is therefore safe to pass here, but this call spends it: keep using
+    the returned snapshot and not the live object afterwards.
 
-    Returns that snapshot: ``MappingProxyType`` for mappings, a ``tuple`` for other containers,
-    and the value itself for text, binary views and leaf-only ``range``/``array.array`` leaves,
-    which are counted as one node each and never walked. Callers must consume the snapshot
-    instead of re-deriving the payload. Depth beyond ``max_depth`` or a repeated container on the
-    active path raises ``PayloadCycleOrDepthError``; more than ``max_nodes`` visited nodes, counted
-    over containers *and* leaves, raises ``PayloadWidthBudgetError``.
+    Returns that snapshot: ``MappingProxyType`` for mappings, ``frozenset`` for sets and a
+    ``tuple`` for other containers, so container kind is preserved and a set is never handed to
+    a Sequence contract as an ordered value. Text and ``range`` leaves are returned as-is;
+    ``range``/``array.array`` are counted as one node each and never walked. Caller-mutable
+    leaves are copied instead of retained: ``bytearray``/``memoryview`` become immutable
+    ``bytes`` and ``array.array`` becomes a private array, so later mutation of the caller's
+    object cannot change the snapshot. Callers must consume the snapshot instead of re-deriving
+    the payload. Depth beyond ``max_depth`` or a repeated container on the active path raises
+    ``PayloadCycleOrDepthError``; more than ``max_nodes`` visited nodes, counted over containers
+    *and* leaves, raises ``PayloadWidthBudgetError``. Frozen mapping keys that are unhashable or
+    collide after freezing raise ``LedgerTypeError`` rather than being silently dropped.
     """
     if type(max_depth) is not int or max_depth < 0:
         raise LedgerContractError("max_depth must be a non-negative int")
