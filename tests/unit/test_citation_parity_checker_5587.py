@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ast
 import copy
+import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -498,3 +500,121 @@ def test_anchor_matching_pattern_but_differing_pin_is_sha_mismatch(tmp_path: Pat
     report = check_corpus_parity(CANONICAL, [doc], tmp_path)
     _check(report.exit_code == ParityExitCode.DEAD_CITATION_LINK)
     _check(any(v.rule_code == "UPSTREAM_SHA_MISMATCH" for v in report.violations))
+
+
+def _citation_doc(
+    *,
+    symbol: str = "g_0",
+    equation_id: str = "EQ-GRAV-01",
+    unit: str = "m/s^2",
+    value: float = 9.80665,
+) -> str:
+    return (
+        "---\ncitations:\n"
+        f"  - symbol: {symbol}\n"
+        f"    equation_id: {equation_id}\n"
+        f"    value: {value}\n"
+        f"    unit: {unit}\n"
+        f"    upstream_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n"
+        "---\nBody.\n"
+    )
+
+
+def _write_canonical_registry(root: Path) -> Path:
+    return _write_doc(
+        root,
+        "reg.yaml",
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        "    unit: m/s^2\n    tol: 1.0e-9\n",
+    )
+
+
+@dataclass(frozen=True)
+class _RuleCodeCase:
+    bad_rel: str
+    control_rel: str
+    bad_kwargs: dict[str, Any]
+    expected_rule: str
+    expected_symbol: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        _RuleCodeCase(
+            "articles/undefined_symbol.md",
+            "articles/defined_symbol_control.md",
+            {"symbol": "unknown_sym"},
+            "UNDEFINED_SYMBOL",
+            "unknown_sym",
+        ),
+        _RuleCodeCase(
+            "articles/equation_id_drift.md",
+            "articles/equation_id_control.md",
+            {"equation_id": "EQ-GRAV-99"},
+            "EQUATION_ID_DRIFT",
+            "g_0",
+        ),
+        _RuleCodeCase(
+            "articles/unit_drift.md",
+            "articles/unit_control.md",
+            {"unit": "cm/s^2"},
+            "UNIT_DRIFT",
+            "g_0",
+        ),
+    ],
+    ids=["undefined-symbol", "equation-id-drift", "unit-drift"],
+)
+def test_drift_rule_codes_emit_exact_violation_and_valid_control_passes(
+    tmp_path: Path, case: _RuleCodeCase
+) -> None:
+    bad_doc = _write_doc(tmp_path, case.bad_rel, _citation_doc(**case.bad_kwargs))
+    control_doc = _write_doc(tmp_path, case.control_rel, _citation_doc())
+
+    rep_bad = check_corpus_parity(CANONICAL, [bad_doc], tmp_path)
+    _check(rep_bad.exit_code == ParityExitCode.VALUE_OR_SYMBOL_DRIFT)
+    _check(len(rep_bad.violations) == 1)
+    violation = rep_bad.violations[0]
+    _check(violation.rule_code == case.expected_rule)
+    _check(violation.symbol == case.expected_symbol)
+    _check(violation.file_path == case.bad_rel)
+
+    rep_ctrl = check_corpus_parity(CANONICAL, [control_doc], tmp_path)
+    _check(rep_ctrl.exit_code == ParityExitCode.CLEAN)
+    _check(rep_ctrl.checked_files == 1 and rep_ctrl.checked_citations == 1)
+    _check(rep_ctrl.violations == ())
+
+
+def test_path_escapes_repo_root_and_inside_control(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    reg = _write_canonical_registry(repo_root)
+    # Prefix-sharing sibling catches naive string startswith checks.
+    outside = _write_doc(tmp_path / "repo-evil", "escape.md", _citation_doc())
+    traversal = repo_root / "articles" / ".." / ".." / "repo-evil" / "escape.md"
+    inside = _write_doc(repo_root, "articles/inside_root_control.md", _citation_doc())
+
+    for bad_path in (outside, traversal):
+        with pytest.raises(CitationParityContractError) as exc_info:
+            check_corpus_parity(CANONICAL, [bad_path], repo_root)
+        _check(exc_info.value.exit_code == ParityExitCode.MISSING_OR_EMPTY_CORPUS)
+        _check(exc_info.value.code == "PATH_ESCAPES_REPO_ROOT")
+
+        code = main(["--registry", str(reg), "--repo-root", str(repo_root), str(bad_path)])
+        out = capsys.readouterr().out
+        payload = json.loads(out)
+        _check(code == int(ParityExitCode.MISSING_OR_EMPTY_CORPUS))
+        _check(payload["code"] == "PATH_ESCAPES_REPO_ROOT")
+        _check(payload["exit_code"] == int(ParityExitCode.MISSING_OR_EMPTY_CORPUS))
+        _check("Traceback" not in out)
+
+    rep_ctrl = check_corpus_parity(CANONICAL, [inside], repo_root)
+    _check(rep_ctrl.exit_code == ParityExitCode.CLEAN)
+    _check(rep_ctrl.checked_files == 1 and rep_ctrl.checked_citations == 1)
+    _check(rep_ctrl.violations == ())
+    _check(main(["--registry", str(reg), "--repo-root", str(repo_root), str(inside)]) == 0)
+    ctrl_payload = json.loads(capsys.readouterr().out)
+    _check(ctrl_payload["exit_code"] == 0 and ctrl_payload["violations"] == [])
