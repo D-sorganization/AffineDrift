@@ -1,4 +1,4 @@
-"""Behavioral tests for the collate-changes tool-cache seed step (#6221).
+"""Behavioral tests for the collate-changes tool-cache seed step (#6222).
 
 The seed must never report success on a partially seeded cache: when
 ``cp -al`` fails mid-way (cross-device layouts link directory skeletons but
@@ -177,6 +177,18 @@ def test_non_docker_runners_are_not_seeded(fixture_dirs: dict[str, Path]) -> Non
         dirs["dst"].iterdir()
     ), "seed ran outside the Docker branch: dead work on non-Docker runners"
     assert dirs["env_file"].read_text(encoding="utf-8") == ""
+
+
+@pytest.mark.skipif(BASH is None, reason="no working bash on this host")
+def test_missing_source_surfaces_a_warning(fixture_dirs: dict[str, Path]) -> None:
+    """A missing persistent cache must be loud, never a silent green seed."""
+    dirs = fixture_dirs
+    dirs["dockerenv"].write_text("", encoding="utf-8")
+    shutil.rmtree(dirs["src"])
+    done = _run_step(cast(str, BASH), dirs, link_mode="ok", copy_mode="ok")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "::warning::" in done.stdout, f"missing source seeded silently: {done.stdout!r}"
+    assert not list(dirs["dst"].rglob("*")), "payload appeared from a source that does not exist"
 
 
 @pytest.mark.skipif(BASH is None, reason="no working bash on this host")

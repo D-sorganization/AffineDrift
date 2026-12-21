@@ -107,6 +107,10 @@ jobs:
                   echo "::warning::tool-cache hard-link and copy seed both failed; setup-python will re-resolve from the network"
                 }
               fi
+            elif [ ! -d "$_src_tc" ]; then
+              echo "::warning::tool-cache source $_src_tc is missing; setup-python will re-resolve from the network"
+            else
+              echo "::notice::tool-cache source equals the job-local destination; nothing to seed"
             fi
             echo "RUNNER_TOOL_CACHE=$_dst_tc" >> "$GITHUB_ENV"
           fi
