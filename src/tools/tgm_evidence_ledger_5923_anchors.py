@@ -18,7 +18,9 @@ Section labels are read from the raw ``.qmd`` source with a masking scan, not fr
 output: ``{#sec-...}`` ids inside fenced code blocks, inline code spans, or HTML comments are
 not anchors. Rendered-anchor verification is a named follow-up under #6209. The repository
 tree is trusted by source audit, not by runtime verification; the loader only rechecks that
-each ``_quarto.yml`` render-glob hit resolves inside that trusted root before reading it.
+each ``_quarto.yml`` render-glob hit resolves inside that trusted root before reading it, and
+refuses a render glob that is absolute on either path flavour instead of letting ``Path.glob``
+raise on one platform and silently match nothing on another.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import MappingProxyType
 from typing import Final
 
@@ -134,6 +136,22 @@ def _parse_quarto_render_globs(quarto_text: str) -> list[str]:
             in_render = True
             render_indent = indent
     return globs
+
+
+def _require_relative_glob(raw_glob: str, pattern: str) -> None:
+    """Require one render glob to be relative on every path flavour.
+
+    Preconditions:
+        ``raw_glob`` is the ``!``-stripped body of ``pattern`` from ``_quarto.yml``.
+    Postconditions:
+        Returns ``None`` only for a pattern ``Path.glob`` can honour; a pattern absolute on
+        POSIX or Windows raises ``AnchorVerificationError`` instead of surfacing pathlib's
+        unsupported-pattern error on Linux or silently matching nothing on Windows.
+    """
+    if PurePosixPath(raw_glob).is_absolute() or PureWindowsPath(raw_glob).is_absolute():
+        raise AnchorVerificationError(
+            f"render glob {pattern!r} must be relative to the repository root"
+        )
 
 
 def _resolve_glob_hit(path: Path, repo_root: Path, pattern: str) -> Path:
@@ -268,8 +286,9 @@ def _mask_quarto_markup(text: str) -> str:
 def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
     """Scan Quarto render-target ``.qmd`` files and return ``@sec-...`` labels.
 
-    Each render-glob hit is resolved and rechecked inside ``repo_root`` before it is read;
-    the tree is trusted by source audit, not verified at runtime. Labels come from the raw
+    Each render-glob hit is resolved and rechecked inside ``repo_root`` before it is read, and
+    every glob is required to be relative before it is handed to ``Path.glob``; the tree is
+    trusted by source audit, not verified at runtime. Labels come from the raw
     source through ``_mask_quarto_markup`` (fences, inline code, and HTML comments are not
     anchors), not from rendered output; rendered-anchor verification is a follow-up (#6209).
     """
@@ -286,6 +305,7 @@ def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
     for pattern in globs:
         target = excluded if pattern.startswith("!") else included
         raw_glob = pattern[1:] if pattern.startswith("!") else pattern
+        _require_relative_glob(raw_glob, pattern)
         target.update(_resolve_glob_hit(path, root, pattern) for path in root.glob(raw_glob))
     labels: set[str] = set()
     for qmd_path in sorted(included - excluded):

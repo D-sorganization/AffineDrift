@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from src.tools.code_quality.pattern_checker import check_banned_patterns
 from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_AUDIT_FAILED,
     EXIT_CONTRACT_ERROR,
@@ -352,6 +353,38 @@ def test_render_glob_hit_outside_trusted_root_fails_closed(tmp_path: Path) -> No
         load_repo_anchor_registry(root)
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "/etc/*.qmd",
+        "//share/pub/*.qmd",
+        "C:\\papers\\*.qmd",
+        "C:/papers/*.qmd",
+        "\\\\server\\share\\*.qmd",
+        "!/etc/drafts/*.qmd",
+    ],
+)
+def test_absolute_render_glob_fails_closed_without_pathlib_leak(
+    tmp_path: Path, pattern: str
+) -> None:
+    """An un-honourable render glob raises the contract error, never a raw pathlib leak."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "_quarto.yml").write_text(f'project:\n  render:\n    - "{pattern}"\n', encoding="utf-8")
+    with pytest.raises(AnchorVerificationError) as exc_info:
+        load_repo_anchor_registry(root)
+    assert isinstance(exc_info.value, LedgerContractError)
+    assert "must be relative to the repository root" in str(exc_info.value)
+
+
+def test_relative_glob_matching_nothing_is_not_refused(tmp_path: Path) -> None:
+    """Only un-parseable patterns fail closed; a relative glob with zero hits stays valid."""
+    (tmp_path / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "missing/**/*.qmd"\n', encoding="utf-8"
+    )
+    assert load_repo_anchor_registry(tmp_path).section_labels == frozenset()
+
+
 def test_symlinked_glob_hit_escaping_trusted_root_fails_closed(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -385,6 +418,12 @@ def test_section_ids_only_in_raw_text_are_not_anchors(tmp_path: Path) -> None:
     )
     registry = load_repo_anchor_registry(tmp_path)
     assert registry.section_labels == frozenset({"@sec-real", "@sec-after"})
+
+
+def test_module_source_passes_repo_banned_pattern_gate() -> None:
+    """The module must stay clean for the banned-pattern gate the CI quality step runs."""
+    lines = SRC_FILE.read_text(encoding="utf-8").splitlines()
+    assert check_banned_patterns(lines, SRC_FILE) == []
 
 
 def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:
