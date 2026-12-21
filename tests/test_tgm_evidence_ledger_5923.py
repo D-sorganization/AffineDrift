@@ -956,6 +956,36 @@ def test_shared_one_shot_mapping_is_read_once_per_identity_not_per_occurrence() 
     assert snapshot["right"] is snapshot["left"]
 
 
+def test_each_root_has_its_own_memo_so_twins_are_never_aliased_across_calls() -> None:
+    shared = {"inner": {"leaf": "x"}}
+    first = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    second = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    assert first == second
+    assert first is not second
+    assert first["inner"] is not second["inner"]
+
+
+def test_a_one_shot_container_shared_between_two_roots_is_frozen_once_per_root() -> None:
+    shared = _OneShotSequence(("roberts2001contacttime",))
+    first = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    second = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    assert first == ("roberts2001contacttime",)
+    # No memo crosses roots, so the second root re-enumerates the stream instead of reusing
+    # the first root's twin.
+    assert second == ()
+    assert shared.consumed == 1
+
+
+def test_builder_roots_do_not_share_a_memo() -> None:
+    claims = _baseline_claims()
+    stream = _OneShotSequence(claims)
+    ledger = build_evidence_ledger(stream, stream, row_id_map={}, frontmatter_text=VALID_FM)
+    assert stream.consumed == len(claims)
+    # The citations root re-enumerated the spent stream instead of seeing the claims snapshot.
+    assert dict(ledger.citations_by_key) == {}
+    assert verify_evidence_ledger(ledger).passed is False
+
+
 def _drive_ledger(payload: dict[str, object]) -> tuple[str, int]:
     """Return the error class the builder raised (or ``none``) and the CLI exit code."""
     raised = "none"
