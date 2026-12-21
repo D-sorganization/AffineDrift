@@ -339,6 +339,54 @@ def test_load_repo_anchor_registry_respects_quarto_exclusions(tmp_path: Path) ->
     assert "@sec-excluded-nope" not in registry.section_labels
 
 
+def test_render_glob_hit_outside_trusted_root_fails_closed(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "leak.qmd").write_text("# Leak {#sec-leak}\n", encoding="utf-8")
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "../outside/*.qmd"\n', encoding="utf-8"
+    )
+    with pytest.raises(AnchorVerificationError):
+        load_repo_anchor_registry(root)
+
+
+def test_symlinked_glob_hit_escaping_trusted_root_fails_closed(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "leak.qmd").write_text("# Leak {#sec-leak}\n", encoding="utf-8")
+    root = tmp_path / "repo"
+    articles = root / "articles"
+    articles.mkdir(parents=True)
+    (root / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "articles/*.qmd"\n', encoding="utf-8"
+    )
+    try:
+        (articles / "leak.qmd").symlink_to(outside / "leak.qmd")
+    except OSError:
+        pytest.skip("symlinks are not available on this platform")
+    with pytest.raises(AnchorVerificationError):
+        load_repo_anchor_registry(root)
+
+
+def test_section_ids_only_in_raw_text_are_not_anchors(tmp_path: Path) -> None:
+    (tmp_path / "_quarto.yml").write_text('project:\n  render:\n    - "*.qmd"\n', encoding="utf-8")
+    (tmp_path / "article.qmd").write_text(
+        "# Real Section {#sec-real}\n\n"
+        "```\n# Fenced {#sec-fenced}\n```\n\n"
+        "~~~markdown\n# Tilde Fenced {#sec-tilde}\n~~~\n\n"
+        "<!-- # Commented {#sec-commented} -->\n\n"
+        "<!--\n# Multi-line Commented {#sec-multiline-comment}\n-->\n\n"
+        "Inline `{#sec-inline-code}` code.\n\n"
+        "# After Fences {#sec-after}\n\n"
+        "```\n# Unclosed Fence {#sec-unclosed}\n",
+        encoding="utf-8",
+    )
+    registry = load_repo_anchor_registry(tmp_path)
+    assert registry.section_labels == frozenset({"@sec-real", "@sec-after"})
+
+
 def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:
     tree = ast.parse(SRC_FILE.read_text(encoding="utf-8"))
     assert not any(isinstance(node, ast.Assert) for node in ast.walk(tree))

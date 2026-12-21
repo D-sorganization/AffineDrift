@@ -13,6 +13,12 @@ Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Reso
 
 Every unverified, missing, out-of-range, or path-escaping anchor fails closed with
 ``AnchorVerificationError`` (a ``LedgerContractError`` mapping to ``EXIT_CONTRACT_ERROR``).
+
+Section labels are read from the raw ``.qmd`` source with a masking scan, not from rendered
+output: ``{#sec-...}`` ids inside fenced code blocks, inline code spans, or HTML comments are
+not anchors. Rendered-anchor verification is a named follow-up under #6209. The repository
+tree is trusted by source audit, not by runtime verification; the loader only rechecks that
+each ``_quarto.yml`` render-glob hit resolves inside that trusted root before reading it.
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ SIM_PREFIX: Final[str] = "sim:"
 SECTION_PREFIX: Final[str] = "@sec-"
 CHAPTER_SPLIT: Final[str] = "+"
 QMD_SECTION_PATTERN: Final[re.Pattern[str]] = re.compile(r"\{#(sec-[A-Za-z0-9_:.-]+)(?=[\s}])")
+FENCE_OPEN_PATTERN: Final[re.Pattern[str]] = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 
 class AnchorVerificationError(LedgerContractError):
@@ -129,8 +136,143 @@ def _parse_quarto_render_globs(quarto_text: str) -> list[str]:
     return globs
 
 
+def _resolve_glob_hit(path: Path, repo_root: Path, pattern: str) -> Path:
+    """Resolve one render-glob hit and require it to stay inside the trusted root.
+
+    Preconditions:
+        ``repo_root`` is an existing directory and ``pattern`` produced ``path``.
+    Postconditions:
+        Returns ``path.resolve()`` only when it is inside ``repo_root``; a symlink or
+        parent-relative hit that escapes raises ``AnchorVerificationError`` (never warns).
+    """
+    resolved = path.resolve()
+    if not resolved.is_relative_to(repo_root):
+        raise AnchorVerificationError(
+            f"render glob {pattern!r} matched {path} outside trusted root {repo_root}"
+        )
+    return resolved
+
+
+def _blank(chars: list[str], start: int, end: int) -> None:
+    """Replace ``chars[start:end]`` with spaces, preserving line breaks."""
+    for index in range(start, end):
+        if chars[index] not in "\r\n":
+            chars[index] = " "
+
+
+def _closing_backticks(line: str, start: int, run: int) -> int:
+    """Return the index of the next backtick run of exactly ``run`` at/after ``start``."""
+    index = start
+    while index < len(line):
+        if line[index] != "`":
+            index += 1
+            continue
+        length = 1
+        while index + length < len(line) and line[index + length] == "`":
+            length += 1
+        if length == run:
+            return index
+        index += length
+    return -1
+
+
+@dataclass
+class _MaskState:
+    """Cross-line masking state for the raw-text ``.qmd`` scan."""
+
+    fence: tuple[str, int] | None = None
+    code_run: int | None = None
+    in_comment: bool = False
+
+
+def _mask_span_at(masked: list[str], body: str, offset: int, index: int, state: _MaskState) -> int:
+    """Mask one comment or code span starting at ``index``; return the next scan index."""
+    absolute = offset + index
+    if state.in_comment:
+        close = body.find("-->", index)
+        end = len(body) if close == -1 else close + 3
+        _blank(masked, absolute, offset + end)
+        state.in_comment = close == -1
+        return end
+    if state.code_run is not None:
+        close = _closing_backticks(body, index, state.code_run)
+        end = len(body) if close == -1 else close + state.code_run
+        _blank(masked, absolute, offset + end)
+        if close != -1:
+            state.code_run = None
+        return end
+    if body.startswith("<!--", index):
+        close = body.find("-->", index + 4)
+        end = len(body) if close == -1 else close + 3
+        _blank(masked, absolute, offset + end)
+        state.in_comment = close == -1
+        return end
+    if body[index] == "`":
+        run = 1
+        while index + run < len(body) and body[index + run] == "`":
+            run += 1
+        close = _closing_backticks(body, index + run, run)
+        if close == -1:
+            state.code_run = run
+            _blank(masked, absolute, offset + len(body))
+            return len(body)
+        _blank(masked, absolute, offset + close + run)
+        return close + run
+    return index + 1
+
+
+def _mask_line(masked: list[str], body: str, offset: int, state: _MaskState) -> None:
+    """Mask fenced blocks, comments, and code spans on one line, updating ``state``."""
+    if state.fence is not None:
+        _blank(masked, offset, offset + len(body))
+        marker = body.strip()
+        if len(marker) >= state.fence[1] and marker == state.fence[0] * len(marker):
+            state.fence = None
+        return
+    opening = None if state.in_comment else FENCE_OPEN_PATTERN.match(body)
+    if opening is not None:
+        marker = opening.group(1)
+        state.fence = (marker[0], len(marker))
+        _blank(masked, offset, offset + len(body))
+        return
+    index = 0
+    while index < len(body):
+        index = _mask_span_at(masked, body, offset, index, state)
+
+
+def _mask_quarto_markup(text: str) -> str:
+    """Blank fenced code blocks, inline code spans, and HTML comments.
+
+    Length-preserving masking scan, not a Markdown parser: masked characters become spaces
+    (line breaks are kept), so ``QMD_SECTION_PATTERN`` cannot read a ``{#sec-...}`` id from a
+    code fence, an inline code span, or an HTML comment. Fenced blocks, comments, and
+    backtick spans are tracked across lines; an unclosed fence or span consumes the
+    remaining text, matching how Quarto would stop rendering markup.
+
+    Preconditions:
+        ``text`` is a ``str``.
+    Postconditions:
+        ``len(result) == len(text)`` and only maskable spans differ from ``text``.
+        Indented (four-space) code blocks and YAML frontmatter are not distinguished;
+        rendered-anchor verification is the follow-up under #6209.
+    """
+    masked = list(text)
+    state = _MaskState()
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        _mask_line(masked, line.rstrip("\r\n"), offset, state)
+        offset += len(line)
+    return "".join(masked)
+
+
 def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
-    """Scan Quarto render-target ``.qmd`` files and return canonical ``@sec-...`` labels."""
+    """Scan Quarto render-target ``.qmd`` files and return ``@sec-...`` labels.
+
+    Each render-glob hit is resolved and rechecked inside ``repo_root`` before it is read;
+    the tree is trusted by source audit, not verified at runtime. Labels come from the raw
+    source through ``_mask_quarto_markup`` (fences, inline code, and HTML comments are not
+    anchors), not from rendered output; rendered-anchor verification is a follow-up (#6209).
+    """
     config_path = repo_root / QUARTO_CONFIG_NAME
     if not config_path.is_file():
         raise AnchorVerificationError(f"missing {QUARTO_CONFIG_NAME} under {repo_root}")
@@ -138,12 +280,13 @@ def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
         globs = _parse_quarto_render_globs(config_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as exc:
         raise AnchorVerificationError(f"cannot read {QUARTO_CONFIG_NAME}: {exc}") from exc
+    root = repo_root.resolve()
     included: set[Path] = set()
     excluded: set[Path] = set()
     for pattern in globs:
         target = excluded if pattern.startswith("!") else included
         raw_glob = pattern[1:] if pattern.startswith("!") else pattern
-        target.update(path.resolve() for path in repo_root.glob(raw_glob))
+        target.update(_resolve_glob_hit(path, root, pattern) for path in root.glob(raw_glob))
     labels: set[str] = set()
     for qmd_path in sorted(included - excluded):
         if not qmd_path.is_file() or qmd_path.suffix.lower() != QMD_SUFFIX:
@@ -152,7 +295,10 @@ def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
             text = qmd_path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise AnchorVerificationError(f"cannot read {qmd_path}: {exc}") from exc
-        labels.update(f"@{match.group(1)}" for match in QMD_SECTION_PATTERN.finditer(text))
+        labels.update(
+            f"@{match.group(1)}"
+            for match in QMD_SECTION_PATTERN.finditer(_mask_quarto_markup(text))
+        )
     return frozenset(labels)
 
 
@@ -167,6 +313,8 @@ def load_repo_anchor_registry(
     ``sim_ids`` and ``chapter_pages`` default to empty so un-registered ``sim:...`` and
     chapter/page anchors fail closed unless explicitly supplied by a verified registry.
     ``chapter_pages`` is caller-supplied, not derived from the repository by this loader.
+    ``repo_root`` is trusted because its contents were audited in source control, not because
+    this loader verifies them at runtime; every render-glob hit is still rechecked in-root.
     """
     if not isinstance(repo_root, Path):
         raise LedgerTypeError("repo_root must be a Path")
