@@ -534,6 +534,20 @@ def test_cycle_is_refused_as_a_cycle_not_as_depth_exhaustion() -> None:
         inspect_nested_payload(cyclic, max_depth=10**6)
 
 
+def test_cycle_is_refused_as_a_cycle_not_as_width_exhaustion() -> None:
+    root: list[object] = []
+    node = root
+    for _ in range(3):
+        child: list[object] = []
+        node.append(child)
+        node = child
+    node.append(root)
+    # Re-entry happens after exactly max_nodes container occurrences; a maintainer reading
+    # the refusal must be pointed at the cycle, not at a visit budget to tune.
+    with pytest.raises(PayloadCycleOrDepthError, match="cyclic"):
+        inspect_nested_payload(root, max_depth=MAX_PAYLOAD_DEPTH, max_nodes=4)
+
+
 def test_text_and_binary_views_stay_scalar_instead_of_being_walked() -> None:
     payload = {"text": "leaf" * 40, "raw": b"leaf" * 40, "view": memoryview(b"leaf")}
     inspect_nested_payload(payload, max_depth=0)
@@ -892,24 +906,14 @@ def test_node_budget_boundary_is_exact_and_legitimate_wide_payloads_still_pass()
 BAD_BOUND_VALUES: list[object] = [True, -1, 3.5, float("nan"), float("inf"), "10", None]
 
 
-@pytest.mark.parametrize("bad_budget", BAD_BOUND_VALUES)
-def test_bad_node_budget_is_a_contract_error(bad_budget: object) -> None:
-    with pytest.raises(LedgerContractError):
-        inspect_nested_payload([], max_depth=0, max_nodes=bad_budget)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize("bad_depth", BAD_BOUND_VALUES)
-def test_bad_depth_budget_is_a_contract_error(bad_depth: object) -> None:
-    with pytest.raises(LedgerContractError):
-        inspect_nested_payload([], max_depth=bad_depth, max_nodes=0)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize("bad_budget", BAD_BOUND_VALUES)
-def test_bad_byte_budget_is_a_contract_error(bad_budget: object) -> None:
-    with pytest.raises(LedgerContractError):
-        inspect_nested_payload(
-            [], max_depth=0, max_nodes=0, max_bytes=bad_budget  # type: ignore[arg-type]
-        )
+@pytest.mark.parametrize("bound", ["max_depth", "max_nodes", "max_bytes"])
+@pytest.mark.parametrize("bad_bound", BAD_BOUND_VALUES)
+def test_bad_budget_is_a_contract_error(bound: str, bad_bound: object) -> None:
+    budgets: dict[str, object] = {"max_depth": 0, "max_nodes": 1, "max_bytes": 1}
+    budgets[bound] = bad_bound
+    # A scalar payload with the other budgets valid: only the named validator can raise.
+    with pytest.raises(LedgerContractError, match=bound):
+        inspect_nested_payload("leaf", **budgets)  # type: ignore[arg-type]
 
 
 def test_over_wide_caller_container_fails_closed_in_the_ledger_builder() -> None:
