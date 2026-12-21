@@ -142,6 +142,44 @@ def test_crlf_and_lf_bodies_get_identical_verdicts(body):
     assert _verdict(body) == _verdict(body.replace("\n", "\r\n"))
 
 
+@pytest.mark.parametrize(
+    ("body", "expected_reason"),
+    [
+        ("```\nCloses #6174\n```", "missing_issue_link"),
+        ("<!-- Closes #6174 -->", "missing_issue_link"),
+        ("> Closes #6174", "missing_issue_link"),
+        ("```\nCloses #6174", "missing_issue_link"),
+        ("```\ncode\n```\nCloses #6174", "closing_link_present"),
+        ("<!-- note -->\nCloses #6174", "closing_link_present"),
+        ("> quoted line\nCloses #6174", "closing_link_present"),
+        ("> Example: <!-- open\nCloses #6174", "closing_link_present"),
+        ("> quoted ` tick\nCloses #6174\nanother ` tick", "closing_link_present"),
+        ("> ```sh\n> echo hi\n> ```\nCloses #6174", "closing_link_present"),
+        ("<!-- open\n> -->\nCloses #6174", "missing_issue_link"),
+    ],
+    ids=[
+        "link-in-fence",
+        "link-in-comment",
+        "link-in-quote",
+        "link-in-unclosed-fence",
+        "link-after-fence",
+        "link-after-comment",
+        "link-after-quote",
+        "link-after-quoted-dangling-comment",
+        "link-after-quoted-multiline-tick",
+        "link-after-quoted-fence",
+        "link-after-comment-closed-on-a-quote-line",
+    ],
+)
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_quote_fence_comment_matrix_has_the_same_expected_verdict_on_both_endings(
+    body, expected_reason, newline
+):
+    """Equality alone is not enough: each probe pins the expected verdict on LF and CRLF."""
+    verdict = _verdict(body.replace("\n", newline))
+    assert verdict.reason == expected_reason
+
+
 @pytest.mark.parametrize("body", [123, True, b"Closes #1"])
 def test_non_string_body_raises_type_error(body):
     """DbC: non-string bodies are rejected before the scanner sees them."""

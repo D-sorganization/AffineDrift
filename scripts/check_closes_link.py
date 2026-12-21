@@ -14,7 +14,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -49,9 +49,13 @@ _REPO_NAME = r"[A-Za-z0-9_.-]+"
 _OWNER_REPO = rf"{_REPO_NAME}/{_REPO_NAME}"
 _TARGET_NUMBER = r"[1-9][0-9]{0,9}"
 # Shape only: any owner/repo and any digit run reach _valid_target(), which
-# owns the org and id-range rules. The run stops at the first character that
-# cannot belong to a target, so trailing prose is never captured as one.
-_TARGET = rf"(?:{_OWNER_REPO})?#[0-9]+"
+# owns the org and id-range rules. A target ends at end of string or at any
+# character outside the ascii word class, so trailing prose, punctuation,
+# dashes and non-ascii text are never captured as part of it. A run followed
+# directly by an ascii word character ("#6174abc") is captured *whole* and
+# then refused by _valid_target(): truncating it to "#6174" would report a
+# link GitHub does not resolve and the author never wrote.
+_TARGET = rf"(?:{_OWNER_REPO})?#[0-9]+[A-Za-z0-9_]*"
 _TARGET_LIST = rf"{_TARGET}(?:[ \t]*(?:{_TARGET_SEPARATOR})[ \t]*{_TARGET})*"
 _CLOSING_RE = re.compile(
     rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?[ \t]+({_TARGET_LIST})", re.IGNORECASE
@@ -59,7 +63,8 @@ _CLOSING_RE = re.compile(
 _REFS_RE = re.compile(rf"(?i:\b(?:refs?|references))\s*:?[ \t]+({_TARGET_LIST})")
 _SAME_REPO_TARGET_RE = re.compile(rf"#({_TARGET_NUMBER})")
 _ORG_TARGET_RE = re.compile(rf"(?i:d-sorganization)/({_REPO_NAME})#({_TARGET_NUMBER})")
-_TARGET_SEPARATOR_RE = re.compile(_TARGET_SEPARATOR, re.IGNORECASE)
+_TARGET_RE = re.compile(_TARGET)
+_TARGET_SEPARATOR_AT_RE = re.compile(rf"[ \t]*(?:{_TARGET_SEPARATOR})[ \t]*", re.IGNORECASE)
 
 # Blockquote lines are stripped before the positional scan in
 # sanitize_markdown(), so a marker inside a quoted example can neither open
@@ -91,10 +96,18 @@ class ClosesLinkValueError(ClosesLinkContractError, ValueError):
 
 @dataclass(frozen=True)
 class ClosesVerdict:
-    """Immutable verdict: ``passed`` plus a machine-stable ``reason``."""
+    """Immutable verdict: ``passed``, a machine-stable ``reason`` and ``rejected`` members.
+
+    ``rejected`` records every target member a declaration listed that was not a
+    valid link (foreign org, out-of-range id, glued suffix), in body order. A
+    declaration still counts when another of its members is valid, so a
+    non-empty ``rejected`` can accompany ``passed=True``; it is diagnostic text
+    for the author, never part of the pass/fail decision.
+    """
 
     passed: bool
     reason: str
+    rejected: tuple[str, ...] = ()
 
 
 def _require_str(name: str, value: object) -> str:
@@ -261,17 +274,51 @@ def _valid_target(token: str) -> bool:
     return 1 <= int(match.group(2)) <= MAX_ISSUE_ID
 
 
-def _iter_targets(raw_targets: str) -> Iterator[str]:
-    for token in _TARGET_SEPARATOR_RE.split(raw_targets):
-        if token.strip():
-            yield token
+def _declaration_members(raw_targets: str) -> tuple[str, ...]:
+    """Walk one keyword's captured target list and return each member verbatim.
+
+    The walk re-uses the same _TARGET and separator grammar the capture used,
+    so a member is exactly what the regex read: ``#6174android`` stays one
+    (invalid) member instead of being split at ``and`` into a valid ``#6174``.
+    """
+    members: list[str] = []
+    position = 0
+    while position < len(raw_targets):
+        target = _TARGET_RE.match(raw_targets, position)
+        if target is None:
+            break
+        members.append(target.group(0))
+        position = target.end()
+        separator = _TARGET_SEPARATOR_AT_RE.match(raw_targets, position)
+        if separator is None:
+            break
+        position = separator.end()
+    return tuple(members)
 
 
-def _has_valid_target(pattern: re.Pattern[str], text: str) -> bool:
+def _classify_declaration(raw_targets: str) -> tuple[bool, tuple[str, ...]]:
+    """Return ``(has_valid_member, rejected_members)`` for one keyword declaration.
+
+    A declaration counts when at least one member is a valid target, and every
+    member that is not is returned so the caller can name it. This is the
+    deliberate outcome for ``Closes #0, #6174``: GitHub still resolves #6174,
+    so the declaration passes while #0 is recorded, instead of refusing the
+    whole list and claiming the author linked nothing.
+    """
+    members = _declaration_members(raw_targets)
+    rejected = tuple(member for member in members if not _valid_target(member))
+    return len(rejected) < len(members), rejected
+
+
+def _scan_declarations(pattern: re.Pattern[str], text: str) -> tuple[bool, tuple[str, ...]]:
+    """Evaluate every declaration the pattern finds: any pass, and all rejected members."""
+    accepted = False
+    rejected: list[str] = []
     for match in pattern.finditer(text):
-        if any(_valid_target(token) for token in _iter_targets(match.group(1))):
-            return True
-    return False
+        declaration_accepted, declaration_rejected = _classify_declaration(match.group(1))
+        accepted = accepted or declaration_accepted
+        rejected.extend(declaration_rejected)
+    return accepted, tuple(rejected)
 
 
 def evaluate_closes_link(
@@ -306,13 +353,15 @@ def evaluate_closes_link(
     if prefix not in _REQUIRED_PREFIXES:
         return ClosesVerdict(True, "not_feat_or_fix")
     sanitized = sanitize_markdown(body)
-    if _has_valid_target(_CLOSING_RE, sanitized):
-        return ClosesVerdict(True, "closing_link_present")
+    closing, rejected = _scan_declarations(_CLOSING_RE, sanitized)
+    if closing:
+        return ClosesVerdict(True, "closing_link_present", rejected)
     if WAIVER_LABEL in labels:
-        return ClosesVerdict(True, "closes_waiver_label")
-    if _has_valid_target(_REFS_RE, sanitized):
-        return ClosesVerdict(False, "refs_only_without_waiver")
-    return ClosesVerdict(False, "missing_issue_link")
+        return ClosesVerdict(True, "closes_waiver_label", rejected)
+    refs, refs_rejected = _scan_declarations(_REFS_RE, sanitized)
+    if refs:
+        return ClosesVerdict(False, "refs_only_without_waiver", rejected + refs_rejected)
+    return ClosesVerdict(False, "missing_issue_link", rejected + refs_rejected)
 
 
 def verify_closes_verdict(record: object) -> bool:
@@ -398,6 +447,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ClosesLinkContractError as exc:
         logger.error("closes-link contract violation: %s", exc)
         return 2
+    if verdict.rejected:
+        logger.info("closes-link rejected target member(s): %s", ", ".join(verdict.rejected))
     logger.info("closes-link verdict: passed=%s reason=%s", verdict.passed, verdict.reason)
     if verdict.passed:
         return 0
