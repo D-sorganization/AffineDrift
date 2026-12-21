@@ -90,12 +90,14 @@ class UnownedObligationsReport:
 
 
 def _strict_int(value: object, field: str) -> int:
+    """Return value only when it is a strict int (bool excluded)."""
     if type(value) is not int:
         raise NumericContractError(f"{field} must be a strict int, got {type(value).__name__}")
     return value
 
 
 def _finite_float(value: object, field: str) -> float:
+    """Return value as float only when finite, non-bool, and not -0.0."""
     if type(value) is bool or not isinstance(value, (int, float)):
         raise NumericContractError(f"{field} must be a finite number")
     number = float(value)
@@ -105,6 +107,7 @@ def _finite_float(value: object, field: str) -> float:
 
 
 def _check_scalars(payload: Mapping[str, object], max_age: float) -> None:
+    """Validate epic ids, diff line budget, and evidence age."""
     if _strict_int(payload.get("epic_v0"), "epic_v0") != 5371:
         raise NumericContractError("epic_v0 must be 5371")
     if _strict_int(payload.get("epic_v1"), "epic_v1") != 5395:
@@ -118,6 +121,7 @@ def _check_scalars(payload: Mapping[str, object], max_age: float) -> None:
 
 
 def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
+    """Validate the locked publication gate and held-path quarantine."""
     if payload.get("publication_gate_locked") is not True:
         raise HoldOrOverlapError("publication_gate_locked must be strictly True")
     locked = payload.get("locked_gate_ids")
@@ -146,6 +150,7 @@ def _check_gate_and_paths(payload: Mapping[str, object]) -> None:
 def _validate_clearance(
     gap_key: str, raw: Mapping[str, object]
 ) -> tuple[int, tuple[str, ...], bool]:
+    """Validate clearance count, ids, and signoff for one gap."""
     count = _strict_int(raw.get("clearance_item_count"), "clearance_item_count")
     raw_ids = raw.get("clearance_ids")
     if isinstance(raw_ids, str) or not isinstance(raw_ids, (list, tuple)):
@@ -167,6 +172,7 @@ def _validate_clearance(
 
 
 def _route_gap(gap_key: str, raw: Mapping[str, object], origin: int) -> GapAssignment:
+    """Validate disposition routing and clearance for one gap."""
     disposition = raw.get("disposition")
     if disposition not in ("rehomed_5395", "v0_hold"):
         raise UnauthorizedDispositionError(f"unauthorized disposition: {disposition!r}")
@@ -186,6 +192,7 @@ def _route_gap(gap_key: str, raw: Mapping[str, object], origin: int) -> GapAssig
 
 
 def _validate_gaps(payload: Mapping[str, object]) -> tuple[GapAssignment, ...]:
+    """Validate the exact five-gap origin bijection and route each gap."""
     gaps = payload.get("gaps")
     if not isinstance(gaps, (list, tuple)) or len(gaps) != len(EXPECTED_GAP_ORIGINS):
         raise GapRegistryError("gaps must contain exactly the 5 expected items")
