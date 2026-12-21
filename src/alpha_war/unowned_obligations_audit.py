@@ -176,9 +176,12 @@ def _validate_clearance(key: str, raw: Mapping[str, object]) -> tuple[int, tuple
 
 def _route_gap(key: str, raw: Mapping[str, object], origin: int) -> GapAssignment:
     """Validate disposition routing and clearance for one gap."""
-    disposition = raw.get("disposition")
-    if disposition not in ("rehomed_5395", "v0_hold"):
-        raise UnauthorizedDispositionError(f"unauthorized disposition: {disposition!r}")
+    raw_disposition = raw.get("disposition")
+    if raw_disposition not in ("rehomed_5395", "v0_hold"):
+        raise UnauthorizedDispositionError(f"unauthorized disposition: {raw_disposition!r}")
+    disposition: Literal["rehomed_5395", "v0_hold"] = (
+        "rehomed_5395" if raw_disposition == "rehomed_5395" else "v0_hold"
+    )
     destination = _strict_int(raw.get("destination_issue"), "destination_issue")
     rationale = raw.get("hold_rationale")
     if not isinstance(rationale, str):
