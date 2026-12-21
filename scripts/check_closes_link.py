@@ -60,7 +60,7 @@ _TARGET_LIST = rf"{_TARGET}(?:[ \t]*(?:{_TARGET_SEPARATOR})[ \t]*{_TARGET})*"
 _CLOSING_RE = re.compile(
     rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?[ \t]+({_TARGET_LIST})", re.IGNORECASE
 )
-_REFS_RE = re.compile(rf"(?i:\b(?:refs?|references))\s*:?[ \t]+({_TARGET_LIST})")
+_REFS_RE = re.compile(rf"\b(?:refs?|references)\s*:?[ \t]+({_TARGET_LIST})", re.IGNORECASE)
 _SAME_REPO_TARGET_RE = re.compile(rf"#({_TARGET_NUMBER})")
 _ORG_TARGET_RE = re.compile(rf"(?i:d-sorganization)/({_REPO_NAME})#({_TARGET_NUMBER})")
 _TARGET_RE = re.compile(_TARGET)

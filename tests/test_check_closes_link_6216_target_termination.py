@@ -148,3 +148,53 @@ def test_report_only_warning_records_the_rejected_member(caplog):
     with caplog.at_level(logging.INFO):
         assert main(["--title", "feat: x", "--body", "Closes #0", "--report-only"]) == 0
     assert "#0" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Refs #6174 (tracker note)",
+        "References #6174 — notes 中文",
+        "Refs #0 AND #6174",
+        "Refs #0 And #6174",
+    ],
+    ids=[
+        "refs-parenthetical-note",
+        "refs-em-dash-accented-prose",
+        "refs-upper-case-AND-list",
+        "refs-title-case-And-list",
+    ],
+)
+def test_refs_declarations_classify_as_refs_only(body):
+    """The refs pattern must read the shared separator grammar like the closing one.
+
+    ``_REFS_RE`` compiled only its keyword group with ``(?i:)``, leaving ``and``
+    in the shared target list lowercase-only: ``Refs #0 AND #6174`` captured
+    just ``#0``, lost the valid member and misclassified as
+    ``missing_issue_link``. The old to-end-of-line capture rejected the whole
+    trailing prose as one token instead.
+    """
+    verdict = _verdict(body)
+    assert not verdict.passed
+    assert verdict.reason == "refs_only_without_waiver"
+
+
+def test_closing_upper_case_AND_list_counts_the_valid_member():
+    """The closing pattern already folds case; pin the symmetric behavior."""
+    verdict = _verdict("Closes #0 AND #6174")
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Refs #0 (nothing)",
+        "Refs nothing",
+    ],
+)
+def test_a_refs_keyword_with_no_valid_target_still_refuses(body):
+    """Refs termination stays fail-closed: prose never manufactures a target."""
+    verdict = _verdict(body)
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
