@@ -22,6 +22,9 @@ import numpy as np
 
 MAX_NESTING_DEPTH = 8
 MAX_ABS_COMPONENT = 1e150
+# A 6D wrench nullspace carries at most six independent directions, so a witness beyond
+# this many rows is over-sampling, not coverage; the cap bounds the walk it implies.
+MAX_WITNESS_ROWS = 64
 _LEAF_TYPES = (int, float, np.integer, np.floating)
 _PER_FOOT_KEYS = frozenset({"w_grf_left", "w_grf_right"})
 REQUIRED_BOUNDARY_KEYS = frozenset(
@@ -100,16 +103,29 @@ class GripNullspaceEstimator(Protocol):
     def __call__(self, query: GripNullspaceQuery, /) -> np.ndarray: ...
 
 
-def _leaves(value: Any, depth: int = 0, active: set[int] | None = None) -> list[float]:
-    """Flatten numeric containers to floats, failing closed on cycles, depth and leaf types."""
+def _leaves(value: Any, budget: int, depth: int = 0, active: set[int] | None = None) -> list[float]:
+    """Flatten numeric containers to at most ``budget`` floats, failing closed on width,
+    cycles, depth and leaf types.
+
+    ``budget`` is the caller's declared component count. An over-wide container is refused
+    from its own size, before anything is copied: flattening first and comparing the
+    flattened shape afterwards turns a cheap to declare input (a ``range``, a strided view)
+    into a raw ``MemoryError`` that escapes this module's typed errors entirely.
+    """
     seen = set() if active is None else active
     if isinstance(value, np.ndarray):
+        if value.size > budget:
+            raise DecouplingDomainError(f"container of {value.size} leaves over budget {budget}")
         value, depth = value.tolist(), depth + 1
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         if depth > MAX_NESTING_DEPTH or id(value) in seen:
             raise DecouplingRecursionError(f"cyclic container or depth > {MAX_NESTING_DEPTH}")
         seen.add(id(value))
-        leaves = [leaf for child in value for leaf in _leaves(child, depth + 1, seen)]
+        leaves: list[float] = []
+        for child in value:
+            if len(leaves) >= budget:
+                raise DecouplingDomainError(f"container holds more than {budget} leaves")
+            leaves.extend(_leaves(child, budget - len(leaves), depth + 1, seen))
         seen.discard(id(value))
         return leaves
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, _LEAF_TYPES):
@@ -125,7 +141,7 @@ def _leaves(value: Any, depth: int = 0, active: set[int] | None = None) -> list[
 
 def _vector(value: Any, name: str, size: int) -> np.ndarray:
     """Validate a flat (size,) vector as a read-only float64 array."""
-    arr = np.asarray(_leaves(value), dtype=np.float64)
+    arr = np.asarray(_leaves(value, size), dtype=np.float64)
     if arr.shape != (size,):
         raise DecouplingDomainError(f"{name} must have shape ({size},), got {arr.shape}")
     arr.setflags(write=False)
@@ -140,14 +156,23 @@ def _tolerance(value: Any) -> float:
     return tol
 
 
-def _matrix(value: Any, name: str, columns: int) -> np.ndarray:
-    """Validate a nonempty 2D (rows, columns) matrix as a read-only float64 array."""
-    rows = value.tolist() if isinstance(value, np.ndarray) else value
-    if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+def _matrix(value: Any, name: str, columns: int, max_rows: int) -> np.ndarray:
+    """Validate a nonempty (rows, columns) matrix as a read-only float64 array.
+
+    Rows are counted before the first one is walked, so an oversized matrix is refused by
+    inspection rather than after being copied into a Python list.
+    """
+    if isinstance(value, np.ndarray):
+        rows: Any = value
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        rows = value
+    else:
         raise DecouplingTypeError(f"{name} must be a sequence of rows")
-    validated = [_vector(row, f"{name}[{index}]", columns) for index, row in enumerate(rows)]
-    if not validated:
+    if not len(rows):
         raise DecouplingDomainError(f"{name} must be nonempty")
+    if len(rows) > max_rows:
+        raise DecouplingDomainError(f"{name} must have at most {max_rows} rows, got {len(rows)}")
+    validated = [_vector(row, f"{name}[{index}]", columns) for index, row in enumerate(rows)]
     matrix = np.vstack(validated)
     matrix.setflags(write=False)
     return matrix
@@ -159,7 +184,7 @@ def _validated_witness(value: Any) -> GripNullspaceWitness:
         raise DecouplingTypeError(
             f"grip_nullspace_witness must be a GripNullspaceWitness, got {type(value).__name__}"
         )
-    basis = _matrix(value.basis, "grip_nullspace_witness.basis", 6)
+    basis = _matrix(value.basis, "grip_nullspace_witness.basis", 6, MAX_WITNESS_ROWS)
     coverage = value.coverage
     if isinstance(coverage, (bool, np.bool_)) or not isinstance(coverage, (int, np.integer)):
         raise DecouplingTypeError(f"coverage must be an integer, got {type(coverage).__name__}")

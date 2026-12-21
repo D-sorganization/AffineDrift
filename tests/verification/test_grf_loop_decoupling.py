@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -485,3 +486,85 @@ def test_inv5_one_sided_truth_is_refused() -> None:
             delta_stance=_stance_delta(),
             single_foot_solver_fn=lambda observables: np.zeros(6),
         )
+
+
+# ---------------------------------------------------------------------------
+# Width: a container too wide for its declared shape must be refused by
+# inspection, never by materialising it first. Flattening before the shape
+# check turns a cheap-to-declare input into a raw MemoryError, which escapes
+# the typed contract the same way #6210's B1 did.
+# ---------------------------------------------------------------------------
+
+# Only "wider than the declared shape" matters here; the width is kept moderate so
+# the unbounded path fails an assertion quickly instead of exhausting this host.
+OVERSIZED_WIDTH = 200_000
+OVERSIZED_ROWS = 200
+MAX_PULLS_BEFORE_REJECTION = 16
+
+
+class _CountingVector(Sequence):
+    """A lazy float sequence that records how many components were pulled."""
+
+    def __init__(self, length: int) -> None:
+        self.length = length
+        self.pulls = 0
+
+    def __getitem__(self, index: int) -> float:
+        if index >= self.length:
+            raise IndexError(index)
+        self.pulls += 1
+        return 1.0
+
+    def __len__(self) -> int:
+        return self.length
+
+
+def _wide_vector_view(length: int) -> np.ndarray:
+    """A length-n float64 view over one element, for an oversized single vector."""
+    return np.lib.stride_tricks.as_strided(
+        np.zeros(1, dtype=np.float64), shape=(length,), strides=(0,)
+    )
+
+
+def test_lazy_vector_wider_than_the_declared_shape_is_refused_without_expansion() -> None:
+    state = _valid_boundary_state()
+    wide = _CountingVector(OVERSIZED_WIDTH)
+    state["com_pos_m"] = wide
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state)
+    assert (
+        wide.pulls <= MAX_PULLS_BEFORE_REJECTION
+    ), f"validated {wide.pulls} components of a shape-(3,) field"
+
+
+def test_array_wider_than_the_declared_shape_is_refused_without_copying() -> None:
+    # The refusal must name the budget, proving it came from inspecting the container
+    # rather than from copying all 200k leaves and comparing the flattened shape.
+    state = _valid_boundary_state()
+    state["com_pos_m"] = _wide_vector_view(OVERSIZED_WIDTH)
+    with pytest.raises(DecouplingDomainError, match="budget"):
+        estimate_total_grf_wrench(state)
+
+
+def test_nested_container_wider_than_the_declared_shape_is_refused() -> None:
+    state = _valid_boundary_state()
+    state["com_acc_mps2"] = [[1.0, 2.0], [3.0, 4.0]]
+    with pytest.raises(DecouplingDomainError):
+        estimate_total_grf_wrench(state)
+
+
+def test_witness_rows_are_bounded_before_the_basis_is_walked() -> None:
+    basis = np.repeat(_grip_direction()[None, :], OVERSIZED_ROWS, axis=0)
+    witness = GripNullspaceWitness(basis=basis, coverage=1)
+    with pytest.raises(DecouplingDomainError, match="at most"):
+        audit_upper_loop_invariance(
+            _valid_boundary_state(),
+            witness,
+            estimator_fn=lambda query: estimate_total_grf_wrench(query.boundary_state),
+        )
+
+
+def test_a_vector_of_exactly_the_declared_width_is_still_accepted() -> None:
+    state = _valid_boundary_state()
+    state["com_pos_m"] = [0.10, -0.05, 0.95]
+    assert estimate_total_grf_wrench(state).shape == (6,)
