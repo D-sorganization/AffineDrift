@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import array
 import ast
 import dataclasses
+import time
+from collections import Counter, deque
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from pathlib import Path
@@ -542,3 +545,38 @@ def test_cycle_hidden_in_a_custom_container_fails_closed_in_the_ledger_builder(
         [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
     )
     assert code == EXIT_CONTRACT_ERROR
+
+
+def test_leaf_sequences_range_and_array_stay_scalar_without_materialising() -> None:
+    started = time.perf_counter()
+    inspect_nested_payload(
+        {"metadata": range(10**9), "samples": array.array("i", [1, 2, 3])},
+        max_depth=0,
+    )
+    assert time.perf_counter() - started < 0.5
+
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Unfalsifiable",
+        "falsification_label": "unfalsifiable",
+        "metadata": range(10**9),
+    }
+    started = time.perf_counter()
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+    assert time.perf_counter() - started < 0.5
+
+
+def test_deque_and_counter_remain_walked_as_containers() -> None:
+    cyclic_deque: deque[object] = deque()
+    cyclic_deque.append(cyclic_deque)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(cyclic_deque, max_depth=MAX_PAYLOAD_DEPTH)
+
+    counts: Counter[object] = Counter({("a",): 1})
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(counts, max_depth=0)

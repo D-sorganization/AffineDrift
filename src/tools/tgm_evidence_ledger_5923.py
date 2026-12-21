@@ -6,6 +6,7 @@ rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.
 
 from __future__ import annotations
 
+import array
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -37,6 +38,7 @@ OCR_MARKERS: Final[tuple[str, ...]] = ("OCR", "page scan", "scanned page", "scan
 SAME_RPM_REF: Final[str] = "@sec-ch06-same-rpm"
 C01_06_DIM: Final[int] = 3
 _TEXT_TYPES: Final = (str, bytes, bytearray, memoryview)
+_LEAF_SEQUENCE_TYPES: Final[tuple[type[object], ...]] = (range, array.array)
 type _PayloadContainer = Mapping[Any, Any] | AbstractSet[Any] | Sequence[Any]
 
 
@@ -187,10 +189,11 @@ def _is_container(value: object) -> TypeGuard[_PayloadContainer]:
     A concrete-type whitelist let custom ``Sequence`` and ``Set`` implementations escape the
     cycle/depth walk, so membership is decided on the abstract interfaces (``Mapping``,
     non-text ``Sequence``, ``Set``) and the built-in containers are accepted as before.
-    Text and binary views stay scalar even though they are ``Sequence`` instances, and can
-    never carry a cycle because their members are integers.
+    Text, binary views, and leaf-only sequences (``range``, ``array.array``) stay scalar even
+    though they are ``Sequence`` instances: they hold only primitive values, can never carry
+    a cycle, and materialising a large ``range`` with ``list()`` would raise ``MemoryError``.
     """
-    if isinstance(value, _TEXT_TYPES):
+    if isinstance(value, (_TEXT_TYPES, _LEAF_SEQUENCE_TYPES)):
         return False
     return isinstance(value, (Mapping, AbstractSet, Sequence))
 
