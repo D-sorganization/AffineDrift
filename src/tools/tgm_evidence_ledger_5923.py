@@ -1,0 +1,420 @@
+"""Immutable claim-to-citation evidence ledger and falsification verifier for #5923.
+
+Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Adverse
+rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1369-1379``.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Final
+
+SCHEMA_VERSION: Final[str] = "affinedrift.tgm-evidence-ledger/v1"
+EXIT_OK: Final[int] = 0
+EXIT_AUDIT_FAILED: Final[int] = 1
+EXIT_CONTRACT_ERROR: Final[int] = 2
+MAX_PAYLOAD_DEPTH: Final[int] = 16
+PRIMARY_ACCESS_TIERS: Final[frozenset[str]] = frozenset({"full-text", "textbook"})
+VALID_ACCESS_TIERS: Final[frozenset[str]] = PRIMARY_ACCESS_TIERS | {"abstract-only", "secondary"}
+ADVERSE_VERDICTS: Final[frozenset[str]] = frozenset({"Contradicted", "Misapplied physics"})
+FALSIFIABLE_LABELS: Final[frozenset[str]] = frozenset({"confirmed", "qualified", "refuted"})
+VERDICT_TO_LABEL: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "Supported": "confirmed",
+        "Partly supported": "qualified",
+        "Misapplied physics": "refuted",
+        "Contradicted": "refuted",
+        "Unfalsifiable": "unfalsifiable",
+    }
+)
+PANEL_TOKEN: Final[re.Pattern[str]] = re.compile(r"th_[0-9a-f]{12}")
+OCR_MARKERS: Final[tuple[str, ...]] = ("OCR", "page scan", "scanned page", "scan dump")
+SAME_RPM_REF: Final[str] = "@sec-ch06-same-rpm"
+C01_06_DIM: Final[int] = 3
+
+
+class LedgerTypeError(TypeError):
+    """Payload type violated a DbC guard."""
+
+
+class LedgerContractError(ValueError):
+    """Domain or structural contract violated."""
+
+
+class NumericDomainError(LedgerContractError):
+    """NaN, Inf, negative, or overflow domain violation."""
+
+
+class FrontmatterContractError(LedgerContractError):
+    """Draft frontmatter malformed or unlocked."""
+
+
+class DuplicateClaimIdError(LedgerContractError):
+    """Duplicate ledger identifier."""
+
+
+class PayloadCycleOrDepthError(LedgerContractError):
+    """Cyclic or over-deep payload."""
+
+
+def _require_text(value: object, name: str) -> str:
+    """Return the text, failing closed on non-str or NUL-bearing input."""
+    if not isinstance(value, str) or "\x00" in value:
+        raise LedgerTypeError(f"{name} must be NUL-free str")
+    return value
+
+
+def _require_int(value: object, name: str) -> int:
+    """Return the int, refusing bool and any float/string coercion."""
+    if type(value) is not int:
+        raise LedgerTypeError(f"{name} must be int (bool refused)")
+    return value
+
+
+def _require_bool(value: object, name: str) -> bool:
+    """Return the flag, accepting only the exact ``bool`` type."""
+    if type(value) is not bool:
+        raise LedgerTypeError(f"{name} must be bool")
+    return value
+
+
+def _require_tol(value: object) -> float:
+    """Return a finite non-negative tolerance; NaN/Inf/overflow fail closed."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise LedgerTypeError("confidence_tol must be a real number")
+    try:
+        tol = float(value)
+    except OverflowError as exc:
+        raise NumericDomainError("confidence_tol overflows the float domain") from exc
+    if not math.isfinite(tol) or tol < 0.0:
+        raise NumericDomainError("confidence_tol must be finite and non-negative")
+    return tol
+
+
+def _require_sequence(value: object, name: str, item_kind: str) -> Sequence[object]:
+    """Return a real ``Sequence``, failing closed on str/bytes or non-sequences."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise LedgerTypeError(f"{name} must be a Sequence of {item_kind}")
+    return value
+
+
+def _require_names(value: object, name: str) -> tuple[str, ...]:
+    """Return a tuple of text items from a non-string ``Sequence``."""
+    rows = _require_sequence(value, name, "str")
+    return tuple(_require_text(item, f"{name}[]") for item in rows)
+
+
+@dataclass(frozen=True)
+class CitationSource:
+    """A resolved BibTeX anchor with its WP-1 access tier."""
+
+    bib_key: str
+    bib_path: str
+    line_start: int
+    line_end: int
+    access_tier: str
+
+
+@dataclass(frozen=True)
+class ClaimLedgerEntry:
+    """One immutable claim-to-citation ledger row with its falsification ruling."""
+
+    claim_id: str
+    chapter_anchor: str
+    page_anchor: str
+    verdict: str
+    falsification_label: str
+    citation_keys: tuple[str, ...] = ()
+    simulation_refs: tuple[str, ...] = ()
+    measurement_dim: int = 0
+    feel_only_cue: bool = False
+    inertial_impulse_anchored: bool = False
+    legacy_row_id: str | None = None
+    confidence_tol: float = 1e-12
+    metadata: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        """Freeze a private copy so later caller mutation cannot leak into the ledger."""
+        if not isinstance(self.metadata, Mapping):
+            raise LedgerTypeError("metadata must be a Mapping")
+        copied = {
+            _require_text(key, "metadata key"): _require_text(value, "metadata value")
+            for key, value in self.metadata.items()
+        }
+        object.__setattr__(self, "metadata", MappingProxyType(copied))
+
+
+@dataclass(frozen=True)
+class EvidenceLedger:
+    """A fully frozen claim/citation/row-id ledger built from raw payloads."""
+
+    schema_version: str
+    manuscript_draft: bool
+    claims_by_id: Mapping[str, ClaimLedgerEntry]
+    citations_by_key: Mapping[str, CitationSource]
+    row_id_map: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class LedgerAuditFinding:
+    """One violated invariant attributed to a claim."""
+
+    claim_id: str
+    rule_id: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class LedgerVerificationReport:
+    """Frozen verifier output carrying the deterministic CLI exit code."""
+
+    passed: bool
+    checked_claims: int
+    findings: tuple[LedgerAuditFinding, ...]
+    exit_code: int
+
+
+def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPTH) -> None:
+    """Iteratively reject cyclic or over-deep payloads without recursing."""
+    if type(max_depth) is not int or max_depth < 0:
+        raise LedgerContractError("max_depth must be a non-negative int")
+    containers = (Mapping, list, tuple, set, frozenset)
+    stack: list[tuple[object, int, bool]] = [(payload, 0, True)]
+    active_ids: set[int] = set()
+    while stack:
+        node, depth, entering = stack.pop()
+        if not isinstance(node, containers):
+            continue
+        if not entering:
+            active_ids.discard(id(node))
+            continue
+        if depth > max_depth:
+            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
+        if id(node) in active_ids:
+            raise PayloadCycleOrDepthError("payload contains a cyclic reference")
+        active_ids.add(id(node))
+        stack.append((node, depth, False))
+        kids: list[object] = (
+            [*node.keys(), *node.values()] if isinstance(node, Mapping) else list(node)
+        )
+        for child in kids:
+            if isinstance(child, containers):
+                stack.append((child, depth + 1, True))
+
+
+def parse_draft_frontmatter(frontmatter_text: str) -> Mapping[str, object]:
+    """Require closed ``---`` frontmatter carrying ``draft: true`` as a real bool."""
+    if not isinstance(frontmatter_text, str) or "\x00" in frontmatter_text:
+        raise FrontmatterContractError("frontmatter must be NUL-free text")
+    lines = frontmatter_text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        raise FrontmatterContractError("frontmatter must open with a --- delimiter")
+    closing = next((i for i in range(1, len(lines)) if lines[i].strip() in ("---", "...")), None)
+    if closing is None:
+        raise FrontmatterContractError("frontmatter --- delimiters are not closed")
+    parsed: dict[str, object] = {}
+    for line in lines[1:closing]:
+        if line[:1].isspace():
+            continue  # indented lines are nested YAML values, never top-level keys
+        key, sep, raw = line.partition(":")
+        if not sep or not key.strip():
+            continue
+        name = key.strip()
+        if name in parsed:
+            raise FrontmatterContractError(f"duplicate frontmatter key {name!r}")
+        scalar = raw.strip()
+        parsed[name] = True if scalar == "true" else False if scalar == "false" else scalar
+    if parsed.get("draft") is not True:
+        raise FrontmatterContractError("frontmatter must carry draft: true as a bool")
+    return MappingProxyType(parsed)
+
+
+def _build_claim(raw: object, position: int) -> ClaimLedgerEntry:
+    """Validate one raw claim mapping into a frozen ledger entry."""
+    if not isinstance(raw, Mapping):
+        raise LedgerTypeError(f"claim at index {position} must be a Mapping")
+    legacy = raw.get("legacy_row_id")
+    legacy_row_id = None if legacy is None else _require_text(legacy, "legacy_row_id")
+    metadata = raw.get("metadata", {})
+    if not isinstance(metadata, Mapping):
+        raise LedgerTypeError("metadata must be a Mapping")
+    return ClaimLedgerEntry(
+        claim_id=_require_text(raw.get("claim_id", ""), "claim_id"),
+        chapter_anchor=_require_text(raw.get("chapter_anchor", ""), "chapter_anchor"),
+        page_anchor=_require_text(raw.get("page_anchor", ""), "page_anchor"),
+        verdict=_require_text(raw.get("verdict", ""), "verdict"),
+        falsification_label=_require_text(
+            raw.get("falsification_label", ""), "falsification_label"
+        ),
+        citation_keys=_require_names(raw.get("citation_keys", ()), "citation_keys"),
+        simulation_refs=_require_names(raw.get("simulation_refs", ()), "simulation_refs"),
+        measurement_dim=_require_int(raw.get("measurement_dim", 0), "measurement_dim"),
+        feel_only_cue=_require_bool(raw.get("feel_only_cue", False), "feel_only_cue"),
+        inertial_impulse_anchored=_require_bool(
+            raw.get("inertial_impulse_anchored", False), "inertial_impulse_anchored"
+        ),
+        legacy_row_id=legacy_row_id,
+        confidence_tol=_require_tol(raw.get("confidence_tol", 1e-12)),
+        metadata=metadata,
+    )
+
+
+def _build_citation(raw: object, position: int) -> CitationSource:
+    """Validate one raw citation mapping into a frozen ledger source."""
+    if not isinstance(raw, Mapping):
+        raise LedgerTypeError(f"citation at index {position} must be a Mapping")
+    line_start = _require_int(raw.get("line_start", 0), "line_start")
+    line_end = _require_int(raw.get("line_end", 0), "line_end")
+    if line_start < 1 or line_end < line_start:
+        raise NumericDomainError("citation line range must satisfy 1 <= start <= end")
+    access_tier = _require_text(raw.get("access_tier", ""), "access_tier")
+    if access_tier not in VALID_ACCESS_TIERS:
+        raise LedgerContractError(f"unknown access_tier {access_tier!r}")
+    return CitationSource(
+        bib_key=_require_text(raw.get("bib_key", ""), "bib_key"),
+        bib_path=_require_text(raw.get("bib_path", ""), "bib_path"),
+        line_start=line_start,
+        line_end=line_end,
+        access_tier=access_tier,
+    )
+
+
+def _hygiene_finding(entry: ClaimLedgerEntry) -> LedgerAuditFinding | None:
+    """Flag leaked panel tokens or OCR/scan artifacts in any ledger text field."""
+    surface = [entry.claim_id, entry.chapter_anchor, entry.page_anchor, entry.verdict]
+    surface += [entry.falsification_label, *entry.citation_keys, *entry.simulation_refs]
+    surface += [entry.legacy_row_id or "", *entry.metadata.keys(), *entry.metadata.values()]
+    hit = any(PANEL_TOKEN.search(t) or any(m in t for m in OCR_MARKERS) for t in surface)
+    if hit:
+        return LedgerAuditFinding(entry.claim_id, "CLEAN_ROOM_HYGIENE", "leaked panel/OCR token")
+    return None
+
+
+def _backing_rules(entry: ClaimLedgerEntry, ledger: EvidenceLedger) -> list[tuple[str, str]]:
+    """INV-5923-EL-01: verdict/label bijection, evidence backing, and WP-1 access parity."""
+    rules: list[tuple[str, str]] = []
+    verdict, label = entry.verdict, entry.falsification_label
+    sources = ledger.citations_by_key
+    if VERDICT_TO_LABEL.get(verdict) != label:
+        rules.append(("VERDICT_LABEL_MISMATCH", f"{label!r} breaks the {verdict!r} pairing"))
+    resolved = [key for key in entry.citation_keys if key in sources]
+    dangling = [key for key in entry.citation_keys if key not in sources]
+    if dangling:
+        rules.append(
+            (
+                "UNRESOLVED_CITATION_KEY",
+                f"citation key(s) {sorted(dangling)!r} absent from the ledger",
+            )
+        )
+    if label in FALSIFIABLE_LABELS and not resolved and not entry.simulation_refs:
+        rules.append(("UNSUPPORTED_FALSIFICATION_LABEL", "no resolved citation key or sim anchor"))
+    adverse = verdict in ADVERSE_VERDICTS or label == "refuted"
+    backed = any(sources[key].access_tier in PRIMARY_ACCESS_TIERS for key in resolved)
+    if adverse and resolved and not backed:
+        rules.append(("WP1_ABSTRACT_ONLY_ADVERSE", "adverse claim lacks primary source"))
+    return rules
+
+
+def _audit_claim(entry: ClaimLedgerEntry, ledger: EvidenceLedger) -> list[LedgerAuditFinding]:
+    """Recompute INV-EL-01/02 for one claim; stored labels are never trusted."""
+    ident = entry.claim_id
+    refs = entry.simulation_refs
+    backing = _backing_rules(entry, ledger)
+    findings = [LedgerAuditFinding(ident, rule, note) for rule, note in backing]
+
+    def add(rule_id: str, detail: str) -> None:
+        """Append one audit finding attributed to the claim under audit."""
+        findings.append(LedgerAuditFinding(claim_id=ident, rule_id=rule_id, detail=detail))
+
+    if ident == "C01-06" and (not entry.page_anchor or entry.measurement_dim != C01_06_DIM):
+        add("C01_06_3D_MEASUREMENT_REQUIRED", "C01-06 needs a page anchor and dim-3 measurement")
+    if (entry.feel_only_cue or ident == "C02-27F") and entry.verdict != "Unfalsifiable":
+        add("FEEL_ONLY_MUST_BE_UNFALSIFIABLE", "feel-only cues cannot carry a factual verdict")
+    if ident == "C02-27" and (entry.verdict != "Partly supported" or SAME_RPM_REF not in refs):
+        add("C02_27_SAME_RPM_RULE", "C02-27 needs Partly supported plus the same-rpm anchor")
+    if ident == "CG-03" and (not entry.inertial_impulse_anchored or not refs):
+        add("CG03_INERTIAL_IMPULSE_REQUIRED", "CG-03 needs the impulse anchor flag and a sim ref")
+    mapped = ledger.row_id_map.get(entry.legacy_row_id or "")
+    if ident == "C02-19" and (entry.chapter_anchor != "ch08+ch12" or mapped != "C02-19"):
+        add("CH08_CH12_ROW_MAP_MISMATCH", "C02-19 row mapping or chapter anchor is wrong")
+    hygiene = _hygiene_finding(entry)
+    if hygiene is not None:
+        findings.append(hygiene)
+    return findings
+
+
+def verify_evidence_ledger(ledger: EvidenceLedger) -> LedgerVerificationReport:
+    """Recompute all invariants into a frozen, deterministically sorted report."""
+    findings: list[LedgerAuditFinding] = []
+    for entry in ledger.claims_by_id.values():
+        findings.extend(_audit_claim(entry, ledger))
+    findings.sort(key=lambda finding: (finding.claim_id, finding.rule_id))
+    passed = not findings
+    return LedgerVerificationReport(
+        passed=passed,
+        checked_claims=len(ledger.claims_by_id),
+        findings=tuple(findings),
+        exit_code=EXIT_OK if passed else EXIT_AUDIT_FAILED,
+    )
+
+
+def build_evidence_ledger(
+    raw_claims: Sequence[Mapping[str, object]],
+    raw_citations: Sequence[Mapping[str, object]],
+    *,
+    row_id_map: Mapping[str, str],
+    frontmatter_text: str,
+) -> EvidenceLedger:
+    """Freeze raw payloads into an immutable ledger; duplicate ids fail closed."""
+    parse_draft_frontmatter(frontmatter_text)
+    if not isinstance(row_id_map, Mapping):
+        raise LedgerTypeError("row_id_map must be a Mapping")
+    claim_rows = _require_sequence(raw_claims, "raw_claims", "Mappings")
+    citation_rows = _require_sequence(raw_citations, "raw_citations", "Mappings")
+    inspect_nested_payload(list(claim_rows))
+    inspect_nested_payload(list(citation_rows))
+    inspect_nested_payload(dict(row_id_map))
+    claims: dict[str, ClaimLedgerEntry] = {}
+    for position, raw in enumerate(claim_rows):
+        entry = _build_claim(raw, position)
+        if entry.claim_id in claims:
+            raise DuplicateClaimIdError(f"duplicate claim_id {entry.claim_id!r}")
+        claims[entry.claim_id] = entry
+    citations: dict[str, CitationSource] = {}
+    for position, raw in enumerate(citation_rows):
+        source = _build_citation(raw, position)
+        if source.bib_key in citations:
+            raise DuplicateClaimIdError(f"duplicate bib_key {source.bib_key!r}")
+        citations[source.bib_key] = source
+    rows = {
+        _require_text(key, "row_id_map key"): _require_text(value, "row_id_map value")
+        for key, value in row_id_map.items()
+    }
+    return EvidenceLedger(
+        schema_version=SCHEMA_VERSION,
+        manuscript_draft=True,
+        claims_by_id=MappingProxyType(claims),
+        citations_by_key=MappingProxyType(citations),
+        row_id_map=MappingProxyType(rows),
+    )
+
+
+def evaluate_ledger_payload(
+    raw_claims: Sequence[Mapping[str, object]],
+    raw_citations: Sequence[Mapping[str, object]],
+    *,
+    row_id_map: Mapping[str, str],
+    frontmatter_text: str,
+) -> int:
+    """Return the deterministic CLI code: 0 pass, 1 audit violation, 2 contract error."""
+    try:
+        ledger = build_evidence_ledger(
+            raw_claims, raw_citations, row_id_map=row_id_map, frontmatter_text=frontmatter_text
+        )
+    except (LedgerContractError, LedgerTypeError):
+        return EXIT_CONTRACT_ERROR
+    return verify_evidence_ledger(ledger).exit_code
