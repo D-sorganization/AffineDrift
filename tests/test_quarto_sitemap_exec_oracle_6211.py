@@ -5,6 +5,10 @@ unbound method, a lambda, ``functools.reduce``, an instance attribute, ``setattr
 imported helper) made it certify ``['pages']`` while the scanned script really gained
 ``research``. The guard now answers an oracle: the trivially decidable shape is still the
 single-literal binding, everything else runs the script in an isolated interpreter.
+
+The oracle trusts honest scripts only. Scanned code shares the interpreter that answers,
+so a deliberately hostile script can read the nonce and forge the line; #6211 rates such
+obfuscated escapes non-blocking, and these tests pin the honest contract instead.
 """
 
 from __future__ import annotations
@@ -130,8 +134,13 @@ def test_process_exit_fails_closed(tmp_path: Path) -> None:
         sitemap_content_dirs(script)
 
 
-def test_forged_sentinel_with_os_exit_fails_closed(tmp_path: Path) -> None:
-    """A script printing the old fixed sentinel and exiting early must not forge dirs."""
+def test_stray_sentinel_with_os_exit_fails_closed(tmp_path: Path) -> None:
+    """A line that lacks this call's nonce is stray output, and the exit path still refuses.
+
+    Deliberately hostile scripts are out of scope (#6211): the scanned code shares the
+    interpreter that answers, so it can read the nonce and forge a line. This pins only
+    that output the oracle did not issue is never trusted.
+    """
     script = _script(
         tmp_path,
         "import os\n"
@@ -140,6 +149,51 @@ def test_forged_sentinel_with_os_exit_fails_closed(tmp_path: Path) -> None:
         'SITEMAP_CONTENT_DIRS.append("research")\n'
         "os._exit(0)\n",
     )
+    with pytest.raises(ValueError, match="sitemap"):
+        sitemap_content_dirs(script)
+
+
+def test_duplicate_answer_lines_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two nonce lines are ambiguous, so the answer is refused rather than ranked."""
+    import subprocess
+
+    import src.tools.quarto_render_scope as scope
+
+    script = _script(tmp_path, 'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS += []\n')
+
+    def fake_run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        nonce = command[-1]
+        forged = f'{nonce}{{"ok": true, "dirs": ["pages"]}}\n'
+        real = f'{nonce}{{"ok": true, "dirs": ["pages", "research"]}}\n'
+        return subprocess.CompletedProcess(
+            args=command, returncode=0, stdout=forged + real, stderr=""
+        )
+
+    monkeypatch.setattr(scope.subprocess, "run", fake_run)
+    with pytest.raises(ValueError, match="sitemap"):
+        sitemap_content_dirs(script)
+
+
+def test_output_after_the_answer_line_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A late print (an atexit handler) after the answer must not outrank or trail it."""
+    import subprocess
+
+    import src.tools.quarto_render_scope as scope
+
+    script = _script(tmp_path, 'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS += []\n')
+
+    def fake_run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        nonce = command[-1]
+        answer = f'{nonce}{{"ok": true, "dirs": ["pages"]}}\n'
+        return subprocess.CompletedProcess(
+            args=command, returncode=0, stdout=answer + "late print\n", stderr=""
+        )
+
+    monkeypatch.setattr(scope.subprocess, "run", fake_run)
     with pytest.raises(ValueError, match="sitemap"):
         sitemap_content_dirs(script)
 
@@ -177,8 +231,9 @@ def test_timeout_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         tmp_path,
         'import time\nSITEMAP_CONTENT_DIRS = ["pages"]\ntime.sleep(30)\n',
     )
-    with pytest.raises(ValueError, match="sitemap"):
+    with pytest.raises(ValueError, match="timed out") as excinfo:
         sitemap_content_dirs(script)
+    assert "import json" not in str(excinfo.value)
 
 
 @pytest.mark.parametrize(

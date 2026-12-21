@@ -4,6 +4,8 @@ Shared by the "stays unpublished" contract tests so each one asks the same quest
 same way: would ``_quarto.yml`` render this path, and would the sitemap list its directory.
 The sitemap answer is an oracle: a script whose whole body is one literal binding is
 decided statically, and anything else is executed in an isolated interpreter (#6211).
+The oracle holds for honest scripts; code that deliberately forges its answer shares the
+interpreter and is out of scope.
 """
 
 from __future__ import annotations
@@ -184,7 +186,7 @@ else:
         answer = {"ok": True, "dirs": list(value)}
     else:
         answer = {"ok": False, "reason": "SITEMAP_CONTENT_DIRS must be a list of strings"}
-print(sentinel + json.dumps(answer))
+sys.stdout.write(sentinel + json.dumps(answer) + "\\n")
 """
 
 
@@ -219,17 +221,46 @@ def _sole_literal_dirs(source: str) -> list[str] | None:
     return dirs
 
 
+def _answer_from_stdout(stdout: str, nonce: str, sitemap_script: Path) -> dict[str, Any]:
+    """Return the JSON object on the single answer line carrying this call's ``nonce``.
+
+    Exactly one line may carry the nonce and it must be the last non-empty line: a second
+    line, or any output after it, is ambiguity and is refused rather than ranked. This
+    catches stray, stale and late (``atexit``) output, not a script that forges the line
+    and exits before the runner answers -- that shares the interpreter and is out of
+    scope (#6211).
+
+    Raises:
+        ValueError: no nonce line, more than one, output after it, or not a JSON object.
+    """
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    matching = [line for line in lines if line.startswith(nonce)]
+    if len(matching) != 1 or lines[-1] != matching[0]:
+        raise ValueError(
+            f"sitemap oracle got no single trailing answer from {sitemap_script} "
+            f"({len(matching)} nonce line(s))"
+        )
+    try:
+        payload = json.loads(matching[0][len(nonce) :])
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"sitemap oracle answer is not JSON: {matching[0][:80]!r}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"sitemap oracle answer is not a JSON object: {payload!r}")
+    return payload
+
+
 def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
     """Run ``sitemap_script`` in an isolated interpreter and report the live constant.
 
-    A per-call random nonce prefixes the JSON answer line so a scanned script cannot
-    forge a verdict and exit early, and a non-zero exit code is refused even when a
-    matching answer line is present.
+    A per-call nonce prefixes the answer line so stray or stale output cannot be mistaken
+    for it, and a non-zero exit is refused. The scanned script shares this interpreter, so
+    a hostile script can still forge the line; #6211 rates that non-blocking and this guard
+    promises the honest-script contract only.
 
     Raises:
-        ValueError: the oracle cannot run the script, the subprocess exits non-zero,
-            the script does not answer with this call's nonce, or the answered constant
-            is not a list or tuple of strings. Every gap fails closed.
+        ValueError: the oracle cannot run or import the script, exits non-zero, answers
+            without exactly one trailing nonce line, or reports a constant that is not a
+            list of strings. Every gap fails closed.
     """
     nonce = f"{secrets.token_hex(32)} "
     command = [
@@ -248,26 +279,17 @@ def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
             timeout=_EXEC_TIMEOUT_SECONDS,
             check=False,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(
+            f"sitemap oracle timed out after {_EXEC_TIMEOUT_SECONDS}s for {sitemap_script}"
+        ) from exc
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(f"sitemap oracle could not run {sitemap_script}: {exc}") from exc
     if result.returncode != 0:
         raise ValueError(
             f"sitemap oracle subprocess exited {result.returncode} for {sitemap_script}"
         )
-    answer: dict[str, Any] | None = None
-    for line in reversed(result.stdout.splitlines()):
-        if line.startswith(nonce):
-            try:
-                payload = json.loads(line[len(nonce) :])
-            except json.JSONDecodeError:
-                break
-            if isinstance(payload, dict):
-                answer = payload
-            break
-    if answer is None:
-        raise ValueError(
-            f"sitemap oracle got no answer from {sitemap_script} (exit {result.returncode})"
-        )
+    answer = _answer_from_stdout(result.stdout, nonce, sitemap_script)
     if answer.get("ok") is True:
         dirs = answer.get("dirs")
         if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
@@ -279,8 +301,10 @@ def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
     """Return the ``SITEMAP_CONTENT_DIRS`` the imported ``sitemap_script`` actually holds.
 
     A body of one literal binding is answered statically; every other script is executed
-    in an isolated interpreter, so no mutation, rebinding or aliasing escape can leave the
-    answer stale against what the real import would produce.
+    in an isolated interpreter, so no accidental mutation, rebinding or aliasing escape can
+    leave the answer stale against what the real import would produce. A deliberately
+    adversarial script that forges the oracle's answer is out of scope (#6211): no
+    in-process oracle can be made unforgeable against the code it runs.
 
     Raises:
         FileNotFoundError: ``sitemap_script`` does not exist.
