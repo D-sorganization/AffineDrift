@@ -56,8 +56,10 @@ _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 # the scanner in sanitize_markdown(); the blockquote pattern strips the
 # remaining non-counting region. Each stripped span becomes "\n" so
 # neighbouring tokens cannot concatenate into a synthetic link.
-# MAX_FENCE_INDENT is the CommonMark limit; four or more spaces start an
-# indented code block instead of a fence line.
+# Indentation is measured in characters of " \t", a tab counting as one
+# character rather than as a tab stop, and MAX_FENCE_INDENT is that
+# character budget for openers and closers alike: four indenting
+# characters open no fence and close none.
 MAX_FENCE_INDENT = 3
 _FENCE_OPENER_RE = re.compile(rf"[ \t]{{0,{MAX_FENCE_INDENT}}}(`{{3,}}|~{{3,}})([^\r\n]*)")
 _INLINE_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)")
@@ -145,7 +147,7 @@ def _is_bot_author(author: str) -> bool:
 
 
 def _fence_opener_at(body: str, start: int) -> tuple[str, int] | None:
-    """Return the fence character and opening run length for a line-start opener."""
+    """Return the fence character and run length for an opener within the indent budget."""
     match = _FENCE_OPENER_RE.match(body, start)
     if match is None:
         return None
@@ -156,7 +158,7 @@ def _fence_opener_at(body: str, start: int) -> tuple[str, int] | None:
 
 
 def _is_fence_closer(line: str, char: str, run_length: int) -> bool:
-    """A closer indents at most MAX_FENCE_INDENT and runs at least opener length."""
+    """A closer indents at most MAX_FENCE_INDENT characters and runs at least opener length."""
     trimmed = line.rstrip(" \t\r")
     indent = len(trimmed) - len(trimmed.lstrip(" \t"))
     if indent > MAX_FENCE_INDENT:
@@ -186,10 +188,14 @@ def sanitize_markdown(body: str) -> str:
     Fences, inline code spans and html comments are resolved by position:
     whichever starts first owns the span, so a comment opened inside a
     fence or a code span is inert, and a fence opened inside a comment is
-    comment text. A fence closes on a run of its own character, indented
-    at most MAX_FENCE_INDENT, at least as long as the opener; an unclosed
-    fence, code span or comment runs to end of body (less text searched,
-    never more). Blockquoted lines are stripped afterwards.
+    comment text. A fence may be indented by at most MAX_FENCE_INDENT
+    whitespace characters, each space or tab counting as one character
+    (tabs are not expanded to a tab stop), and it closes on a run of its
+    own character at least as long as the opener, indented by no more
+    than that same character budget. An unclosed fence or comment runs to
+    end of body (less text searched, never more); an unmatched backtick
+    run is not a code span, so it stays literal and the scan continues
+    past it. Blockquoted lines are stripped afterwards.
     """
     kept: list[str] = []
     position = 0

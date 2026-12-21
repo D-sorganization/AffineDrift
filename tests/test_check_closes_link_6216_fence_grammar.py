@@ -3,7 +3,9 @@
 The scanner must resolve fences and html comments by position in one
 left-to-right pass: whichever construct starts first owns the span, a
 fence closes on a run of the same character at least as long as its
-opener, and an unclosed construct runs to end of body. All tests go
+opener, and an unclosed fence or comment runs to end of body (an
+unmatched backtick run is not a code span and stays literal). Indent is
+counted in whitespace characters, a tab counting as one. All tests go
 through the public ``evaluate_closes_link``/``verify_closes_verdict`` API.
 """
 
@@ -220,3 +222,60 @@ def test_str_subclass_is_accepted_as_str():
         pass
 
     assert _verdict(Body("Closes #6174")).passed
+
+
+# --- Indent subset: whitespace characters, one each, tabs not expanded -------
+
+
+def test_fence_indented_with_one_tab_opens_and_closes():
+    """A tab counts as one indent character, so a tabbed fence hides its link and closes."""
+    inside = _verdict("\t```\nCloses #6174\n\t```")
+    assert not inside.passed
+    assert inside.reason == "missing_issue_link"
+    after = _verdict("\t```\nCloses #9999\n\t```\nCloses #6174")
+    assert after.passed
+    assert after.reason == "closing_link_present"
+
+
+def test_fence_indented_with_a_tab_and_spaces_opens_and_closes():
+    """Mixed space/tab indent counts one per character, so two characters open a fence."""
+    inside = _verdict(" \t```\nCloses #6174\n\t ```")
+    assert not inside.passed
+    assert inside.reason == "missing_issue_link"
+    after = _verdict(" \t```\nCloses #9999\n\t ```\nCloses #6174")
+    assert after.passed
+    assert after.reason == "closing_link_present"
+
+
+def test_fence_at_the_maximum_tab_indent_closes():
+    """Three tab characters is exactly MAX_FENCE_INDENT: opener and closer agree."""
+    inside = _verdict("\t\t\t```\nCloses #6174\n\t\t\t```")
+    assert not inside.passed
+    assert inside.reason == "missing_issue_link"
+    after = _verdict("\t\t\t```\nCloses #9999\n\t\t\t```\nCloses #6174")
+    assert after.passed
+    assert after.reason == "closing_link_present"
+
+
+def test_closer_one_tab_past_the_indent_limit_does_not_close():
+    """A four-character tabbed indent is not a closer, so the fence hides the link."""
+    verdict = _verdict("\t\t\t```\ncode\n\t\t\t\t```\nCloses #6174")
+    assert not verdict.passed
+    assert verdict.reason == "missing_issue_link"
+
+
+def test_opener_one_tab_past_the_indent_limit_opens_no_fence():
+    """Four tab characters open no fence, so the line after them is still scanned."""
+    verdict = _verdict("\t\t\t\t```\nCloses #6174")
+    assert verdict.passed
+    assert verdict.reason == "closing_link_present"
+
+
+def test_unmatched_inline_tick_stays_literal():
+    """Only a matched backtick pair is a code span; a stray tick hides nothing."""
+    stranded = _verdict("Note the stray ` tick; Closes #6174")
+    assert stranded.passed
+    assert stranded.reason == "closing_link_present"
+    paired = _verdict("Note the `Closes #6174` span")
+    assert not paired.passed
+    assert paired.reason == "missing_issue_link"
