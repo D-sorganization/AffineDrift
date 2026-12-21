@@ -31,21 +31,10 @@ instead of retained, and the text-name collections are consumed under the same
 
 The memo is per root: each ``inspect_nested_payload`` call starts a fresh freezer with its own
 memo, so two roots never share frozen twins, the same input reached through two roots is frozen
-twice, and no cross-root aliasing is provided. ``build_evidence_ledger`` makes three such calls
-(rows, row map and nested text names), so their snapshots are independent in the same way.
-
-The payload is trusted in-process input. Freezing bounds copying, not malice: it defends
-against accidental mutation of the frozen view, not against another thread or another module
-that kept a reference to the original object. A frozen payload is not a security boundary.
-
-Failures are typed. Bad budgets, cycles, over-depth or over-width payloads, and keys or members
-that collide after freezing raise a ``LedgerContractError`` or ``LedgerTypeError`` subclass;
-``build_evidence_ledger`` raises the same classes for malformed frontmatter, bad member types,
-numeric-domain violations, unknown access tiers and duplicate ids. ``evaluate_ledger_payload``
-converts those into the integer refusal ``EXIT_CONTRACT_ERROR`` (2) and reports audit findings
-as ``EXIT_AUDIT_FAILED`` (1) instead of raising. Everything else propagates and is out of
-scope: a caller container whose own ``__iter__``/``items()`` raises or lies, concurrent
-mutation from another thread, and process-level exceptions such as ``KeyboardInterrupt``.
+twice, and no cross-root aliasing is provided. The payload is trusted in-process input: freezing
+bounds copying, not malice, and is not a security boundary against a thread or module holding the
+original. Documented failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses;
+protocol exceptions, concurrent mutation and ``KeyboardInterrupt`` propagate and are out of scope.
 """
 
 from __future__ import annotations
@@ -334,9 +323,6 @@ class _MemoEntry:
 class _PayloadFreezer:
     """Builds a payload snapshot in one pass, enforcing the depth, cycle and width budgets.
 
-    One instance owns exactly one root and one memo; freezers are never shared between roots,
-    so no frozen twin crosses a root boundary.
-
     Exactly once is per identity, not per occurrence: each distinct container object is
     enumerated at most once per freeze, and a container reachable through several edges is
     represented by one shared frozen twin. Every occurrence is still charged against the node
@@ -480,12 +466,10 @@ def inspect_nested_payload(
     one at a time from live ``items()`` / ``__iter__`` views, nothing a caller reports as its
     width is ever materialised, and no view is enumerated a second time. A container reachable
     through several edges is enumerated once and its frozen twin is shared by every occurrence;
-    occurrences are still charged against ``max_nodes``. The memo is per root: each
-    ``inspect_nested_payload`` call starts a fresh freezer with its own memo, so two roots never
-    share frozen twins, the same input reached through two roots is frozen twice, and no
-    cross-root aliasing is provided. A container that can only be iterated once — a stream, or
-    a sequence backed by a generator — is therefore safe to pass here, but this call spends it:
-    keep using the returned snapshot and not the live object afterwards.
+    occurrences are still charged against ``max_nodes``. The memo is per root: two roots never
+    share frozen twins, so the same input reached through two roots is frozen twice and no
+    cross-root aliasing is provided. A container that can only be iterated once is safe to pass
+    here, but this call spends it: keep using the returned snapshot, not the live object.
 
     Returns that snapshot: ``MappingProxyType`` for mappings, ``frozenset`` for sets and a
     ``tuple`` for other containers, so container kind is preserved and a set is never handed to
@@ -507,16 +491,9 @@ def inspect_nested_payload(
     keys that are unhashable or collide after freezing, and set members that collide after
     freezing, raise ``LedgerTypeError`` rather than being silently dropped.
 
-    Trust boundary: the payload is trusted in-process input. Freezing bounds copying, not
-    malice: it defends against accidental mutation of the frozen view, not against another
-    thread or another module that kept a reference to the original object, so the snapshot is
-    not a security boundary.
-
-    Error boundary: the documented failures raise ``LedgerContractError`` or
-    ``LedgerTypeError`` subclasses; ``evaluate_ledger_payload`` is the only place that turns
-    them into an integer refusal. Out of scope and left to propagate: exceptions raised by the
-    caller's own container protocol (``__iter__``, ``items``, ``__len__``), concurrent mutation
-    from another thread, and process-level exceptions such as ``KeyboardInterrupt``.
+    Trusted in-process input: freezing bounds copying, not malice, and is not a security
+    boundary. Documented failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses;
+    protocol exceptions, concurrent mutation and ``KeyboardInterrupt`` propagate, out of scope.
     """
     if type(max_depth) is not int or max_depth < 0:
         raise LedgerContractError("max_depth must be a non-negative int")
@@ -719,11 +696,8 @@ def build_evidence_ledger(
     is spent by this call: do not reuse it afterwards, read the ledger instead. Over-wide,
     over-deep or cyclic callers raise the ``LedgerContractError`` subclasses documented there.
 
-    Error boundary: documented contract failures raise ``LedgerContractError`` or
-    ``LedgerTypeError`` subclasses (frontmatter, member types, numeric domains, unknown access
-    tiers, duplicate ids, cycles, depth and width); ``evaluate_ledger_payload`` is what turns
-    them into an integer exit code. Exceptions from the caller's own container protocol,
-    concurrent mutation and process-level exceptions propagate and are out of scope.
+    Documented failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses; protocol
+    exceptions, concurrent mutation and process-level exceptions propagate.
     """
     parse_draft_frontmatter(frontmatter_text)
     claim_rows = _snapshot_sequence(raw_claims, "raw_claims", "Mappings")
