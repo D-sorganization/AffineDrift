@@ -19,11 +19,13 @@ EXIT_AUDIT_FAILED: Final[int] = 1
 EXIT_CONTRACT_ERROR: Final[int] = 2
 MAX_PAYLOAD_DEPTH: Final[int] = 16
 # Depth bounds the length of a path, not the work: a shared diamond MAX_PAYLOAD_DEPTH levels
-# deep visits 2**16 - 1 = 65535 containers and still clears every depth check. Legitimate
-# payloads are flat rows, so their container count grows linearly -- measured, 4096 visits
-# admit roughly 1000 fully populated rows (dict plus metadata plus two key tuples) against the
-# few dozen this manuscript carries -- while a shared structure doubles per level and is
-# refused long before the fan-out is walked.
+# deep visits 2**16 - 1 = 65535 containers and still clears every depth check. The visit
+# budget counts entered containers only: leaves are never charged and a container's
+# immediate keys, values and children are materialised before any descendant is charged, so
+# this bounds the walk's container count, not its allocation or running time. Legitimate
+# payloads are flat rows: measured, 4096 container visits admit 1024 fully populated rows
+# (dict plus metadata plus two key tuples) against the few dozen this manuscript carries,
+# while a shared diamond doubles per level and is refused before its two-way fan-out grows.
 MAX_PAYLOAD_VISITS: Final[int] = 4096
 PRIMARY_ACCESS_TIERS: Final[frozenset[str]] = frozenset({"full-text", "textbook"})
 VALID_ACCESS_TIERS: Final[frozenset[str]] = PRIMARY_ACCESS_TIERS | {"abstract-only", "secondary"}
@@ -202,8 +204,14 @@ def inspect_nested_payload(
 ) -> None:
     """Iteratively reject cyclic, over-deep or over-worked payloads without recursing.
 
-    Postcondition: at most ``max_visits`` containers are entered, so the walk stays bounded
-    for any input, and a depth, cycle or visit refusal each carry their own message.
+    Postcondition: at most ``max_visits`` containers are entered, and a depth, cycle or
+    visit refusal each carries its own message. The budget counts entered containers only,
+    so it bounds how many containers the walk enters -- not the walk's total work or
+    allocation. A container's immediate keys, values and children are materialised before
+    any descendant is charged, leaves are never charged, and ``build_evidence_ledger``
+    walks a copy of each registry before re-reading the live input. One node with a huge
+    fan-out, or a container holding many leaves, can therefore allocate far more than
+    ``max_visits`` implies, and a one-shot caller container can be drained by that copy.
     """
     max_depth = _require_bound(max_depth, "max_depth")
     max_visits = _require_bound(max_visits, "max_visits")

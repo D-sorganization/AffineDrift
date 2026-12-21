@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -301,6 +302,43 @@ def test_visit_cap_is_enforced_through_the_public_builder_with_exit_code_2() -> 
         wide, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
     )
     assert code == EXIT_CONTRACT_ERROR
+
+
+class _CountingWideMapping(Mapping[str, int]):
+    """A mapping that records every member the walk pulls out of it."""
+
+    def __init__(self, width: int) -> None:
+        self.width = width
+        self.key_pulls = 0
+        self.value_lookups = 0
+
+    def __len__(self) -> int:
+        return self.width
+
+    def __iter__(self) -> Iterator[str]:
+        for index in range(self.width):
+            self.key_pulls += 1
+            yield f"k{index}"
+
+    def __getitem__(self, key: str) -> int:
+        self.value_lookups += 1
+        return 0
+
+
+def test_single_node_fan_out_escapes_the_visit_cap_as_a_named_limitation() -> None:
+    """The cap charges containers, not one node's fan-out: this pins today's behaviour.
+
+    Written first as ``pytest.raises(PayloadCycleOrDepthError)`` it failed with ``DID NOT
+    RAISE``: one mapping is one visit however many members it reports, because keys, values
+    and children are materialised before any descendant is charged and leaves are never
+    charged. Streaming children and counting occurrences is #6217's contract, so this
+    records the limitation rather than promising a bound the walk does not enforce.
+    """
+    wide = _CountingWideMapping(MAX_PAYLOAD_VISITS * 2)
+    inspect_nested_payload(wide)
+    assert wide.key_pulls == 2 * wide.width
+    assert wide.value_lookups == wide.width
+    assert wide.key_pulls + wide.value_lookups > MAX_PAYLOAD_VISITS
 
 
 @pytest.mark.parametrize("bad_container", [123, None, "draft", b"raw", {"claim_id": "C01-06"}])
