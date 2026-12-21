@@ -15,6 +15,7 @@ runs to the end of the body.
 
 import random
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -132,3 +133,146 @@ def test_change_fragment_describes_the_waiver_as_an_exemption():
     summary = load_fragment(FRAGMENT).summary
     assert "waiver needs Refs" not in summary
     assert "closes-waiver" in summary
+
+
+@dataclass(frozen=True)
+class MatrixCase:
+    """One row of the combined behavioural matrix.
+
+    ``passed``/``reason`` are the pinned verdict, ``sanitized`` (when set) the
+    exact readback of ``sanitize_markdown``, and ``max_seconds`` (when set) a
+    bound on the whole evaluation. Every row without a carriage return is also
+    replayed with CRLF line endings, which must read back identically.
+    """
+
+    name: str
+    body: str
+    passed: bool
+    reason: str
+    sanitized: str | None = None
+    max_seconds: float | None = None
+
+
+# Rows where #6218 (positional scanner, any-valid-target list scan) answers
+# differently from this branch are marked DIVERGES; the PR body records them.
+MATRIX_CASES = (
+    MatrixCase(
+        "closed_comment_inside_fence",
+        "```\n<!-- inner -->\n```\nCloses #6174",
+        True,
+        "closing_link_present",
+        sanitized="\nCloses #6174",
+    ),
+    MatrixCase(
+        "unclosed_comment_inside_fence",  # DIVERGES: #6218 accepts
+        "```\n<!-- inner\n```\nCloses #6174",
+        False,
+        "missing_issue_link",
+        sanitized="",
+    ),
+    MatrixCase(
+        "fence_inside_closed_comment",
+        "<!--\n```\nCloses #6174\n```\n-->\nCloses #6175",
+        True,
+        "closing_link_present",
+        sanitized="\n\nCloses #6175",
+    ),
+    MatrixCase(
+        "fence_inside_unclosed_comment",
+        "<!--\n```\nCloses #6174",
+        False,
+        "missing_issue_link",
+    ),
+    MatrixCase(
+        "comment_ends_before_fence_closer",
+        "<!--\n```\n-->\nCloses #6174\n```",
+        True,
+        "closing_link_present",
+    ),
+    MatrixCase(
+        "quoted_link_line",
+        "> Closes #6174\n",
+        False,
+        "missing_issue_link",
+        sanitized="\n\n",
+    ),
+    MatrixCase(
+        "quoted_fence_then_link",
+        "> ```sh\n> echo hi\n> ```\nCloses #6174",
+        True,
+        "closing_link_present",
+    ),
+    MatrixCase(
+        "quoted_dangling_comment_then_link",  # DIVERGES: #6218 accepts
+        "> Example: <!-- dangling\nCloses #6174",
+        False,
+        "missing_issue_link",
+    ),
+    MatrixCase(
+        "explicit_crlf_fence",
+        "```\r\ncode\r\n```\r\nCloses #6174\r\n",
+        True,
+        "closing_link_present",
+        sanitized="\nCloses #6174\r\n",
+    ),
+    MatrixCase(
+        "inline_code_before_comment",  # DIVERGES: #6218 accepts
+        "`<!--` Closes #6174",
+        False,
+        "missing_issue_link",
+    ),
+    MatrixCase(
+        "malformed_leading_target",  # DIVERGES: #6218 accepts (must preserve this)
+        "Closes 42, and #6174",
+        False,
+        "missing_issue_link",
+        sanitized="Closes 42, and #6174",
+    ),
+    MatrixCase(
+        "separator_leading_target",  # DIVERGES: #6218 accepts (must preserve this)
+        "Closes and#6174",
+        False,
+        "missing_issue_link",
+    ),
+    MatrixCase(
+        "valid_first_target",
+        "Closes #6174 and #6175",
+        True,
+        "closing_link_present",
+    ),
+    MatrixCase(
+        "org_qualified_first_target",
+        "Closes #6174, D-sorganization/AffineDrift#1",
+        True,
+        "closing_link_present",
+    ),
+    MatrixCase(
+        "bounded_mixed_markers",
+        "```\n<!--\n" * 20_000,
+        False,
+        "missing_issue_link",
+        max_seconds=2.0,
+    ),
+)
+
+
+@pytest.mark.parametrize("case", MATRIX_CASES, ids=[case.name for case in MATRIX_CASES])
+def test_combined_behavioural_matrix(case):
+    """One table pins nesting order, quotes, CRLF parity, bounds and readbacks."""
+    started = time.monotonic()
+    verdict = _evaluate(case.body)
+    elapsed = time.monotonic() - started
+    assert (verdict.passed, verdict.reason) == (case.passed, case.reason)
+    if case.sanitized is not None:
+        assert sanitize_markdown(case.body) == case.sanitized
+    if case.max_seconds is not None:
+        assert elapsed < case.max_seconds
+    if "\r" not in case.body:
+        crlf = _evaluate(case.body.replace("\n", "\r\n"))
+        assert (crlf.passed, crlf.reason) == (case.passed, case.reason)
+
+
+def test_base_branch_contract_reads_back_exactly():
+    """The base contract reads back literally: ``None`` is the empty string."""
+    assert _evaluate(None) == _evaluate("")
+    assert _evaluate("").reason == "missing_issue_link"

@@ -58,7 +58,7 @@ _TARGET_SEPARATOR_RE = re.compile(r",|\band\b", re.IGNORECASE)
 # inline-code passes, in the same fixed order.
 _HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?(?:-->|\Z)")
 _INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)")
-_BLOCKQUOTE_RE = re.compile(r"(?m)^[ \t]{0,3}>[^\r\n]*$")
+_BLOCKQUOTE_RE = re.compile(r"(?m)^[ \t]{0,3}>[^\n]*$")
 
 MAX_FENCE_INDENT = 3
 _FENCE_CHARS = frozenset({"`", "~"})
