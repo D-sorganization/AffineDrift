@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from src.tools.code_quality.pattern_checker import check_banned_patterns
 from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_AUDIT_FAILED,
     EXIT_CONTRACT_ERROR,
@@ -417,6 +418,12 @@ def test_section_ids_only_in_raw_text_are_not_anchors(tmp_path: Path) -> None:
     )
     registry = load_repo_anchor_registry(tmp_path)
     assert registry.section_labels == frozenset({"@sec-real", "@sec-after"})
+
+
+def test_module_source_passes_repo_banned_pattern_gate() -> None:
+    """The module must stay clean for the banned-pattern gate the CI quality step runs."""
+    lines = SRC_FILE.read_text(encoding="utf-8").splitlines()
+    assert check_banned_patterns(lines, SRC_FILE) == []
 
 
 def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:

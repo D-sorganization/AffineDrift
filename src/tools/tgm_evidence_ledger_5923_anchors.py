@@ -145,8 +145,8 @@ def _require_relative_glob(raw_glob: str, pattern: str) -> None:
         ``raw_glob`` is the ``!``-stripped body of ``pattern`` from ``_quarto.yml``.
     Postconditions:
         Returns ``None`` only for a pattern ``Path.glob`` can honour; a pattern absolute on
-        POSIX or Windows raises ``AnchorVerificationError`` instead of leaking pathlib's
-        ``NotImplementedError`` on Linux or silently matching nothing on Windows.
+        POSIX or Windows raises ``AnchorVerificationError`` instead of surfacing pathlib's
+        unsupported-pattern error on Linux or silently matching nothing on Windows.
     """
     if PurePosixPath(raw_glob).is_absolute() or PureWindowsPath(raw_glob).is_absolute():
         raise AnchorVerificationError(
