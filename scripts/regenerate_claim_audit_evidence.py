@@ -16,8 +16,12 @@ map in dependency order and regenerates the derived reports:
 
 Only digest values are rewritten, in place, so prettier-formatted ledgers keep their
 formatting; the declared evidence paths, rationales, reviewers and commits are never
-touched. ``--check`` reports drift without writing anything and exits non-zero, which
-is what the ``quality-gate`` job and the pre-commit hook run.
+touched by the digest patch itself. A moved digest does expire the review it was pinned
+under: a signed review whose bytes changed gains ``review_state: "stale"``, and the
+inventory gate then fails until someone re-reads the page and records a new
+``reviewed_on`` and ``review_commit`` (AffineDrift #6243). Refreshing again never clears
+that marker, and ``--check`` reports it without writing anything, which is what the
+``quality-gate`` job and the pre-commit hook run.
 
 Usage:
     python -m scripts.regenerate_claim_audit_evidence [--check]
@@ -34,7 +38,13 @@ from pathlib import Path
 from typing import cast
 
 from scripts.book_publication_audit import DEFAULT_AUDIT as BOOK_PUBLICATION_AUDIT
-from scripts.claim_audit_evidence import ReviewEvidenceError, evidence_digests, file_sha256
+from scripts.claim_audit_evidence import (
+    REVIEW_SIGNATURE_FIELDS,
+    STALE_REVIEW_STATE,
+    ReviewEvidenceError,
+    evidence_digests,
+    file_sha256,
+)
 from scripts.claim_audit_types import AuditSources, GenerationOptions, ReportTargets
 from scripts.generate_claim_audit_inventory import (
     DEFAULT_CLAIMS,
@@ -44,6 +54,7 @@ from scripts.generate_claim_audit_inventory import (
     DEFAULT_REPORT_MARKDOWN,
     DEFAULT_SCHEMA,
     AuditContractError,
+    StaleReviewError,
     generate,
 )
 from scripts.site_trust_surface_audit import (
@@ -122,7 +133,12 @@ def patched_text(original: str, before: object, after: object) -> str:
 
 
 def _refresh_digest_map(root: Path, holder: dict[str, object], label: str) -> int:
-    """Recompute ``holder['evidence_sha256']`` from ``holder['evidence_paths']``."""
+    """Recompute ``holder['evidence_sha256']`` from ``holder['evidence_paths']``.
+
+    A signed review whose bytes moved is marked ``review_state: "stale"``: the refresh
+    may re-pin the digests to the new content, but it can never carry the old reviewer,
+    date and commit over to bytes that reviewer never saw (AffineDrift #6243).
+    """
     paths = holder.get("evidence_paths")
     if paths is None:
         return 0
@@ -135,6 +151,8 @@ def _refresh_digest_map(root: Path, holder: dict[str, object], label: str) -> in
     if holder.get("evidence_sha256") == fresh:
         return 0
     holder["evidence_sha256"] = fresh
+    if any(field in holder for field in REVIEW_SIGNATURE_FIELDS):
+        holder["review_state"] = STALE_REVIEW_STATE
     return 1
 
 
@@ -257,6 +275,10 @@ def regenerate(root: Path = ROOT, *, check: bool = False) -> list[str]:
             ReportTargets(DEFAULT_REPORT_JSON, DEFAULT_REPORT_MARKDOWN),
             GenerationOptions(check=check),
         )
+    except StaleReviewError as exc:
+        if not check:
+            raise EvidenceRegenerationError(str(exc)) from exc
+        drift.append(f"{_relative(DEFAULT_INVENTORY)} ({exc})")
     except AuditContractError as exc:
         if not check:
             raise EvidenceRegenerationError(str(exc)) from exc
