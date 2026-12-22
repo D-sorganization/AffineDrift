@@ -1,0 +1,41 @@
+"""Find citation-graph edges (references_out_ids) whose citing work predates the cited work."""
+import glob, re, sys, yaml
+ROOT = "<checkouts>/AffineDrift"
+def blocks(path):
+    txt = open(path, encoding="utf-8").read()
+    out = []
+    for m in re.finditer(r"^(\s*)- id:\s*[\"']?([A-Za-z0-9_:.\-]+)[\"']?\s*$", txt, re.M):
+        out.append((m.start(), m.group(2)))
+    res = {}
+    for i, (pos, rid) in enumerate(out):
+        end = out[i + 1][0] if i + 1 < len(out) else len(txt)
+        body = txt[pos:end]
+        line = txt.count("\n", 0, pos) + 1
+        y = re.search(r"^\s*year:\s*[\"']?(\d{4})", body, re.M)
+        refs = re.findall(r"^\s*references_out_ids:\s*\[(.*?)\]", body, re.M)
+        ids = []
+        for r in refs:
+            ids += re.findall(r"[\"']([^\"']+)[\"']", r)
+        res[rid] = (int(y.group(1)) if y else None, ids, line)
+    return res
+files = sorted(glob.glob(ROOT + "/articles/*-bibliography.md")) + [ROOT + "/data/bibliography.yaml"]
+allyears = {}
+per = {}
+for f in files:
+    b = blocks(f)
+    per[f] = b
+    for k, (y, _, _) in b.items():
+        if y: allyears.setdefault(k, y)
+n_edges = bad = dangling = 0
+for f, b in per.items():
+    for k, (y, ids, line) in b.items():
+        for t in ids:
+            n_edges += 1
+            ty = b.get(t, (None,))[0] or allyears.get(t)
+            if ty is None:
+                dangling += 1
+                continue
+            if y and ty > y:
+                bad += 1
+                print(f"{f.replace(ROOT+'/','')}:{line}: {k} ({y}) -> cites {t} ({ty})")
+print(f"edges={n_edges} impossible_chronology={bad} dangling_target={dangling}")

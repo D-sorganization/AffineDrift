@@ -1,0 +1,36 @@
+"""AD-A: what does RoundSimulator actually produce?"""
+import logging, math, time
+import numpy as np
+from src.golf_simulation.course import METERS_TO_YARDS, create_championship_course, create_par3_course
+from src.golf_simulation.round_simulator import RoundSimulator, MAX_STROKES_PER_HOLE
+from src.golf_simulation.clubs import ClubType
+
+logging.disable(logging.CRITICAL)
+course = create_championship_course()
+t0 = time.time()
+scores, capped, putts_per_round, holed = [], 0, [], 0
+nrounds = 6
+for seed in range(nrounds):
+    sim = RoundSimulator(course, rng_seed=seed)
+    res = sim.simulate_round()
+    scores.append(res.total_score)
+    for hr in res.hole_results:
+        last = hr.shots[-1].end_position
+        d = hr.hole.distance_to_pin(last[0], last[1])
+        if d >= 0.054:
+            capped += 1
+        else:
+            holed += 1
+    putts_per_round.append(sum(1 for hr in res.hole_results for s in hr.shots if s.club.club_type == ClubType.PUTTER))
+print("rounds", nrounds, "elapsed %.1fs" % (time.time() - t0))
+print("total scores (par 72):", scores, "mean", np.mean(scores))
+print("holes holed out:", holed, " holes abandoned at MAX_STROKES (ball not in hole):", capped, "of", nrounds * 18)
+print("putts per round:", putts_per_round)
+# trace one hole
+sim = RoundSimulator(course, rng_seed=0)
+hr = sim.simulate_hole(course.holes[0])
+print("--- hole 1 (par %d, %d yd) trace, seed 0: score %d" % (hr.par, hr.hole.yardage, hr.score))
+for s in hr.shots:
+    d0 = hr.hole.distance_to_pin(s.start_position[0], s.start_position[1]) * METERS_TO_YARDS
+    d1 = hr.hole.distance_to_pin(s.end_position[0], s.end_position[1]) * METERS_TO_YARDS
+    print(f"  {s.club.name:15s} from {d0:7.2f} yd to pin -> {d1:7.2f} yd to pin ({s.terrain_at_rest.value}) shot {s.distance_yards:6.1f} yd")

@@ -86,12 +86,14 @@ The scalar orthogonality condition supplies one rotational constraint; together 
 For reference axes $u_A=e_x$, $u_B=e_y$, use
 
 $$
-\begin{gathered}R=R_x(\alpha)R_y(\beta),\\ \omega=W(\alpha)\dot q,\qquad \dot q=(\dot\alpha,\dot\beta)^T,\end{gathered}
+\begin{gathered}R=R_x(\alpha)R_y(\beta),\\ \omega=J_\omega(\alpha)\dot q,\qquad \dot q=(\dot\alpha,\dot\beta)^T,\end{gathered}
 $$
 
 $$
-\begin{gathered}W(\alpha)=\begin{bmatrix}1&0\\0&\cos\alpha\\0&\sin\alpha\end{bmatrix},\\ W(\alpha)^T W(\alpha)=I_2.\end{gathered}
+\begin{gathered}J_\omega(\alpha)=\begin{bmatrix}1&0\\0&\cos\alpha\\0&\sin\alpha\end{bmatrix},\\ J_\omega(\alpha)^T J_\omega(\alpha)=I_2.\end{gathered}
 $$
+
+Here $J_\omega(\alpha)$ is the universal-joint rate map from the two coordinates to the angular velocity; it is a task Jacobian, not the DCR weighting $W$.
 
 Both columns remain orthogonal for every $\alpha$. The ideal two-axis joint therefore does not lock because its own axes align. A driveshaft assembled using a Cardan joint has additional shaft-axis and transmission geometry; its operating limits are not a proof that this two-coordinate joint loses rank. Likewise, a wrist–club task map can be singular even when the local joint rate map has rank two.
 
@@ -99,10 +101,10 @@ The moving normal $\mathbf n=\mathbf e_x\times R_x(\alpha)\mathbf e_y$ is the **
 
 The forbidden instantaneous angular-velocity direction is the moving normal $n=e_x\times R_x(\alpha)e_y$. For example, at $\alpha=\pi/2$, the allowed second-axis velocity points along A's $z$ direction. A rule that permanently forbids rotation around A's $z$ direction would reject legitimate universal-joint motion. At $\alpha=\pi/2,\beta=0$, $R e_z=-e_y$, directly disproving the fixed-normal rule.
 
-This rate map also determines which moment components drive the coordinates. If $m$ is an applied relative moment expressed in A, virtual power gives
+This rate map $J_\omega$ also determines which moment components drive the coordinates. If $m$ is an applied relative moment expressed in A, virtual power gives
 
 $$
-Q=W^T m,\qquad Q^T\dot q=m^T\omega.
+Q=J_\omega^T m,\qquad Q^T\dot q=m^T\omega.
 $$
 
 The generalized moments are projections onto the current axes; they are not arbitrary fixed Cartesian components. An ideal reaction moment along $n$ does no relative work because $n^T\omega=0$, although it can transmit load. This distinction matters when interpreting wrist torques, grip reactions and clubhead acceleration.

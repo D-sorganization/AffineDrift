@@ -1,0 +1,43 @@
+import json, re, sys
+sys.path.insert(0,'.')
+from bibparse import load
+ROOT='<checkouts>/AffineDrift/'
+GLOBAL = ["references/affine-drift.bib","references/forward-dynamics-matching.bib","references/impact-acoustics.bib","references/null-space-exploration.bib","references/slack-management.bib","references/slack-takeup-witness.bib","references/proximal-distal-energy.bib","articles/The_Physics_of_Golf/golf_physics.bib","articles/The_Geometry_of_Motion/geometry_of_motion.bib","articles/tangent-hyperplane-articles/references.bib","articles/proximal_distal_energy_transfer/references.bib"]
+def norm(s):
+    s = re.sub(r'[{}\\\'"`~^]', '', s or '').lower()
+    s = re.sub(r'\s+', ' ', s).strip()
+    s = s.replace('--','-')
+    return s
+idx = {}
+for g in GLOBAL:
+    for e in load(ROOT+g):
+        idx.setdefault(e['key'], []).append((g, e))
+dups = {k:v for k,v in idx.items() if len(v)>1}
+print("global merged: total keys", len(idx), "keys defined in >1 global bib:", len(dups))
+conf = 0
+CHECK = ['author','year','title','journal','booktitle','publisher','volume','number','pages','doi']
+rows=[]
+for k, v in sorted(dups.items()):
+    diffs = []
+    for fld in CHECK:
+        vals = {}
+        for g, e in v:
+            vals.setdefault(norm(e['fields'].get(fld)), []).append(g)
+        nonempty = {a:b for a,b in vals.items() if a}
+        if len(nonempty) > 1:
+            diffs.append((fld, nonempty))
+    types = {e['type'] for g,e in v}
+    if diffs or len(types)>1:
+        conf += 1
+        rows.append((k, v, diffs, types))
+print("with conflicting non-empty fields or type:", conf)
+hard = 0
+for k, v, diffs, types in rows:
+    hf = [d for d in diffs if d[0] in ('author','year','title','journal','volume','pages','doi','booktitle')]
+    if not hf: continue
+    hard += 1
+    print("==", k, "in", [f"{g}:L{e['line']}" for g,e in v], "types", types)
+    for fld, vals in hf:
+        for a, b in vals.items():
+            print(f"     {fld}: {a[:140]!r}  <- {[x.split('/')[-1] for x in b]}")
+print("hard conflicts:", hard)

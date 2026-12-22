@@ -1,0 +1,25 @@
+"""AD-H: re-run the counterexamples for the prior (2026-12-02) findings that are still present in the slice."""
+import numpy as np
+# BIO-01  07_collocation.qmd:81 -- xdot = sin(w t), x(0)=0, w=1
+w = 1.0; f = lambda t: np.sin(w * t)
+def hs_increment(a, b): h = b - a; return h / 6 * (f(a) + 4 * f((a + b) / 2) + f(b))
+print("BIO-01 whole-period single HS interval: f at (0, mid, end) =", np.round([f(0), f(np.pi / w), f(2 * np.pi / w)], 16), " increment =", hs_increment(0, 2 * np.pi / w))
+i1, i2 = hs_increment(0, np.pi / w), hs_increment(np.pi / w, 2 * np.pi / w)
+print("BIO-01 two half-period HS intervals: midpoint f =", f(np.pi / (2 * w)), f(3 * np.pi / (2 * w)), " increments =", i1, i2, " exact = +-", 2 / w, " rel.err =", i1 / (2 / w) - 1)
+# compressed HS state at the whole-period midpoint with all-zero nodes: x_c = (x_k+x_k1)/2 + h/8 (f_k - f_k1) = 0, exact 2/w
+print("BIO-01 whole-period collocation state x_c =", 0.5 * (0 + 0) + (2 * np.pi / w) / 8 * (f(0) - f(2 * np.pi / w)), " exact x(pi/w) =", (1 - np.cos(np.pi)) / w)
+# BIO-02  18_adaptive_design.qmd:118 -- r = theta + zeta - y, unit Gaussian priors on both
+Jt, Jz = np.array([[1.0]]), np.array([[1.0]])
+P = Jz @ np.linalg.pinv(Jz); Jt_tilde = (np.eye(1) - P) @ Jt
+I_data = (Jt_tilde.T @ Jt_tilde).item(); recipe = I_data + 1.0
+H = np.array([[1.0 + 1.0, 1.0], [1.0, 1.0 + 1.0]])              # J^T J + prior precision (theta, zeta)
+schur = H[0, 0] - H[0, 1] / H[1, 1] * H[1, 0]
+print("BIO-02 displayed recipe I_data + Lambda_prior =", recipe, " correct marginal posterior precision (Schur) =", schur, " posterior variance:", 1 / recipe, "vs", 1 / schur)
+# BIO-05  14_bayesian.qmd:83 -- (b1,b2) ~ N(0,[[1,rho],[rho,1]]), y = b1 + eps, eps ~ N(0,1)
+rho = 0.9; S = np.array([[1, rho], [rho, 1.0]]); Hm = np.array([[1.0, 0.0]])
+Kk = S @ Hm.T / (Hm @ S @ Hm.T + 1.0); Spost = S - Kk @ Hm @ S
+print("BIO-05 prior var(b2) = 1, posterior var(b2 | y) =", Spost[1, 1], " E[b2|y]/y =", Kk[1, 0])
+rng = np.random.default_rng(0); b = rng.multivariate_normal([0, 0], S, 400000); y = b[:, 0] + rng.normal(size=len(b))
+sel = np.abs(y - 1.0) < 0.02; print("        Monte Carlo, y in 1+-0.02: mean(b2) =", b[sel, 1].mean(), " var(b2) =", b[sel, 1].var(), " n =", sel.sum())
+# FDM-01  22_learning_tracking.qmd:17 -- x_{t+1} = A x + B u, u = -K x
+print("FDM-01 discrete A_d=2,B_d=1,K=0.5 (K>0): closed-loop multiplier =", 2 - 1 * 0.5, " | double integrator K=[1,sqrt3] (1x2, no PSD order): poles =", np.linalg.eigvals(np.array([[0, 1.0], [0, 0]]) - np.array([[0.0], [1.0]]) @ np.array([[1.0, np.sqrt(3)]])))

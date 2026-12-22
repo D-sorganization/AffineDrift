@@ -1,0 +1,28 @@
+"""How many 'reviewed' routes in claim_audit_inventory rest only on their own prose?"""
+import json, collections
+d = json.load(open("<checkouts>/AffineDrift/data/trust/claim_audit_inventory.json"))
+recs = [r for r in d["routes"] if r["status"] == "reviewed"]
+def kind(p):
+    b = p.split("::")[0]
+    if b.startswith("tests/"): return "test"
+    if b.startswith(("src/", "scripts/")) and b.endswith(".py"): return "code"
+    return "nonexec"
+only_self = no_exec = with_test = with_test_symbol = 0
+dims = collections.Counter(); nf = 0; fstat = collections.Counter()
+for r in recs:
+    rv = r["review"]; ev = rv["evidence_paths"]
+    kinds = {kind(p) for p in ev}
+    if set(ev) == {rv["source_path"]}: only_self += 1
+    if kinds == {"nonexec"}: no_exec += 1
+    if "test" in kinds: with_test += 1
+    if any("::" in p and p.startswith("tests/") for p in ev): with_test_symbol += 1
+    for v in (rv.get("dimensions") or []): dims[str(v)[:40]] += 1
+    for f in r.get("findings") or []:
+        nf += 1; fstat[str(f.get("status") or f.get("disposition"))] += 1
+n = len(recs)
+print(f"reviewed routes={n}")
+print(f"evidence is ONLY the page's own source file: {only_self} ({only_self/n:.1%})")
+print(f"evidence has no test/src/scripts python at all: {no_exec} ({no_exec/n:.1%})")
+print(f"evidence includes any tests/ path: {with_test} ({with_test/n:.1%}); includes a tests/...::symbol: {with_test_symbol}")
+print("findings:", nf, dict(fstat))
+print("dimension values:", sorted(dims.items())[:24])

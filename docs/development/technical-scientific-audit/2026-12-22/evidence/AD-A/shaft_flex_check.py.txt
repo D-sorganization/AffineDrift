@@ -1,0 +1,56 @@
+"""AD-A: shaft_flex_counterfactuals - sympy Lagrangian cross-check, energy, contact accounting."""
+import numpy as np, sympy as sp
+from src.affine_control import shaft_flex_counterfactuals as K
+
+# ---------- sympy Lagrangian for two uniform rods, q1 absolute hub angle from +X, q2 relative
+q1, q2, v1, v2 = sp.symbols("q1 q2 v1 v2", real=True)
+m1, m2, l1, l2, g, k, thp = sp.symbols("m1 m2 l1 l2 g k theta_p", positive=True)
+c1 = sp.Matrix([l1 / 2 * sp.cos(q1), l1 / 2 * sp.sin(q1)])
+c2 = sp.Matrix([l1 * sp.cos(q1) + l2 / 2 * sp.cos(q1 + q2), l1 * sp.sin(q1) + l2 / 2 * sp.sin(q1 + q2)])
+qs = sp.Matrix([q1, q2]); vs = sp.Matrix([v1, v2])
+vc1 = c1.jacobian(qs) * vs; vc2 = c2.jacobian(qs) * vs
+T = sp.Rational(1, 2) * m1 * vc1.dot(vc1) + sp.Rational(1, 2) * m2 * vc2.dot(vc2) \
+    + sp.Rational(1, 2) * (m1 * l1**2 / 12) * v1**2 + sp.Rational(1, 2) * (m2 * l2**2 / 12) * (v1 + v2)**2
+V = g * (m1 * c1[1] + m2 * c2[1])
+Msym = sp.simplify(sp.hessian(T, vs))
+# Coriolis vector c_i = sum_jk Gamma_ijk v_j v_k
+Cv = sp.Matrix([sum((sp.diff(Msym[i, j], qs[kk]) - sp.Rational(1, 2) * sp.diff(Msym[j, kk], qs[i])) * vs[j] * vs[kk]
+                    for j in range(2) for kk in range(2)) for i in range(2)])
+G = sp.Matrix([sp.diff(V, q1), sp.diff(V, q2)])
+f_M = sp.lambdify((q1, q2, m1, m2, l1, l2), Msym, "numpy")
+f_C = sp.lambdify((q1, q2, v1, v2, m1, m2, l1, l2), Cv, "numpy")
+f_G = sp.lambdify((q1, q2, m1, m2, l1, l2, g), G, "numpy")
+plant = K.PlanarShaftFlexPlant(m_hub_kg=4.0, l_hub_m=0.6, m_club_kg=0.35, l_club_m=1.1, k_shaft_Nm_per_rad=120.0)
+rng = np.random.default_rng(0); eM = eC = eG = 0.0
+for _ in range(200):
+    q = rng.uniform(-3, 3, size=2); v = rng.uniform(-10, 10, size=2)
+    eM = max(eM, np.max(np.abs(K._mass_matrix(plant, q) - f_M(q[0], q[1], 4.0, 0.35, 0.6, 1.1))))
+    eC = max(eC, np.max(np.abs(K._coriolis_vectors(plant, q[None], v[None])[0] - np.ravel(f_C(q[0], q[1], v[0], v[1], 4.0, 0.35, 0.6, 1.1)))))
+    eG = max(eG, np.max(np.abs(K._gravity_vectors(plant, q[None])[0] - np.ravel(f_G(q[0], q[1], 4.0, 0.35, 0.6, 1.1, plant.g_scalar_m_s2)))))
+print("kernel vs sympy Lagrangian: max|dM|=%.2e  max|d(Cv)|=%.2e  max|dg|=%.2e" % (eM, eC, eG))
+
+# ---------- lossless energy drift vs dt (RK4 should be 4th order)
+zero = lambda t, q, v: np.zeros(2)
+for dt in (2e-3, 1e-3, 5e-4):
+    out = K.integrate_counterfactual_rollout(plant, np.array([0.3, 0.1]), np.array([1.0, -2.0]), zero, (0.0, 0.5), dt, 0.0, 0.5, "frozen_reaction")
+    E = np.array(out["E_mech"]); print(f" lossless dt={dt:g}: max|E-E0| = {np.max(np.abs(E - E[0])):.3e} J  (lossless flag={out['lossless']})")
+
+# ---------- operators: ztcf + zvcf == a_total ; zvcp == zvbl + zvcf ; zvcf independent of v
+q = np.array([0.7, -0.4]); v = np.array([3.0, -5.0]); u = np.array([40.0, 6.0])
+ops = K.compute_instantaneous_operators(plant, q, v, u, 2.0)
+a_direct = K._free_acceleration(plant, q, v, u, K._preload_angle(plant, 2.0))
+print(" |ztcf+zvcf - a(q,v,u)| =", np.max(np.abs(ops["ztcf_1"] + ops["zvcf_2"] - a_direct)),
+      " |zvcp - a(q,0,u)| =", np.max(np.abs(ops["zvcp_1"] - K._free_acceleration(plant, q, np.zeros(2), u, K._preload_angle(plant, 2.0)))))
+
+# ---------- resolved contact: wall appears while the tip is moving INTO it
+from src.affine_control.rollout_ledger_conservation import verify_rollout_ledger_conservation
+def run(v0, label):
+    out = K.integrate_counterfactual_rollout(plant, np.array([2.0, 0.2]), np.array(v0), zero, (0.0, 0.2), 1e-3, 0.0, 0.05, "resolved_contact")
+    E = np.array(out["E_mech"]); res = np.array(out["rollout_ledger"]["energy_closure_residual_J"])
+    t = np.array(out["t"]); i = int(np.searchsorted(t, 0.05))
+    qq = np.array(out["q"]); xtip = plant.l_hub_m * np.cos(qq[:, 0]) + plant.l_club_m * np.cos(qq[:, 0] + qq[:, 1])
+    print(f" [{label}] tip xdot at switch = {(xtip[i+1]-xtip[i-1])/(2e-3):+.3f} m/s ; E_mech before/after switch step: {E[i]:.6f} -> {E[i+1]:.6f} J ;"
+          f" final energy-closure residual = {res[-1]:+.3e} J ; max|residual| = {np.max(np.abs(res)):.3e} J ; max penetration = {np.max(xtip[i:] - xtip[i]):.2e} m")
+    return out
+out_in = run([-3.0, -1.0], "tip moving into wall (+x)")
+out_out = run([3.0, 1.0], "tip moving away (-x)")

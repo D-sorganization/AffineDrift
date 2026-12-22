@@ -217,16 +217,16 @@ loads when applied inputs are unknown.
 Use minimal open-tree coordinates with $M(q)$ positive definite, input map
 $B(q)$, and input vector $u$. Put velocity-dependent inertial terms and gravity
 in $h(q,\dot q)$. Keep passive tissue loads and other applied loads explicitly
-in $p(q,\dot q,z)$, where $z$ denotes any additional constitutive states. For a
+in $Q_{\mathrm{p}}(q,\dot q,z)$, where $z$ denotes any additional constitutive states. For a
 fixed, ideal contact mode,
 $$
-M\ddot q+h=Bu+p+J_c^T\lambda.
+M\ddot q+h=Bu+Q_{\mathrm{p}}+J_c^T\lambda.
 $$ {#eq-drift_control_constrained}
 Do not put $h$ on the left and then subtract it again inside an additional
 right-hand-side drift torque. Different bookkeeping conventions are possible,
 but each physical term must occur exactly once.
 
-Set $a_0=M^{-1}(Bu+p-h)$ and $\bm S=J_cM^{-1}J_c^T$. If $J_c$ has independent rows,
+Set $a_0=M^{-1}(Bu+Q_{\mathrm{p}}-h)$ and $\bm S=J_cM^{-1}J_c^T$. If $J_c$ has independent rows,
 $\bm S$ is positive definite. Substitution into the acceleration constraint yields
 $$
 \lambda=-\bm S^{-1}(J_c a_0+\dot J_c\dot q),\qquad
@@ -246,7 +246,7 @@ Calling a problem forward dynamics does not remove those conditions.
 ### Reactions Depend on Applied Muscle Loads
 
 For a two-coordinate illustration take $M=\operatorname{diag}(2,1)$,
-$J_c=[1\;-1]$, $h=p=0$, and $B=I$. The two coordinates must accelerate together.
+$J_c=[1\;-1]$, $h=Q_{\mathrm{p}}=0$, and $B=I$. The two coordinates must accelerate together.
 With $u=(1,0)^T$, the solution is
 $$
 \ddot q=(1/3,1/3)^T,\qquad \lambda=-1/3.
@@ -261,7 +261,7 @@ scale.
 In inverse dynamics, the observed motion supplies the balance
 $$
 [B\;J_c^T]\begin{bmatrix}u\\\lambda\end{bmatrix}
- =M\ddot q+h-p.
+ =M\ddot q+h-Q_{\mathrm{p}}.
 $$ {#eq-inverse_loop_balance}
 Uniqueness depends on the rank of this identification map and on additional
 measurements and restrictions. Joint-level net torques can be ambiguous as well
@@ -275,7 +275,7 @@ about its center of mass $C$. Let $r_i$ point from $C$ to hand contact $i$, $f_i
 be its force on the club, and $m_i$ its contact couple. Then
 $$
 \begin{aligned}
- m_c a_C &= f_L+f_R+m_c g+f_{\mathrm{other}},\\
+ m_c a_C &= f_L+f_R+m_c\bm g_0+f_{\mathrm{other}},\\
  I_C\dot\omega+\omega\times(I_C\omega)
  &=r_L\times f_L+r_R\times f_R+m_L+m_R+m_{\mathrm{other},C}.
  \end{aligned}

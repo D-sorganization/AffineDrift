@@ -4,7 +4,7 @@ Companion regression gate to UpstreamDrift#13624 recorded-swing exports:
 
 * ``validate_ud_swing_provenance`` locks the export metadata contract;
 * ``verify_two_order_resultant_parity`` checks tip-to-tail ZTCF + ZVCF closure
-  in both summation orders against the total acceleration;
+  against the supplied total acceleration;
 * ``verify_nullspace_ztcf_invariance`` checks that ZTCF is independent of the
   control torque and that constraint-range torques produce no acceleration.
 
@@ -60,7 +60,11 @@ class ProvenanceReport:
 
 @dataclass(frozen=True)
 class TwoOrderParityReport:
-    """Tip-to-tail ZTCF/ZVCF resultants in both summation orders."""
+    """Tip-to-tail ZTCF/ZVCF resultants in both summation orders.
+
+    ``order_parity_inf`` is zero by construction (IEEE addition commutes) and is
+    not evidence; only ``closure_residual_inf`` can detect a wrong input.
+    """
 
     ok: bool
     order_parity_inf: float
@@ -146,8 +150,10 @@ def verify_two_order_resultant_parity(
     parity_atol: float = 1e-14,
     closure_atol: float = 1e-12,
 ) -> TwoOrderParityReport:
-    """Check ZTCF+ZVCF and ZVCF+ZTCF agree and both close on a_total (INV-5122-01).
+    """Check that ZTCF + ZVCF closes on the supplied a_total (INV-5122-01).
 
+    This is a closure check only: ``a_total`` must come from a route independent
+    of ``a_ztcf``, otherwise a wrong drift cancels.
     Accepts a single frame ``(n_v,)`` or a batch ``(T, n_v)``.
     """
     parity_tol = _tolerance("parity_atol", parity_atol)
@@ -229,7 +235,7 @@ def verify_nullspace_ztcf_invariance(
     eps: float = 0.0,
     inv_atol: float = 1e-12,
 ) -> NullSpaceInvarianceReport:
-    """Prove ZTCF invariance and null-space torque behaviour (INV-5122-02).
+    """Check ZTCF invariance and null-space torque behaviour (INV-5122-02).
 
     The strict constraint-range leak and tangency checks apply at ``eps == 0``
     (exact projector); with Tikhonov ``eps > 0`` they are reported, not enforced.

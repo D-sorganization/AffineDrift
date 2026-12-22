@@ -1,18 +1,119 @@
 /** Pure view-model helpers for the self-hosted CF/CP explorer (#5917, WP-6). */
 const EXPLORER_SCHEMA = 'affinedrift/cf-cp-explorer/v1';
 
-/** Reject anything but the payload from src/tools/build_cf_cp_explorer_payload.py. */
+/** Same relative tolerance as FLOAT_REL_TOL in the Python contract. */
+const FLOAT_REL_TOL = 1e-12;
+
+function requireThat(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function requireObject(value, label) {
+  const isObject = typeof value === 'object' && value !== null && !Array.isArray(value);
+  requireThat(isObject, `${label} must be an object`);
+  return value;
+}
+
+function requireArray(value, label) {
+  requireThat(Array.isArray(value), `${label} must be an array`);
+  return value;
+}
+
+function requireText(value, label) {
+  requireThat(typeof value === 'string' && value.length > 0, `${label} must be non-empty text`);
+  return value;
+}
+
+function requireNumber(value, label) {
+  requireThat(Number.isFinite(value), `${label} must be a finite number`);
+  return value;
+}
+
+/** Validate the declared results and index them by their unique name. */
+function indexResults(results) {
+  const declared = new Map();
+  for (const entry of requireArray(results, 'results')) {
+    const result = requireObject(entry, 'declared result');
+    const name = requireText(result.name, 'declared result name');
+    requireThat(!declared.has(name), `duplicate declared result ${name}`);
+    requireNumber(result.value, `value for ${name}`);
+    requireNumber(result.absolute_tolerance, `tolerance for ${name}`);
+    requireThat(result.absolute_tolerance >= 0, `tolerance for ${name} must be non-negative`);
+    requireText(result.unit, `unit for ${name}`);
+    declared.set(name, result);
+  }
+  return declared;
+}
+
+/** Return the declared result one side of a row cites, refusing any divergence. */
+function citedResult(row, regime, declared) {
+  const name = `${regime}_${row.metric}`;
+  const summary = requireObject(row[regime], `${regime} summary for ${row.metric}`);
+  requireThat(summary.name === name, `${regime} summary for ${row.metric} must cite ${name}`);
+  const result = declared.get(name);
+  requireThat(result, `comparison ${row.metric} cites undeclared result ${name}`);
+  for (const field of ['value', 'absolute_tolerance']) {
+    requireThat(summary[field] === result[field], `${name} ${field} diverges from its result`);
+  }
+  requireThat(row.unit === result.unit, `unit for ${row.metric} diverges from ${name}`);
+  return result;
+}
+
+/** Refuse a relative difference the row's own numbers do not support. */
+function assertRelative(row, cpValue) {
+  const relative = row.relative_difference;
+  if (cpValue === 0) {
+    const absent = relative === null || relative === undefined;
+    requireThat(absent, `relative difference for ${row.metric} must be null when cp is zero`);
+    return;
+  }
+  requireNumber(relative, `relative difference for ${row.metric}`);
+  const expected = row.difference / Math.abs(cpValue);
+  const limit = FLOAT_REL_TOL * Math.max(Math.abs(relative), Math.abs(expected));
+  requireThat(
+    Math.abs(relative - expected) <= limit,
+    `relative difference for ${row.metric} contradicts its values`,
+  );
+}
+
+/** Validate one comparison row against the declared results; return its metric. */
+function assertComparison(entry, declared) {
+  const row = requireObject(entry, 'comparison');
+  const metric = requireText(row.metric, 'comparison metric');
+  const cf = citedResult(row, 'cf', declared);
+  const cp = citedResult(row, 'cp', declared);
+  requireNumber(row.difference, `difference for ${metric}`);
+  requireThat(
+    Math.abs(row.difference - (cf.value - cp.value))
+      <= cf.absolute_tolerance + cp.absolute_tolerance,
+    `difference for ${metric} contradicts its values`,
+  );
+  assertRelative(row, cp.value);
+  return metric;
+}
+
+/** Reject any document assert_explorer_payload refuses in
+ * src/tools/build_cf_cp_explorer_payload.py. The shared cases in
+ * tests/fixtures/cf-cp-explorer.contract.json hold the two contracts together.
+ */
 function assertExplorerPayload(payload) {
-  if (!payload || payload.schema !== EXPLORER_SCHEMA) {
-    throw new Error(`expected schema ${EXPLORER_SCHEMA}`);
+  requireThat(payload && payload.schema === EXPLORER_SCHEMA, `expected schema ${EXPLORER_SCHEMA}`);
+  requireText(payload.bundle_id, 'bundle_id');
+  requireText(payload.protocol_id, 'protocol_id');
+  const source = requireObject(payload.source, 'source');
+  requireText(source.repository, 'source repository');
+  requireText(source.commit, 'source commit');
+  const declared = indexResults(payload.results);
+  const metrics = new Set();
+  for (const entry of requireArray(payload.comparisons, 'comparisons')) {
+    const metric = assertComparison(entry, declared);
+    requireThat(!metrics.has(metric), `duplicate comparison metric ${metric}`);
+    metrics.add(metric);
   }
-  if (!Array.isArray(payload.results) || !Array.isArray(payload.comparisons)) {
-    throw new Error('results and comparisons must be arrays');
-  }
-  for (const row of payload.comparisons) {
-    if (!row || typeof row.metric !== 'string' || !row.cf || !row.cp) {
-      throw new Error('each comparison needs metric, cf and cp');
-    }
+  for (const name of declared.keys()) {
+    const metric = name.startsWith('cf_') ? name.slice(3) : '';
+    const hidden = metric && declared.has(`cp_${metric}`) && !metrics.has(metric);
+    requireThat(!hidden, `comparisons are missing paired metric ${metric}`);
   }
 }
 

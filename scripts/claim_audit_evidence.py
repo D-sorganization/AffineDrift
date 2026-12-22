@@ -16,6 +16,11 @@ QUARTO_INCLUDE_PATTERN = re.compile(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}")
 # ``Class.method``.
 SYMBOL_SEPARATOR = "::"
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?$")
+# A review is signed by a person, not by the hash that records what they read: any of
+# these fields makes a digest map a signed review, and moving its bytes expires that
+# signature (``review_state: "stale"``) until a person re-signs it (AffineDrift #6243).
+REVIEW_SIGNATURE_FIELDS = ("reviewer", "reviewed_on", "review_commit")
+STALE_REVIEW_STATE = "stale"
 
 
 class ReviewEvidenceError(ValueError):

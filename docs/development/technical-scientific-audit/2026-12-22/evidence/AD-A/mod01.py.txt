@@ -1,0 +1,17 @@
+"""AD-A: MOD-01 re-check - coded measurement term against direct contrast propagation and Monte Carlo."""
+from dataclasses import replace
+from math import sqrt
+import numpy as np
+from src.affine_control.equipment_response_analysis import analyze_equipment_response, _sampling_variance
+from src.affine_control.equipment_response_fixtures import build_protocol, manufactured_observations
+p = build_protocol(); obs = manufactured_observations(); rep = analyze_equipment_response(p, obs)
+rows = [r for r in obs if r.participant_id == "P01"]
+b, t = (c.condition_id for c in p.conditions)
+nb = sum(r.condition_id == b for r in rows); nt = sum(r.condition_id == t for r in rows); u = rows[0].measurement_standard_uncertainty
+print("P01 trials baseline/target:", nb, nt, " u =", u)
+pr = next(r for r in rep.participants if r.participant_id == "P01") if hasattr(rep, "participants") else None
+print("report fields:", list(rep.__dataclass_fields__)); print("P01:", pr)
+coded = _sampling_variance("P01", (1.4, 1.4, 1.4), obs); exact = u * u / nb + u * u / nt
+print("coded variance %.6e exact independent %.6e ratio %.3f" % (coded, exact, coded / exact))
+rng = np.random.default_rng(0); d = rng.normal(0, u, (200000, nt)).mean(1) - rng.normal(0, u, (200000, nb)).mean(1)
+print("Monte Carlo variance %.6e ; coverage of coded 95%% interval = %.3f" % (d.var(), np.mean(np.abs(d) <= 1.96 * sqrt(coded))))

@@ -1,0 +1,17 @@
+"""AD-A: SwingOptimizer result vs the exact minimiser of the cost it documents and reports (1-joint double integrator, Euler)."""
+import logging, numpy as np
+from src.affine_control.swing_optimizer import SwingOptimizer
+from src.affine_control.swing_types import SwingOptimizationConfig
+from src.core.optimizers.optimizer_factory import ilqr_solver_wrapper
+logging.disable(logging.CRITICAL)
+f = lambda x,u: np.array([x[1], float(np.asarray(u).reshape(-1)[0])])
+N, dt, vt = 20, 0.01, 5.0
+for cw, tw in ((0.01,100.0),(10.0,100.0),(0.01,1.0)):
+    cfg = SwingOptimizationConfig(n_joints=1,horizon_steps=N,dt=dt,max_iterations=100,control_weight=cw,terminal_weight=tw,target_velocity=vt)
+    o = SwingOptimizer(cfg, ddp_solver=ilqr_solver_wrapper); r = o.optimize(np.zeros(2), f)
+    # exact: v_k = dt*sum_{j<k}u_j ; J = dt*sum[(v_k-vt)^2 + cw u_k^2] + tw (v_N-vt)^2
+    L = dt*np.tril(np.ones((N+1,N)),-1); W = np.r_[np.full(N,dt), tw]
+    H = L.T@(W[:,None]*L) + dt*cw*np.eye(N); u = np.linalg.solve(H, L.T@(W*vt)); v = L@u
+    Jex = float(np.sum(W*(v-vt)**2)+dt*cw*u@u)
+    uo = np.array(r.optimal_controls).ravel()
+    print(f"cw={cw} tw={tw}: SwingOptimizer J={r.cost:.4f} v_final={r.final_velocity:.4f} converged={r.converged} | exact J*={Jex:.4f} v_final={v[-1]:.4f} | ratio {r.cost/Jex:.1f}x  final position={r.optimal_trajectory[-1][0]:+.4f} rad, u[0]={uo[0]:.1f}, exact u[0]={u[0]:.1f}")
