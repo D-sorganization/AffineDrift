@@ -28,6 +28,7 @@ class PayloadGuardError(ValueError):
     """Payload guard violation; ``path`` locates the offending node from the root."""
 
     def __init__(self, message: str, path: Path) -> None:
+        """Store the violation ``message`` and its root-relative ``path``."""
         super().__init__(message)
         self.path: Path = path
 
