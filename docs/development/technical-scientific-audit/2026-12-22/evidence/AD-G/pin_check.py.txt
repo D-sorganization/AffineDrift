@@ -1,0 +1,14 @@
+import numpy as np, pinocchio as pin
+np.set_printoptions(precision=6, suppress=True)
+masses=(10.0,5.0,0.81); lengths=(0.30,0.35,1.15); inertias=(0.25,0.08,0.089)
+model = pin.Model(); model.gravity.linear = np.array([0,-9.81,0.])
+parent=0; placement=pin.SE3.Identity()
+for i in range(3):
+    jid = model.addJoint(parent, pin.JointModelRZ(), placement, f"j{i}")
+    I = pin.Inertia(masses[i], np.array([lengths[i]/2,0,0]), np.diag([1e-9,1e-9,inertias[i]]))
+    model.appendBodyToJoint(jid, I, pin.SE3.Identity())
+    parent=jid; placement=pin.SE3(np.eye(3), np.array([lengths[i],0,0]))
+data=model.createData()
+for q,qd in [(np.zeros(3),np.zeros(3)), (np.deg2rad([60,-30,-20]), np.array([12.,-18.,-25.]))]:
+    a = pin.aba(model,data,q,qd,np.zeros(3))
+    print("pinocchio drift:", a)

@@ -1,0 +1,20 @@
+import json, hashlib, pathlib, re, yaml
+root = pathlib.Path("<checkouts>/AffineDrift")
+RE = re.compile(r"\A---\s*\n(.*?)\n---\s*(\n|\Z)", re.DOTALL)   # same regex as src/tools/utils/frontmatter.py
+def body_of(content):
+    m = RE.match(content)
+    if not m: return content
+    try: fm = yaml.safe_load(m.group(1))
+    except yaml.YAMLError: return content
+    if not isinstance(fm, dict): return content
+    return content[m.end():]
+m = json.loads((root/"articles/forward_dynamics_matching/source_manifest.json").read_text())
+bad=[]
+for f in m["files"]:
+    p = root/f["path"]
+    if p.suffix != ".qmd":
+        raw = p.read_bytes() if p.exists() else b""
+        print("non-qmd", f["path"], "exists", p.exists(), "raw-hash-match", hashlib.sha256(raw).hexdigest()==f["sha256"]); continue
+    h = hashlib.sha256(body_of(p.read_text(encoding="utf-8")).lstrip().encode("utf-8")).hexdigest()
+    if h != f["sha256"]: bad.append(f["path"])
+print("qmd entries:", sum(1 for f in m["files"] if f["path"].endswith(".qmd")), "body-hash mismatches:", bad)

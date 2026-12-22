@@ -1,0 +1,16 @@
+"""Same probe, but with FileChange shaped exactly as scripts/quarto_render_git._change_from_record builds it
+for a modified text file that is not in the render list (old_text=None, new_text=None, binary=False)."""
+import sys
+from pathlib import Path
+ROOT = Path('<checkouts>/AffineDrift'); sys.path.insert(0, str(ROOT))
+from scripts.quarto_render_scope import FileChange, catalog_from_repo, plan_render_scope
+catalog = catalog_from_repo(ROOT)
+sources = {p: (ROOT / p).read_text(encoding='utf-8', errors='replace') for p in catalog.rendered}
+for p in ['PARAMETERS.md', 'NOTATION.md',
+          'articles/proximal_distal_companion/chapters/ch05_speed_energy_power.qmd',
+          'articles/The_Geometry_of_Motion/quarto/volume2_content.qmd',
+          'articles/_metadata.yml', '_extensions/status/_extension.yml',
+          '_templates/partials/laymans-terms.html', '_templates/latex_article.html']:
+    assert (ROOT / p).is_file(), p
+    scope = plan_render_scope([FileChange(path=p, status='M')], catalog, sources)
+    print(f'{scope.mode:8s} {p}')

@@ -1,0 +1,59 @@
+"""AD-A: ZTCF/ZVCF gates - what can and cannot fail."""
+import numpy as np
+from src.affine_control import ztcf_zvcf_order_parity_5122 as P
+from src.affine_control import ztcf_zvcf_nullspace as N
+
+rng = np.random.default_rng(3)
+n, m = 6, 2
+
+def spd(n, scale=1.0):
+    a = rng.normal(size=(n, n)); return scale * (a @ a.T + n * np.eye(n))
+
+# ---------- (0) independent KKT check that the module's drift/control algebra is right
+M = spd(n); J = rng.normal(size=(m, n)); B = np.eye(n)
+q = rng.normal(size=n); v = rng.normal(size=n); u = rng.normal(size=n)
+Cv, g, k, Dv, p = (rng.normal(size=n) for _ in range(5)); Jdv = rng.normal(size=m)
+inp = N.DynamicsStateInputs(q=q, v=v, u=u, M=M, B=B, J=J, J_dot_v=Jdv, C_v=Cv, g=g, k=k, D_v=Dv, p=p)
+h = Cv + g + k + Dv - p
+KKT = np.block([[M, -J.T], [J, np.zeros((m, m))]])
+def kkt_accel(tau):
+    return np.linalg.solve(KKT, np.concatenate([tau - h, -Jdv]))[:n]
+a_total_kkt = kkt_accel(B @ u); a_ztcf_kkt = kkt_accel(np.zeros(n))
+x = np.concatenate([q, v])
+print("(0) module ztcf vs independent KKT solve      :", np.max(np.abs(N.ztcf(x, inp) - a_ztcf_kkt)))
+rep = N.verify_additive_decomposition(inp)
+print("    module a_total vs independent KKT solve   :", np.max(np.abs(rep.a_total - a_total_kkt)))
+print("    canonical zvcf/2 = zvcf(u)-zvcf(0) vs KKT :", np.max(np.abs(rep.a_ctrl - (a_total_kkt - a_ztcf_kkt))))
+
+# ---------- (1) verify_additive_decomposition cannot detect a wrong drift
+class WrongDrift(N.DynamicsStateInputs):
+    def drift_rhs(self):  # deliberately wrong physics: sign of the whole drift flipped and scaled
+        return -3.0 * super().drift_rhs()
+bad = WrongDrift(q=q, v=v, u=u, M=M, B=B, J=J, J_dot_v=Jdv, C_v=Cv, g=g, k=k, D_v=Dv, p=p)
+rep_bad = N.verify_additive_decomposition(bad)
+print("(1) wrong drift (x -3): verify_additive_decomposition ok=%s residual=%.2e; error vs KKT truth=%.2e"
+      % (rep_bad.ok, rep_bad.residual_inf, np.max(np.abs(rep_bad.a_total - a_total_kkt))))
+
+# ---------- (2) two-order parity is identically zero
+T = 500
+a_z = 1e3 * rng.normal(size=(T, n)); a_c = 1e3 * rng.normal(size=(T, n))
+print("(2) max |(a+b) - (b+a)| over 3000 random pairs:", float(np.max(np.abs((a_z + a_c) - (a_c + a_z)))))
+r = P.verify_two_order_resultant_parity(a_z, a_c, a_z + a_c)
+print("    report fields:", [(f, getattr(r, f)) for f in r.__dataclass_fields__ if not f.startswith("resultant")])
+
+# ---------- (3) absolute 1e-14 ZTCF 'invariance' tolerance vs realistic magnitudes
+def run(scale_h, scale_u):
+    M2 = spd(n); J2 = rng.normal(size=(m, n)); h2 = scale_h * rng.normal(size=n); u2 = scale_u * rng.normal(size=n)
+    Pn = N.compute_nullspace_projector(M2, J2)
+    # a torque in range(J^T) (pure constraint force) and one in the null space of J M^-1
+    du_null = J2.T @ rng.normal(size=m)
+    du_act = scale_u * (Pn.T @ rng.normal(size=n))
+    try:
+        rep = P.verify_nullspace_ztcf_invariance(M2, J2, np.eye(n), h2, u2, du_null, du_act)
+        return "ok   drift=%.1e" % rep.ztcf_invariance_inf
+    except P.OrderParityMismatchError as exc:
+        return "RAISED " + str(exc)
+for sh, su in ((1.0, 1.0), (50.0, 50.0), (500.0, 200.0)):
+    outs = [run(sh, su) for _ in range(200)]
+    nfail = sum(o.startswith("RAISED") for o in outs)
+    print(f"(3) |h|~{sh:g} N m, |u|~{su:g} N m : {nfail}/200 valid systems raise; e.g. {next((o for o in outs if o.startswith('RAISED')), outs[0])}")

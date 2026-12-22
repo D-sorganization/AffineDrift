@@ -1,0 +1,21 @@
+from pathlib import Path
+import scripts.check_core_theory_figure_provenance as gate
+print("markers:", gate.HAND_DRAWN_LITERAL_MARKERS)
+original_lines = [
+    "v_active = 48.2 / (1.0 + np.exp(-25.0 * (t - 0.19)))",          # quoted in F-AD-001 (ztcf.py:43)
+    "traj_exact = traj_superposed + 18.0 * t**3 + 120.0 * t**4",      # quoted in F-AD-001 (superposition.py:303)
+]
+for line in original_lines:
+    print(repr(line), "-> flagged by any marker:", any(m in line for m in gate.HAND_DRAWN_LITERAL_MARKERS))
+# simulate re-introducing the exact original hand-drawn line into a copy of the generator and re-running the repo's check on the copy
+tmp = Path("gate_copy"); tmp.mkdir(exist_ok=True)
+copies = []
+for g in gate.GENERATORS:
+    c = tmp / g.name
+    c.write_text(g.read_text(encoding="utf-8") + "\n# regression probe\n" + "\n".join(original_lines) + "\n", encoding="utf-8")
+    copies.append(c)
+saved = gate.GENERATORS
+gate.GENERATORS = tuple(copies)
+print("check_generators_not_hand_drawn() on generators WITH the original fabricated lines re-added ->", gate.check_generators_not_hand_drawn())
+gate.GENERATORS = saved
+print("gate on real tree:", gate.check_generators_not_hand_drawn(), gate.check_embed_provenance()[:2])

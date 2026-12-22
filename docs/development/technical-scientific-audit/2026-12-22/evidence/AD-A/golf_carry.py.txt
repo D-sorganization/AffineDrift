@@ -1,0 +1,26 @@
+"""AD-A golf simulation checks: ODE carry vs club table, drag curve, round scores."""
+import logging, math
+import numpy as np
+from src.golf_simulation.ball_flight import BallFlightDynamics, BallFlightState
+from src.golf_simulation.clubs import STANDARD_CLUBS, LaunchConditions, ClubBag
+from src.golf_simulation.course import METERS_TO_YARDS, create_championship_course, create_par3_course
+from src.golf_simulation.round_simulator import RoundSimulator
+from src.golf_simulation.terrain import TerrainType
+
+logging.disable(logging.CRITICAL)
+bf = BallFlightDynamics()
+print("== drag coefficient vs speed (default model) ==")
+for v in (10, 20, 30, 40, 50, 55.4, 60, 70, 73, 80):
+    print(f" v={v:5.1f} m/s  Re={bf._reynolds_number(v):9.0f}  Cd={bf._drag_coefficient(v):.3f}")
+print("== ODE carry vs typical_carry_yards table ==")
+for c in STANDARD_CLUBS[:-1]:
+    lc = LaunchConditions(c.typical_speed_ms, c.typical_launch_rad, 0.0, c.typical_spin_rad_s, 0.0)
+    traj = bf.simulate(lc.to_ball_flight_state(), dt=0.001)
+    carry = traj[-1].position[0] * METERS_TO_YARDS
+    apex = max(s.position[2] for s in traj)
+    # constant-Cd variant (crisis already passed -> Cd = cd everywhere)
+    bf2 = BallFlightDynamics()
+    bf2._drag_coefficient = lambda speed_rel: bf2.cd  # type: ignore
+    carry2 = bf2.simulate(lc.to_ball_flight_state(), dt=0.001)[-1].position[0] * METERS_TO_YARDS
+    print(f" {c.name:15s} v0={c.typical_speed_ms:5.1f} table={c.typical_carry_yards:5.0f} yd  ODE={carry:6.1f} yd"
+          f" ({100*(carry/c.typical_carry_yards-1):+5.1f}%)  apex={apex:5.1f} m  constCd0.23={carry2:6.1f} yd")

@@ -1,0 +1,50 @@
+"""AD-A: BallFlightDynamics vs published tour-average launch/carry triples, as shipped and with the dimpled-ball crisis Re."""
+import logging, math
+import numpy as np
+from src.golf_simulation import ball_flight as B
+from src.golf_simulation.clubs import LaunchConditions
+logging.disable(logging.CRITICAL)
+MPH, RPM = 0.44704, 2*math.pi/60
+# (club, ball speed mph, launch deg, spin rpm, carry yd, apex yd, land deg)
+T = [("Driver",167,10.9,2686,275,32,38),("3-wood",158,9.2,3655,243,30,43),("5-iron",132,12.1,5361,194,31,49),
+     ("7-iron",120,16.3,7097,172,32,50),("PW",102,24.2,9304,136,29,52)]
+def run(b, v, la, sp):
+    tr = b.simulate(LaunchConditions(v*MPH, math.radians(la), 0.0, sp*RPM, 0.0).to_ball_flight_state(), dt=0.002)
+    e = tr[-1]
+    return e.position[0]*1.09361, max(s.position[2] for s in tr)*1.09361, math.degrees(math.atan2(-e.velocity[2], e.velocity[0]))
+orig = (B.GOLF_BALL_DRAG_TRANSITION_RE, B.GOLF_BALL_DRAG_TRANSITION_WIDTH)
+for label, (re0, w) in (("as shipped Re0=1.6e5 w=2.5e4", orig), ("Re0=6.0e4 w=6e3", (6.0e4, 6e3))):
+    B.GOLF_BALL_DRAG_TRANSITION_RE, B.GOLF_BALL_DRAG_TRANSITION_WIDTH = re0, w
+    print("==", label)
+    b = B.BallFlightDynamics()
+    print("  Cd at Re=5e4,7.5e4,1e5,1.5e5,2e5:", [round(b._drag_coefficient(r*1.81e-5/(1.225*0.0427)),3) for r in (5e4,7.5e4,1e5,1.5e5,2e5)])
+    for n,v,la,sp,c,ap,ld in T:
+        cc,aa,ll = run(b,v,la,sp)
+        print(f"  {n:7s} published carry {c:4d} yd  model {cc:6.1f} yd ({100*(cc/c-1):+5.1f}%)  apex pub {ap} model {aa:5.1f} yd  land pub {ld} model {ll:4.1f} deg")
+
+print("== candidate: Cd = c0 + c1*S (supercritical), Cl = min(a*S**n, clmax); spin decay 0.05/s as shipped")
+from scipy.integrate import solve_ivp
+from scipy.optimize import least_squares
+m,R,rho,g,kd = 0.04593,0.02135,1.225,9.81,0.05; A=math.pi*R*R
+def fly(p, v, la, sp):
+    c0,c1,a,n,clmax = p
+    v0=v*MPH; th=math.radians(la); w0=sp*RPM
+    def f(t,y):
+        vx,vz=y[2],y[3]; s=math.hypot(vx,vz); S=R*w0*math.exp(-kd*t)/s
+        cd=c0+c1*S; cl=min(a*S**n,clmax); q=0.5*rho*A*s/m
+        return [vx,vz,-q*(cd*vx+cl*vz), q*(cl*vx-cd*vz)-g]
+    ev=lambda t,y:y[1]; ev.terminal=True; ev.direction=-1
+    r=solve_ivp(f,(0,15),[0,1e-9,v0*math.cos(th),v0*math.sin(th)],events=ev,rtol=1e-8,atol=1e-9,max_step=0.05)
+    return r.y[0,-1]*1.09361, r.y[1].max()*1.09361, math.degrees(math.atan2(-r.y[3,-1],r.y[2,-1]))
+def show(tag,p):
+    print("  ",tag,[round(float(x),4) for x in p])
+    for n,v,la,s,c,ap,ld in T:
+        cc,aa,ll=fly(p,v,la,s); print(f"     {n:7s} pub {c} model {cc:6.1f} ({100*(cc/c-1):+5.1f}%)  apex {ap}/{aa:4.1f}  land {ld}/{ll:4.1f}")
+show("UpstreamDrift ball_properties set (cd 0.21+0.25S, cl 0.70 S^0.645, cap 0.30)", (0.21,0.25,0.70,0.645,0.30))
+def res(p):
+    out=[]
+    for n,v,la,s,c,ap,ld in T:
+        cc,aa,ll=fly((*p,0.35),v,la,s); out+= [(cc/c-1)/0.02,(aa-ap)/2,(ll-ld)/3]
+    return out
+r=least_squares(res,(0.21,0.2,0.6,0.6),bounds=([0.1,0,0.1,0.1],[0.4,1,2,1.5]))
+show("least-squares fit, cl cap 0.35", (*r.x,0.35))

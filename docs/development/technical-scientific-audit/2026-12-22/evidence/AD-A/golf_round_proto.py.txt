@@ -1,0 +1,49 @@
+"""AD-A: which of the four round-simulator changes is needed for holes to be completed? (no repo change)"""
+import dataclasses, importlib.util, io, contextlib, logging, math, sys
+import numpy as np
+from src.golf_simulation import round_simulator as RS
+from src.golf_simulation.ball_flight import BallFlightDynamics
+from src.golf_simulation.clubs import STANDARD_CLUBS, LaunchConditions, ClubType
+from src.golf_simulation.course import METERS_TO_YARDS, _make_hole, create_championship_course
+from src.golf_simulation.terrain import TerrainType, TERRAIN_PROPERTIES
+logging.disable(logging.CRITICAL)
+spec = importlib.util.spec_from_file_location("proto", sys.argv[1])
+proto = importlib.util.module_from_spec(spec)
+with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(proto)
+course = create_championship_course(); bf = BallFlightDynamics(); shipped = RS.compute_bounce
+flat = dataclasses.replace(_make_hole(1, 5, 600.0, 1), terrain_fn=lambda x, y: TerrainType.FAIRWAY)
+def totals():
+    sim = RS.RoundSimulator(course, rng_seed=0); out = {}
+    for c in STANDARD_CLUBS[:-1]:
+        lc = LaunchConditions(c.typical_speed_ms, c.typical_launch_rad, 0.0, c.typical_spin_rad_s, 0.0)
+        land = bf.simulate(lc.to_ball_flight_state(), dt=RS._ROUND_SHOT_FLIGHT_DT_S)[-1]
+        out[c.club_type] = sim._apply_bounce_and_roll(land, flat)[0][0] * METERS_TO_YARDS
+    return out
+def run(label, bounce, by_total, partial, rounds=2):
+    RS.compute_bounce = bounce; tot = totals()
+    class Sim(RS.RoundSimulator):
+        def _select_shot_type(self, position, hole):
+            if not by_total: return super()._select_shot_type(position, hole)
+            d = hole.distance_to_pin(position[0], position[1]) * METERS_TO_YARDS
+            terr = hole.get_terrain(position[0], position[1])
+            c = [k for k in STANDARD_CLUBS[:-1] if terr not in (TerrainType.ROUGH, TerrainType.DEEP_ROUGH, TerrainType.BUNKER) or k.club_type not in (ClubType.DRIVER, ClubType.THREE_WOOD, ClubType.FIVE_WOOD)]
+            return min(c, key=lambda k: abs(tot[k.club_type] - d))
+        def _create_launch_conditions(self, position, hole, club):
+            lc = super()._create_launch_conditions(position, hole, club)
+            d = hole.distance_to_pin(position[0], position[1]) * METERS_TO_YARDS
+            if partial and d < tot[club.club_type]:
+                lc = dataclasses.replace(lc, ball_speed=lc.ball_speed * math.sqrt(max(d, 3.0) / tot[club.club_type]))
+            return lc
+    scores, holed, n = [], 0, 0
+    for seed in range(rounds):
+        r = Sim(course, rng_seed=seed).simulate_round(); scores.append(r.total_score)
+        for h in r.hole_results:
+            e = h.shots[-1].end_position; n += 1; holed += h.hole.distance_to_pin(e[0], e[1]) < 0.054
+    RS.compute_bounce = shipped
+    print(f"{label:62s} scores {scores}  holed {holed}/{n}", flush=True)
+new = proto.make(0.40)
+run("shipped", shipped, False, False)
+run("new bounce only", new, False, False)
+run("new bounce + club chosen on carry+run", new, True, False)
+run("new bounce + carry+run + partial swings", new, True, True)
+run("shipped bounce + carry+run + partial swings", shipped, True, True)

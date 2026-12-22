@@ -1,0 +1,16 @@
+"""List entries whose source YAML says 'et al.' but whose published JSON carries a full author list."""
+import json, yaml
+R = "<checkouts>/AffineDrift"
+y = {e["id"]: e for e in yaml.safe_load(open(f"{R}/data/bibliography.yaml")) if "id" in e}
+j = {e["id"]: e for e in json.load(open(f"{R}/data/bibliography.json"))}
+n = 0
+for k, e in y.items():
+    a = e.get("authors") or []
+    a = [a] if isinstance(a, str) else a
+    if any("et al" in str(x) for x in a):
+        ja = j.get(k, {}).get("authors")
+        tag = "STILL-ET-AL" if ja and any("et al" in str(x) for x in ja) else "EXPANDED"
+        n += tag == "EXPANDED"
+        print(f"{tag:11} {k}: yaml={a} -> json={ja}")
+print("yaml et-al entries:", sum(1 for e in y.values() if any('et al' in str(x) for x in (e.get('authors') or []))), "expanded in json:", n)
+print("yaml ids:", len(y), "json ids:", len(j), "json-only:", len(set(j) - set(y)), "yaml-only:", len(set(y) - set(j)))

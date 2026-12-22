@@ -1,0 +1,30 @@
+"""GP01/GP03: independent rigid-body impulse check with full 3-D vectors (no planar shortcut)."""
+import numpy as np
+m, M, R, kappa = 0.04593, 0.2, 0.021335, 0.4
+Izz, V, e = 0.00045, 50.0, 0.83
+Ib = kappa * m * R**2
+n = np.array([1.0, 0, 0]); t = np.array([0, 1.0, 0]); z = np.array([0, 0, 1.0])
+def solve(d, b):
+    r_h = np.array([d, b, 0.0])            # head COM -> contact
+    r_b = -R * n                            # ball COM -> contact
+    Ih_inv = np.diag([0, 0, 1 / Izz])       # yaw only (planar)
+    Ib_inv = np.eye(3) / Ib
+    def W(a, c):  # relative contact velocity (ball - head) along a per unit impulse along c on ball
+        dv_ball = c / m + np.cross(Ib_inv @ np.cross(r_b, c), r_b)
+        dv_head = -c / M + np.cross(Ih_inv @ np.cross(r_h, -c), r_h)
+        return a @ (dv_ball - dv_head)
+    Wm = np.array([[W(n, n), W(n, t)], [W(t, n), W(t, t)]])
+    w_minus = np.array([-V, 0.0])           # ball - head along n, t
+    # restitution on normal, sticking on tangent
+    rhs = np.array([-(1 + e) * w_minus[0], -w_minus[1]])
+    Jn, Jt = np.linalg.solve(Wm, rhs)
+    Jvec = Jn * n + Jt * t
+    omega_ball = Ib_inv @ np.cross(r_b, Jvec)
+    dvc = -Jvec / M
+    domega = Ih_inv @ np.cross(r_h, -Jvec)
+    return Wm, Jn, Jt, omega_ball, dvc, np.cross(domega, r_h)
+for d in (0.0, 0.04):
+    Wm, Jn, Jt, wb, dvc, rot = solve(d, 0.02)
+    print(f"d={d}: W={Wm.round(6).tolist()} Jn={Jn:.6f} Jt={Jt:.6f} Jt/Jn={Jt/Jn:.5f} "
+          f"ball spin z={wb[2]:.3f} rad/s = {wb[2]*60/(2*np.pi):.1f} rpm")
+    print(f"      dv_c={dvc.round(4)}  domega x r={rot.round(4)}  (GP03: these are different vectors)")
