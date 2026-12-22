@@ -507,7 +507,14 @@ jobs:
         run: python -m pytest --override-ini addopts= tests/ -m content_lint --timeout=120
       - name: Audit Python Dependencies
         timeout-minutes: 5
-        run: pip install pip-audit && pip-audit -r requirements.txt --progress-spinner=off
+        # Blocking: any advisory not carried by config/pip-audit-exceptions.json fails
+        # this step. Each carried entry is one advisory with a rationale and an expiry
+        # date, and an expired entry fails the step too, so a tolerance cannot outlive
+        # its reason (#6239).
+        run: |
+          pip install pip-audit
+          EXCEPTIONS=$(python3 scripts/pip_audit_exceptions.py --emit-ignore-args)
+          pip-audit -r requirements.txt --progress-spinner=off $EXCEPTIONS
       - name: Critical Module Coverage Gate
         run: python3 scripts/check_critical_module_coverage.py
       - name: Build Wheel and Run Smoke Test
