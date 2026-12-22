@@ -62,9 +62,10 @@ RETIRED_IDS: frozenset[str] = frozenset(
 RETIRED_CITATIONS: tuple[str, ...] = ("Vaughan (1982)", "Biomechanics of the golf swing_")
 
 # Names AD-L-01 proved invented (``meister2011kinematic``'s co-authors) or wrong
-# for the cited DOI (``sprigings2000insight``'s, ``kwon2012kinematic``'s).
+# for the cited DOI (``sprigings2000insight's, ``kwon2012kinematic's,
+# ``manchester2017variational's).
 RETIRED_AUTHOR_NAMES: frozenset[str] = frozenset(
-    {"Amanda Ladd", "David G. Neal", "Byung-Moon Kwon"}
+    {"Amanda Ladd", "David G. Neal", "Byung-Moon Kwon", "Fumitoshi Iida"}
 )
 
 # Transliteration duplicates, not chimeras: the same single author spelled with
