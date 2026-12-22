@@ -1,0 +1,13 @@
+import json
+d=json.load(open('<checkouts>/AffineDrift/data/trust/generated/claim_audit_report.json'))
+def walk(o,path=()):
+    if isinstance(o,dict):
+        if 'findings' in o and 'route' in o:
+            for f in o['findings']:
+                ev=f.get('evidence_paths',[])
+                if any(e.endswith('The_Physics_of_Golf/main.pdf') for e in ev):
+                    print(o['route'],'|',f.get('disposition'),'|',(f.get('title') or f.get('summary') or f.get('id') or '')[:90],'| keys',sorted(f.keys())[:12])
+        for k,v in o.items(): walk(v,path+(k,))
+    elif isinstance(o,list):
+        for v in o: walk(v,path)
+walk(d)

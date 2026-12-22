@@ -1,0 +1,29 @@
+"""AD-A: carry vs bounce+roll split produced by RoundSimulator._simulate_shot (no dispersion)."""
+import logging, math
+import numpy as np
+from src.golf_simulation.ball_flight import BallFlightDynamics
+from src.golf_simulation.clubs import STANDARD_CLUBS, LaunchConditions
+from src.golf_simulation.course import METERS_TO_YARDS, _make_hole, GolfCourse
+from src.golf_simulation.round_simulator import RoundSimulator, _ROUND_SHOT_FLIGHT_DT_S
+from src.golf_simulation.terrain import TerrainType, TERRAIN_PROPERTIES
+
+logging.disable(logging.CRITICAL)
+import dataclasses
+hole = dataclasses.replace(_make_hole(1, 5, 600.0, 1), terrain_fn=lambda x, y: TerrainType.FAIRWAY)
+green = dataclasses.replace(_make_hole(1, 5, 600.0, 1), terrain_fn=lambda x, y: TerrainType.GREEN)
+course = GolfCourse("c", [_make_hole(i + 1, 4, 400.0, i + 1) for i in range(9)])
+sim = RoundSimulator(course, rng_seed=0)
+bf = BallFlightDynamics()
+print(f"{'club':15s} {'table':>6s} {'carry':>7s} {'v_land_h':>8s} {'v_land_z':>8s} {'fairway total':>13s} {'green total':>11s}")
+for c in STANDARD_CLUBS[:-1]:
+    lc = LaunchConditions(c.typical_speed_ms, c.typical_launch_rad, 0.0, c.typical_spin_rad_s, 0.0)
+    traj = bf.simulate(lc.to_ball_flight_state(), dt=_ROUND_SHOT_FLIGHT_DT_S)
+    land = traj[-1]
+    rest_f, _, _ = sim._apply_bounce_and_roll(land, hole)
+    rest_g, _, _ = sim._apply_bounce_and_roll(land, green)
+    print(f"{c.name:15s} {c.typical_carry_yards:6.0f} {land.position[0]*METERS_TO_YARDS:7.1f} {land.velocity[0]:8.2f} {land.velocity[2]:8.2f}"
+          f" {rest_f[0]*METERS_TO_YARDS:13.1f} {rest_g[0]*METERS_TO_YARDS:11.1f}")
+mu_f = TERRAIN_PROPERTIES[TerrainType.FAIRWAY].friction_coefficient
+mu_g = TERRAIN_PROPERTIES[TerrainType.GREEN].friction_coefficient
+print("roll decel fairway = %.3f m/s^2, green = %.3f m/s^2 ; stimp-11 putting decel = %.3f m/s^2" % (mu_f*9.81, mu_g*9.81, 1.83**2/(2*11*0.3048)))
+print("green rollout friction expressed as a Stimpmeter reading: %.1f ft" % (1.83**2/(2*mu_g*9.81)/0.3048))

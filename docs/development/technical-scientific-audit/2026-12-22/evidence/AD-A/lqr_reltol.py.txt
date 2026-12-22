@@ -1,0 +1,15 @@
+"""AD-A: the lqr_check3 problem family with the relative tolerance specified in the report."""
+import numpy as np, scipy.linalg as sl
+rng = np.random.default_rng(0); bad = 0; worst = 0.0
+for trial in range(300):
+    n = int(rng.integers(2, 7)); m = int(rng.integers(1, 3))
+    A = np.eye(n) + 0.05 * rng.normal(size=(n, n)); B = 0.05 * rng.normal(size=(n, m))
+    c = 10.0 ** rng.uniform(0, 8); Q = c * np.eye(n); R = c * 0.1 * np.eye(m); s = Q.copy(); ok = False
+    for k in range(10000):
+        g = np.linalg.solve(R + B.T @ s @ B, B.T @ s @ A); t = Q + A.T @ s @ (A - B @ g); t = 0.5 * (t + t.T)
+        d = np.max(np.abs(t - s)); s = t
+        if d < 1e-12 * max(1.0, np.max(np.abs(s))): ok = True; break
+    bad += not ok; its = k + 1
+    S = sl.solve_discrete_are(A, B, Q, R); e = np.max(np.abs(s - S)) / np.max(np.abs(S)); worst = max(worst, e * ok)
+    if not ok or e > 1e-9: print(f"trial {trial}: converged={ok} iters={its} last update/max|S|={d/np.max(np.abs(s)):.1e} rel err {e:.1e} closed-loop radius={max(abs(np.linalg.eigvals(A - B @ g))):.6f} max|S|/c={np.max(np.abs(S))/c:.2e}")
+print("rel tol 1e-12: not converged", bad, "of 300; worst relative error of S among converged %.1e" % worst)

@@ -1,0 +1,16 @@
+import math
+from src.affine_control.equipment_response_analysis import analyze_equipment_response
+from src.affine_control import equipment_response_fixtures as fx
+from src.affine_control import equipment_response_protocol as pr
+build = getattr(fx, "build_protocol", None) or getattr(pr, "build_protocol", None)
+obs = getattr(fx, "manufactured_observations")
+res = analyze_equipment_response(build(), obs())
+parts = getattr(res, "participants", None) or res
+for p in list(parts)[:2]:
+    print(p)
+print("coded half-width  1.96*sqrt(2*.08^2/30) =", 1.96 * math.sqrt(2 * 0.08**2 / 30))
+print("indep half-width  1.96*sqrt(.08^2/15+.08^2/15) =", 1.96 * math.sqrt(0.08**2 / 15 + 0.08**2 / 15))
+from src.affine_control.golf_model import GolfModel
+import numpy as np
+a = GolfModel().drift_acceleration(np.zeros(3), np.zeros(3))
+print("TH-06 drift_acceleration shape", np.shape(a), a)

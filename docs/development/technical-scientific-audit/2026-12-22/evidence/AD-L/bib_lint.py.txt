@@ -1,0 +1,65 @@
+import json, re, collections, sys
+b = json.load(open('bib_all.json'))
+u = json.load(open('cite_usage.json'))
+def norm(s):
+    s = re.sub(r'\\[a-zA-Z]+\s*', '', s or '')
+    s = re.sub(r'[^a-z0-9 ]', '', s.lower())
+    return re.sub(r'\s+', ' ', s).strip()
+ents = [(k, r, e) for k, v in b.items() for r, e in v]
+print("entries", len(ents))
+# 1 key-year vs year
+print("\n## key-year != year field")
+for k, r, e in ents:
+    m = re.search(r'(1[6-9]\d\d|20[0-3]\d)', k)
+    y = e['fields'].get('year', '')
+    ym = re.search(r'\d{4}', y)
+    if m and ym and m.group(1) != ym.group(0):
+        print(f"  {k} [{r.split('/')[-1]}:L{e['line']}] key={m.group(1)} year={y} cited={sum(u.get(k,{}).values())} | {e['fields'].get('title','')[:70]}")
+# 2 DOI reuse
+print("\n## same DOI, different normalized titles")
+bydoi = collections.defaultdict(list)
+for k, r, e in ents:
+    d = e['fields'].get('doi','').lower().strip()
+    d = re.sub(r'^https?://(dx\.)?doi\.org/', '', d)
+    if d: bydoi[d].append((k, r, e))
+for d, v in bydoi.items():
+    ts = {norm(e['fields'].get('title',''))[:40] for k, r, e in v}
+    if len(ts) > 1:
+        print("  ", d)
+        for k, r, e in v:
+            print(f"      {k} [{r.split('/')[-1]}:L{e['line']}] {e['fields'].get('year')} | {e['fields'].get('title','')[:90]}")
+# 3 same title, different year/first author
+print("\n## same normalized title, differing year or first-author surname")
+byt = collections.defaultdict(list)
+def surname(a):
+    a = a.split(' and ')[0].strip()
+    a = re.sub(r'[{}]', '', a)
+    if ',' in a: return norm(a.split(',')[0])
+    return norm(a.split()[-1]) if a.split() else ''
+for k, r, e in ents:
+    t = norm(e['fields'].get('title',''))
+    if len(t) > 15: byt[t].append((k, r, e))
+for t, v in byt.items():
+    ys = {re.search(r'\d{4}', e['fields'].get('year','') or '0000').group(0) if re.search(r'\d{4}', e['fields'].get('year','') or '') else '' for k,r,e in v}
+    sn = {surname(e['fields'].get('author','') or e['fields'].get('editor','')) for k,r,e in v}
+    na = {len((e['fields'].get('author','')).split(' and ')) for k,r,e in v if 'others' not in e['fields'].get('author','') and 'et al' not in e['fields'].get('author','')}
+    if len(ys) > 1 or len(sn) > 1 or len(na) > 1:
+        print("  TITLE:", t[:90])
+        for k, r, e in v:
+            f = e['fields']
+            print(f"      {k} [{r.split('/')[-1]}:L{e['line']}] {f.get('year')} | {f.get('author','')[:120]} | {(f.get('journal') or f.get('publisher') or f.get('booktitle') or '')[:40]} v{f.get('volume','')} pp{f.get('pages','')}")
+# 4 placeholders
+print("\n## placeholder-like fields")
+for k, r, e in ents:
+    f = e['fields']
+    blob = ' '.join(f.values()).lower()
+    flags = []
+    if re.search(r'\bet al\b', f.get('author','').lower()) : flags.append('et al author')
+    if 'others' in f.get('author','').lower().split(' and '): flags.append('and others')
+    if re.search(r'\b(todo|tbd|unknown|placeholder|xxxx|n\.d\.|unverified|to be confirmed|verify)\b', blob): flags.append('placeholder-word')
+    if e['type'] in ('article',) and not f.get('journal'): flags.append('article w/o journal')
+    if not f.get('year'): flags.append('no year')
+    if not f.get('author') and not f.get('editor'): flags.append('no author')
+    y = re.search(r'\d{4}', f.get('year',''))
+    if y and int(y.group(0)) > 2026: flags.append('future year')
+    if flags: print(f"  {k} [{r.split('/')[-1]}:L{e['line']}] cited={sum(u.get(k,{}).values())} {flags} | {f.get('title','')[:70]}")

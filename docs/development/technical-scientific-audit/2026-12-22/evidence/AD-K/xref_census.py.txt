@@ -1,0 +1,50 @@
+"""Apply the repo's own xref scanner (scripts/check_quarto_xrefs.scan) to every rendered document,
+resolving each document against itself plus its {{< include >}} closure (website documents resolve
+cross-references per document; the two book directories are skipped because the gate already pools them)."""
+import sys
+from pathlib import Path
+ROOT = Path('<checkouts>/AffineDrift'); sys.path.insert(0, str(ROOT))
+import os; os.chdir(ROOT)
+from scripts.check_quarto_xrefs import scan, BOOKS, STANDALONE
+from scripts.quarto_render_scope import catalog_from_repo, _INCLUDE_RE, _resolve_include
+catalog = catalog_from_repo(ROOT)
+gate_files = {p.as_posix() for b in BOOKS for p in b.glob('*.qmd')} | {p.as_posix() for p in STANDALONE}
+print('rendered documents:', len(catalog.rendered), '| files the gate reads:', len(gate_files),
+      '| rendered documents the gate reads:', len(gate_files & catalog.rendered))
+
+def closure(doc):
+    out, todo = [doc], [doc]
+    while todo:
+        cur = todo.pop()
+        text = (ROOT / cur).read_text(encoding='utf-8', errors='replace')
+        for raw in _INCLUDE_RE.findall(text):
+            raw = raw.strip('"\'')
+            t = _resolve_include(cur, raw) if not raw.startswith('/') else raw.lstrip('/')
+            if t and (ROOT / t).is_file() and t not in out:
+                out.append(t); todo.append(t)
+    return out
+
+book_dirs = tuple(b.as_posix() + '/' for b in BOOKS)
+bad = {}
+docs_with_refs = 0
+for doc in sorted(catalog.rendered):
+    if doc.startswith(book_dirs) or doc in gate_files or not doc.endswith((".qmd", ".md")) or any(part.startswith("_") for part in doc.split("/")):
+        continue
+    defined, refs = {}, []
+    for f in closure(doc):
+        try:
+            d, r, _ = scan(Path(f))
+        except UnicodeDecodeError:
+            continue
+        defined.update(d); refs.extend((f, k, n) for k, n in r)
+    if refs:
+        docs_with_refs += 1
+    miss = sorted({(f, k, n) for f, k, n in refs if k not in defined})
+    if miss:
+        bad[doc] = miss
+print('ungated rendered documents that use @sec-/@eq-/@fig-/... references:', docs_with_refs)
+print('ungated rendered documents with at least one unresolved reference:', len(bad))
+print('total unresolved (file, key) pairs:', len({(f, k) for m in bad.values() for f, k, _ in m}))
+for doc, miss in list(bad.items())[:40]:
+    f, k, n = miss[0]; keys = sorted({k2 for _, k2, _ in miss})[:4]
+    print(f'  {doc}: {len(miss)} unresolved, e.g. {f}:{n} @{k}  keys={keys}')

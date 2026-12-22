@@ -1,0 +1,32 @@
+import sys, json
+import numpy as np
+sys.path.insert(0, "<checkouts>/AffineDrift")
+from src.affine_control.golf_model import SEGMENTS, GolfModel
+np.set_printoptions(precision=6, suppress=True)
+
+# theory-part2 pointwise example
+q = np.deg2rad([60, -30, -20]); qd = np.array([12., -18., -25.])
+print("part2 pointwise a_d:", SEGMENTS.drift_acceleration(q, qd))
+# ztcf article example: default GolfModel at rest
+m = GolfModel()
+print("GolfModel() masses/lengths:", getattr(m,'masses',None), getattr(m,'lengths',None))
+print("ztcf rest drift:", m.drift_acceleration(np.zeros(3), np.zeros(3)))
+print("SEGMENTS same as GolfModel()?", SEGMENTS.drift_acceleration(np.zeros(3), np.zeros(3)))
+# theory-part5 forward
+traj = SEGMENTS.ztcf_trajectory(q, qd, 0.10, 400)
+print("part5 speeds:", traj[0][3], traj[-1][3], (traj[-1][3]-traj[0][3])/traj[0][3]*100)
+# convergence check with 4000 steps
+traj2 = SEGMENTS.ztcf_trajectory(q, qd, 0.10, 4000)
+print("part5 speeds (4000 steps):", traj2[-1][3])
+# energy check along the branch
+def energy(model, q, qd):
+    M = model.rigid_mass_matrix(q)
+    return 0.5*qd@M@qd
+print("KE start/end:", energy(SEGMENTS, traj[0][1], traj[0][2]), energy(SEGMENTS, traj[-1][1], traj[-1][2]))
+# modal response at fixture
+fx = json.load(open("<checkouts>/AffineDrift/data/ztcf/planar_golf_forward_fixture_v2.json"))
+qf = np.array(fx["state"]["q"]); qdf=np.array(fx["state"]["qd"])
+print("fixture q, qd:", qf, qdf, "integration:", fx["integration"])
+Minv = np.linalg.inv(SEGMENTS.rigid_mass_matrix(qf))
+print("100*Minv:\n", 100*Minv)
+print("M:\n", SEGMENTS.rigid_mass_matrix(qf))

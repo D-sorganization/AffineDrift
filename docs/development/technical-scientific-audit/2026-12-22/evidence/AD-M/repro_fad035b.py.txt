@@ -1,0 +1,25 @@
+"""F-AD-035: does the absolute 1e-14 tolerance make discrete_lqr report non-convergence?"""
+import numpy as np
+from scipy.linalg import solve_discrete_are
+from src.affine_control.lqr import discrete_lqr
+
+rng = np.random.default_rng(20261222)
+for qscale in (1.0, 1e3, 1e6):
+    fails = 0; n = 40; worst = 0.0
+    for _ in range(n):
+        nx, nu = 4, 2
+        a = np.eye(nx) + 0.05 * rng.standard_normal((nx, nx))
+        b = 0.1 * rng.standard_normal((nx, nu))
+        q = qscale * np.eye(nx); r = np.eye(nu)
+        try:
+            s_ref = solve_discrete_are(a, b, q, r)
+        except Exception:
+            continue
+        try:
+            sol = discrete_lqr(a, b, q, r)
+            worst = max(worst, np.max(np.abs(sol.riccati - s_ref)) / np.max(np.abs(s_ref)))
+        except ValueError as exc:
+            fails += 1
+            msg = str(exc)
+    print(f"Q={qscale:g}*I: {fails}/{n} raised ValueError; worst rel err of converged = {worst:.2e}"
+          + (f"; last message: {msg}" if fails else ""))

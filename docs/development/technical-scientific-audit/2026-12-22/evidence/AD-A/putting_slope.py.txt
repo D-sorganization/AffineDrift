@@ -1,0 +1,40 @@
+"""AD-A: rolling-sphere slope law (5/7) vs src/golf_simulation/putting.py."""
+import logging, math
+import sympy as sp
+from src.core.constants import GRAVITY_M_S2
+from src.golf_simulation.putting import GreenSurface, PuttingSimulator, stimpmeter_deceleration
+
+logging.disable(logging.CRITICAL)
+# --- sympy: sphere rolling without slipping down an incline with rolling-resistance couple tau_r
+m, g, r, th, a, F, I, tau = sp.symbols("m g r theta a F I tau_r", positive=True)
+# translation (down-slope positive): m a = m g sin(th) - F ; rotation: I a/r = F r - tau
+sol = sp.solve([sp.Eq(m * a, m * g * sp.sin(th) - F), sp.Eq(I * a / r, F * r - tau)], [a, F], dict=True)[0]
+a_expr = sp.simplify(sol[a].subs(I, sp.Rational(2, 5) * m * r**2))
+print("sympy rolling acceleration:", a_expr)
+print("  coefficient of g*sin(theta):", a_expr.coeff(sp.sin(th)) / g, " (code uses 1)")
+
+# --- code: effective slope coefficient
+s = 0.02
+green = GreenSurface.create_sloped_green(stimp=11.0, slope_x=0.0, slope_y=s)
+sim = PuttingSimulator(green)
+dec = stimpmeter_deceleration(11.0)
+_, _, ax, ay = sim._putt_derivatives(5.0, 5.0, 1.0, 0.0, dec)
+print("code lateral accel on 2%% side slope: %.5f m/s^2 ; g*s = %.5f ; (5/7) g*s = %.5f" % (ay, -GRAVITY_M_S2 * s, -5 / 7 * GRAVITY_M_S2 * s))
+
+def break_at(dist, coeff):
+    """Integrate x''=-dec*vx/|v|, y''=-coeff*g*s - dec*vy/|v| until x reaches dist; return y."""
+    v0 = math.sqrt(2 * dec * dist) * 1.15
+    x = y = 0.0; vx, vy = v0, 0.0; dt = 1e-4
+    while x < dist and math.hypot(vx, vy) > 1e-3:
+        sp_ = math.hypot(vx, vy)
+        axx = -dec * vx / sp_; ayy = -coeff * GRAVITY_M_S2 * s - dec * vy / sp_
+        x += vx * dt; y += vy * dt; vx += axx * dt; vy += ayy * dt
+    return y
+for d in (2.0, 4.0, 8.0):
+    v0 = math.sqrt(2 * dec * d) * 1.15
+    traj = sim.simulate(5.0, 15.0, v0, 0.0)
+    y_code = next(p[1] for p in traj if p[0] >= 5.0 + d) - 15.0
+    print(" putt %.0f m, 2%% cross slope, stimp 11: code break %.3f m | (5/7) law %.3f m | full-g check %.3f m | ratio code/(5/7)=%.2f"
+          % (d, y_code, break_at(d, 5 / 7), break_at(d, 1.0), y_code / break_at(d, 5 / 7)))
+# rest condition: slope at which a stationary ball starts moving
+print("ball-at-rest breakaway slope: code %.4f ; with (5/7) g %.4f" % (dec / GRAVITY_M_S2, dec / (5 / 7 * GRAVITY_M_S2)))

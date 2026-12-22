@@ -1,0 +1,33 @@
+"""AD-A: reachability.py numerical checks."""
+import math
+import numpy as np
+from src.affine_control import reachability as R
+
+print("== scalar_linear_reachable_interval: (exp(aH)-1)/a cancellation ==")
+H, ubar = 1.0, 1.0
+for a in (1e-3, 1e-8, 1e-12, 1e-15, 3e-16, 1e-16, 1e-17, 0.0):
+    sys_ = R.LinearScalarSystem(initial_state=0.0, drift_gradient=a, drift_offset=0.0, control_bound=ubar)
+    lo, hi = R.scalar_linear_reachable_interval(sys_, H)
+    exact = math.expm1(a * H) / a * ubar if a != 0 else H * ubar
+    print(f" a={a:8.1e}  code radius={hi:.17g}  exact={exact:.17g}  rel.err={(hi-exact)/exact:+.3e}")
+
+print("== _continuous_controllability_gramian: double integrator, H=1 ==")
+A = np.array([[0.0, 1.0], [0.0, 0.0]]); B = np.array([[0.0], [1.0]])
+for Hh in (1.0, 0.25):
+    W = R._continuous_controllability_gramian(A, B, Hh)
+    Wex = np.array([[Hh**3 / 3, Hh**2 / 2], [Hh**2 / 2, Hh]])
+    # composite trapezoid on the same 32 nodes
+    n = R._GRAMIAN_SAMPLES
+    ts = np.linspace(0, Hh, n)
+    f = np.array([np.outer([t, 1.0], [t, 1.0]) for t in ts])
+    Wtrap = np.trapezoid(f, ts, axis=0)
+    print(f" H={Hh}: code W =\n{W}\n exact W =\n{Wex}\n trapezoid (same nodes) =\n{Wtrap}")
+    print(f"  code/exact elementwise = {(W/Wex).round(4).tolist()}  cond code={np.linalg.cond(W):.4f} exact={np.linalg.cond(Wex):.4f} trap={np.linalg.cond(Wtrap):.4f}")
+print("== scalar system xdot = u (integrand constant): W should equal H ==")
+W = R._continuous_controllability_gramian(np.zeros((1, 1)), np.ones((1, 1)), 2.0)
+print(" code W =", W.ravel()[0], " exact = 2.0  ratio =", W.ravel()[0] / 2.0, "(= 32/31 =", 32 / 31, ")")
+print("== cond(W_c) is unit dependent: rescale position state from m to mm ==")
+T = np.diag([1000.0, 1.0])
+A2 = T @ A @ np.linalg.inv(T); B2 = T @ B
+print(" cond in (m, m/s):", R.assert_controllability_gramian_well_conditioned(A, B, 1.0, 1e12))
+print(" cond in (mm, m/s):", R.assert_controllability_gramian_well_conditioned(A2, B2, 1.0, 1e12))

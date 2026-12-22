@@ -1,0 +1,81 @@
+"""Independent check of the 'zero-work joint torque' benchmark in articles/wrist-universal-joint.qmd:687-775.
+Universal-joint pendulum (phi about world X, psi about carried y) vs free spherical/top control."""
+import numpy as np, sympy as sp
+from scipy.integrate import solve_ivp
+m, L, g = 0.35, 1.0, 9.81
+I1 = m*L**2/3
+
+# --- universal joint Lagrangian: T = 1/2 I1 (phid^2 cos^2 psi + psid^2) + 1/2 I3 phid^2 sin^2 psi ; V = -m g L/2 cos phi cos psi
+ph, ps, phd, psd, I3s = sp.symbols('phi psi phid psid I3')
+T = sp.Rational(1,2)*I1*(phd**2*sp.cos(ps)**2 + psd**2) + sp.Rational(1,2)*I3s*phd**2*sp.sin(ps)**2
+V = -m*g*L/2*sp.cos(ph)*sp.cos(ps)
+Lg = T - V
+q = [ph, ps]; qd = [phd, psd]
+Mm = sp.Matrix(2,2, lambda i,j: sp.diff(Lg, qd[i], qd[j]))
+rhs = sp.Matrix([sp.diff(Lg, q[i]) - sum(sp.diff(sp.diff(Lg, qd[i]), q[j])*qd[j] for j in range(2)) for i in range(2)])
+acc = sp.simplify(Mm.LUsolve(rhs))
+f_acc = sp.lambdify((ph, ps, phd, psd, I3s), acc, 'numpy')
+
+def Rx(a): c,s=np.cos(a),np.sin(a); return np.array([[1,0,0],[0,c,-s],[0,s,c]])
+def Ry(a): c,s=np.cos(a),np.sin(a); return np.array([[c,0,s],[0,1,0],[-s,0,c]])
+def tip_uj(phi, psi): return -L*(Rx(phi)@Ry(psi)@np.array([0,0,1.0]))
+
+def uj(phi0, psi0, phd0, psd0, I3, T=60.0, rtol=1e-10, atol=1e-13):
+    f = lambda t, y: np.concatenate([y[2:], np.array(f_acc(y[0], y[1], y[2], y[3], I3), dtype=float).ravel()])
+    te = np.arange(0, T+1e-9, 0.01)
+    return solve_ivp(f, (0, T), [phi0, psi0, phd0, psd0], t_eval=te, rtol=rtol, atol=atol, method='DOP853')
+
+# --- free body about fixed pivot: quaternion + body angular velocity, inertia diag(I1,I1,I3) about pivot, COM at -L/2 e_z(body)
+def qmul(a,b):
+    w1,x1,y1,z1=a; w2,x2,y2,z2=b
+    return np.array([w1*w2-x1*x2-y1*y2-z1*z2, w1*x2+x1*w2+y1*z2-z1*y2, w1*y2-x1*z2+y1*w2+z1*x2, w1*z2+x1*y2-y1*x2+z1*w2])
+def q2R(q):
+    w,x,y,z=q/np.linalg.norm(q)
+    return np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],[2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],[2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
+def R2q(R):
+    from scipy.spatial.transform import Rotation as Rot
+    x,y,z,w = Rot.from_matrix(R).as_quat(); return np.array([w,x,y,z])
+def free(phi0, psi0, phd0, psd0, I3, T=60.0, rtol=1e-10, atol=1e-13):
+    I = np.array([I1, I1, max(I3, 0.0)])
+    R0 = Rx(phi0)@Ry(psi0)
+    w0 = np.array([phd0*np.cos(psi0), psd0, phd0*np.sin(psi0)])
+    def f(t, y):
+        qv, w = y[:4], y[4:]
+        R = q2R(qv)
+        # gravity torque about pivot, body frame: r_com x (R^T * m g (-Z)); r_com = -L/2 e_z
+        Fg_b = R.T@np.array([0,0,-m*g])
+        tau = np.cross(np.array([0,0,-L/2]), Fg_b)
+        wd = np.empty(3)
+        if I3 > 0:
+            wd = (tau - np.cross(w, I*w))/I
+        else:
+            # slender rod: axial dof carries no inertia; keep w_z frozen (irrelevant to tip)
+            wd[0] = (tau[0] - (0 - I1)*w[1]*w[2]*0 )/I1  # with I3=0 Euler: I1 wx' = tau_x + I1 wy wz ; handled below
+            wd[0] = (tau[0] + I1*w[1]*w[2])/I1
+            wd[1] = (tau[1] - I1*w[0]*w[2])/I1
+            wd[2] = 0.0
+        qd = 0.5*qmul(qv, np.array([0, *w]))
+        return np.concatenate([qd, wd])
+    te = np.arange(0, T+1e-9, 0.01)
+    return solve_ivp(f, (0, T), np.concatenate([R2q(R0), w0]), t_eval=te, rtol=rtol, atol=atol, method='DOP853')
+
+def compare(phi0d, psi0d, phd0, psd0, ratio, T=60.0, **kw):
+    I3 = ratio*I1
+    a = uj(np.radians(phi0d), np.radians(psi0d), phd0, psd0, I3, T, **kw)
+    b = free(np.radians(phi0d), np.radians(psi0d), phd0, psd0, I3, T, **kw)
+    tipa = np.array([tip_uj(p, s) for p, s in zip(a.y[0], a.y[1])])
+    tipb = np.array([-L*(q2R(qv)@np.array([0,0,1.0])) for qv in b.y[:4].T])
+    sep = np.linalg.norm(tipa-tipb, axis=1)
+    # L_Z of universal-joint body about pivot (world): L = R I w_body
+    LZ = []
+    for p, s, pd_, sd_ in a.y.T:
+        R = Rx(p)@Ry(s); wb = np.array([pd_*np.cos(s), sd_, pd_*np.sin(s)])
+        LZ.append((R@(np.array([I1, I1, I3])*wb))[2])
+    LZ = np.array(LZ)
+    lam = np.gradient(LZ, a.t)/np.cos(a.y[0])
+    return dict(max_sep=sep.max(), margin=90-np.degrees(np.abs(a.y[1]).max()), dLZ=np.abs(LZ-LZ[0]).max(), lam=np.abs(lam).max())
+
+if __name__ == "__main__":
+    for (p0, s0) in [(35, 28), (28, 35), (30, 20), (35, 35), (20, 35)]:
+        for ratio in [0.0, 0.1]:
+            print((p0, s0), "rest ratio", ratio, compare(p0, s0, 0.0, 0.0, ratio))
