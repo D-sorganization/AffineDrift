@@ -232,9 +232,8 @@ _Target: Understand why we separate active and passive forces._
 
 1.  **McGeer (1990)** - _Passive Dynamic Walking_. The classic proof that "dumb" physics can look like "smart" control.
 2.  **Collins et al. (2005)** - _Efficient bipedal robots..._. Demonstrates passive dynamics in physical robots.
-3.  **Vaughan (1982)** - _Biomechanics of the golf swing_. Early biomechanical context for golf.
-4.  **Todorov & Jordan (2002)** - _Optimal feedback control..._. Introduces the "minimum intervention" principle (only control what matters, let drift handle the rest).
-5.  **Pearl (2009)** - _Causality_ (Introductory chapters). The logic of "Intervention" ($do(u=0)$) which is the basis for the ZTCF.
+3.  **Todorov & Jordan (2002)** - _Optimal feedback control..._. Introduces the "minimum intervention" principle (only control what matters, let drift handle the rest).
+4.  **Pearl (2009)** - _Causality_ (Introductory chapters). The logic of "Intervention" ($do(u=0)$) which is the basis for the ZTCF.
 
 #### Path 2: Deep Technical (Geometric & Control Theory)
 

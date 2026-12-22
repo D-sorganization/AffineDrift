@@ -57,6 +57,10 @@ RETIRED_IDS: frozenset[str] = frozenset(
     }
 )
 
+# Reading lists cite by author and year rather than id, so ids alone miss them.
+# ``Vaughan (1982)`` is the retired ``vaughan1982biomechanics``.
+RETIRED_CITATIONS: tuple[str, ...] = ("Vaughan (1982)", "Biomechanics of the golf swing_")
+
 # Names AD-L-01 proved invented (``meister2011kinematic``'s co-authors) or wrong
 # for the cited DOI (``sprigings2000insight``'s, ``kwon2012kinematic``'s).
 RETIRED_AUTHOR_NAMES: frozenset[str] = frozenset(
@@ -181,6 +185,17 @@ def test_retired_ids_are_absent_from_article_bibliographies() -> None:
             if re.search(rf"\b{re.escape(retired)}\b", text)
         ]
     assert not offenders, f"article bibliographies still reference retired ids: {offenders}"
+
+
+def test_retired_citations_are_absent_from_article_bibliographies() -> None:
+    """A retired work must not survive as a prose recommendation."""
+    offenders = [
+        f"{markdown.name}: {citation}"
+        for markdown in sorted((REPO_ROOT / "articles").glob("*-bibliography.md"))
+        for citation in RETIRED_CITATIONS
+        if citation in markdown.read_text(encoding="utf-8")
+    ]
+    assert not offenders, f"article bibliographies still recommend retired works: {offenders}"
 
 
 def test_retired_author_names_are_absent() -> None:

@@ -223,7 +223,7 @@ description: "Companion bibliography for Part 3 of the AffineDrift theory series
     - "et al."
   year: 2019
   doi: "10.1109/sii.2019.8700380"
-  venue: "IEEE International Conference on Robotics and Automation (ICRA)"
+  venue: "2019 IEEE/SICE International Symposium on System Integration (SII)"
   scholar_link: "https://scholar.google.com/scholar?q=Pinocchio+efficient+rigid+multi-body+dynamics+library"
   clusters: ["software", "implementation", "multibody dynamics"]
   concepts: ["c++", "python", "spatial algebra"]
