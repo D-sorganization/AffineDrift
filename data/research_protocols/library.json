@@ -1338,8 +1338,8 @@
           "evidence_origin": "manufactured-synthetic",
           "kind": "evidence-review",
           "path": "models/neural-timing-feedback.qmd",
-          "reviewed_by": "qwen-e2e-lane-6259 (deepseek-v4.1-flash, ollama-cloud); #6259 bibliography author-list correction only: the sole moved evidence byte in references/affine-drift.bib is the seth2018opensim author field, which gained Joy P. Ku between Michael A. Sherman and Scott L. Delp against the published PLOS Comput Biol record, and no page or include cites that key; models/neural-timing-feedback.qmd, its two includes, the three neural_timing modules and the protocol test were re-read unchanged against the #4037 IntervalDecision finding; no new scientific scope",
-          "reviewed_on": "2026-12-22",
+          "reviewed_by": "AffineDrift issue #4037 adversarial scientific review; #6259 digest-only carry-forward (bibliography author list), not a new scientific review; note in reports/technical-review/neural-timing-digest-carry-forward.json",
+          "reviewed_on": "2026-08-29",
           "scope": "ad-protocol-neural-timing-001",
           "sha256": "06978eca3a1b8320d859458ba0684e487c6aca00037e4a8304d535f9ed865d34",
           "status": "verified"
@@ -1376,7 +1376,7 @@
             "evidence-neural-timing-review"
           ],
           "from": "concept",
-          "on": "2026-12-22",
+          "on": "2026-08-29",
           "rationale": "Exact reviewed route evidence and authority boundaries are joined.",
           "to": "evidence-reviewed"
         },
@@ -1386,7 +1386,7 @@
             "evidence-neural-timing-dry-run"
           ],
           "from": "evidence-reviewed",
-          "on": "2026-12-22",
+          "on": "2026-08-29",
           "rationale": "The strict schema and adverse manufactured dry run validate mechanics only.",
           "to": "simulation-ready"
         }
@@ -1441,7 +1441,7 @@
         {
           "attempt_id": "attempt-neural-timing-pilot",
           "evidence_ids": [],
-          "on": "2026-12-22",
+          "on": "2026-08-29",
           "outcome": "rejected",
           "rationale": "Qualified measurement, calibration, risk, power, and governance evidence are unavailable.",
           "target": "pilot-ready"
@@ -1449,7 +1449,7 @@
       ],
       "protocol_id": "ad-protocol-neural-timing-001",
       "protocol_revision": "7fab1634c20494b5a962119699fbd2854cd6eb8f8c8c150d38d39e8a1a05fe0d",
-      "record_revision": "72fd1ac8e9e7119c9fa59e3bb8c691b2e7d3ebd1055dc0d32d99a725da96f4d0",
+      "record_revision": "3176c2ab623e0fd72f43fd95877af4e1165bb418f2bf42b00212b80f35f4d679",
       "specification": {
         "analysis": {
           "deviation_policy": "Append deviations before analysis and create a new revision after a locked change.",

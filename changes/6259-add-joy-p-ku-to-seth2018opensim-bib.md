@@ -18,6 +18,7 @@ stays at 1510 lines and the `roberts2001contacttime` line pin is unmoved.
 refresh expired that review. The page, its two includes, the three neural-timing
 modules and `tests/test_neural_timing_protocol.py` were re-read against the #4037
 `IntervalDecision` finding and are unchanged; the moved byte is an author field the
-page does not cite. The review records `reviewed_on` 2026-12-22 and `review_commit`
-c4b65b14, and `review_state` is cleared because a person-equivalent lane pass, named
-in the `reviewer` field, read the page rather than re-pinning the old signature.
+page does not cite. This is a digest-only carry-forward: the #4037 scientific review keeps its
+`reviewed_on` 2026-08-29 (so the readiness history dates do not move),
+`review_commit` names c4b65b14, and the pass is recorded in
+`reports/technical-review/neural-timing-digest-carry-forward.json`.
