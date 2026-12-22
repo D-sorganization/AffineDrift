@@ -174,3 +174,55 @@ def test_ci_audit_step_applies_exceptions_without_becoming_fail_open() -> None:
     assert "--ignore-vuln" not in step, "tolerances belong in the ledger, not inline"
     assert "|| true" not in step, "the audit must not be fail-open"
     assert "continue-on-error" not in step, "the audit must fail the job"
+
+
+@pytest.mark.parametrize(
+    ("today", "honoured"),
+    [(date(2027, 6, 29), True), (date(2027, 6, 30), False)],
+    ids=["day-before-expiry", "on-expiry-date"],
+)
+def test_exception_lapses_on_its_expiry_date(tmp_path: Path, today: date, honoured: bool) -> None:
+    """#6241: ``expires`` is the first day the entry is no longer honoured."""
+    path = _write(tmp_path, {"exceptions": [_entry(expires="2027-06-30")]})
+
+    if honoured:
+        assert [exception.id for exception in load_exceptions(path, today=today)] == [
+            PILLOW_ADVISORY
+        ]
+    else:
+        with pytest.raises(ValueError, match="expired"):
+            load_exceptions(path, today=today)
+
+
+def _advisory_url(identifier: str) -> str:
+    return f"https://github.com/advisories/{identifier}"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        ({"advisory": "anything"}, "advisory is not a GHSA"),
+        ({"advisory": ""}, "advisory is not a GHSA"),
+        ({"advisory": PILLOW_ADVISORY}, "advisory is not a GHSA"),
+        ({"advisory": GHSA_ADVISORY + "\n"}, "advisory is not a GHSA"),
+        ({"id": GHSA_ADVISORY}, "id is not a CVE"),
+        ({"advisory": "GHSA-aaaa-bbbb-cccc"}, "url does not name advisory"),
+        ({"url": _advisory_url("GHSA-aaaa-bbbb-cccc")}, "url does not name advisory"),
+    ],
+    ids=[
+        "free-text-advisory",
+        "empty-advisory",
+        "cve-in-advisory",
+        "trailing-newline",
+        "ghsa-in-id",
+        "advisory-differs-from-url",
+        "url-differs-from-advisory",
+    ],
+)
+def test_advisory_pair_that_cannot_match_is_rejected(
+    tmp_path: Path, overrides: dict[str, object], match: str
+) -> None:
+    path = _write(tmp_path, {"exceptions": [_entry(**overrides)]})
+
+    with pytest.raises(ValueError, match=match):
+        load_exceptions(path, today=TODAY)
