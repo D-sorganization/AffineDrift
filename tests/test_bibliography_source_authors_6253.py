@@ -67,6 +67,31 @@ def test_author_parity_violations_accepts_agreeing_records() -> None:
     assert generate_bibliography_data.author_parity_violations({"k": record}, {"k": record}) == []
 
 
+def test_source_author_lists_keep_their_accented_names() -> None:
+    """The sources are UTF-8; a locale-default decode mangles every non-ASCII name.
+
+    Compared against the published lists rather than against literals, so the
+    pinned names stay the ones the public page shows.
+    """
+    entries: list[dict[str, object]] = json.loads(BIB_JSON.read_text(encoding="utf-8"))
+    published = {str(entry["id"]): entry for entry in entries if "id" in entry}
+    references = generate_bibliography_data.build_references()
+    for entry_id in ("astrom2010feedback", "scipy_lib", "wolpert2011principles"):
+        assert references[entry_id]["authors"] == published[entry_id]["authors"], entry_id
+
+
+def test_article_bibliography_markdown_is_read_as_utf8(tmp_path: Path) -> None:
+    """An article bibliography carrying a non-ASCII character must not be dropped."""
+    article = tmp_path / "accented-bibliography.md"
+    article.write_text(
+        '```yaml\n- id: accented_entry\n  authors:\n    - "Jörn Diedrichsen"\n  year: 2011\n```\n',
+        encoding="utf-8",
+    )
+    items = generate_bibliography_data.extract_yaml_from_markdown(article)
+    assert [item["id"] for item in items] == ["accented_entry"]
+    assert items[0]["authors"] == ["Jörn Diedrichsen"]
+
+
 def test_check_authors_flag_passes_on_this_repository() -> None:
     """The gate the fix adds must be runnable and green here."""
     result = subprocess.run(

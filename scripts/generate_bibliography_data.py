@@ -26,7 +26,7 @@ import yaml
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.tools.utils import setup_logging  # noqa: E402
+from src.tools.utils import setup_logging  # noqa: E402 -- import follows the sys.path fix-up above
 
 logger = setup_logging(__name__)
 
@@ -34,7 +34,7 @@ logger = setup_logging(__name__)
 def extract_yaml_from_markdown(file_path: Path) -> list[dict[str, Any]]:
     """Extracts YAML content from a markdown file's code block."""
     try:
-        content = file_path.read_text()
+        content = file_path.read_text(encoding="utf-8")
         # Look for ```yaml ... ``` blocks
         # We assume the largest yaml block or the one explicitly under Bibliography is what we want.
         # But simply finding all yaml blocks and trying to parse them as list of dicts with 'id' is safer.
@@ -80,7 +80,7 @@ def _load_base_bibliography(all_refs: dict[str, dict[str, Any]]) -> None:
     if not base_bib_path.exists():
         return
     try:
-        with open(base_bib_path) as f:
+        with open(base_bib_path, encoding="utf-8") as f:
             base_data = yaml.safe_load(f)
             if base_data:
                 for item in base_data:
