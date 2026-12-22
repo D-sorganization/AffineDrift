@@ -54,7 +54,12 @@ Processes bibliography data from YAML/JSON sources and generates structured bibl
 
 ```bash
 python scripts/generate_bibliography_data.py
+python scripts/generate_bibliography_data.py --check-authors  # writes no output
 ```
+
+`--check-authors` compares the author list each source declares with the one on the published record and
+exits non-zero on a mismatch, so a hand edit of the output cannot silently diverge from
+`data/bibliography.yaml` and the article bibliographies.
 
 **Input:** `data/bibliography.yaml`
 **Output:** `data/bibliography.json`
