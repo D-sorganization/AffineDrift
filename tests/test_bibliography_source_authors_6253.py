@@ -102,3 +102,12 @@ def test_check_authors_flag_passes_on_this_repository() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_seth2018opensim_lists_every_crossref_author() -> None:
+    """CrossRef 10.1371/journal.pcbi.1006223 lists 17 authors, Joy P. Ku included."""
+    authors = {
+        key: ref["authors"] for key, ref in generate_bibliography_data.build_references().items()
+    }
+    assert len(authors["seth2018opensim"]) == 17
+    assert authors["seth2018opensim"][-3:] == ["Michael A. Sherman", "Joy P. Ku", "Scott L. Delp"]
