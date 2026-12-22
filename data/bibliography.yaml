@@ -125,10 +125,10 @@
   description: "State-of-the-art forward dynamics model incorporating flexible shaft and optimization-based swing generation."
 
 - id: sprigings2000insight
-  title: "An insight into the importance of wrist torque in driving the golfhead for maximum clubhead speed"
+  title: "An insight into the importance of wrist torque in driving the golfball: A simulation study"
   authors:
     - "Eric J. Sprigings"
-    - "David G. Neal"
+    - "Robert J. Neal"
   year: 2000
   type: paper
   venue: "Journal of Applied Biomechanics"
@@ -141,23 +141,6 @@
     - "mackenzie2009three"
     - "nesbit2005three"
   description: "Analysis of optimal wrist torque timing for maximizing clubhead speed."
-
-- id: vaughan1982biomechanics
-  title: "The biomechanics of the golf swing"
-  authors:
-    - "Christopher L. Vaughan"
-  year: 1982
-  type: paper
-  venue: "Science of Golf"
-  scholar_url: "https://scholar.google.com/scholar?q=The+biomechanics+of+the+golf+swing+Vaughan"
-  concepts:
-    - "kinematics"
-    - "kinetics"
-    - "optimization"
-  related_ids:
-    - "nesbit2005three"
-    - "cochran1968search"
-  description: "Early comprehensive biomechanical analysis of the golf swing."
 
 - id: koike2019dynamic
   title: "Dynamic contribution analysis of the golf swing"
@@ -904,21 +887,22 @@
   description: "Classic textbook on structural dynamics and vibration analysis."
 
 - id: hatton2011geometric
-  title: "Geometric mechanics of locomotion in limbless organisms"
+  title: "Geometric motion planning: The local connection, Stokes' theorem, and the importance of coordinate choice"
   authors:
     - "Ross L. Hatton"
     - "Howie Choset"
   year: 2011
+  doi: "10.1177/0278364910394392"
   type: paper
-  venue: "Journal of Nonlinear Science"
-  scholar_url: "https://scholar.google.com/scholar?q=Geometric+mechanics+of+locomotion+Hatton+Choset"
+  venue: "The International Journal of Robotics Research"
+  scholar_url: "https://scholar.google.com/scholar?q=Geometric+motion+planning+local+connection+Stokes+theorem+Hatton+Choset"
   concepts:
     - "geometric mechanics"
     - "locomotion"
     - "gait optimization"
   related_ids:
     - "bullo2004geometric"
-  description: "Application of geometric mechanics to understand snake-like locomotion."
+  description: "Geometric-mechanics motion planning using the local connection, Stokes' theorem, and coordinate choice."
 
 - id: junkins1993introduction
   title: "Introduction to Dynamics and Control of Flexible Structures"
@@ -939,16 +923,17 @@
   description: "Comprehensive treatment of flexible structure dynamics and control."
 
 - id: manchester2017variational
-  title: "Variational Stabilization of Hybrid Periodic Orbits"
+  title: "Stable dynamic walking over uneven terrain"
   authors:
     - "Ian R. Manchester"
     - "Uwe Mettin"
-    - "Fumitoshi Iida"
+    - "Fumiya Iida"
     - "Russ Tedrake"
   year: 2011
+  doi: "10.1177/0278364910395339"
   type: paper
-  venue: "IEEE Transactions on Automatic Control"
-  scholar_url: "https://scholar.google.com/scholar?q=Variational+Stabilization+of+Hybrid+Periodic+Orbits+Manchester"
+  venue: "The International Journal of Robotics Research"
+  scholar_url: "https://scholar.google.com/scholar?q=Stable+dynamic+walking+over+uneven+terrain+Manchester"
   concepts:
     - "periodic orbits"
     - "transverse dynamics"
@@ -1054,13 +1039,14 @@
 # ============================================================================
 
 - id: pinocchio_lib
-  title: "Pinocchio: An efficient and rigid multi-body dynamics library"
+  title: "The Pinocchio C++ library: A fast and flexible implementation of rigid body dynamics algorithms and their analytical derivatives"
   authors:
     - "Justin Carpentier"
     - "et al."
   year: 2019
+  doi: "10.1109/sii.2019.8700380"
   type: software
-  venue: "IEEE ICRA"
+  venue: "2019 IEEE/SICE International Symposium on System Integration (SII)"
   scholar_url: "https://scholar.google.com/scholar?q=Pinocchio+efficient+rigid+multi-body+dynamics+library"
   concepts:
     - "c++"
@@ -1259,22 +1245,6 @@
     - "mackenzie2009three"
   description: "Open-source forward dynamics golf swing model implementation."
 
-- id: sharp2009influence
-  title: "The influence of the kick point on the performance of a golf club"
-  authors:
-    - "K. N. Sharp"
-  year: 2009
-  type: paper
-  venue: "Sports Engineering"
-  scholar_url: "https://scholar.google.com/scholar?q=The+influence+of+the+kick+point+on+the+performance+of+a+golf+club+Sharp"
-  concepts:
-    - "kick point"
-    - "shaft deflection"
-    - "launch conditions"
-  related_ids:
-    - "penner2003physics"
-  description: "Analysis of how shaft bend point affects ball launch."
-
 - id: nesbit2014work
   title: "Work and power analysis of the golf swing"
   authors:
@@ -1314,22 +1284,6 @@
     - "penner2003physics"
   description: "Analysis of how inward pull generates additional clubhead speed through parametric acceleration."
 
-- id: hellstrom2009kinematic
-  title: "Position of the axis of rotation during the golf swing and its effect on clubhead linear velocity"
-  authors:
-    - "John Hellström"
-  year: 2009
-  type: paper
-  venue: "Journal of Sports Sciences"
-  scholar_url: "https://scholar.google.com/scholar?q=Position+of+the+axis+of+rotation+golf+swing+Hellstrom"
-  concepts:
-    - "axis of rotation"
-    - "kinematics"
-    - "clubhead velocity"
-  related_ids:
-    - "nesbit2005three"
-  description: "Investigation of how rotation axis position affects clubhead speed generation."
-
 - id: hume2005role
   title: "The role of biomechanics in maximising distance and accuracy of golf shots"
   authors:
@@ -1349,66 +1303,16 @@
     - "mackenzie2009three"
   description: "Comprehensive review of biomechanical factors affecting golf performance."
 
-- id: kwon2012kinematic
-  title: "Kinematic and kinetic comparisons of golf swings of elite and high-handicap golfers"
-  authors:
-    - "Young-Hoo Kwon"
-    - "et al."
-  year: 2012
-  type: paper
-  venue: "Sports Biomechanics"
-  scholar_url: "https://scholar.google.com/scholar?q=Kinematic+kinetic+comparisons+golf+swings+Kwon"
-  concepts:
-    - "skill comparison"
-    - "kinematics"
-    - "kinetics"
-  related_ids:
-    - "nesbit2005three"
-  description: "Comparison of swing mechanics between elite and amateur golfers."
-
-- id: meister2011kinematic
-  title: "A kinematic analysis of the golf swing hub path and its role in golfer/club kinetic transfers"
-  authors:
-    - "David W. Meister"
-    - "et al."
-  year: 2011
-  type: paper
-  venue: "Journal of Sports Science and Medicine"
-  scholar_url: "https://scholar.google.com/scholar?q=Kinematic+analysis+golf+swing+hub+path+Meister"
-  concepts:
-    - "hub path"
-    - "kinetic chain"
-    - "energy transfer"
-  related_ids:
-    - "nesbit2005three"
-    - "putnam1993sequential"
-  description: "Analysis of hand path (hub) motion and its role in energy transfer to the club."
-
-- id: williams2013correlation
-  title: "Correlation of club head speed, peak acceleration, and club head angle with ball velocity"
-  authors:
-    - "Kevin R. Williams"
-    - "Brian V. Siler"
-  year: 2013
-  type: paper
-  venue: "Journal of Sports Sciences"
-  scholar_url: "https://scholar.google.com/scholar?q=Correlation+club+head+speed+peak+acceleration+Williams"
-  concepts:
-    - "ball velocity"
-    - "acceleration"
-    - "impact"
-  related_ids:
-    - "penner2003physics"
-  description: "Empirical relationships between swing parameters and ball launch conditions."
-
 - id: cheetham2008importance
   title: "The importance of stretching the X-Factor in the downswing of golf"
   authors:
     - "Phil Cheetham"
     - "et al."
-  year: 2008
+  year: 2001
+  url: "https://www.philcheetham.com/wp-content/uploads/2011/11/Stretching-the-X-Factor-Paper.pdf"
+  pages: "192--199"
   type: paper
-  venue: "Proceedings of ISBS"
+  venue: "Optimising Performance in Golf"
   scholar_url: "https://scholar.google.com/scholar?q=Importance+stretching+X-Factor+downswing+golf+Cheetham"
   concepts:
     - "X-factor"
@@ -1421,42 +1325,6 @@
 # ============================================================================
 # SHAFT DYNAMICS & EQUIPMENT
 # ============================================================================
-
-- id: butler1998effect
-  title: "The effect of shaft flexibility on the swing of a golf club"
-  authors:
-    - "John H. Butler"
-    - "David C. Winfield"
-  year: 1998
-  type: paper
-  venue: "Journal of Sports Sciences"
-  scholar_url: "https://scholar.google.com/scholar?q=Effect+shaft+flexibility+swing+golf+club+Butler"
-  concepts:
-    - "shaft flexibility"
-    - "kick point"
-    - "clubhead speed"
-  related_ids:
-    - "sharp2009influence"
-    - "mackenzie2009three"
-  description: "Investigation of how shaft stiffness affects swing dynamics and ball launch."
-
-- id: sandhu2020systematic
-  title: "A systematic review of golf shaft characteristics on club head speed and ball launch conditions"
-  authors:
-    - "Sukhdeep Sandhu"
-    - "et al."
-  year: 2020
-  type: paper
-  venue: "Sports Engineering"
-  scholar_url: "https://scholar.google.com/scholar?q=Systematic+review+golf+shaft+characteristics+Sandhu"
-  concepts:
-    - "shaft review"
-    - "launch conditions"
-    - "systematic review"
-  related_ids:
-    - "butler1998effect"
-    - "sharp2009influence"
-  description: "Comprehensive review of research on golf shaft properties and performance."
 
 - id: worobets2012effects
   title: "The effects of shaft properties on clubhead and ball speed for impact"
@@ -1471,26 +1339,8 @@
     - "shaft properties"
     - "impact"
     - "ball speed"
-  related_ids:
-    - "butler1998effect"
+  related_ids: []
   description: "Experimental study of shaft influence on impact and ball launch."
-
-- id: macpherson2019effects
-  title: "The effects of golf club components on swing weight and feel"
-  authors:
-    - "A. C. MacPherson"
-    - "et al."
-  year: 2019
-  type: paper
-  venue: "Proceedings of Institution of Mechanical Engineers Part P"
-  scholar_url: "https://scholar.google.com/scholar?q=Effects+golf+club+components+swing+weight+MacPherson"
-  concepts:
-    - "swing weight"
-    - "club fitting"
-    - "moment of inertia"
-  related_ids:
-    - "penner2003physics"
-  description: "Analysis of how club component properties affect swing feel and dynamics."
 
 # ============================================================================
 # NEUROSCIENCE & MOTOR LEARNING
@@ -1965,39 +1815,6 @@
 # ============================================================================
 # WRIST & HAND BIOMECHANICS
 # ============================================================================
-
-- id: coburn2017kinematics
-  title: "Kinematics of the golf club grip: A new perspective"
-  authors:
-    - "Stuart Coburn"
-    - "et al."
-  year: 2017
-  type: paper
-  venue: "Sports Biomechanics"
-  scholar_url: "https://scholar.google.com/scholar?q=Kinematics+golf+club+grip+new+perspective+Coburn"
-  concepts:
-    - "grip"
-    - "wrist kinematics"
-    - "club control"
-  related_ids:
-    - "sprigings2000insight"
-  description: "Analysis of hand and grip kinematics during the golf swing."
-
-- id: gluck1999biomechanics
-  title: "Biomechanics of the wrist"
-  authors:
-    - "Ronald L. Linscheid"
-    - "et al."
-  year: 1999
-  type: paper
-  venue: "Clinical Orthopaedics and Related Research"
-  scholar_url: "https://scholar.google.com/scholar?q=Biomechanics+of+the+wrist+Linscheid"
-  concepts:
-    - "wrist anatomy"
-    - "joint mechanics"
-    - "carpal kinematics"
-  related_ids: []
-  description: "Clinical overview of wrist joint biomechanics."
 
 # ============================================================================
 # IMPACT PHYSICS

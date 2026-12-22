@@ -36,10 +36,11 @@ VALID_FM = "---\ntitle: TGM Scientific Review\ndraft: true\n---\nBody.\n"
 ROBERTS_EXACT = {
     "bib_key": "roberts2001contacttime",
     "bib_path": "references/affine-drift.bib",
-    "line_start": 1369,
-    "line_end": 1379,
+    "line_start": 1286,
+    "line_end": 1296,
     "access_tier": "full-text",
 }
+BIB_LINE_COUNT = 1510
 
 
 def _claim(claim_id: str, **overrides: object) -> dict[str, object]:
@@ -103,10 +104,10 @@ def test_roberts_wrong_line_range_fails_closed() -> None:
 @pytest.mark.parametrize(
     ("start", "end"),
     [
-        (1370, 1379),  # misses @article{roberts2001contacttime, line
-        (1369, 1378),  # cuts off closing brace line
-        (1, 1417),  # whole-file cheat spanning multiple entries
-        (1369, 9999),  # exceeds file length
+        (1287, 1296),  # misses @article{roberts2001contacttime, line
+        (1286, 1295),  # cuts off closing brace line
+        (1, BIB_LINE_COUNT),  # whole-file cheat spanning multiple entries
+        (1286, 9999),  # exceeds file length
     ],
 )
 def test_bib_boundary_and_range_cheats_fail_closed(start: int, end: int) -> None:

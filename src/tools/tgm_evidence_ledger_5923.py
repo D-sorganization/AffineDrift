@@ -1,7 +1,7 @@
 """Immutable claim-to-citation evidence ledger and falsification verifier for #5923.
 
 Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Adverse
-rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1369-1379``.
+rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1286-1296``.
 
 The guard is bounded on three axes a caller can inflate: nesting depth (``MAX_PAYLOAD_DEPTH``),
 traversal width (``MAX_PAYLOAD_NODES`` visited nodes) and copied bytes
