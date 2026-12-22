@@ -160,18 +160,6 @@ description: "Companion bibliography for Part 2 of the AffineDrift theory series
   related_ids: ["tedrake2023underactuated", "bullo2004geometric"]
   references_out_ids: []
 
-- id: vaughan1982biomechanics
-  title: "The biomechanics of the golf swing"
-  authors:
-    - "Christopher L. Vaughan"
-  year: 1982
-  venue: "Science of Golf"
-  scholar_link: "https://scholar.google.com/scholar?q=The+biomechanics+of+the+golf+swing+Vaughan"
-  clusters: ["golf biomechanics"]
-  concepts: ["kinematics", "kinetics", "optimization"]
-  related_ids: ["nesbit2005three", "cochran1968search"]
-  references_out_ids: []
-
 - id: nijmeijer1990nonlinear
   title: "Nonlinear Dynamical Control Systems"
   authors:

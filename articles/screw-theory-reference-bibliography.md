@@ -215,6 +215,7 @@ description: "Companion bibliography for the AffineDrift article on screw theory
   title: "Pinocchio: An Efficient and Versatile Rigid Body Dynamics Library"
   authors: "Carpentier, J., et al."
   year: 2019
+  doi: "10.1109/sii.2019.8700380"
   venue: "IEEE RAS International Conference on Humanoid Robots"
   scholar_url: "https://scholar.google.com/scholar?q=Pinocchio+Rigid+Body+Dynamics+Library"
   clusters:

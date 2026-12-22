@@ -217,11 +217,12 @@ description: "Companion bibliography for Part 3 of the AffineDrift theory series
   references_out_ids: []
 
 - id: pinocchio_lib
-  title: "Pinocchio: An efficient and rigid multi-body dynamics library"
+  title: "The Pinocchio C++ library: A fast and flexible implementation of rigid body dynamics algorithms and their analytical derivatives"
   authors:
     - "Justin Carpentier"
     - "et al."
   year: 2019
+  doi: "10.1109/sii.2019.8700380"
   venue: "IEEE International Conference on Robotics and Automation (ICRA)"
   scholar_link: "https://scholar.google.com/scholar?q=Pinocchio+efficient+rigid+multi-body+dynamics+library"
   clusters: ["software", "implementation", "multibody dynamics"]
