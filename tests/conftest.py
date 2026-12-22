@@ -111,6 +111,42 @@ def stub_public_dns(dns_stub: Callable[[str | BaseException], None]) -> str:
     return PUBLIC_STUB_IP
 
 
+@pytest.fixture
+def capture_plot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Callable[[Callable[[Path], None]], object], None, None]:
+    """Inspect exactly the figure saved by each builder; clean up only those figures.
+
+    The builder is called with a file path and must save and close exactly one
+    figure, so a test compares the artists of the committed generator rather
+    than a re-drawn copy. Shared by the DCR and core-theory figure rigor suites.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
+
+    figures: list[Figure] = []
+    original_close = plt.close
+
+    def capture_close(figure: Figure | str | int | None = None) -> None:
+        if isinstance(figure, Figure):
+            figures.append(figure)
+        else:
+            original_close(figure)
+
+    def build(builder: Callable[[Path], None]) -> Figure:
+        before = len(figures)
+        builder(tmp_path / f"{builder.__name__}.svg")
+        assert len(figures) == before + 1, "Builder must save and close exactly one figure"
+        return figures[-1]
+
+    monkeypatch.setattr(plt, "close", capture_close)
+    try:
+        yield build
+    finally:
+        for figure in figures:
+            original_close(figure)
+
+
 @pytest.fixture(autouse=True)
 def _enforce_contracts() -> Generator[None, None, None]:
     """Ensure all tests run with contracts enforced, then restore.

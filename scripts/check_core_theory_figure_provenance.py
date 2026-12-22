@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Fail if #5590 core-theory figures lack pin provenance or regress to hand-drawn curves."""
+"""Fail if #5590 core-theory figures lack pin provenance or a declared caption.
+
+Whether a generator plots hand-drawn curves is checked against the pinned series
+in ``tests/test_core_theory_figure_data.py``, not by matching source strings.
+"""
 
 from __future__ import annotations
 
@@ -13,9 +17,7 @@ from scripts.core_theory_figure_provenance_data import load_manifest, pinned_fig
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _MANIFEST = load_manifest()
 ISSUE_5590_PINNED_FIGURES = pinned_figures()
-HAND_DRAWN_LITERAL_MARKERS = tuple(_MANIFEST.get("forbidden_generator_literals", []))
 FIGURES_DIR = REPO_ROOT / "articles/figures/core_theory"
-GENERATORS = tuple(REPO_ROOT / rel for rel in _MANIFEST.get("generator_modules", []))
 MODEL_LADDER = REPO_ROOT / "models/model-ladder.qmd"
 FORBIDDEN_LADDER_PHRASE = str(_MANIFEST.get("model_ladder_forbidden_phrase", ""))
 REQUIRED_LADDER_PHRASE = str(_MANIFEST.get("model_ladder_required_phrase", ""))
@@ -81,16 +83,6 @@ def check_embed_provenance() -> list[str]:
     return errors
 
 
-def check_generators_not_hand_drawn() -> list[str]:
-    errors: list[str] = []
-    for gen_path in GENERATORS:
-        text = gen_path.read_text(encoding="utf-8")
-        for marker in HAND_DRAWN_LITERAL_MARKERS:
-            if marker in text:
-                errors.append(f"Hand-drawn literal still present in {gen_path.name}: {marker!r}")
-    return errors
-
-
 def check_model_ladder_caption() -> list[str]:
     if not MODEL_LADDER.is_file():
         return [f"Missing {MODEL_LADDER.relative_to(REPO_ROOT)}"]
@@ -109,7 +101,6 @@ def run_checks() -> list[str]:
     errors: list[str] = []
     errors.extend(check_pin_records())
     errors.extend(check_embed_provenance())
-    errors.extend(check_generators_not_hand_drawn())
     errors.extend(check_model_ladder_caption())
     return errors
 
