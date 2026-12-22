@@ -380,6 +380,45 @@ def test_file_registry_accepts_a_pinned_anchor_or_a_provenance_note(tmp_path: Pa
     _check(load_canonical_registry(noted)["symbols"]["g_0"]["provenance"].startswith("carried"))
 
 
+@pytest.mark.parametrize(
+    ("anchor_sha", "fragment", "expected_code"),
+    [
+        ("b" * 40, "#L1-L9", "UPSTREAM_SHA_MISMATCH"),
+        ("b" * 40, "", "UPSTREAM_SHA_MISMATCH"),
+        (SHA40, "#L9-L1", "INVALID_LINE_RANGE"),
+        (SHA40, "#L10-L9", "INVALID_LINE_RANGE"),
+        (SHA40, "#L1-L9", None),
+        (SHA40, "#L9-L10", None),
+        (SHA40, "#L9-L9", None),
+        (SHA40.upper(), "#L1-L9", None),
+    ],
+)
+def test_symbol_source_anchor_is_bound_to_registry_pin_and_forward_range(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    anchor_sha: str,
+    fragment: str,
+    expected_code: str | None,
+) -> None:
+    """A symbol anchor proves provenance only at the registry pin, over a forward range (#6234)."""
+    anchor = f"D-sorganization/UpstreamDrift@{anchor_sha}/src/c.py{fragment}"
+    body = f"    source_anchor: {anchor}\n"
+    reg = _write_doc(tmp_path, "reg.yaml", _registry_text(symbol_body=body))
+    doc = _write_doc(tmp_path, "articles/clean.md", _citation_doc())
+    argv = ["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)]
+    if expected_code is None:
+        _check(load_canonical_registry(reg)["symbols"]["g_0"]["source_anchor"] == anchor)
+        _check(main(argv) == int(ParityExitCode.CLEAN))
+        return
+    with pytest.raises(CitationParityContractError) as exc_info:
+        load_canonical_registry(reg)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_info.value.code == expected_code, exc_info.value.code)
+    _check("g_0.source_anchor" in exc_info.value.message)
+    _check(main(argv) == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check(expected_code in capsys.readouterr().out)
+
+
 def test_width_unbounded_container_walk_stops_at_the_node_budget() -> None:
     """Depth alone cannot bound an alias fan-out, so the walk needs a node budget."""
     _check(isinstance(MAX_NODES, int) and 0 < MAX_NODES <= 1_000_000)
