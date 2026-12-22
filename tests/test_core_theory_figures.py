@@ -320,3 +320,13 @@ def test_ztcf_path_title_is_teaching_model_not_a_false_schematic() -> None:
     assert title in svg
     assert title in source
     assert "Schematic: ZTCF" not in svg
+
+
+def test_canonical_svg_refuses_entity_declarations() -> None:
+    from defusedxml import EntitiesForbidden
+
+    from scripts.build_core_theory_figures import _canonical_svg
+
+    hostile = '<!DOCTYPE svg [<!ENTITY a "aa">]><svg>&a;</svg>'
+    with pytest.raises(EntitiesForbidden):
+        _canonical_svg(hostile)
