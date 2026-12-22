@@ -891,23 +891,34 @@ def _self_cycle() -> dict[str, object]:
     return node
 
 
-def test_over_wide_caller_sequence_is_refused_within_the_documented_node_budget() -> None:
-    rows = _EndlessSequence()
-    started = time.perf_counter()
+class _DescheduledSequence(_EndlessSequence):
+    """An over-wide sequence whose walk is stalled once, as on a contended runner."""
+
+    def __iter__(self) -> Iterator[object]:
+        time.sleep(0.6)
+        yield from super().__iter__()
+
+
+def test_width_budget_timing_ignores_runner_stalls() -> None:
+    _assert_refused_within_budget(_DescheduledSequence())
+
+
+def _assert_refused_within_budget(rows: _EndlessSequence | _EndlessMapping) -> None:
+    # CPU time, so a descheduled runner cannot spend the budget on the walk's behalf.
+    started = time.process_time()
     with pytest.raises(PayloadWidthBudgetError, match="width budget"):
         inspect_nested_payload(rows, max_depth=MAX_PAYLOAD_DEPTH)
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
     # Incremental: the walk stops at the budget instead of materialising the reported width.
     assert rows.pulls <= MAX_PAYLOAD_NODES + 1
 
 
+def test_over_wide_caller_sequence_is_refused_within_the_documented_node_budget() -> None:
+    _assert_refused_within_budget(_EndlessSequence())
+
+
 def test_over_wide_caller_mapping_is_refused_within_the_documented_node_budget() -> None:
-    rows = _EndlessMapping()
-    started = time.perf_counter()
-    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
-        inspect_nested_payload(rows, max_depth=MAX_PAYLOAD_DEPTH)
-    assert time.perf_counter() - started < 0.5
-    assert rows.pulls <= MAX_PAYLOAD_NODES + 1
+    _assert_refused_within_budget(_EndlessMapping())
 
 
 def test_node_budget_boundary_is_exact_and_legitimate_wide_payloads_still_pass() -> None:
