@@ -157,5 +157,5 @@ automated check that every cited file exists. Every issue therefore starts by re
 
 ## Security Findings
 
-This repository is public. The one finding in the security category appears here only as an identifier, a severity and a size. The
-full write-up was given to the repository owner.
+This repository is public. The one finding in the security category appears here only by ID, audit domain, severity, size and how it
+was confirmed. The full write-up, with the files to change, was given to the repository owner.

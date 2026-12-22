@@ -12,8 +12,6 @@
 | Suggested Labels         | `security`                                                                                          |
 | Size                     | S                                                                                                   |
 | Suggested Assignee       | Low-level agent                                                                                     |
-| Wave                     | 2                                                                                                   |
-| Depends On               | None                                                                                                |
 | Owner Decision Needed    | No                                                                                                  |
 | Baseline Commit          | `d3e1c0dd8822`                                                                                      |
 
@@ -25,4 +23,4 @@ repository owner privately. File it as a private security advisory, not a public
 
 ## Summary
 
-A medium-severity security weakness was identified in an interactive tool's input handling. Auditor confidence: Confirmed-Reproduced. Estimated fix size: S. The owner holds the full write-up under the same audit ID (`AD-B-06`).
+A medium-severity security weakness was identified. Its location and nature are withheld. Auditor confidence: Confirmed-Reproduced. Estimated fix size: S. The owner holds the full write-up under the same audit ID (`AD-B-06`).

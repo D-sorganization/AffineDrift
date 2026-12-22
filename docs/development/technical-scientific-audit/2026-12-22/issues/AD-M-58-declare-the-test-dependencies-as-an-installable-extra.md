@@ -15,7 +15,7 @@
 | Wave                     | 3                                                                     |
 | Depends On               | None                                                                  |
 | Related                  | None                                                                  |
-| Shares Files With        | `AD-B-06`, `AD-M-28`, `AD-M-30`                                       |
+| Shares Files With        | `AD-M-28`, `AD-M-30`                                                  |
 | Owner Decision Needed    | No                                                                    |
 | Prior Coverage           | F-AD-027 (still present, unchanged)                                   |
 | Baseline Commit          | `d3e1c0dd8822`                                                        |

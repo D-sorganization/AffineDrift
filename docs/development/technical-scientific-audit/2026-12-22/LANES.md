@@ -60,7 +60,7 @@ agents at work is limited by the repository's cap on open pull requests, not by 
 Single-issue lanes, each independent of the others in this wave:
 
 - AD-A: `AD-A-05` (S), `AD-A-06` (S), `AD-A-07` (M), `AD-A-09` (S), `AD-A-10` (S)
-- AD-B: `AD-B-04` (S), `AD-B-05` (S), `AD-B-06` (S), `AD-B-07` (S)
+- AD-B: `AD-B-04` (S), `AD-B-05` (S), `AD-B-07` (S)
 - AD-C: `AD-C-01` (S), `AD-C-02` (S), `AD-C-03` (S), `AD-C-05` (M, senior)
 - AD-F: `AD-F-01` (S)
 - AD-G: `AD-G-02` (S), `AD-G-04` (S)
@@ -94,3 +94,10 @@ Single-issue lanes, each independent of the others in this wave:
 - AD-K: `AD-K-06` (S)
 - AD-L: `AD-L-12` (S)
 - AD-M: `AD-M-17` (S), `AD-M-20` (S), `AD-M-36` (S), `AD-M-42` (S), `AD-M-45` (S), `AD-M-46` (S), `AD-M-49` (S), `AD-M-51` (S), `AD-M-52` (S), `AD-M-55` (S), `AD-M-56` (S), `AD-M-57` (S), `AD-M-59` (S), `AD-M-61` (S)
+
+## Withheld Security Findings
+
+These are not in any lane above, because this repository is public and their files are withheld. They can share files with
+issues listed here. The owner's private write-up gives the files and the order.
+
+- Withheld: `AD-B-06` (Medium, S)

@@ -6,11 +6,12 @@ how to prove it is done.
 
 ## Summary
 
-| Wave | Severity Addressed | Issues | Independent Lanes | Entry Condition                                              |
-| ---- | ------------------ | -----: | ----------------: | ------------------------------------------------------------ |
-| 1    | 6 High             |      6 |                 6 | Owner decisions that block the wave are recorded             |
-| 2    | 76 Medium, 1 Low   |     77 |                42 | Wave 1 merged, or no overlap with its files and dependencies |
-| 3    | 57 Low             |     57 |                47 | Any time after the lane's dependencies merge                 |
+| Wave     | Severity Addressed | Issues | Independent Lanes | Entry Condition                                              |
+| -------- | ------------------ | -----: | ----------------: | ------------------------------------------------------------ |
+| 1        | 6 High             |      6 |                 6 | Owner decisions that block the wave are recorded             |
+| 2        | 75 Medium, 1 Low   |     76 |                41 | Wave 1 merged, or no overlap with its files and dependencies |
+| 3        | 57 Low             |     57 |                47 | Any time after the lane's dependencies merge                 |
+| Withheld | Security findings  |      1 |                 – | Scheduled by the owner from the private write-up             |
 
 A lower-severity issue appears in an earlier wave when a more severe one depends on it.
 

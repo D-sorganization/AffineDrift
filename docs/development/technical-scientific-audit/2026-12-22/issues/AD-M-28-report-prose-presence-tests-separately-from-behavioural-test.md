@@ -1,24 +1,24 @@
 # AD-M-28: Report Prose-Presence Tests Separately From Behavioural Tests
 
-| Field                    | Value                                                                                                                              |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Audit ID                 | `AD-M-28`                                                                                                                          |
-| Severity                 | Low                                                                                                                                |
-| Category                 | validation-gap                                                                                                                     |
-| Auditor Confidence       | Confirmed-By-Reading                                                                                                               |
-| Independent Verification | Not independently re-verified                                                                                                      |
-| Domain                   | [AD-M](../domains/AD-M.md) — Findings Still Open From Earlier Reviews                                                              |
-| Suggested Issue Template | Bug report                                                                                                                         |
-| Suggested Labels         | `bug`                                                                                                                              |
-| Size                     | M                                                                                                                                  |
-| Suggested Assignee       | Low-level agent                                                                                                                    |
-| Wave                     | 3                                                                                                                                  |
-| Depends On               | `AD-L-02`                                                                                                                          |
-| Related                  | None                                                                                                                               |
-| Shares Files With        | `AD-B-06`, `AD-J-06`, `AD-K-03`, `AD-K-05`, `AD-K-08`, `AD-L-02`, `AD-L-04`, `AD-L-09`, `AD-L-10`, `AD-M-30`, `AD-M-56`, `AD-M-58` |
-| Owner Decision Needed    | No                                                                                                                                 |
-| Prior Coverage           | F-AD-006 (still present). A `content_lint` marker and lane exist, but most prose tests do not use it                               |
-| Baseline Commit          | `d3e1c0dd8822`                                                                                                                     |
+| Field                    | Value                                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Audit ID                 | `AD-M-28`                                                                                                               |
+| Severity                 | Low                                                                                                                     |
+| Category                 | validation-gap                                                                                                          |
+| Auditor Confidence       | Confirmed-By-Reading                                                                                                    |
+| Independent Verification | Not independently re-verified                                                                                           |
+| Domain                   | [AD-M](../domains/AD-M.md) — Findings Still Open From Earlier Reviews                                                   |
+| Suggested Issue Template | Bug report                                                                                                              |
+| Suggested Labels         | `bug`                                                                                                                   |
+| Size                     | M                                                                                                                       |
+| Suggested Assignee       | Low-level agent                                                                                                         |
+| Wave                     | 3                                                                                                                       |
+| Depends On               | `AD-L-02`                                                                                                               |
+| Related                  | None                                                                                                                    |
+| Shares Files With        | `AD-J-06`, `AD-K-03`, `AD-K-05`, `AD-K-08`, `AD-L-02`, `AD-L-04`, `AD-L-09`, `AD-L-10`, `AD-M-30`, `AD-M-56`, `AD-M-58` |
+| Owner Decision Needed    | No                                                                                                                      |
+| Prior Coverage           | F-AD-006 (still present). A `content_lint` marker and lane exist, but most prose tests do not use it                    |
+| Baseline Commit          | `d3e1c0dd8822`                                                                                                          |
 
 ## Locations
 
