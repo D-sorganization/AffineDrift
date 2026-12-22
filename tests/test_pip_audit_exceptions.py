@@ -115,6 +115,14 @@ def test_expired_exception_is_rejected_and_named(tmp_path: Path) -> None:
         load_exceptions(path, today=TODAY)
 
 
+def test_lapsed_but_otherwise_valid_exception_fails_the_expiry_gate(tmp_path: Path) -> None:
+    """The entry passes construction, so only the loader's expiry check can reject it."""
+    path = _write(tmp_path, {"exceptions": [_entry(added="2026-01-01", expires="2026-06-30")]})
+
+    with pytest.raises(ValueError, match="expired"):
+        load_exceptions(path, today=date(2027, 1, 1))
+
+
 @pytest.mark.parametrize(
     ("overrides", "match"),
     [
@@ -163,5 +171,6 @@ def test_ci_audit_step_applies_exceptions_without_becoming_fail_open() -> None:
     assert (
         "scripts/pip_audit_exceptions.py --emit-ignore-args" in step
     ), "the step must derive its tolerated advisories from the tracked ledger"
+    assert "--ignore-vuln" not in step, "tolerances belong in the ledger, not inline"
     assert "|| true" not in step, "the audit must not be fail-open"
     assert "continue-on-error" not in step, "the audit must fail the job"
