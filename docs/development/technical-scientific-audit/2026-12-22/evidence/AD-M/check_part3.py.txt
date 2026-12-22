@@ -1,0 +1,21 @@
+"""Numbers used in the AD-M part-3 fix specifications."""
+import numpy as np
+from scipy.optimize import brentq
+from src.affine_control.golf_model import GolfModel
+print("hole free-fall capture speed (2Rh-R)*sqrt(g/2R):", (2*0.054-0.021335)*np.sqrt(9.81/(2*0.021335)))
+# tip mass effect on modal block and first eigenvalue
+m = GolfModel()
+c, e = m.shaft_blocks(np.zeros(3))
+print("shaft mass", m.shaft_mass, "L3", m.lengths[2], "M_etaeta diag", np.diag(e))
+for mt in (0.2,):
+    print("with tip mass 0.2 kg: M_11 ->", e[0,0]+mt, "ratio", (e[0,0]+mt)/e[0,0], "coupling tip term / shaft term (q3)", mt*m.lengths[2]/c[2,0])
+    mu = mt/m.shaft_mass
+    f = lambda b: 1+np.cos(b)*np.cosh(b)+mu*b*(np.cos(b)*np.sinh(b)-np.sin(b)*np.cosh(b))
+    b1 = brentq(f, 0.1, 1.8751); print("mass ratio", mu, "beta1 L", b1, "freq ratio vs clamped-free", (b1/1.8751040687)**2)
+from src.tools.rl_funnel_support import double_pendulum_mass_matrix as mm, PENDULUM_MASS_1_KG as M1, PENDULUM_MASS_2_KG as M2, PENDULUM_LINK_1_M as L1, PENDULUM_LINK_2_M as L2
+from src.affine_control.dynamics import double_pendulum_mass_matrix as dm
+print("rl params", M1, M2, L1, L2); print("end-mass\n", mm(0.3,-0.2)); print("mid-link\n", dm(np.array([0.3,-0.2]),M1,M2,L1,L2))
+# two half-period Simpson
+w=1.0; h=np.pi/w; inc=h/6*(0+4*1+0); print("simpson half inc", inc, "exact", 2/w, "rel", inc/2-1)
+# marginal precision
+H=np.array([[2.,1.],[1.,2.]]); print("schur", H[0,0]-H[0,1]**2/H[1,1], "var", np.linalg.inv(H)[0,0])

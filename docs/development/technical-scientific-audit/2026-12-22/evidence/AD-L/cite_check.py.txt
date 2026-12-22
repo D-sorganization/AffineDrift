@@ -1,0 +1,139 @@
+"""Cite keys used in .qmd/.md/.tex vs. keys defined in the bibliography each document resolves to."""
+import re, sys, json, collections, yaml
+from pathlib import Path
+sys.path.insert(0,'.')
+from bibparse import load
+ROOT = Path('<checkouts>/AffineDrift')
+SKIP = {'node_modules','_site','.git','.quarto','_freeze','.venv','site_libs'}
+def walk(ext):
+    for p in ROOT.rglob('*'+ext):
+        if any(x in SKIP for x in p.relative_to(ROOT).parts): continue
+        yield p
+bibkeys_cache = {}
+def bibkeys(p):
+    p = p.resolve()
+    if p not in bibkeys_cache:
+        bibkeys_cache[p] = {e['key'] for e in load(p)} if p.exists() else None
+    return bibkeys_cache[p]
+FM = re.compile(r'\A---\s*\n(.*?)\n---\s*(\n|\Z)', re.S)
+CITE = re.compile(r'(?<![\w/@.])@\{?([A-Za-z][A-Za-z0-9:._/-]*)')
+XREF = ('app-','app:','sec-','sec:','subsec-','subsec:','fig-','fig:','tab-','tab:','tbl-','tbl:','eq-','eq:','ch-','ch:','q-','q:','wrn-','wrn:','thm-','thm:','lem-','lem:','def-','def:','prp-','prop:','cor-','exm-','exr-','lst-','rem-','cnj-','nte-','tip-','imp-','cau-','alg-')
+def norm_bibs(v):
+    if v is None: return []
+    if isinstance(v, str): return [v]
+    return [x for x in v if isinstance(x, str)]
+def yload(p):
+    try: return yaml.safe_load(p.read_text(encoding='utf-8')) or {}
+    except Exception: return {}
+def doc_bibs(doc):
+    bibs = []
+    # nearest _quarto.yml (project) + all _metadata.yml between
+    d = doc.parent
+    chain = []
+    while True:
+        chain.append(d)
+        if (d / '_quarto.yml').exists() or d == ROOT: break
+        d = d.parent
+    proj = chain[-1]
+    q = proj / '_quarto.yml'
+    if q.exists():
+        bibs += [(proj / b) for b in norm_bibs(yload(q).get('bibliography'))]
+    for d in reversed(chain):
+        m = d / '_metadata.yml'
+        if m.exists():
+            bibs += [(d / b) for b in norm_bibs(yload(m).get('bibliography'))]
+    t = doc.read_text(encoding='utf-8', errors='replace')
+    m = FM.match(t)
+    fm = {}
+    if m:
+        try: fm = yaml.safe_load(m.group(1)) or {}
+        except Exception: fm = {}
+    if isinstance(fm, dict):
+        bibs += [(doc.parent / b) for b in norm_bibs(fm.get('bibliography'))]
+    return bibs, t, (m.end() if m else 0), proj
+def strip_code(body):
+    body = re.sub(r'^(```+|~~~+).*?^\1[ \t]*$', '', body, flags=re.S|re.M)
+    body = re.sub(r'`[^`\n]*`', '', body)
+    body = re.sub(r'\$\$.*?\$\$', '', body, flags=re.S)
+    body = re.sub(r'(?<!\\)\$[^$\n]*\$', '', body)
+    body = re.sub(r'<[^>]+>', '', body)        # html tags incl. emails in attributes
+    body = re.sub(r'\]\([^)]*\)', ']', body)    # link targets
+    return body
+usage = collections.defaultdict(lambda: collections.Counter())  # key -> doc -> n
+missing = collections.defaultdict(set)
+nobib = collections.defaultdict(set)
+docs_n = 0
+for ext in ('.qmd', '.md'):
+    for doc in walk(ext):
+        rel = doc.relative_to(ROOT).as_posix()
+        if ext == '.md' and not (rel.startswith('critiques/') or rel.startswith('articles/') or rel.startswith('reports/scientific') or rel.startswith('resources/') or rel.startswith('pages/') or rel.startswith('books/')):
+            continue
+        bibs, t, off, proj = doc_bibs(doc)
+        body = strip_code(t[off:])
+        keys = collections.Counter()
+        for m in CITE.finditer(body):
+            k = m.group(1).rstrip('.,;:')
+            if k.lower().startswith(XREF) or re.match(r'^ch\d', k, re.I): continue
+            keys[k] += 1
+        if not keys: continue
+        docs_n += 1
+        avail = set()
+        for b in bibs:
+            ks = bibkeys(b)
+            if ks is None: nobib[rel].add(str(b))
+            else: avail |= ks
+        for k, n in keys.items():
+            usage[k][rel] += n
+            if k not in avail: missing[rel].add(k)
+# TeX
+TEXCITE = re.compile(r'\\(?:[a-zA-Z]*cite[a-zA-Z]*\*?)\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}')
+def tex_bibs(doc):
+    d = doc.parent
+    while True:
+        mains = [d/'main.tex', d/'preamble.tex'] + list(d.glob('*.tex'))
+        for mt in mains:
+            if mt.exists():
+                tt = mt.read_text(encoding='utf-8', errors='replace')
+                bs = re.findall(r'\\bibliography\{([^}]*)\}', tt) + re.findall(r'\\addbibresource\{([^}]*)\}', tt)
+                if bs:
+                    out = []
+                    for b in bs:
+                        for x in b.split(','):
+                            x = x.strip()
+                            out.append((mt.parent / (x if x.endswith('.bib') else x + '.bib')))
+                    return out
+        if d == ROOT: return []
+        d = d.parent
+texmissing = collections.defaultdict(set)
+texnobib = set()
+for doc in walk('.tex'):
+    rel = doc.relative_to(ROOT).as_posix()
+    t = doc.read_text(encoding='utf-8', errors='replace')
+    t = re.sub(r'(?<!\\)%.*', '', t)
+    keys = collections.Counter()
+    for m in TEXCITE.finditer(t):
+        for k in m.group(1).split(','):
+            k = k.strip()
+            if k and k != '*': keys[k] += 1
+    if not keys: continue
+    docs_n += 1
+    bibs = tex_bibs(doc)
+    avail = set()
+    if not bibs: texnobib.add(rel)
+    for b in bibs:
+        ks = bibkeys(b)
+        if ks: avail |= ks
+    for k, n in keys.items():
+        usage[k][rel] += n
+        if k not in avail: texmissing[rel].add(k)
+print("documents with citations:", docs_n, "distinct cited keys:", len(usage))
+print("QMD/MD docs with unresolved keys:", len(missing))
+for d, ks in sorted(missing.items()):
+    print("  ", d, sorted(ks)[:25], f"(+{len(ks)-25})" if len(ks)>25 else "")
+print("QMD docs with missing bibliography files:", dict(nobib))
+print("TEX docs with unresolved keys:", len(texmissing))
+for d, ks in sorted(texmissing.items()):
+    print("  ", d, sorted(ks)[:25], f"(+{len(ks)-25})" if len(ks)>25 else "")
+print("TEX docs citing with no bibliography found:", sorted(texnobib)[:20])
+json.dump({k: dict(v) for k, v in usage.items()}, open('cite_usage.json','w'), indent=0)
+json.dump({'qmd_missing': {k: sorted(v) for k,v in missing.items()}, 'tex_missing': {k: sorted(v) for k,v in texmissing.items()}}, open('cite_missing.json','w'), indent=1)

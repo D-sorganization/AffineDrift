@@ -1,0 +1,5 @@
+import logging; logging.disable(logging.CRITICAL)
+from src.tools import rl_funnel_benchmark as rb
+a = rb.run_comparison(control_limit=1.0)
+print("control_limit=1.0 ->", [(r.name, round(r.tracking_error, 5), round(r.control_effort, 3)) for r in a][:2])
+print("improvement line:", [l for l in rb.format_results(a).splitlines() if "improvement" in l or "outperform" in l])

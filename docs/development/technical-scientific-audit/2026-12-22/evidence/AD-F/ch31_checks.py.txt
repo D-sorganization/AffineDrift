@@ -1,0 +1,14 @@
+import numpy as np
+a, b, c = 0.8, 0.002, 0.00002
+def D(theta, spin, dv=0.0):
+    dth, dO = theta-14.0, spin-2400.0
+    return 230 + 2*dv - 0.5*a*dth**2 - b*dth*dO - 0.5*c*dO**2
+for th, sp in [(16,2200),(13,2200),(14.5,2200),(14,2400),(14,2200)]:
+    print(f"quadratic carry theta={th:5.1f} spin={sp}: {D(th,sp):.3f} yd")
+# conditional optimum at 2200 rpm
+print("cond. optimum dtheta =", -b*(-200)/a, "-> theta", 14 - b*(-200)/a, "carry", D(14 - b*(-200)/a, 2200))
+# 1-yd loss ellipse axis intercepts
+print("axis intercepts:", np.sqrt(2/a), "deg ;", np.sqrt(2/c), "rpm ; det =", a*c-b*b)
+# plane geometry: tan(alpha) = tan(beta) sin(psi - d)
+print("psi-d for beta=60, alpha=-5:", np.degrees(np.arcsin(np.tan(np.radians(-5))/np.tan(np.radians(60)))))
+print("azimuth gain about y at 15 deg loft:", -np.tan(np.radians(15)))

@@ -1,0 +1,44 @@
+"""Census: source files whose edit changes a published page but which the planner classes as 'reuse'."""
+import re, sys
+from pathlib import Path
+ROOT = Path('<checkouts>/AffineDrift')
+sys.path.insert(0, str(ROOT))
+from scripts.quarto_render_scope import (FileChange, catalog_from_repo, plan_render_scope,
+                                          _INCLUDE_RE, _resolve_include)
+catalog = catalog_from_repo(ROOT)
+sources = {p: (ROOT / p).read_text(encoding='utf-8', errors='replace') for p in catalog.rendered}
+
+# transitive closure of {{< include >}} targets reachable from rendered documents
+targets = {}
+frontier = list(sources.items())
+seen = set(sources)
+while frontier:
+    src, text = frontier.pop()
+    for raw in _INCLUDE_RE.findall(text):
+        t = _resolve_include(src, raw.strip('"\''))
+        if t is None:
+            t = raw.strip('"\'').lstrip('/')
+        if not (ROOT / t).is_file():
+            continue
+        targets.setdefault(t, set()).add(src)
+        if t not in seen:
+            seen.add(t)
+            frontier.append((t, (ROOT / t).read_text(encoding='utf-8', errors='replace')))
+
+unrendered = sorted(t for t in targets if t not in catalog.rendered)
+print('include targets reachable from rendered pages:', len(targets))
+print('  of which NOT in the render list:', len(unrendered))
+modes = {}
+for t in unrendered:
+    old = (ROOT / t).read_text(encoding='utf-8', errors='replace')
+    ch = FileChange(path=t, status='M', old_text=old, new_text=old + '\nedit\n')
+    m = plan_render_scope([ch], catalog, sources).mode
+    modes.setdefault(m, []).append(t)
+for m, items in modes.items():
+    print(f'  planner mode {m!r}: {len(items)} files; e.g.')
+    for t in items[:6]:
+        print('     ', t, ' <- included by', sorted(targets[t])[:1])
+by_dir = {}
+for t in modes.get('reuse', []):
+    by_dir[t.split('/')[0] + '/' + (t.split('/')[1] if '/' in t else '')] = by_dir.get(t.split('/')[0] + '/' + (t.split('/')[1] if '/' in t else ''), 0) + 1
+print('  reuse-class files by top directory:', dict(sorted(by_dir.items(), key=lambda kv: -kv[1])[:12]))

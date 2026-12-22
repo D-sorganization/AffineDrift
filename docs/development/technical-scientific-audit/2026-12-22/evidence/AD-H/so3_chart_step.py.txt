@@ -1,0 +1,23 @@
+"""AD-H: quaternion -> ZYX-Euler chart change for a ONE-STEP Jacobian (Part 1, line 133 says 'A_x the quaternion-step Jacobian')."""
+import numpy as np
+from src.tools.rotation_reference_examples import euler_zyx_to_rotation, quaternion_to_rotation, rotation_to_euler_zyx, rotation_to_quaternion
+from src.tools.so3_tangent_transform import so3_expm, chart_pushforward_matrix
+def cj(func, c, eps=1e-6):
+    J = np.zeros((3, 3))
+    for i in range(3):
+        d = np.eye(3)[i] * eps; J[:, i] = (func(c + d) - func(c - d)) / (2 * eps)
+    return J
+qc = lambda R: np.asarray(rotation_to_quaternion(R)[1:], float)
+rq = lambda v: np.asarray(quaternion_to_rotation(np.array([np.sqrt(1 - v @ v), *v])), float)
+ec = lambda R: np.asarray(rotation_to_euler_zyx(R), float)
+re_ = lambda a: np.asarray(euler_zyx_to_rotation(float(a[0]), float(a[1]), float(a[2])), float)
+w = np.array([0.8, -0.5, 0.6]); R0 = euler_zyx_to_rotation(0.7, 0.4, -0.5)
+for h in (0.004, 0.05, 0.5):
+    R1 = R0 @ so3_expm(w, h)
+    A_q = cj(lambda x: qc(rq(x) @ so3_expm(w, h)), qc(R0))          # quaternion-step Jacobian
+    A_e = cj(lambda x: ec(re_(x) @ so3_expm(w, h)), ec(R0))         # Euler-step Jacobian (same physical step)
+    T0 = cj(lambda x: ec(rq(x)), qc(R0)); T1 = cj(lambda x: ec(rq(x)), qc(R1))
+    dT = 1e-4; Tdot = (cj(lambda x: ec(rq(x)), qc(R0 @ so3_expm(w, dT))) - cj(lambda x: ec(rq(x)), qc(R0 @ so3_expm(w, -dT)))) / (2 * dT)
+    print(f"h={h:5.3f}  |A_e - T_k+1 A_q T_k^-1| = {np.linalg.norm(A_e - T1 @ A_q @ np.linalg.inv(T0)):.2e}"
+          f"   |A_e - (Tdot + T A_q) T^-1| = {np.linalg.norm(A_e - chart_pushforward_matrix(A_q, T0, Tdot)):.2e}"
+          f"   |A_e - T_k A_q T_k^-1| = {np.linalg.norm(A_e - T0 @ A_q @ np.linalg.inv(T0)):.2e}")

@@ -1,0 +1,23 @@
+"""Find unescaped % inside inline/display math in slice .qmd files (MathJax/KaTeX treat % as a comment)."""
+import re, pathlib, glob
+root = pathlib.Path('<checkouts>/AffineDrift/articles')
+files = sorted(glob.glob(str(root/'The_Physics_of_Golf/quarto/ch[23][0-9]*.qmd'))) + \
+        sorted(glob.glob(str(root/'The_Physics_of_Golf/quarto/ch19*.qmd'))) + \
+        [str(root/'The_Physics_of_Golf/quarto/glossary.qmd')] + \
+        [str(root/f'{n}.qmd') for n in ['impact-mechanics-and-ball-flight','impact-optimality-and-model-limits',
+         'rotation-induced-spin','putting-roll-models','green-simulation','technology-heavy-hit-impact-coupling',
+         'off-plane-angular-momentum-transfer','secondary-axis-stability']]
+pat = re.compile(r'(?<![\\$])\$(?!\$)([^$\n]+?)(?<!\\)\$(?!\$)')
+total = 0
+for f in files:
+    in_code = False
+    for i, line in enumerate(pathlib.Path(f).read_text().splitlines(), 1):
+        if line.lstrip().startswith('```'):
+            in_code = not in_code; continue
+        if in_code: continue
+        for m in pat.finditer(line):
+            body = m.group(1)
+            if re.search(r'(?<!\\)%', body):
+                total += 1
+                print(f"{f.replace(str(root)+'/','')}:{i}: ${body}$")
+print('total', total, 'files', len(files))

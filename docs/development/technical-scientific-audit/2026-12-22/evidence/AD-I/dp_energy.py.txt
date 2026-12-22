@@ -1,0 +1,83 @@
+import numpy as np
+from dp_independent import *
+
+def com2_acc(q, v, a):
+    th1, phi = q[0], q[0]+q[1]
+    w1, w2 = v[0], v[0]+v[1]
+    al1, al2 = a[0], a[0]+a[1]
+    return (L1*(al1*u_perp(th1) - w1**2*u_dir(th1)) + a2*(al2*u_perp(phi) - w2**2*u_dir(phi)))
+def wrist_force(q, v, a):
+    # force of arm on club at wrist: m2*a_c2 = F + m2*g
+    g = np.array([0.0, -gp])
+    return m2*com2_acc(q, v, a) - m2*g
+def KE(q, v):
+    th1, phi = q[0], q[0]+q[1]
+    w1, w2 = v[0], v[0]+v[1]
+    vc1 = a1*w1*u_perp(th1)
+    vc2 = L1*w1*u_perp(th1) + a2*w2*u_perp(phi)
+    K1 = 0.5*m1*vc1@vc1 + 0.5*I1*w1**2
+    K2 = 0.5*m2*vc2@vc2 + 0.5*I2*w2**2
+    return K1, K2
+def PE2(q):
+    return -gp*m2*(L1*np.cos(q[0]) + a2*np.cos(q[0]+q[1]))
+
+def ledger(ts_, dr, rs, on, nfine=20001):
+    tau_fn = program(ts_, dr, rs, on)
+    t, Y = simulate(tau_fn, switch=on)
+    ti, yi, ok = impact(t, Y)
+    # dense re-integration to impact with exact switch handling
+    segs = [0.0, ti] if not (0 < on < ti) else [0.0, on, ti]
+    y = np.array([-2.2, -1.57, 0, 0.0])
+    T, YY, TAU = [], [], []
+    for s0, s1 in zip(segs[:-1], segs[1:]):
+        tm = 0.5*(s0+s1)
+        f = lambda t, y: np.concatenate([y[2:], qdd(y[:2], y[2:], tau_fn(tm))])
+        te = np.linspace(s0, s1, int(nfine*(s1-s0)/ti)+2)
+        sol = solve_ivp(f, (s0, s1), y, t_eval=te, rtol=1e-12, atol=1e-13, method="DOP853")
+        T.append(sol.t); YY.append(sol.y.T); TAU.append(np.tile(tau_fn(tm), (len(te), 1)))
+        y = sol.y[:, -1]
+    out = {}
+    half = 0.5*ti
+    res = dict(ti=ti, speed=head_speed(y[:2], y[2:]))
+    acc = {k: 0.0 for k in ["Wf_early","Wf_late","Wf_drift","Wf_ctrl","Wclubmom","Wwrist_rel_early","Wwrist_rel_late","Wsh_early","Wsh_late","path","Wdamp"]}
+    for t_, Y_, U_ in zip(T, YY, TAU):
+        n = len(t_)
+        Pf = np.zeros(n); Pfd = np.zeros(n); Pfc = np.zeros(n); Pm = np.zeros(n); Pw = np.zeros(n); Ps = np.zeros(n); sp = np.zeros(n); Pd = np.zeros(n)
+        for i in range(n):
+            q, v, tau = Y_[i, :2], Y_[i, 2:], U_[i]
+            a = qdd(q, v, tau); ad = qdd(q, v, np.zeros(2))
+            F = wrist_force(q, v, a); Fd = wrist_force(q, v, ad)
+            vH = L1*v[0]*u_perp(q[0])
+            Pf[i] = F@vH; Pfd[i] = Fd@vH; Pfc[i] = (F-Fd)@vH
+            Tw = tau[1] - dw*v[1]
+            Pm[i] = Tw*(v[0]+v[1]); Pw[i] = tau[1]*v[1]; Ps[i] = tau[0]*v[0]; sp[i] = np.linalg.norm(vH)
+            Pd[i] = -ds*v[0]**2 - dw*v[1]**2
+        tr = lambda P, m=None: np.trapezoid(P if m is None else P[m], t_ if m is None else t_[m])
+        e = t_ <= half + 1e-15; l = t_ >= half - 1e-15
+        # split with interpolation at half if inside
+        def split(P):
+            if t_[0] < half < t_[-1]:
+                ph = np.interp(half, t_, P)
+                te_ = np.append(t_[t_ < half], half); pe = np.append(P[t_ < half], ph)
+                tl_ = np.insert(t_[t_ > half], 0, half); pl = np.insert(P[t_ > half], 0, ph)
+                return np.trapezoid(pe, te_), np.trapezoid(pl, tl_)
+            elif t_[-1] <= half: return np.trapezoid(P, t_), 0.0
+            else: return 0.0, np.trapezoid(P, t_)
+        x = split(Pf); acc["Wf_early"] += x[0]; acc["Wf_late"] += x[1]
+        acc["Wf_drift"] += tr(Pfd); acc["Wf_ctrl"] += tr(Pfc); acc["Wclubmom"] += tr(Pm)
+        x = split(Pw); acc["Wwrist_rel_early"] += x[0]; acc["Wwrist_rel_late"] += x[1]
+        x = split(Ps); acc["Wsh_early"] += x[0]; acc["Wsh_late"] += x[1]
+        acc["path"] += tr(sp); acc["Wdamp"] += tr(Pd)
+    res.update(acc)
+    # club KE at half and end
+    Yall = np.vstack(YY); Tall = np.concatenate(T)
+    ih = np.argmin(abs(Tall-half))
+    K1h, K2h = KE(Yall[ih, :2], Yall[ih, 2:]); K1e, K2e = KE(Yall[-1, :2], Yall[-1, 2:])
+    res.update(K2_half=K2h, K2_end=K2e, K1_half=K1h, K1_end=K1e, dU2=PE2(Yall[-1,:2])-PE2(Yall[0,:2]))
+    return res
+
+for name, p in {"restrain10@0.10": (60,15,10,0.1), "early": (60,15,0,0.0), "passive": (60,0,0,np.inf)}.items():
+    r = ledger(*p)
+    print(name)
+    for k, v in r.items(): print(f"   {k:18s} {v: .4f}")
+    print("   club ledger check: dE2 =", r["K2_end"]+r["dU2"], " force+moment work =", r["Wf_early"]+r["Wf_late"]+r["Wclubmom"])

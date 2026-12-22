@@ -1,0 +1,59 @@
+import json, sys, collections, os, re
+from pathlib import Path
+ROOT = Path("<checkouts>/AffineDrift")
+def walk(o, path, out):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("evidence_paths", "included_source_paths") and isinstance(v, list):
+                for p in v:
+                    out.append((k, p))
+            walk(v, path + [k], out)
+    elif isinstance(o, list):
+        for i in o:
+            walk(i, path, out)
+
+def classify(p):
+    f = p.split("::")[0]
+    sym = "::" in p
+    ext = os.path.splitext(f)[1].lower()
+    top = f.split("/")[0]
+    if top == "tests":
+        if sym: return "test_symbol"
+        if ext == ".py": return "test_file_py"
+        if ext in (".js",): return "test_file_js"
+        return "test_fixture_other(" + ext + ")"
+    if top == "src":
+        return "src_symbol" if sym else "src_file" + ext
+    if top == "scripts":
+        return "scripts" + ext
+    if ext in (".qmd", ".md", ".tex", ".txt", ".html"): return "prose" + ext
+    if ext == ".pdf": return "pdf"
+    if ext in (".css", ".scss"): return "css"
+    if ext == ".bib": return "bib"
+    if ext in (".json", ".yml", ".yaml", ".csv"):
+        return f"data{ext}:{top}"
+    if ext in (".png", ".svg", ".jpg", ".webp"): return "image"
+    if ext in (".js",): return "js:" + top
+    return "other" + ext + ":" + top
+
+tot = collections.Counter()
+allpaths = set()
+for jf in sorted((ROOT / "data/trust").glob("*.json")):
+    d = json.load(open(jf))
+    out = []
+    walk(d, [], out)
+    ev = [p for k, p in out if k == "evidence_paths"]
+    c = collections.Counter(classify(p) for p in set(ev))
+    print(f"== {jf.name}: evidence_path refs={len(ev)}, distinct={len(set(ev))}")
+    for k, v in c.most_common():
+        print(f"   {k:35s} {v}")
+    allpaths |= set(ev)
+print("== ALL distinct evidence paths:", len(allpaths))
+c = collections.Counter(classify(p) for p in allpaths)
+for k, v in c.most_common():
+    print(f"   {k:35s} {v}  ({100*v/len(allpaths):.1f}%)")
+exe = sum(v for k, v in c.items() if k.startswith("test_symbol") or k.startswith("test_file") or k.startswith("src_") or k.startswith("scripts"))
+tests = sum(v for k, v in c.items() if k.startswith("test_symbol") or k.startswith("test_file"))
+print("executable-ish (tests+src+scripts):", exe, f"{100*exe/len(allpaths):.1f}%")
+print("tests only:", tests, f"{100*tests/len(allpaths):.1f}%")
+json.dump(sorted(allpaths), open("all_evidence_paths.json","w"), indent=1)
