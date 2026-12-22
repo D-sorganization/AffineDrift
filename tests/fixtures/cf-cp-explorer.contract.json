@@ -1,0 +1,81 @@
+{
+  "schema": "affinedrift/cf-cp-explorer-contract/v1",
+  "base": "tests/fixtures/cf-cp-explorer.parity.json#payload",
+  "accepted": {
+    "canonical": {},
+    "difference-within-declared-tolerance": {
+      "comparisons.0.difference": 1.55,
+      "comparisons.0.relative_difference": 0.1409090909090909
+    },
+    "unpaired-result-without-a-row": { "results.6.name": "cf_only_metric" },
+    "bare-prefix-is-not-a-pair": { "results.6.name": "cf_" }
+  },
+  "rejected": {
+    "wrong-schema": { "schema": "affinedrift/other/v1" },
+    "empty-bundle-id": { "bundle_id": "" },
+    "null-protocol-id": { "protocol_id": null },
+    "source-without-repository": { "source": { "commit": "a" } },
+    "source-without-commit": { "source": { "repository": "r" } },
+    "source-is-array": { "source": [] },
+    "results-not-array": { "results": {} },
+    "result-is-null": { "results.6": null },
+    "duplicate-result-name": { "results.6.name": "cf_spin" },
+    "string-result-value": { "results.6.value": "0.5" },
+    "boolean-result-value": { "results.6.value": true },
+    "negative-tolerance": { "results.6.absolute_tolerance": -1 },
+    "empty-result-unit": { "results.6.unit": "" },
+    "comparison-without-regimes": {
+      "comparisons.0": { "metric": "release_angle" }
+    },
+    "undeclared-citation": { "results.0.name": "cf_other" },
+    "swapped-regimes": {
+      "comparisons.0.cf": {
+        "absolute_tolerance": 0.05,
+        "name": "cp_release_angle",
+        "value": 11.0
+      },
+      "comparisons.0.cp": {
+        "absolute_tolerance": 0.05,
+        "name": "cf_release_angle",
+        "value": 12.5
+      },
+      "comparisons.0.difference": -1.5,
+      "comparisons.0.relative_difference": -0.12
+    },
+    "summary-value-diverges": { "comparisons.0.cf.value": 12.6 },
+    "summary-tolerance-diverges": {
+      "comparisons.0.cp.absolute_tolerance": 0.5
+    },
+    "row-unit-diverges": { "comparisons.0.unit": "m" },
+    "difference-contradicts-values": {
+      "comparisons.0.difference": 2.0,
+      "comparisons.0.relative_difference": 0.18181818181818182
+    },
+    "relative-contradicts-difference": {
+      "comparisons.0.relative_difference": 0.5
+    },
+    "null-relative-with-nonzero-cp": {
+      "comparisons.0.relative_difference": null
+    },
+    "relative-when-cp-is-zero": { "comparisons.2.relative_difference": 1.0 },
+    "duplicate-metric": {
+      "comparisons.1": {
+        "cf": {
+          "absolute_tolerance": 0.05,
+          "name": "cf_release_angle",
+          "value": 12.5
+        },
+        "cp": {
+          "absolute_tolerance": 0.05,
+          "name": "cp_release_angle",
+          "value": 11.0
+        },
+        "difference": 1.5,
+        "metric": "release_angle",
+        "relative_difference": 0.13636363636363635,
+        "unit": "deg"
+      }
+    },
+    "missing-paired-rows": { "comparisons": [] }
+  }
+}
