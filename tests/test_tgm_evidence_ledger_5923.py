@@ -877,7 +877,7 @@ def _self_cycle() -> dict[str, object]:
 class _DescheduledSequence(_EndlessSequence):
     """An over-wide sequence whose walk is stalled once, as on a contended runner."""
 
-    def __iter__(self) -> Iterator[int]:
+    def __iter__(self) -> Iterator[object]:
         time.sleep(0.6)
         yield from super().__iter__()
 
