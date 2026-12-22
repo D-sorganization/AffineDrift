@@ -22,7 +22,11 @@ from typing import Any
 
 import yaml
 
-from src.tools.utils import setup_logging
+# Direct script execution puts scripts/ on sys.path, not the repository root.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.tools.utils import setup_logging  # noqa: E402
 
 logger = setup_logging(__name__)
 
