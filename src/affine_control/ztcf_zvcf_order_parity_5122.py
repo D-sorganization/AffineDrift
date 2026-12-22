@@ -22,7 +22,6 @@ from scipy.linalg import cho_solve
 
 from src.affine_control.ztcf_zvcf_nullspace import _checked, _spd, compute_nullspace_projector
 
-ZTCF_INVARIANCE_ATOL = 1e-14
 _SHA_RE = re.compile(r"[0-9a-f]{40}")
 _EXPECTED_PROVENANCE: dict[str, object] = {
     "source_repository": "D-sorganization/UpstreamDrift",
@@ -237,6 +236,9 @@ def verify_nullspace_ztcf_invariance(
 ) -> NullSpaceInvarianceReport:
     """Check ZTCF invariance and null-space torque behaviour (INV-5122-02).
 
+    The ZTCF-split residual is bounded relative to the accelerations it is made
+    of, ``inv_atol * max(1, max |total|_inf, max |zvcf_ctrl|_inf)``, because its
+    rounding scales with them; a fixed absolute bound rejects valid large loads.
     The strict constraint-range leak and tangency checks apply at ``eps == 0``
     (exact projector); with Tikhonov ``eps > 0`` they are reported, not enforced.
     """
@@ -247,17 +249,19 @@ def verify_nullspace_ztcf_invariance(
     du_null = _shaped("delta_u_null", delta_u_null, (n_u,))
     du_act = _shaped("delta_u_act", delta_u_act, (n_u,))
     a_ztcf = system.ztcf()
-    ztcf_drift = max(
-        _inf(system.total(u_arr + du) - system.zvcf_ctrl(u_arr + du) - a_ztcf)
-        for du in (du_null, du_act)
-    )
+    splits = [(system.total(u_arr + du), system.zvcf_ctrl(u_arr + du)) for du in (du_null, du_act)]
+    ztcf_drift = max(_inf(total - ctrl - a_ztcf) for total, ctrl in splits)
+    split_terms = [value for total, ctrl in splits for value in (total, ctrl)]
+    drift_tol = tol * max(1.0, *(_inf(term) for term in split_terms))
     null_leak = _inf(system.zvcf_ctrl(du_null))
     delta_act = system.zvcf_ctrl(du_act)
     act_closure = _inf(system.total(u_arr + du_act) - system.total(u_arr) - delta_act)
     tangency = _inf(_array("J", J) @ delta_act)
     strict = eps == 0.0
-    if ztcf_drift > ZTCF_INVARIANCE_ATOL or act_closure > tol:
-        raise OrderParityMismatchError(f"ztcf drift {ztcf_drift:.3e}, closure {act_closure:.3e}")
+    if ztcf_drift > drift_tol or act_closure > tol:
+        raise OrderParityMismatchError(
+            f"ztcf drift {ztcf_drift:.3e} (tol {drift_tol:.3e}), closure {act_closure:.3e}"
+        )
     if strict and (null_leak > tol or tangency > tol):
         raise OrderParityMismatchError(f"null leak {null_leak:.3e}, tangency {tangency:.3e}")
     return NullSpaceInvarianceReport(
