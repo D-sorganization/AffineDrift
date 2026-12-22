@@ -40,9 +40,13 @@ BUDGET = REPO_ROOT / "config" / "bibliography_quality_budget.json"
 
 # Removed by AD-L-01 after a CrossRef title/DOI query returned no such work (the
 # query table is in PR #6253's description).  Kept here so a re-added copy under
-# the same fabricated record cannot slip back in unnoticed.
+# the same fabricated record cannot slip back in unnoticed.  ``block2007control``
+# is the book-shaped equivalent: no Crossref, OpenLibrary or OpenAlex hit while
+# the same catalogues do hold the ISA programmable-controller titles it imitates,
+# and no page cites it.
 RETIRED_IDS: frozenset[str] = frozenset(
     {
+        "block2007control",
         "butler1998effect",
         "coburn2017kinematics",
         "gluck1999biomechanics",
