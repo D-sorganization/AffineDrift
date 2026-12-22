@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from scripts.core_theory_figures.common import (
@@ -74,6 +77,7 @@ __all__ = [
     "build_ztcf_passive_dynamics_attribution",
     "build_ztcf_trajectory_divergence",
     "check_figures",
+    "check_figures_fresh",
     "main",
 ]
 
@@ -129,6 +133,88 @@ def check_figures(output_dir: Path) -> bool:
     return all_ok
 
 
+# Elements that carry no comparable geometry: document metadata, font glyph and
+# marker definitions, references to them, and text (its position and glyph order
+# depend on the fonts resolved at draw time, so it differs between machines that
+# render the same figure).
+_SVG_DECORATION_TAGS = frozenset({"metadata", "defs", "use", "text"})
+_SVG_GEOMETRY_ATTRIBUTES = frozenset(
+    {"d", "points", "transform", "x", "y", "cx", "cy", "r", "x1", "x2", "y1", "y2"}
+)
+_SVG_NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+# Coordinates are compared to a tenth of a point: finer than any hand edit worth
+# catching, coarser than floating-point noise from the SVG writer.
+_SVG_QUANTUM = 0.1
+
+
+def _round_svg_numbers(value: str) -> str:
+    """Round every number in an attribute value to the comparison quantum."""
+    return _SVG_NUMBER.sub(
+        lambda match: f"{round(float(match.group(0)) / _SVG_QUANTUM) * _SVG_QUANTUM:g}", value
+    )
+
+
+def _canonical_svg(text: str) -> list[str]:
+    """Reduce an SVG to the geometry that a generator must reproduce.
+
+    Everything that varies with the drawing environment is dropped: the
+    creation date and metadata, element ids, font families, clip paths and the
+    ``<use>`` glyph/marker references (with the ``<defs>`` they point at), and
+    text elements. ``<g>`` wrappers left empty by that pruning are dropped too.
+    Remaining coordinates are rounded to ``_SVG_QUANTUM`` so a rebuild is
+    compared on geometry, not on float noise.
+    """
+    root = ET.fromstring(text)
+
+    def render(element: ET.Element, depth: int) -> list[str]:
+        tag = element.tag.split("}")[-1]
+        if tag in _SVG_DECORATION_TAGS:
+            return []
+        if tag == "g" and element.get("id", "").startswith("legend_"):
+            return []
+        attributes: list[str] = []
+        for name, value in sorted(element.attrib.items()):
+            local = name.split("}")[-1]
+            if local == "id":
+                continue
+            if local == "href":
+                value = "#ref"
+            elif local == "style":
+                value = re.sub(r"font-family:[^;]*;?", "", value)
+                value = re.sub(r"url\(#[^)]*\)", "url(#ref)", value)
+                value = _round_svg_numbers(value)
+            elif local in _SVG_GEOMETRY_ATTRIBUTES:
+                value = _round_svg_numbers(value)
+            attributes.append(f"{local}={value!r}")
+        children: list[str] = []
+        for child in element:
+            children.extend(render(child, depth + 1))
+        if tag == "g" and not children:
+            return []
+        return ["  " * depth + " ".join([tag, *attributes])] + children
+
+    return render(root, 0)
+
+
+def check_figures_fresh(output_dir: Path) -> list[str]:
+    """Rebuild every figure and report any committed SVG whose geometry differs."""
+    errors: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        rebuilt_dir = Path(tmp)
+        build_all_figures(rebuilt_dir)
+        for filename in FIGURE_NAMES:
+            committed = output_dir / filename
+            if not committed.is_file():
+                errors.append(f"Missing figure: {committed}")
+                continue
+            rebuilt = rebuilt_dir / filename
+            if _canonical_svg(committed.read_text(encoding="utf-8")) != _canonical_svg(
+                rebuilt.read_text(encoding="utf-8")
+            ):
+                errors.append(f"Stale figure (a rebuild draws different geometry): {filename}")
+    return errors
+
+
 def main() -> int:
     """CLI entrypoint."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -150,7 +236,10 @@ def main() -> int:
     if args.check:
         LOGGER.info("Running figure check against %s", args.output_dir)
         ok = check_figures(args.output_dir)
-        return 0 if ok else 1
+        stale = check_figures_fresh(args.output_dir)
+        for error in stale:
+            LOGGER.error("%s", error)
+        return 0 if ok and not stale else 1
 
     LOGGER.info("Generating core theory figures into %s", args.output_dir)
     build_all_figures(args.output_dir)

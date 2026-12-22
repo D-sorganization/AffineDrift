@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -88,6 +89,54 @@ def test_all_expected_figures_exist_and_within_budget() -> None:
 def test_build_core_theory_figures_check_passes() -> None:
     """The --check validation function must return True for the generated figures."""
     assert build_core_theory_figures.check_figures(FIGURES_DIR) is True
+
+
+def test_committed_figures_are_fresh() -> None:
+    """Every committed SVG must still match what its generator draws."""
+    assert build_core_theory_figures.check_figures_fresh(FIGURES_DIR) == []
+
+
+def _copy_figures(target: Path) -> Path:
+    """Copy the nine committed SVGs into ``target`` and return a hand-edited one."""
+    for fig_name in build_core_theory_figures.FIGURE_NAMES:
+        (target / fig_name).write_bytes((FIGURES_DIR / fig_name).read_bytes())
+    edited_path = target / "fig_superposition_breakdown_boundary.svg"
+    text = edited_path.read_text(encoding="utf-8")
+    edited, substitutions = re.subn(
+        r'(<path d="M )(\d+(?:\.\d+)?)',
+        lambda match: f"{match.group(1)}{float(match.group(2)) + 5.0}",
+        text,
+        count=1,
+    )
+    assert substitutions == 1 and edited != text
+    edited_path.write_text(edited, encoding="utf-8")
+    return edited_path
+
+
+def test_freshness_check_detects_a_hand_edited_svg(tmp_path: Path) -> None:
+    """Changing a committed path coordinate without changing the generator is stale."""
+    edited_path = _copy_figures(tmp_path)
+    errors = build_core_theory_figures.check_figures_fresh(tmp_path)
+    assert len(errors) == 1, errors
+    assert edited_path.name in errors[0]
+
+
+def test_check_mode_exits_nonzero_on_a_stale_figure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--check`` is a gate: stale content must exit non-zero, a clean tree zero."""
+    _copy_figures(tmp_path)
+    monkeypatch.setattr(
+        sys, "argv", ["build_core_theory_figures", "--check", "--output-dir", str(tmp_path)]
+    )
+    assert build_core_theory_figures.main() == 1
+
+
+def test_check_mode_exits_zero_on_a_clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys, "argv", ["build_core_theory_figures", "--check", "--output-dir", str(FIGURES_DIR)]
+    )
+    assert build_core_theory_figures.main() == 0
 
 
 @pytest.mark.parametrize("article_rel_path,expected_figures", list(ARTICLE_FIGURE_MAP.items()))
