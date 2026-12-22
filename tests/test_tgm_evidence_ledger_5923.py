@@ -41,8 +41,8 @@ VALID_FM = "---\ntitle: TGM Scientific Review\ndraft: true\nlisting: false\n---\
 ROBERTS_2001 = {
     "bib_key": "roberts2001contacttime",
     "bib_path": "references/affine-drift.bib",
-    "line_start": 1369,
-    "line_end": 1379,
+    "line_start": 1286,
+    "line_end": 1296,
     "access_tier": "full-text",
 }
 ABSTRACT_ONLY_BIB = {
