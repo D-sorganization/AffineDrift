@@ -174,12 +174,31 @@ def zvbl(q: np.ndarray, inputs: DynamicsStateInputs) -> np.ndarray:
     return inputs.solve_M(-(inputs.projector.T @ (inputs.g + inputs.k - inputs.p)))
 
 
+def _block_oracle_acceleration(inputs: DynamicsStateInputs, u: np.ndarray) -> np.ndarray:
+    """Solve the constrained equations of motion directly from the raw inputs.
+
+    ``[[M, J^T], [J, -eps I]] [a; lam] = [B u - h; -J_dot_v]``; ``eps`` is the
+    same Tikhonov term as in W_eps. This is the independent route of the gate:
+    it must never call ``drift_rhs``, ``projector`` or ``solve_M``.
+    """
+    n_v, m = inputs.v.shape[0], inputs.J.shape[0]
+    h = inputs.C_v + inputs.g + inputs.k + inputs.D_v - inputs.p
+    system = np.block([[inputs.M, inputs.J.T], [inputs.J, -inputs.eps * np.eye(m)]])
+    rhs = np.concatenate([inputs.B @ u - h, -inputs.J_dot_v])
+    return _checked("oracle acceleration", np.linalg.solve(system, rhs)[:n_v])
+
+
 @dataclass(frozen=True)
 class AdditiveDecompositionReport:
-    """Pointwise additive decomposition check result."""
+    """Pointwise additive decomposition checked against the block-system oracle.
+
+    ``a_total`` is the oracle's total acceleration, ``residual_inf`` the closure
+    error against it, and ``drift_residual`` the signed ``ztcf - oracle(u=0)``.
+    """
 
     ok: bool
     residual_inf: float
+    drift_residual: np.ndarray
     a_total: np.ndarray
     a_ztcf: np.ndarray
     a_ctrl: np.ndarray
@@ -188,7 +207,12 @@ class AdditiveDecompositionReport:
 def verify_additive_decomposition(
     inputs: DynamicsStateInputs, atol: float = 1e-10
 ) -> AdditiveDecompositionReport:
-    """Check direct v_dot against ztcf + (zvcf(u) - zvcf(0)) (INV-5122-01)."""
+    """Check ztcf and ztcf + (zvcf(u) - zvcf(0)) against an independent oracle.
+
+    Both the drift alone and the total (INV-5122-01) are compared with a direct
+    solve of the constrained block system, so a reversed or scaled drift raises
+    AssertionError instead of cancelling (#6244).
+    """
     if not np.isfinite(atol) or float(atol) <= 0.0:
         raise ValueError("atol must be finite and positive")
     x = np.concatenate([inputs.q, inputs.v])
@@ -198,13 +222,17 @@ def verify_additive_decomposition(
     a_ctrl = a_zvcf_u - a_zvcf_0
     if inputs.eps == 0.0 and np.linalg.norm(inputs.J @ a_ctrl, ord=np.inf) > ORTHO_TOL:
         raise AssertionError("control acceleration violates constraint null space")
-    a_total = inputs.solve_M(inputs.drift_rhs() + inputs.projector.T @ (inputs.B @ inputs.u))
+    drift_residual = a_ztcf - _block_oracle_acceleration(inputs, np.zeros_like(inputs.u))
+    if np.linalg.norm(drift_residual, ord=np.inf) > float(atol):
+        raise AssertionError(f"signed drift residual {drift_residual} exceeds tolerance")
+    a_total = _block_oracle_acceleration(inputs, inputs.u)
     residual = float(np.linalg.norm(a_total - (a_ztcf + a_ctrl), ord=np.inf))
     if residual > float(atol):
         raise AssertionError(f"additive decomposition residual {residual} exceeds tolerance")
     return AdditiveDecompositionReport(
         ok=True,
         residual_inf=residual,
+        drift_residual=drift_residual,
         a_total=a_total,
         a_ztcf=a_ztcf,
         a_ctrl=a_ctrl,
