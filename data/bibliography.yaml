@@ -48,6 +48,7 @@
   year: 2003
   type: paper
   venue: "Reports on Progress in Physics"
+  doi: "10.1088/0034-4885/66/2/202"
   scholar_url: "https://scholar.google.com/scholar?q=The+physics+of+golf+Penner"
   concepts:
     - "aerodynamics"
@@ -114,6 +115,7 @@
   year: 2009
   type: paper
   venue: "Sports Engineering"
+  doi: "10.1007/s12283-009-0020-9"
   scholar_url: "https://scholar.google.com/scholar?q=A+three-dimensional+forward+dynamics+model+of+the+golf+swing+MacKenzie"
   concepts:
     - "forward simulation"
@@ -132,6 +134,7 @@
   year: 2000
   type: paper
   venue: "Journal of Applied Biomechanics"
+  doi: "10.1123/jab.16.4.356"
   scholar_url: "https://scholar.google.com/scholar?q=An+insight+into+the+importance+of+wrist+torque+Sprigings"
   concepts:
     - "wrist mechanics"
@@ -173,6 +176,7 @@
   year: 2008
   type: book
   venue: "Springer"
+  doi: "10.1007/978-1-4899-7560-7"
   scholar_url: "https://scholar.google.com/scholar?q=Featherstone+Rigid+Body+Dynamics+Algorithms"
   concepts:
     - "rigid body dynamics"
@@ -416,6 +420,7 @@
   year: 1993
   type: paper
   venue: "Journal of Biomechanics"
+  doi: "10.1016/0021-9290(93)90084-R"
   scholar_url: "https://scholar.google.com/scholar?q=Putnam+Sequential+motions+of+body+segments+1993"
   concepts:
     - "proximal-to-distal sequencing"
@@ -432,6 +437,7 @@
   year: 1993
   type: paper
   venue: "Journal of Biomechanics"
+  doi: "10.1016/0021-9290(93)90083-Q"
   scholar_url: "https://scholar.google.com/scholar?q=Zajac+Muscle+coordination+of+movement+1993"
   concepts:
     - "muscle coordination"
@@ -450,6 +456,7 @@
   year: 1989
   type: paper
   venue: "Exercise and Sport Sciences Reviews"
+  doi: "10.1249/00003677-198900170-00009"
   scholar_url: "https://scholar.google.com/scholar?q=Determining+muscle's+force+and+action+in+multi-articular+movement+Zajac"
   concepts:
     - "induced acceleration"
@@ -467,6 +474,7 @@
   year: 2009
   type: book
   venue: "John Wiley & Sons"
+  edition: "4th"
   scholar_url: "https://scholar.google.com/scholar?q=Biomechanics+and+Motor+Control+of+Human+Movement+Winter"
   concepts:
     - "kinematics"
@@ -476,6 +484,20 @@
   related_ids:
     - "zajac1993muscle"
   description: "The standard textbook on human movement biomechanics and motor control."
+
+- id: zatsiorsky2002kinetics
+  title: "Kinetics of Human Motion"
+  authors:
+    - "Vladimir M. Zatsiorsky"
+  year: 2002
+  type: book
+  venue: "Human Kinetics"
+  concepts:
+    - "human kinetics"
+    - "inverse dynamics"
+  related_ids:
+    - "winter2009biomechanics"
+  note: "Reference for mechanics and kinetics of human movement."
 
 - id: bernstein1967coordination
   title: "The Co-ordination and Regulation of Movements"
@@ -517,7 +539,10 @@
   year: 1985
   type: paper
   venue: "Journal of Dynamic Systems, Measurement, and Control"
-  scholar_url: "https://scholar.google.com/scholar?q=Impedance+control+An+approach+to+manipulation+Hogan"
+  volume: "107"
+  number: "1"
+  pages: "1--7"
+  doi: "10.1115/1.3140702"
   concepts:
     - "mechanical impedance"
     - "interaction control"
@@ -525,7 +550,7 @@
   related_ids:
     - "zajac1993muscle"
     - "khatib1987unified"
-  description: "Foundational paper on impedance control for robot manipulation."
+  note: "Foundational Part I theory paper on impedance control for robot manipulation; Parts II and III are distinct papers in the same issue."
 
 - id: todorov2004optimality
   title: "Optimality principles in sensorimotor control"
@@ -1382,20 +1407,23 @@
 # ============================================================================
 
 - id: worobets2012effects
-  title: "The effects of shaft properties on clubhead and ball speed for impact"
+  title: "The influence of golf club shaft stiffness on clubhead kinematics at ball impact"
   authors:
     - "Jay Worobets"
     - "Darren Stefanyshyn"
   year: 2012
   type: paper
-  venue: "Sports Engineering"
-  scholar_url: "https://scholar.google.com/scholar?q=Effects+shaft+properties+clubhead+ball+speed+Worobets"
+  venue: "Sports Biomechanics"
+  volume: "11"
+  number: "2"
+  pages: "239--248"
+  doi: "10.1080/14763141.2012.674154"
   concepts:
     - "shaft properties"
     - "impact"
     - "ball speed"
   related_ids: []
-  description: "Experimental study of shaft influence on impact and ball launch."
+  note: "A double-blind study of 40 golfers reporting subject-dependent effects of shaft stiffness on clubhead speed and loft at impact; it does not establish one optimal stiffness across golfers."
 
 # ============================================================================
 # NEUROSCIENCE & MOTOR LEARNING
@@ -1514,22 +1542,22 @@
 # ============================================================================
 
 - id: uchida2022biomechanics
-  title: "Biomechanics of movement using deep learning"
+  title: "Biomechanics of Movement"
   authors:
     - "Thomas K. Uchida"
     - "Scott L. Delp"
-  year: 2022
-  type: paper
-  venue: "Annual Review of Biomedical Engineering"
-  scholar_url: "https://scholar.google.com/scholar?q=Biomechanics+movement+deep+learning+Uchida"
+  year: 2021
+  type: book
+  venue: "MIT Press"
+  url: "https://mitpress.mit.edu/9780262044202/biomechanics-of-movement/"
   concepts:
-    - "deep learning"
-    - "pose estimation"
-    - "movement analysis"
+    - "biomechanics"
+    - "movement science"
+    - "musculoskeletal modeling"
   related_ids:
     - "opensim_lib"
     - "karniadakis2021pinn"
-  description: "Review of deep learning applications in biomechanics and movement science."
+  description: "Comprehensive textbook on the biomechanics of human movement, covering musculoskeletal dynamics, simulation, and control."
 
 - id: mathis2018deeplabcut
   title: "DeepLabCut: markerless pose estimation of user-defined body parts with deep learning"
@@ -1583,6 +1611,9 @@
   year: 2020
   type: paper
   venue: "ICLR Workshop on Integration of Deep Neural Models and Differential Equations"
+  url: "https://arxiv.org/abs/2003.04630"
+  eprint: "2003.04630"
+  archive_prefix: "arXiv"
   scholar_url: "https://scholar.google.com/scholar?q=Lagrangian+neural+networks+Cranmer"
   concepts:
     - "Lagrangian mechanics"
@@ -1602,6 +1633,9 @@
   year: 2019
   type: paper
   venue: "NeurIPS"
+  url: "https://arxiv.org/abs/1906.01563"
+  eprint: "1906.01563"
+  archive_prefix: "arXiv"
   scholar_url: "https://scholar.google.com/scholar?q=Hamiltonian+neural+networks+Greydanus"
   concepts:
     - "Hamiltonian mechanics"
@@ -1919,17 +1953,20 @@
   title: "Impact of a ball with a bat or racket"
   authors:
     - "Rod Cross"
-  year: 2014
+  year: 1999
   type: paper
   venue: "American Journal of Physics"
-  scholar_url: "https://scholar.google.com/scholar?q=Impact+of+a+ball+with+a+bat+or+racket+Cross"
+  volume: "67"
+  number: "8"
+  pages: "692--702"
+  doi: "10.1119/1.19354"
   concepts:
     - "impact mechanics"
     - "coefficient of restitution"
     - "sweet spot"
   related_ids:
     - "penner2003physics"
-  description: "Physics of ball-club impact applicable to golf."
+  note: "Impulse, restitution, friction, and implement-ball collision mechanics applicable by analogy; the study does not validate a golf-specific contact fixture."
 
 - id: goldsmith1960impact
   title: "Impact: The Theory and Physical Behaviour of Colliding Solids"

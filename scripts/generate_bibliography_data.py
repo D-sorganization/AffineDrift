@@ -16,7 +16,7 @@ import argparse
 import json
 import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,29 @@ if __package__ in (None, ""):
 from src.tools.utils import setup_logging  # noqa: E402 -- import follows the sys.path fix-up above
 
 logger = setup_logging(__name__)
+
+PUBLISHED_BIBLIOGRAPHY = Path("data/bibliography.json")
+
+ParityComparator = Callable[
+    [Mapping[str, Mapping[str, Any]], Mapping[str, Mapping[str, Any]]], list[str]
+]
+
+# The fields that say which work a record cites, as opposed to how the site groups it.
+CITATION_FIELDS = (
+    "title",
+    "year",
+    "type",
+    "venue",
+    "volume",
+    "number",
+    "pages",
+    "edition",
+    "doi",
+    "url",
+    "eprint",
+    "archive_prefix",
+    "note",
+)
 
 
 def extract_yaml_from_markdown(file_path: Path) -> list[dict[str, Any]]:
@@ -155,8 +178,26 @@ def author_parity_violations(
     return violations
 
 
-def check_authors(published_path: Path = Path("data/bibliography.json")) -> int:
-    """Report every published author list the sources would overwrite; 0 when they agree."""
+def citation_parity_violations(
+    generated: Mapping[str, Mapping[str, Any]],
+    published: Mapping[str, Mapping[str, Any]],
+) -> list[str]:
+    """Return a message per citation field on which a shared record disagrees.
+
+    A field only one side declares is a violation; an id only one side declares
+    is not judged here, as in ``author_parity_violations``.
+    """
+    return [
+        f"[{entry_id}] {field}: published={published[entry_id].get(field)!r} "
+        f"sources={generated[entry_id].get(field)!r}"
+        for entry_id in sorted(set(generated) & set(published))
+        for field in CITATION_FIELDS
+        if generated[entry_id].get(field) != published[entry_id].get(field)
+    ]
+
+
+def _check_parity(label: str, find_violations: ParityComparator, published_path: Path) -> int:
+    """Log every violation between the sources and the published file; 0 when there are none."""
     try:
         entries = json.loads(published_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
@@ -164,20 +205,30 @@ def check_authors(published_path: Path = Path("data/bibliography.json")) -> int:
         return 1
     published = {entry["id"]: entry for entry in entries if "id" in entry}
     generated = build_references()
-    violations = author_parity_violations(generated, published)
+    shared_count = len(set(generated) & set(published))
+    violations = find_violations(generated, published)
     if violations:
         logger.error(
-            "Author parity check FAILED (%d of %d shared records):",
+            "%s parity check FAILED (%d violations, %d shared records):",
+            label,
             len(violations),
-            len(set(generated) & set(published)),
+            shared_count,
         )
         for violation in violations:
             logger.error("  %s", violation)
         return 1
-    logger.info(
-        "Author parity check passed (%d shared records).", len(set(generated) & set(published))
-    )
+    logger.info("%s parity check passed (%d shared records).", label, shared_count)
     return 0
+
+
+def check_authors(published_path: Path = PUBLISHED_BIBLIOGRAPHY) -> int:
+    """Report every published author list the sources would overwrite; 0 when they agree."""
+    return _check_parity("Author", author_parity_violations, published_path)
+
+
+def check_citations(published_path: Path = PUBLISHED_BIBLIOGRAPHY) -> int:
+    """Report every published citation field the sources would change; 0 when they agree."""
+    return _check_parity("Citation", citation_parity_violations, published_path)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -188,6 +239,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ``--check-authors`` skips generation and only compares the author lists the
     sources declare with the published ``data/bibliography.json``, so a hand
     edit of the output cannot silently diverge from the source.
+    ``--check-citations`` does the same for ``CITATION_FIELDS``; given both
+    flags, both checks run and either failure fails the command.
     """
     if argv is None:
         argv = sys.argv[1:]
@@ -197,9 +250,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="compare source author lists with data/bibliography.json instead of generating",
     )
+    parser.add_argument(
+        "--check-citations",
+        action="store_true",
+        help="compare source citation fields with data/bibliography.json instead of generating",
+    )
     args = parser.parse_args(argv)
-    if args.check_authors:
-        return check_authors()
+    checks = [
+        check
+        for requested, check in (
+            (args.check_authors, check_authors),
+            (args.check_citations, check_citations),
+        )
+        if requested
+    ]
+    if checks:
+        return max([check() for check in checks])
 
     output_dir = Path("_site/data")
     output_dir.mkdir(parents=True, exist_ok=True)
