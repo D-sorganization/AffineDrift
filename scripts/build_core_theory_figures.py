@@ -16,6 +16,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from defusedxml.ElementTree import fromstring as parse_svg
+
 from scripts.core_theory_figures.common import (
     ACCENT_ORANGE,
     GRID_COLOR,
@@ -185,7 +187,7 @@ def _canonical_svg(text: str) -> list[str]:
     and by the definition it points at. Coordinates are rounded to
     ``_SVG_QUANTUM`` so a rebuild is compared on geometry, not on float noise.
     """
-    root = ET.fromstring(text)
+    root = parse_svg(text)
     definitions = {element.get("id"): element for element in root.iter() if element.get("id")}
 
     def render(element: ET.Element, depth: int) -> list[str]:
