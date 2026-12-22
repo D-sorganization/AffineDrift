@@ -121,6 +121,28 @@ def test_freshness_check_detects_a_hand_edited_svg(tmp_path: Path) -> None:
     assert edited_path.name in errors[0]
 
 
+@pytest.mark.parametrize(
+    "pattern,replacement",
+    [
+        pytest.param(r"(<text\b[^>]*>)[^<]+(</text>)", r"\g<1>999\g<2>", id="text-content"),
+        pytest.param(r'(<use\b[^>]*? x=")[\d.]+', r"\g<1>40", id="marker-moved"),
+        pytest.param(r"<use\b[^>]*/>", "", id="marker-removed"),
+        pytest.param(r'(<path id="m[^>]*? d="M )[\d.-]+', r"\g<1>40", id="marker-shape"),
+        pytest.param(r'(<g id="legend_1">.*?<path d="M )[\d.]+', r"\g<1>40", id="legend-geometry"),
+    ],
+)
+def test_freshness_check_detects_edits_beyond_data_paths(
+    tmp_path: Path, pattern: str, replacement: str
+) -> None:
+    """Labels, markers and legends are part of the figure, so editing them is stale."""
+    name = "fig_ztcf_clubhead_speed_loss.svg"
+    text = (FIGURES_DIR / name).read_text(encoding="utf-8")
+    edited, substitutions = re.subn(pattern, replacement, text, count=1, flags=re.DOTALL)
+    assert substitutions == 1 and edited != text
+    canonical = build_core_theory_figures._canonical_svg
+    assert canonical(edited) != canonical(text)
+
+
 def test_check_mode_exits_nonzero_on_a_stale_figure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

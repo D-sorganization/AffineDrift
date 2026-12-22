@@ -133,11 +133,9 @@ def check_figures(output_dir: Path) -> bool:
     return all_ok
 
 
-# Elements that carry no comparable geometry: document metadata, font glyph and
-# marker definitions, references to them, and text (its position and glyph order
-# depend on the fonts resolved at draw time, so it differs between machines that
-# render the same figure).
-_SVG_DECORATION_TAGS = frozenset({"metadata", "defs", "use", "text"})
+# Elements that are never drawn where they stand: document metadata, and the
+# definitions that are compared through the ``<use>`` elements pointing at them.
+_SVG_UNDRAWN_TAGS = frozenset({"metadata", "defs"})
 _SVG_GEOMETRY_ATTRIBUTES = frozenset(
     {"d", "points", "transform", "x", "y", "cx", "cy", "r", "x1", "x2", "y1", "y2"}
 )
@@ -154,50 +152,56 @@ def _round_svg_numbers(value: str) -> str:
     )
 
 
+def _canonical_attributes(element: ET.Element) -> list[str]:
+    """Normalise one element's attributes, dropping ids and generated id references."""
+    attributes: list[str] = []
+    for name, value in sorted(element.attrib.items()):
+        local = name.split("}")[-1]
+        if local in {"id", "href"}:
+            continue
+        value = re.sub(r"url\(#[^)]*\)", "url(#ref)", value)
+        if local == "style":
+            value = _round_svg_numbers(re.sub(r"font-family:[^;]*;?", "", value))
+        elif local in _SVG_GEOMETRY_ATTRIBUTES:
+            value = _round_svg_numbers(value)
+        attributes.append(f"{local}={value!r}")
+    return attributes
+
+
 def _canonical_svg(text: str) -> list[str]:
-    """Reduce an SVG to the geometry that a generator must reproduce.
+    """Reduce an SVG to what a generator must reproduce.
 
     Everything that varies with the drawing environment is dropped: the
-    creation date and metadata, element ids, font families, clip paths and the
-    ``<use>`` glyph/marker references (with the ``<defs>`` they point at), and
-    text elements. ``<g>`` wrappers left empty by that pruning are dropped too.
-    Remaining coordinates are rounded to ``_SVG_QUANTUM`` so a rebuild is
-    compared on geometry, not on float noise.
+    creation date and metadata, element ids, font families, clip path ids, and
+    the position and styling of text (they depend on the fonts resolved at draw
+    time). Text content is kept, and each ``<use>`` is compared by its position
+    and by the definition it points at. Coordinates are rounded to
+    ``_SVG_QUANTUM`` so a rebuild is compared on geometry, not on float noise.
     """
     root = ET.fromstring(text)
+    definitions = {element.get("id"): element for element in root.iter() if element.get("id")}
 
     def render(element: ET.Element, depth: int) -> list[str]:
         tag = element.tag.split("}")[-1]
-        if tag in _SVG_DECORATION_TAGS:
+        indent = "  " * depth
+        if tag in _SVG_UNDRAWN_TAGS:
             return []
-        if tag == "g" and element.get("id", "").startswith("legend_"):
-            return []
-        attributes: list[str] = []
-        for name, value in sorted(element.attrib.items()):
-            local = name.split("}")[-1]
-            if local == "id":
-                continue
-            if local == "href":
-                value = "#ref"
-            elif local == "style":
-                value = re.sub(r"font-family:[^;]*;?", "", value)
-                value = re.sub(r"url\(#[^)]*\)", "url(#ref)", value)
-                value = _round_svg_numbers(value)
-            elif local in _SVG_GEOMETRY_ATTRIBUTES:
-                value = _round_svg_numbers(value)
-            attributes.append(f"{local}={value!r}")
-        children: list[str] = []
+        if tag == "text":
+            return [f"{indent}text {''.join(element.itertext()).strip()!r}"]
+        lines = [indent + " ".join([tag, *_canonical_attributes(element)])]
+        if tag == "use":
+            href = next((v for n, v in element.attrib.items() if n.split("}")[-1] == "href"), "")
+            target = definitions.get(href.removeprefix("#"))
+            lines += [f"{indent}  missing"] if target is None else render(target, depth + 1)
         for child in element:
-            children.extend(render(child, depth + 1))
-        if tag == "g" and not children:
-            return []
-        return ["  " * depth + " ".join([tag, *attributes])] + children
+            lines += render(child, depth + 1)
+        return lines
 
     return render(root, 0)
 
 
 def check_figures_fresh(output_dir: Path) -> list[str]:
-    """Rebuild every figure and report any committed SVG whose geometry differs."""
+    """Rebuild every figure and report any committed SVG whose content differs."""
     errors: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         rebuilt_dir = Path(tmp)
@@ -211,7 +215,7 @@ def check_figures_fresh(output_dir: Path) -> list[str]:
             if _canonical_svg(committed.read_text(encoding="utf-8")) != _canonical_svg(
                 rebuilt.read_text(encoding="utf-8")
             ):
-                errors.append(f"Stale figure (a rebuild draws different geometry): {filename}")
+                errors.append(f"Stale figure (a rebuild draws different content): {filename}")
     return errors
 
 
