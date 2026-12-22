@@ -1,0 +1,14 @@
+{
+  "$comment": "Advisories the blocking `pip-audit -r requirements.txt` gate tolerates because no installable release clears them yet (#6239). One advisory per entry, with a rationale and an expiry date; an expired entry fails the audit step. Applied by scripts/pip_audit_exceptions.py.",
+  "exceptions": [
+    {
+      "id": "CVE-2026-137940",
+      "package": "pillow",
+      "advisory": "GHSA-rr9w-vmjp-9cg9",
+      "url": "https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9",
+      "rationale": "ImageMath integer divide and modulo trap on INT32_MIN / -1. OSV lists introduced 0 with last_affected 13.0.0 and no fixed event, and PyPI's newest release is 13.0.0, so no pin clears it. Pillow is a real build and test dependency (image optimisation, social cards), so dropping it is not an option. Remove this entry once a fixed Pillow ships and bump requirements.txt.",
+      "added": "2026-12-21",
+      "expires": "2027-06-30"
+    }
+  ]
+}
