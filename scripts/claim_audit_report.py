@@ -10,6 +10,18 @@ BLOCKING_PRIORITIES = frozenset({"p0", "p1"})
 BLOCKED_DISPOSITION = "publication_blocked"
 MANIFEST_CONTRACT = "affinedrift/public-site-manifest/v1"
 REVIEW_DIMENSIONS = frozenset({"evidence", "uncertainty", "falsifiers", "audience_framing"})
+STALE_REVIEW = "stale"
+
+
+def is_stale_review(record: dict[str, object]) -> bool:
+    """Return whether a route's evidence changed after its recorded review."""
+    review = record.get("review")
+    return isinstance(review, dict) and review.get("review_state") == STALE_REVIEW
+
+
+def stale_review_routes(records: list[dict[str, object]]) -> list[str]:
+    """Return the routes whose recorded review no longer covers their evidence."""
+    return [str(record["route"]) for record in records if is_stale_review(record)]
 
 
 def publication_blocker_ids(records: list[dict[str, object]]) -> list[str]:
@@ -29,7 +41,9 @@ def build_joined_report(
     critiques: dict[str, dict[str, object]],
 ) -> dict[str, object]:
     """Join route audit state to the two authoritative ID registries."""
-    counts = Counter(str(record["status"]) for record in records)
+    counts = Counter(
+        STALE_REVIEW if is_stale_review(record) else str(record["status"]) for record in records
+    )
     deferred_issue_counts: Counter[str] = Counter()
     routes: list[dict[str, object]] = []
     for record in records:
@@ -39,7 +53,8 @@ def build_joined_report(
             deferment = cast(dict[str, object], record["deferment"])
             deferment_issue_url = str(deferment["issue_url"])
             deferred_issue_counts[deferment_issue_url] += 1
-        if record["status"] == "reviewed":
+        stale = is_stale_review(record)
+        if record["status"] == "reviewed" and not stale:
             review = cast(dict[str, object], record["review"])
             evidence_sha256 = cast(dict[str, str], review["evidence_sha256"])
             review_evidence = {
@@ -50,7 +65,7 @@ def build_joined_report(
         route_report: dict[str, object] = {
             "audit_id": record["audit_id"],
             "route": record["route"],
-            "status": record["status"],
+            "status": STALE_REVIEW if stale else record["status"],
             "deferment_issue_url": deferment_issue_url,
             "claims": [
                 {"claim_id": claim_id, "title": claims[claim_id].get("title", "")}
@@ -79,6 +94,7 @@ def build_joined_report(
         "route_count": len(records),
         "routes": routes,
         "schema_version": "1.1.0",
+        "stale_review_routes": stale_review_routes(records),
     }
 
 
@@ -86,7 +102,12 @@ def render_markdown(report: dict[str, object]) -> str:
     """Render the joined inventory report as stable Markdown."""
     counts = report["counts"]
     routes = report.get("routes")
-    if not isinstance(counts, dict) or not isinstance(routes, list):
+    stale_routes = report.get("stale_review_routes")
+    if (
+        not isinstance(counts, dict)
+        or not isinstance(routes, list)
+        or not isinstance(stale_routes, list)
+    ):
         raise ValueError("Generated report is invalid")
     lines = [
         "# Scientific Claim-Audit Inventory",
@@ -96,6 +117,7 @@ def render_markdown(report: dict[str, object]) -> str:
         "This report records route-level audit state. Claim text and critique adjudication remain authoritative in the #4019 claim registry and #4020 critique ledger.",
         "",
         f"- Reviewed: {counts.get('reviewed', 0)}",
+        f"- Stale: {len(stale_routes)}",
         f"- Deferred: {counts.get('deferred', 0)}",
         f"- Exempt: {counts.get('exempt', 0)}",
         "",

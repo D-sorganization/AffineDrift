@@ -19,6 +19,11 @@ formatting; the declared evidence paths, rationales, reviewers and commits are n
 touched. ``--check`` reports drift without writing anything and exits non-zero, which
 is what the ``quality-gate`` job and the pre-commit hook run.
 
+A refreshed digest is not a review (#6243). When a digest pinned by a route review
+changes, the review gains ``"review_state": "stale"``, the public report stops counting
+the route as reviewed, and ``--check`` fails. To clear it, review the current content,
+record the new ``reviewed_on`` and ``review_commit``, remove ``review_state``, and rerun.
+
 Usage:
     python -m scripts.regenerate_claim_audit_evidence [--check]
 """
@@ -35,6 +40,7 @@ from typing import cast
 
 from scripts.book_publication_audit import DEFAULT_AUDIT as BOOK_PUBLICATION_AUDIT
 from scripts.claim_audit_evidence import ReviewEvidenceError, evidence_digests, file_sha256
+from scripts.claim_audit_report import STALE_REVIEW, stale_review_routes
 from scripts.claim_audit_types import AuditSources, GenerationOptions, ReportTargets
 from scripts.generate_claim_audit_inventory import (
     DEFAULT_CLAIMS,
@@ -121,6 +127,13 @@ def patched_text(original: str, before: object, after: object) -> str:
     return text
 
 
+def _pinned_content_changed(pinned: object, fresh: dict[str, str]) -> bool:
+    """Return whether evidence that was already pinned now has different bytes."""
+    return isinstance(pinned, dict) and any(
+        path in fresh and fresh[path] != digest for path, digest in pinned.items()
+    )
+
+
 def _refresh_digest_map(root: Path, holder: dict[str, object], label: str) -> int:
     """Recompute ``holder['evidence_sha256']`` from ``holder['evidence_paths']``."""
     paths = holder.get("evidence_paths")
@@ -132,8 +145,11 @@ def _refresh_digest_map(root: Path, holder: dict[str, object], label: str) -> in
         fresh = evidence_digests(root, cast(list[str], paths))
     except ReviewEvidenceError as exc:
         raise EvidenceRegenerationError(f"{label}: {exc}") from exc
-    if holder.get("evidence_sha256") == fresh:
+    pinned = holder.get("evidence_sha256")
+    if pinned == fresh:
         return 0
+    if "review_commit" in holder and _pinned_content_changed(pinned, fresh):
+        holder["review_state"] = STALE_REVIEW
     holder["evidence_sha256"] = fresh
     return 1
 
@@ -211,6 +227,16 @@ def refresh_inventory(document: dict[str, object], root: Path) -> int:
     return changed
 
 
+def _stale_reviews() -> list[str]:
+    """Describe each inventory route whose evidence changed after its review."""
+    routes = stale_review_routes(_routes(_load(DEFAULT_INVENTORY), "inventory"))
+    return [
+        f"{route} review is stale: review the current content, record reviewed_on and "
+        "review_commit, then remove review_state"
+        for route in routes
+    ]
+
+
 def _relative(path: Path) -> str:
     return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
 
@@ -261,6 +287,8 @@ def regenerate(root: Path = ROOT, *, check: bool = False) -> list[str]:
         if not check:
             raise EvidenceRegenerationError(str(exc)) from exc
         drift.append(f"{_relative(DEFAULT_REPORT_MARKDOWN)} ({exc})")
+    if check:
+        drift.extend(_stale_reviews())
     return drift
 
 
@@ -274,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         drift = regenerate(check=args.check)
+        stale = [] if args.check else _stale_reviews()
     except EvidenceRegenerationError as exc:
         print(f"claim-audit evidence regeneration failed: {exc}", file=sys.stderr)
         return 1
@@ -295,6 +324,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {item}")
     else:
         print("claim-audit evidence digests and reports were already current")
+    if stale:
+        print(f"{len(stale)} review(s) need a new review before --check passes:")
+        for item in stale:
+            print(f"  - {item}")
     return 0
 
 
