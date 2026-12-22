@@ -10,6 +10,7 @@ from src.alpha_war.svg_axes import axis_ticks as _axis_ticks
 from src.alpha_war.svg_axes import band as _band
 from src.alpha_war.svg_axes import points as _points
 from src.alpha_war.svg_axes import svg_header as _svg_header
+from src.alpha_war.svg_axes import y_axis_label as _y_axis_label
 
 SHARE_TIME_S = 0.2151
 FIG2_WIDTH = 800
@@ -20,6 +21,15 @@ COLOR_COUPLE = "#1f77b4"
 COLOR_ZTCF = "#2ca02c"
 COLOR_COM = "#ff7f0e"
 COLOR_BLEED = "#d62728"
+COUPLE_AXIS_LABEL = "Couple / moment (N·m)"
+FIG2_ALT_TEXT = (
+    "Line chart of the hand couple, ZTCF couple, and moment about the center of mass "
+    "in N·m against downswing time in seconds, with propagated uncertainty bands"
+)
+FIG4_ALT_TEXT = (
+    "Two-panel line chart of filtered couple in N·m against Butterworth cutoff in Hz: "
+    "pre-impact truncation on the left, filtering across impact on the right"
+)
 
 
 def _column(series: dict[str, Any], key: str) -> list[float]:
@@ -175,7 +185,7 @@ def fig_couple_timeseries(study2: dict[str, Any]) -> str:
     y_min, y_max = _padded_span([*banded, total, ztcf_at])
     axis = AxisMap(min(times), max(times), y_min, y_max, 78, 760, 124, 360)
     lines = [
-        _svg_header(FIG2_WIDTH, FIG2_HEIGHT),
+        _svg_header(FIG2_WIDTH, FIG2_HEIGHT, FIG2_ALT_TEXT),
         *_fig2_captions(share, _model_name(study2)),
         *_frame(axis),
         _polygon(axis, _DrawnSeries(times, couple, COLOR_COUPLE, half=couple_sigma)),
@@ -187,8 +197,7 @@ def fig_couple_timeseries(study2: dict[str, Any]) -> str:
         *_share_marker(axis, share, total, ztcf_at),
         *_axis_ticks(axis),
         f'<text x="{axis.x0}" y="{FIG2_HEIGHT - 16}" font-size="11">Downswing time t (s)</text>',
-        f'<text x="16" y="{FIG2_HEIGHT // 2}" font-size="11" '
-        f'transform="rotate(-90 16,{FIG2_HEIGHT // 2})">Couple / moment (N·m)</text>',
+        _y_axis_label(axis, 16, COUPLE_AXIS_LABEL),
         "</svg>",
     ]
     return "\n".join(lines)
@@ -286,7 +295,7 @@ def fig_filter_sweep(sweep: dict[str, Any]) -> str:
     panel_b = _DrawnSeries(xs, bleed, COLOR_BLEED, half=_readout_spread(rows))
     panel_b_early = _DrawnSeries(xs, bleed_early, COLOR_BLEED, dash="5 3")
     lines = [
-        _svg_header(FIG4_WIDTH, FIG4_HEIGHT),
+        _svg_header(FIG4_WIDTH, FIG4_HEIGHT, FIG4_ALT_TEXT),
         *_fig4_captions(sweep),
         '<text x="64" y="88" font-size="11.5" font-weight="bold" fill="#1f77b4">'
         "Panel (a): Pre-impact truncation (&gt;=20 ms before contact)</text>",
@@ -295,6 +304,8 @@ def fig_filter_sweep(sweep: dict[str, Any]) -> str:
         *_fig4_panel(axis_a, panel_a, panel_a_early),
         *_fig4_panel(axis_b, panel_b, panel_b_early),
         *_fig4_notes(axis_a, axis_b, low, noted),
+        _y_axis_label(axis_a, 16, COUPLE_AXIS_LABEL),
+        _y_axis_label(axis_b, 422, COUPLE_AXIS_LABEL),
         '<text x="120" y="434" font-size="11">Butterworth cutoff f_c (Hz)</text>',
         '<text x="530" y="434" font-size="11">Butterworth cutoff f_c (Hz)</text>',
         "</svg>",
