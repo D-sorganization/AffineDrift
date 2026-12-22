@@ -16,12 +16,13 @@ map in dependency order and regenerates the derived reports:
 
 Only digest values are rewritten, in place, so prettier-formatted ledgers keep their
 formatting; the declared evidence paths, rationales, reviewers and commits are never
-touched by the digest patch itself. A moved digest does expire the review it was pinned
-under: a signed review whose bytes changed gains ``review_state: "stale"``, and the
+touched by the digest patch itself. In the claim-audit inventory (item 5 only), a moved
+digest does expire the review it was pinned under: a signed review whose bytes changed gains ``review_state: "stale"``, and the
 inventory gate then fails until someone re-reads the page and records a new
 ``reviewed_on`` and ``review_commit`` (AffineDrift #6243). Refreshing again never clears
 that marker, and ``--check`` reports it without writing anything, which is what the
-``quality-gate`` job and the pre-commit hook run.
+``quality-gate`` job and the pre-commit hook run. The site-trust audit (item 1) has no
+such marker: its digests are re-pinned and its review signatures are left as they were.
 
 Usage:
     python -m scripts.regenerate_claim_audit_evidence [--check]
