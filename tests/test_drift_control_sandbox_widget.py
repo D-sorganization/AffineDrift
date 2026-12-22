@@ -13,7 +13,14 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from scripts.generate_widget_parity import WIDGETS, fixture_path, render_fixture, stale_fixtures
+from src.affine_control.double_pendulum_affine import (
+    SANDBOX_DEFAULT_PARAMS,
+    DoublePendulumParams,
+    sandbox_params,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ARTICLE = REPO_ROOT / "articles" / "theory-part1.qmd"
@@ -118,3 +125,30 @@ def test_article_slider_defaults_match_the_fixture_scenario() -> None:
         assert match is not None, element_id
         assert float(match.group(1)) == value, element_id
     assert re.search(r'<option value="shoulder-drive" selected>', article)
+
+
+def test_article_slider_defaults_lie_on_their_step_grid() -> None:
+    """A browser snaps a range value that is not ``min + n * step`` to the nearest one."""
+    article = ARTICLE.read_text(encoding="utf-8")
+    for match in re.finditer(r"<input id=\"(dcsb-[^\"]+)\"[^>]*>", article):
+        tag = match.group(0)
+        attributes = dict(re.findall(r'(min|max|step|value)="([^"]+)"', tag))
+        if "step" not in attributes:
+            continue
+        steps = (float(attributes["value"]) - float(attributes["min"])) / float(attributes["step"])
+        on_grid = steps == pytest.approx(round(steps))
+        assert on_grid, f"{match.group(1)} default is off its step grid"
+
+
+def test_sandbox_params_scale_the_club_with_length_and_mass() -> None:
+    assert sandbox_params(0.75, 1.1, 7.0, 0.32) == SANDBOX_DEFAULT_PARAMS
+    short = sandbox_params(0.75, 0.8, 7.0, 0.32)
+    assert short.club_com_from_grip_m == pytest.approx(0.84 * 0.8 / 1.1, rel=1e-15)
+    assert short.I_c2 == pytest.approx(0.043 * (0.8 / 1.1) ** 2, rel=1e-15)
+    heavy = sandbox_params(0.75, 1.1, 7.0, 1.5)
+    assert heavy.I_c2 / heavy.m2 == pytest.approx(0.043 / 0.32, rel=1e-15)
+
+
+def test_club_com_beyond_the_tip_is_rejected() -> None:
+    with pytest.raises(ValueError, match=r"l_c2.*l2"):
+        DoublePendulumParams(m1=7.0, m2=0.32, l1=0.75, l2=0.8, l_c2=0.84)

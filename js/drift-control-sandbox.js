@@ -4,6 +4,7 @@
  * src/affine_control/double_pendulum_affine.py (WEB-06.3, #4533).
  * Pure functions only; no DOM dependency. Parity with Python is checked
  * against tests/fixtures/widgets/drift-control-sandbox.parity.json.
+ * Also mirrors double_pendulum_affine.py::sandbox_params.
  */
 'use strict';
 
@@ -21,7 +22,20 @@ function makeParams({m1, m2, l1, l2, l_c2, I_c2, gravity = 9.81}) {
     assert(Number.isFinite(value) && value > 0, `${name} must be finite and positive`);
   }
   assert(Number.isFinite(ic2) && ic2 >= 0, 'I_c2 must be finite and nonnegative');
+  assert(lc2 <= l2, 'l_c2 must not exceed l2');
   return Object.freeze(params);
+}
+
+/** Mirrors double_pendulum_affine.py::sandbox_params: a geometrically similar club. */
+function sandboxParams({l1, l2, m1, m2}) {
+  const base = DEFAULTS.params;
+  const scale = l2 / base.l2;
+  return makeParams({
+    m1, m2, l1, l2,
+    l_c2: base.l_c2 * scale,
+    I_c2: base.I_c2 * (m2 / base.m2) * scale ** 2,
+    gravity: base.gravity,
+  });
 }
 
 /** Mirrors double_pendulum_affine.py::DoublePendulumParams.mass_matrix. */
@@ -193,9 +207,9 @@ const PRESETS = Object.freeze({
 });
 
 const DriftControlSandbox = {
-  makeParams, massMatrix, christoffelCoriolis, coriolis, solve2, potential, gradPotential,
-  generalizedTorque, affineSplit, tipPosition, tipAccelerationSplit, planarTrajectory, simulate,
-  DEFAULTS, PRESETS,
+  makeParams, sandboxParams, massMatrix, christoffelCoriolis, coriolis, solve2, potential,
+  gradPotential, generalizedTorque, affineSplit, tipPosition, tipAccelerationSplit,
+  planarTrajectory, simulate, DEFAULTS, PRESETS,
 };
 if (typeof window !== 'undefined') window.DriftControlSandbox = DriftControlSandbox;
 if (typeof module !== 'undefined') module.exports = DriftControlSandbox;
