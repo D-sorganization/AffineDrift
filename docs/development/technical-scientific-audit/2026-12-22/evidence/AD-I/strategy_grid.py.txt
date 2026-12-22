@@ -1,0 +1,63 @@
+"""Independent re-run of the 60-program proximal-velocity strategy grid described in
+articles/proximal-distal-energy-transfer.qmd:403-491 and _ch03d_shoulder_velocity_transfer.qmd:171-199."""
+import itertools
+import numpy as np
+from scipy.integrate import solve_ivp
+from dp_independent import *
+from dp_energy import wrist_force
+
+def run(cut, post, rel, T=0.9):
+    def tau(t):
+        return np.array([60.0 if t < cut else post, -10.0 if t < rel else 15.0])
+    pts = sorted(set([0.0, cut, rel, T]))
+    y = np.array([-2.2, -1.57, 0.0, 0.0])
+    ts, ys = [], []
+    y_rel = None
+    for s0, s1 in zip(pts[:-1], pts[1:]):
+        tm = 0.5*(s0+s1); u = tau(tm)
+        f = lambda t, y: np.concatenate([y[2:], qdd(y[:2], y[2:], u)])
+        if abs(s0-rel) < 1e-12: y_rel = y.copy()
+        te = np.arange(np.ceil(s0*1000-1e-9), np.floor(s1*1000+1e-9)+1)/1000.0; te = te[(te>=s0)&(te<=s1)]
+        sol = solve_ivp(f, (s0, s1), y, t_eval=te, rtol=1e-10, atol=1e-12, method="DOP853")
+        ts.append(sol.t); ys.append(sol.y.T)
+        y = solve_ivp(f, (s0, s1), y, rtol=1e-10, atol=1e-12, method="DOP853").y[:, -1]
+    t = np.concatenate(ts); Y = np.vstack(ys)
+    _, idx = np.unique(np.round(t, 9), return_index=True)
+    t, Y = t[idx], Y[idx]
+    imp = impact(t, Y)
+    if imp is None:
+        return dict(valid=False, cut=cut, post=post, rel=rel, w1_rel=y_rel[2])
+    ti, yi, ok = imp
+    ok = ok and (yi[0] <= 2.0)
+    # post-release negative interface work and peak force (1 ms samples up to impact)
+    m = (t >= rel-1e-12) & (t <= ti)
+    Pneg, Fpk = 0.0, 0.0
+    P = []
+    for tt, yy in zip(t[t <= ti], Y[t <= ti]):
+        u = tau(tt); a = qdd(yy[:2], yy[2:], u)
+        F = wrist_force(yy[:2], yy[2:], a); vH = L1*yy[2]*u_perp(yy[0])
+        Fpk = max(Fpk, np.linalg.norm(F)); P.append((tt, F@vH))
+    P = np.array(P); sel = P[:, 0] >= rel-1e-12
+    negw = np.trapezoid(np.minimum(P[sel, 1], 0.0), P[sel, 0])
+    return dict(valid=bool(ok), cut=cut, post=post, rel=rel, w1_rel=y_rel[2], speed=head_speed(yi[:2], yi[2:]), ti=ti, arm=yi[0], negw=-negw, Fpk=Fpk)
+
+rows = [run(c, p, r) for c, p, r in itertools.product([0.12, 0.18, 0.24, 0.30], [0.0, 30.0, 60.0], [0.10, 0.14, 0.18, 0.22, 0.26])]
+valid = [r for r in rows if r["valid"]]
+print("programs:", len(rows), "valid:", len(valid))
+w = np.array([r["w1_rel"] for r in valid]); s = np.array([r["speed"] for r in valid])
+nw = np.array([r["negw"] for r in valid]); fp = np.array([r["Fpk"] for r in valid])
+print("r(release proximal rate, impact speed)      = %.3f" % np.corrcoef(w, s)[0, 1])
+print("r(release proximal rate, post-release neg W) = %.3f" % np.corrcoef(w, nw)[0, 1])
+print("r(impact speed, peak interface force)        = %.3f" % np.corrcoef(s, fp)[0, 1])
+X = np.column_stack([w, [r["rel"] for r in valid], [r["cut"] for r in valid], [r["post"] for r in valid]])
+Z = (X - X.mean(0))/X.std(0); z = (s - s.mean())/s.std()
+A = np.column_stack([np.ones(len(z)), Z])
+beta, *_ = np.linalg.lstsq(A, z, rcond=None)
+print("standardized betas [release rate, release time, cut time, post torque]:", np.round(beta[1:], 3), " rank:", np.linalg.matrix_rank(A), " cond:", round(np.linalg.cond(A), 2))
+best = max(valid, key=lambda r: r["speed"])
+print("best:", {k: (round(v, 4) if isinstance(v, float) else v) for k, v in best.items()})
+# distinct trajectories among valid (cut after impact => identical)
+keys = {(round(r["speed"], 6), r["rel"]) for r in valid}
+print("distinct (speed, release) outcomes among valid:", len(keys))
+for r in sorted(valid, key=lambda r: (r["rel"], r["cut"], r["post"])):
+    print(f"  rel={r['rel']:.2f} cut={r['cut']:.2f} post={r['post']:4.0f}  w1_rel={r['w1_rel']:6.3f} speed={r['speed']:7.3f} t_imp={r['ti']:.4f} arm={r['arm']:.3f}")

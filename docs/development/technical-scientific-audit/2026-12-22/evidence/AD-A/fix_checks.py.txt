@@ -1,0 +1,27 @@
+"""AD-A: confirm that the numerical repairs specified in the report do what they claim."""
+import math, numpy as np, scipy.linalg as sl, mpmath as mp
+def lqr(a, b, q, r, rel=1e-12):
+    s = q.copy()
+    for k in range(10000):
+        g = np.linalg.solve(r + b.T @ s @ b, b.T @ s @ a); n = q + a.T @ s @ (a - b @ g); n = 0.5 * (n + n.T)
+        d = np.max(np.abs(n - s)); s = n
+        if d < rel * max(1.0, np.max(np.abs(s))): return s, np.linalg.solve(r + b.T @ s @ b, b.T @ s @ a), k
+    raise ValueError("no convergence")
+A = np.array([[0.8, -0.8], [1.1, 0.3]]); B = np.array([[0.2], [0.9]])
+for c in (1.0, 1e3, 1e6): print("scale", c, lqr(A, B, c * np.eye(2), c * np.eye(1))[1].ravel())
+rng = np.random.default_rng(11); bad = tot = 0; worst = 0.0
+while tot < 300:
+    n = int(rng.integers(2, 6)); m = int(rng.integers(1, 3)); a = rng.normal(size=(n, n)); a *= rng.uniform(0.5, 1.3) / max(abs(np.linalg.eigvals(a))); b = rng.normal(size=(n, m)); c = 10 ** rng.uniform(0, 8)
+    q, r = c * np.eye(n), c * np.eye(m)
+    try: S = sl.solve_discrete_are(a, b, q, r)
+    except Exception: continue
+    tot += 1; K = np.linalg.solve(r + b.T @ S @ b, b.T @ S @ a)
+    try: worst = max(worst, np.max(np.abs(lqr(a, b, q, r)[1] - K)) / max(1, np.max(np.abs(K))))
+    except ValueError: bad += 1
+print("relative tolerance: failures", bad, "of", tot, "worst gain error vs scipy", worst)
+mp.mp.dps = 50
+for th in (1.0001e-4, 1e-3, 1e-2, 0.0999):
+    t = mp.mpf(th); x = th * th
+    ex = ((t - mp.sin(t)) / t**3, (t**2 + 2*mp.cos(t) - 2) / (2*t**4), (2*t - 3*mp.sin(t) + t*mp.cos(t)) / (2*t**5))
+    se = (1/6 - x/120 + x*x/5040 - x**3/362880, 1/24 - x/720 + x*x/40320 - x**3/3628800, 1/120 - x/2520 + x*x/120960 - x**3/9979200)
+    print("theta", th, "series rel err", ["%.1e" % float(abs((s - e) / e)) for s, e in zip(se, ex)])

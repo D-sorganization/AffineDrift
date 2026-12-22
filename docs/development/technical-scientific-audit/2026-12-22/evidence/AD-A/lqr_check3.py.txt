@@ -1,0 +1,41 @@
+"""AD-A: classify discrete_lqr non-convergence: round-off plateau vs genuine slow convergence."""
+import numpy as np
+from scipy.linalg import solve_discrete_are
+from src.affine_control.lqr import discrete_lqr
+
+def iterate(A, B, Q, R, iters=10_000):
+    s = Q.copy(); hist = []
+    for _ in range(iters):
+        k = np.linalg.solve(R + B.T @ s @ B, B.T @ s @ A)
+        sn = Q + A.T @ s @ (A - B @ k); sn = 0.5 * (sn + sn.T)
+        hist.append(float(np.max(np.abs(sn - s)))); s = sn
+    return s, np.array(hist)
+
+rng = np.random.default_rng(0)
+rows = []
+for trial in range(300):
+    n = int(rng.integers(2, 7)); m = int(rng.integers(1, 3))
+    A = np.eye(n) + 0.05 * rng.normal(size=(n, n)); B = 0.05 * rng.normal(size=(n, m))
+    scale = 10.0 ** rng.uniform(0, 8)
+    Q = scale * np.eye(n); R = scale * 0.1 * np.eye(m)
+    try:
+        discrete_lqr(A, B, Q, R); status = "ok"
+    except ValueError:
+        status = "raised"
+    rows.append((scale, status, A, B, Q, R))
+bins = [(1, 1e2), (1e2, 1e4), (1e4, 1e6), (1e6, 1e8)]
+for lo, hi in bins:
+    sel = [r for r in rows if lo <= r[0] < hi]
+    print(f"cost scale in [{lo:g},{hi:g}): {sum(r[1]=='raised' for r in sel)} raised of {len(sel)}")
+# take the first three raised cases: show the plateau of the update size relative to ||S||
+shown = 0
+for scale, status, A, B, Q, R in rows:
+    if status != "raised":
+        continue
+    s, hist = iterate(A, B, Q, R)
+    S = solve_discrete_are(A, B, Q, R)
+    print(f" raised case scale={scale:.2e}: update size after 2k/5k/10k iters = {hist[1999]:.2e}/{hist[4999]:.2e}/{hist[-1]:.2e};"
+          f" max|S|={np.max(np.abs(S)):.2e}; rel. error of iterate vs scipy={np.max(np.abs(s-S))/np.max(np.abs(S)):.1e}; eps*max|S|={2.2e-16*np.max(np.abs(S)):.1e}")
+    shown += 1
+    if shown == 4:
+        break

@@ -1,0 +1,27 @@
+globalThis.self = globalThis;
+const U = require('<checkouts>/AffineDrift/js/service-worker-utils.js');
+const DV = require('<checkouts>/AffineDrift/js/dcr-visualizer.js');
+(async () => {
+  // (1) slow-but-successful network for a page the visitor has never cached
+  const store = new Map([['/offline.html', {status: 200, body: 'OFFLINE PAGE'}]]);
+  const cachesImpl = {match: async (r) => store.get(r.url || r),
+                      open: async () => ({put: async (r, res) => store.set(r.url || r, res)})};
+  let fetchSettled = false;
+  const slowFetch = () => new Promise(resolve => setTimeout(() => {
+    fetchSettled = true; resolve({status: 200, body: 'REAL ARTICLE', clone() { return this; }});
+  }, 120));
+  const res = await U.networkFirstWithTimeout({url: '/articles/theory-part1.html'},
+      {cacheName: 'c', offlineUrl: '/offline.html', timeoutMs: 30, fetchImpl: slowFetch, cachesImpl});
+  console.log('[sw] default navigation timeout (ms):', U.DEFAULT_NAVIGATION_TIMEOUT_MS);
+  console.log('[sw] response returned to the browser when the network needs 4x the timeout:', res.body);
+  await new Promise(r => setTimeout(r, 200));
+  console.log('[sw] the real fetch later settled:', fetchSettled, '| was it cached for next time?',
+              store.has('/articles/theory-part1.html'));
+
+  // (2) DCR visualizer: any fragment is treated as widget state
+  console.log('[dcr] DCR_STATE_DEFAULTS =', JSON.stringify(DV.DCR_STATE_DEFAULTS));
+  for (const hash of ['#sec-interactive', '#fig-dcr-reachability', '#state=garbage']) {
+    const d = DV.decodeWidgetStateHash(hash, DV.DCR_STATE_DEFAULTS);
+    console.log('[dcr] hash', JSON.stringify(hash), '-> valid:', d.valid, 'state written to inputs:', JSON.stringify(d.state));
+  }
+})();

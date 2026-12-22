@@ -45,6 +45,19 @@ def _planar_2dof_fixture() -> dict[str, np.ndarray]:
     }
 
 
+def _realistic_swing_load_fixture() -> dict[str, np.ndarray]:
+    """AD-A-02 concrete_cases load: |h| ~ 192 N m, |u| ~ 71 N m, accelerations ~ 2.5e2."""
+    return {
+        "M": np.array([[2.8, 0.95], [0.95, 0.95]]),
+        "J": np.array([[0.7, 0.3]]),
+        "B": np.eye(2),
+        "h": np.array([170.0, -90.0]),
+        "u": np.array([61.0, -37.0]),
+        "delta_u_null": np.array([0.7, 0.3]),  # in im(J^T)
+        "delta_u_act": np.array([3.3, -1.1]),  # motion space
+    }
+
+
 def _call_invariance(fx: dict[str, np.ndarray], **kwargs: float) -> object:
     return verify_nullspace_ztcf_invariance(
         fx["M"],
@@ -173,6 +186,21 @@ def test_nullspace_invariance_rejects_non_constraint_range_null_perturbation() -
     fx = _planar_2dof_fixture()
     fx["delta_u_null"] = np.array([5.0, 0.0])
     with pytest.raises(OrderParityMismatchError):
+        _call_invariance(fx)
+
+
+def test_invariance_accepts_realistic_loads() -> None:
+    rep = _call_invariance(_realistic_swing_load_fixture())
+    assert rep.ok is True
+    # Measured drift is 5.684e-14 at these accelerations, above the retired
+    # absolute 1e-14 bound, so a pass only happens because the bound is relative.
+    assert rep.ztcf_invariance_inf > 1e-14
+
+
+def test_invariance_rejects_constraint_range_leak_at_realistic_loads() -> None:
+    fx = _realistic_swing_load_fixture()
+    fx["delta_u_null"] = np.array([0.7, -0.3])
+    with pytest.raises(OrderParityMismatchError, match="null leak"):
         _call_invariance(fx)
 
 

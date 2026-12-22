@@ -87,6 +87,23 @@ def test_ztcf_zvcf_additive_decomposition_identity_and_single_gravity_count(
     assert np.linalg.norm(sys["J"] @ a_ctrl, ord=np.inf) <= 1e-12
 
 
+@pytest.mark.parametrize("eps", [0.0, 1e-3])
+@pytest.mark.parametrize("scale", [-1.0, -3.0, 10.0])
+def test_gate_rejects_reversed_or_scaled_drift(
+    planar_two_link_constrained_system: dict[str, np.ndarray],
+    monkeypatch: pytest.MonkeyPatch,
+    scale: float,
+    eps: float,
+) -> None:
+    """#6244: a wrong drift must not cancel out of the gate that vouches for it."""
+    inputs = DynamicsStateInputs(**planar_two_link_constrained_system, eps=eps)
+    assert verify_additive_decomposition(inputs).ok is True
+    shipped = DynamicsStateInputs.drift_rhs
+    monkeypatch.setattr(DynamicsStateInputs, "drift_rhs", lambda self: scale * shipped(self))
+    with pytest.raises(AssertionError, match="drift residual"):
+        verify_additive_decomposition(inputs)
+
+
 def test_integrated_rollout_non_additivity_guard(
     planar_two_link_constrained_system: dict[str, np.ndarray],
 ) -> None:

@@ -1,0 +1,40 @@
+// Reproduce: FIFO trimming at MAX_CACHE_ENTRIES evicts the install-time precache (incl. /offline.html).
+// Uses the repository's real js/service-worker-utils.js with a Cache mock that follows the Cache API
+// ordering rule (keys() returns insertion order; put() of an existing key deletes it and re-appends).
+globalThis.self = globalThis;
+const U = require('<checkouts>/AffineDrift/js/service-worker-utils.js');
+class MockCache {
+  constructor() { this.map = new Map(); }
+  async keys() { return [...this.map.keys()].map(url => ({url})); }
+  async delete(req) { return this.map.delete(req.url || req); }
+  async put(req, res) { const k = req.url || req; this.map.delete(k); this.map.set(k, res); }
+  async match(req) { return this.map.get(req.url || req); }
+}
+(async () => {
+  const cache = new MockCache();
+  // install: PRECACHE_ASSETS from service-worker.js:44-54
+  const PRECACHE = ['/', '/index.html', '/logo/logo-navbar.png', '/styles.css', '/css/search-metrics.css',
+                    '/js/main.js', '/favicon.ico', '/manifest.json', '/offline.html'];
+  for (const a of PRECACHE) await cache.put(a, 'precached');
+  // browsing: service-worker.js::storeResponse = cache.put + trimCacheEntries(cache, MAX_CACHE_ENTRIES)
+  const store = async (url) => { await cache.put(url, 'runtime'); await U.trimCacheEntries(cache, U.MAX_CACHE_ENTRIES); };
+  let evictedAt = null, n = 0;
+  for (let page = 1; page <= 40 && evictedAt === null; page++) {
+    // one article view: the HTML + a handful of page-specific assets; shared shell assets are re-put (refreshed)
+    const assets = [`/articles/a${page}.html`, `/articles/a${page}-fig1.svg`, `/articles/a${page}-fig2.png`,
+                    '/styles.css', '/js/main.js', '/js/utils.js', '/js/navigation.js', '/logo/logo-navbar.png'];
+    for (const a of assets) { await store(a); n++; }
+    if (!(await cache.match('/offline.html'))) evictedAt = page;
+  }
+  console.log('MAX_CACHE_ENTRIES =', U.MAX_CACHE_ENTRIES);
+  console.log('offline.html evicted after viewing', evictedAt, 'articles (', n, 'runtime puts )');
+  console.log('still cached: "/" ->', !!(await cache.match('/')), ' "/index.html" ->', !!(await cache.match('/index.html')),
+              ' "/manifest.json" ->', !!(await cache.match('/manifest.json')), ' "/favicon.ico" ->', !!(await cache.match('/favicon.ico')));
+  // what the navigation fallback now returns for an uncached page while offline
+  const res = await U.networkFirstWithTimeout({url: '/articles/never-seen.html'}, {
+    cacheName: 'c', offlineUrl: '/offline.html', timeoutMs: 50,
+    fetchImpl: () => Promise.reject(new Error('offline')),
+    cachesImpl: {match: (r) => cache.match(r), open: async () => cache},
+  });
+  console.log('offline navigation fallback response:', res);
+})();

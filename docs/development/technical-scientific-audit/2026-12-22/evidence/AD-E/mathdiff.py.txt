@@ -1,0 +1,27 @@
+import re,glob,os,sys
+root='<checkouts>/AffineDrift/articles/The_Physics_of_Golf'
+def norm(s):
+    s=re.sub(r'\\(bm|mathbf|boldsymbol|mathrm|operatorname|text|hbox|mathsf|rm|,|;|!|quad|qquad|left|right|displaystyle|tfrac|dfrac|frac|bigl|bigr|Bigl|Bigr|big|Big|nonumber|label\{[^}]*\}|tag\{[^}]*\})',lambda m: 'frac' if m.group(1) in('tfrac','dfrac','frac') else '',s)
+    s=re.sub(r'\\label\{[^}]*\}','',s)
+    s=re.sub(r'[\s{}&\\]','',s)
+    s=s.replace('aligned','').replace('split','').replace('beginend','').replace('begin','').replace('end','')
+    return s
+def qmd_math(t):
+    out=[]
+    for m in re.finditer(r'\$\$(.+?)\$\$',t,flags=re.S): out.append(norm(m.group(1)))
+    return out
+def tex_math(t):
+    out=[]
+    for m in re.finditer(r'\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|displaymath)\}(.+?)\\end\{\1\}',t,flags=re.S): out.append(norm(m.group(2)))
+    for m in re.finditer(r'\\\[(.+?)\\\]',t,flags=re.S): out.append(norm(m.group(1)))
+    for m in re.finditer(r'\$\$(.+?)\$\$',t,flags=re.S): out.append(norm(m.group(1)))
+    return out
+from collections import Counter
+for q in sorted(glob.glob(root+'/quarto/ch0*.qmd')+glob.glob(root+'/quarto/ch1[0-8]*.qmd')):
+    base=os.path.basename(q)[:-4]; t=root+'/chapters/'+base+'.tex'
+    a=Counter(qmd_math(open(q).read())); b=Counter(tex_math(open(t).read()))
+    oq=list((a-b).elements()); ot=list((b-a).elements())
+    print(base,'display eqs qmd',sum(a.values()),'tex',sum(b.values()),'qmd-only',len(oq),'tex-only',len(ot))
+    if '-v' in sys.argv:
+        for x in oq[:6]: print('   Q:',x[:160])
+        for x in ot[:6]: print('   T:',x[:160])

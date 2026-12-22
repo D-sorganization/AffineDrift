@@ -14,6 +14,7 @@ from typing import Any, cast
 from jsonschema import Draft202012Validator, FormatChecker
 
 from scripts.claim_audit_evidence import (
+    STALE_REVIEW_STATE,
     ReviewEvidenceError,
     validate_digest_map,
     validate_review_evidence,
@@ -42,6 +43,10 @@ DEFAULT_REPORT_MARKDOWN = ROOT / "reports/scientific-claim-audit.md"
 
 class AuditContractError(ValueError):
     """Raised when the rendered-route audit fails closed."""
+
+
+class StaleReviewError(AuditContractError):
+    """Raised when a signed review outlives the bytes it was pinned to (#6243)."""
 
 
 def _json(path: Path) -> Any:
@@ -118,6 +123,12 @@ def _validate_review(record: dict[str, object], root: Path) -> None:
     review = record.get("review")
     if not isinstance(review, dict):
         raise AuditContractError(f"{record.get('route')} reviewed route lacks review evidence")
+    if review.get("review_state") == STALE_REVIEW_STATE:
+        raise StaleReviewError(
+            f"{record.get('route')} review is stale: its evidence changed after it was signed "
+            "off; re-review the page, then record a new reviewed_on and review_commit and remove "
+            "review_state (refreshing digests cannot clear it)"
+        )
     dimensions = review.get("dimensions")
     if not isinstance(dimensions, list) or set(dimensions) != REVIEW_DIMENSIONS:
         raise AuditContractError(f"{record.get('route')} review dimensions are incomplete")

@@ -1,0 +1,16 @@
+import sys, numpy as np
+sys.path.insert(0, "<checkouts>/AffineDrift")
+from src.affine_control.ztcf_zvcf_nullspace import DynamicsStateInputs, zvcf, zvbl, ztcf, verify_additive_decomposition
+np.set_printoptions(precision=6, suppress=True)
+# 1-DOF spring-mass (TH-04 counterexample): m=1, k*q=10, u=3, v=0, no gravity, no constraint
+inp = DynamicsStateInputs(q=np.array([1.0]), v=np.array([0.0]), u=np.array([3.0]), M=np.eye(1), B=np.eye(1),
+        J=np.zeros((0,1)), J_dot_v=np.zeros(0), C_v=np.zeros(1), g=np.zeros(1), k=np.array([10.0]), D_v=np.zeros(1), p=np.zeros(1))
+print("zvcf(q,u)      =", zvcf(inp.q, inp.u, inp), "   canonical zvcf/2 = H B u =", np.linalg.solve(inp.M, inp.B@inp.u))
+print("zvcf(q,0)      =", zvcf(inp.q, np.zeros(1), inp), "   zvbl(q) =", zvbl(inp.q, inp))
+print("ztcf(x)        =", ztcf(np.concatenate([inp.q,inp.v]), inp))
+r = verify_additive_decomposition(inp); print("a_total =", r.a_total, " a_ztcf =", r.a_ztcf, " a_ctrl (difference) =", r.a_ctrl)
+# with gravity and preload: matches none of the five ADR-0062 identifiers
+inp2 = DynamicsStateInputs(q=np.array([1.0]), v=np.array([0.0]), u=np.array([3.0]), M=np.eye(1), B=np.eye(1),
+        J=np.zeros((0,1)), J_dot_v=np.zeros(0), C_v=np.zeros(1), g=np.array([2.0]), k=np.array([10.0]), D_v=np.zeros(1), p=np.array([4.0]))
+f0 = -inp2.g - inp2.k + inp2.p
+print("with g=2,k=10,p=4,u=3:  zvcf(q,u) =", zvcf(inp2.q, inp2.u, inp2), "| zvcf/2 =", inp2.B@inp2.u, "| zvbl/1 =", f0, "| zvcp/1 =", f0+inp2.B@inp2.u)

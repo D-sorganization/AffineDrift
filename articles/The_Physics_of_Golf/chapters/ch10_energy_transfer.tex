@@ -47,9 +47,10 @@ For a deforming segment this rigid-body approximation omits internal motion;
 whether that omission matters requires validation for the intended output.
 
 Near the ground, with upward height $y_i$ and constant gravitational acceleration
-of magnitude $g$,
+of magnitude $g_0$ (this planar chapter takes $y$ upward; three-dimensional
+chapters take $z$ upward),
 \begin{equation}
-V_g=\sum_i m_i g y_i+\text{constant}.
+V_g=\sum_i m_i g_0 y_i+\text{constant}.
 \label{eq:potential_energy_segment}
 \end{equation}
 Changing the height origin changes no force or energy difference. It does change
@@ -482,10 +483,10 @@ rate. A term called Coriolis power in one coordinate decomposition must not be
 promoted into an invariant segment-transfer measurement.
 
 To compute the actual hinge-force transfer, let $\mathbf a_{C_2}$ be the outer
-center acceleration and $\mathbf g=(0,-g)^T$. With no other outer-body force,
+center acceleration and $\mathbf g_0=(0,-g_0)^T$. With no other outer-body force,
 Newton's equation gives
 \begin{equation}
-\mathbf F=m_2(\mathbf a_{C_2}-\mathbf g),
+\mathbf F=m_2(\mathbf a_{C_2}-\mathbf g_0),
 \qquad P_{F,2}=\mathbf F\cdot\mathbf v_H.
 \label{eq:coriolis_power_numerical}
 \end{equation}

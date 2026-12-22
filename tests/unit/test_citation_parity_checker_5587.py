@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import ast
 import copy
+import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from src.core.citation_parity_checker import (
+    MAX_NODES,
     CitationParityContractError,
     ParityExitCode,
+    _guard_acyclic,
     check_corpus_parity,
     load_canonical_registry,
     load_yaml_strict,
@@ -53,7 +57,9 @@ def test_clean_pass_and_cli_exit_zero(tmp_path: Path) -> None:
         tmp_path,
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
-        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n    unit: m/s^2\n    tol: 1.0e-9\n",
+        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n    unit: m/s^2\n"
+        "    tol: 1.0e-9\n"
+        f"    source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n",
     )
     ref = _write_doc(tmp_path, "docs/NOTATION.md", "# Canonical Notation\n")
     doc = _write_doc(
@@ -315,6 +321,114 @@ def test_shipped_registry_satisfies_the_canonical_contract() -> None:
         _check(definition.get("value") is not None, f"{name} lacks a canonical value")
         _check(definition.get("unit"), f"{name} lacks a canonical unit")
         _check(definition.get("equation_id"), f"{name} lacks a canonical equation id")
+        # A canonical value nobody can trace back to a definition is an unverifiable fact.
+        _check(
+            bool(definition.get("source_anchor") or definition.get("provenance")),
+            f"{name} records no source_anchor or provenance",
+        )
+
+
+def _registry_text(*, symbol_body: str) -> str:
+    return (
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        f"symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        f"    unit: m/s^2\n    tol: 1.0e-9\n{symbol_body}"
+    )
+
+
+def test_file_registry_symbols_must_record_provenance(tmp_path: Path) -> None:
+    """A registry file accepts a symbol only with a pinned anchor or an explicit note."""
+    bare = _write_doc(tmp_path, "bare.yaml", _registry_text(symbol_body=""))
+    with pytest.raises(CitationParityContractError) as exc_bare:
+        load_canonical_registry(bare)
+    _check(exc_bare.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_bare.value.code == "MISSING_SYMBOL_PROVENANCE")
+
+    bad_anchors = [
+        '    source_anchor: ""\n',
+        "    source_anchor: D-sorganization/UpstreamDrift@main/src/c.py\n",
+        f"    source_anchor: D-sorganization/Other@{SHA40}/src/c.py\n",
+        "    source_anchor: 42\n",
+    ]
+    for bad_anchor in bad_anchors:
+        reg = _write_doc(tmp_path, "bad_anchor.yaml", _registry_text(symbol_body=bad_anchor))
+        with pytest.raises(CitationParityContractError) as exc_anchor:
+            load_canonical_registry(reg)
+        _check(exc_anchor.value.code == "INVALID_SOURCE_ANCHOR")
+
+    blank_note = _write_doc(
+        tmp_path, "blank_note.yaml", _registry_text(symbol_body="    provenance: '  '\n")
+    )
+    with pytest.raises(CitationParityContractError) as exc_note:
+        load_canonical_registry(blank_note)
+    _check(exc_note.value.code == "INVALID_PROVENANCE")
+
+
+def test_file_registry_accepts_a_pinned_anchor_or_a_provenance_note(tmp_path: Path) -> None:
+    """Both documented forms must load: a verifiable anchor, or where the bound came from."""
+    anchor_text = (
+        "D-sorganization/UpstreamDrift@" f"{SHA40}/src/shared/python/core/physics_constants.py#L52"
+    )
+    anchored = _write_doc(
+        tmp_path, "anchored.yaml", _registry_text(symbol_body=f"    source_anchor: {anchor_text}\n")
+    )
+    loaded = load_canonical_registry(anchored)["symbols"]["g_0"]
+    _check(loaded["source_anchor"] == anchor_text)
+
+    note = "    provenance: carried from the #6204 seed; no definition at the pinned commit\n"
+    noted = _write_doc(tmp_path, "noted.yaml", _registry_text(symbol_body=note))
+    _check(load_canonical_registry(noted)["symbols"]["g_0"]["provenance"].startswith("carried"))
+
+
+@pytest.mark.parametrize(
+    ("anchor_sha", "fragment", "expected_code"),
+    [
+        ("b" * 40, "#L1-L9", "UPSTREAM_SHA_MISMATCH"),
+        ("b" * 40, "", "UPSTREAM_SHA_MISMATCH"),
+        (SHA40, "#L9-L1", "INVALID_LINE_RANGE"),
+        (SHA40, "#L10-L9", "INVALID_LINE_RANGE"),
+        (SHA40, "#L1-L9", None),
+        (SHA40, "#L9-L10", None),
+        (SHA40, "#L9-L9", None),
+        (SHA40.upper(), "#L1-L9", None),
+    ],
+)
+def test_symbol_source_anchor_is_bound_to_registry_pin_and_forward_range(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    anchor_sha: str,
+    fragment: str,
+    expected_code: str | None,
+) -> None:
+    """A symbol anchor proves provenance only at the registry pin, over a forward range (#6234)."""
+    anchor = f"D-sorganization/UpstreamDrift@{anchor_sha}/src/c.py{fragment}"
+    body = f"    source_anchor: {anchor}\n"
+    reg = _write_doc(tmp_path, "reg.yaml", _registry_text(symbol_body=body))
+    doc = _write_doc(tmp_path, "articles/clean.md", _citation_doc())
+    argv = ["--registry", str(reg), "--repo-root", str(tmp_path), str(doc)]
+    if expected_code is None:
+        _check(load_canonical_registry(reg)["symbols"]["g_0"]["source_anchor"] == anchor)
+        _check(main(argv) == int(ParityExitCode.CLEAN))
+        return
+    with pytest.raises(CitationParityContractError) as exc_info:
+        load_canonical_registry(reg)
+    _check(exc_info.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_info.value.code == expected_code, exc_info.value.code)
+    _check("g_0.source_anchor" in exc_info.value.message)
+    _check(main(argv) == int(ParityExitCode.PARSE_OR_CONTRACT_ERROR))
+    _check(expected_code in capsys.readouterr().out)
+
+
+def test_width_unbounded_container_walk_stops_at_the_node_budget() -> None:
+    """Depth alone cannot bound an alias fan-out, so the walk needs a node budget."""
+    _check(isinstance(MAX_NODES, int) and 0 < MAX_NODES <= 1_000_000)
+    wide: list[list[int]] = [[index, index + 1, index + 2] for index in range(4)]
+    _guard_acyclic(wide, max_nodes=64)
+    with pytest.raises(CitationParityContractError) as exc_budget:
+        _guard_acyclic(wide, max_nodes=5)
+    _check(exc_budget.value.exit_code == ParityExitCode.PARSE_OR_CONTRACT_ERROR)
+    _check(exc_budget.value.code == "CONTAINER_NODE_BUDGET_EXCEEDED")
+    _guard_acyclic(wide)
 
 
 def test_impossible_date_is_typed_exit_13(
@@ -351,7 +465,8 @@ def test_integer_beyond_float_range_is_typed_exit_13(
         tmp_path,
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
-        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}}\n",
+        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9,"
+        f" source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py}}\n",
     )
     doc = _write_doc(
         tmp_path,
@@ -384,7 +499,8 @@ def test_upstream_sha_pin_must_be_exactly_forty_hex(tmp_path: Path, pin: str) ->
         tmp_path,
         "reg.yaml",
         f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: '{pin}'\n"
-        "symbols:\n  g_0: {equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9}\n",
+        f"symbols:\n  g_0: {{equation_id: EQ-1, value: 9.80665, unit: m/s^2, tol: 1.0e-9,"
+        f" source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py}}\n",
     )
     if pin.lower() == SHA40:
         _check(load_canonical_registry(reg)["upstream_sha"] == pin)
@@ -498,3 +614,122 @@ def test_anchor_matching_pattern_but_differing_pin_is_sha_mismatch(tmp_path: Pat
     report = check_corpus_parity(CANONICAL, [doc], tmp_path)
     _check(report.exit_code == ParityExitCode.DEAD_CITATION_LINK)
     _check(any(v.rule_code == "UPSTREAM_SHA_MISMATCH" for v in report.violations))
+
+
+def _citation_doc(
+    *,
+    symbol: str = "g_0",
+    equation_id: str = "EQ-GRAV-01",
+    unit: str = "m/s^2",
+    value: float = 9.80665,
+) -> str:
+    return (
+        "---\ncitations:\n"
+        f"  - symbol: {symbol}\n"
+        f"    equation_id: {equation_id}\n"
+        f"    value: {value}\n"
+        f"    unit: {unit}\n"
+        f"    upstream_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n"
+        "---\nBody.\n"
+    )
+
+
+def _write_canonical_registry(root: Path) -> Path:
+    return _write_doc(
+        root,
+        "reg.yaml",
+        f"upstream_repo: D-sorganization/UpstreamDrift\nupstream_sha: {SHA40}\n"
+        "symbols:\n  g_0:\n    equation_id: EQ-GRAV-01\n    value: 9.80665\n"
+        "    unit: m/s^2\n    tol: 1.0e-9\n"
+        f"    source_anchor: D-sorganization/UpstreamDrift@{SHA40}/src/c.py#L1-L5\n",
+    )
+
+
+@dataclass(frozen=True)
+class _RuleCodeCase:
+    bad_rel: str
+    control_rel: str
+    bad_kwargs: dict[str, Any]
+    expected_rule: str
+    expected_symbol: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        _RuleCodeCase(
+            "articles/undefined_symbol.md",
+            "articles/defined_symbol_control.md",
+            {"symbol": "unknown_sym"},
+            "UNDEFINED_SYMBOL",
+            "unknown_sym",
+        ),
+        _RuleCodeCase(
+            "articles/equation_id_drift.md",
+            "articles/equation_id_control.md",
+            {"equation_id": "EQ-GRAV-99"},
+            "EQUATION_ID_DRIFT",
+            "g_0",
+        ),
+        _RuleCodeCase(
+            "articles/unit_drift.md",
+            "articles/unit_control.md",
+            {"unit": "cm/s^2"},
+            "UNIT_DRIFT",
+            "g_0",
+        ),
+    ],
+    ids=["undefined-symbol", "equation-id-drift", "unit-drift"],
+)
+def test_drift_rule_codes_emit_exact_violation_and_valid_control_passes(
+    tmp_path: Path, case: _RuleCodeCase
+) -> None:
+    bad_doc = _write_doc(tmp_path, case.bad_rel, _citation_doc(**case.bad_kwargs))
+    control_doc = _write_doc(tmp_path, case.control_rel, _citation_doc())
+
+    rep_bad = check_corpus_parity(CANONICAL, [bad_doc], tmp_path)
+    _check(rep_bad.exit_code == ParityExitCode.VALUE_OR_SYMBOL_DRIFT)
+    _check(len(rep_bad.violations) == 1)
+    violation = rep_bad.violations[0]
+    _check(violation.rule_code == case.expected_rule)
+    _check(violation.symbol == case.expected_symbol)
+    _check(violation.file_path == case.bad_rel)
+
+    rep_ctrl = check_corpus_parity(CANONICAL, [control_doc], tmp_path)
+    _check(rep_ctrl.exit_code == ParityExitCode.CLEAN)
+    _check(rep_ctrl.checked_files == 1 and rep_ctrl.checked_citations == 1)
+    _check(rep_ctrl.violations == ())
+
+
+def test_path_escapes_repo_root_and_inside_control(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    reg = _write_canonical_registry(repo_root)
+    # Prefix-sharing sibling catches naive string startswith checks.
+    outside = _write_doc(tmp_path / "repo-evil", "escape.md", _citation_doc())
+    traversal = repo_root / "articles" / ".." / ".." / "repo-evil" / "escape.md"
+    inside = _write_doc(repo_root, "articles/inside_root_control.md", _citation_doc())
+
+    for bad_path in (outside, traversal):
+        with pytest.raises(CitationParityContractError) as exc_info:
+            check_corpus_parity(CANONICAL, [bad_path], repo_root)
+        _check(exc_info.value.exit_code == ParityExitCode.MISSING_OR_EMPTY_CORPUS)
+        _check(exc_info.value.code == "PATH_ESCAPES_REPO_ROOT")
+
+        code = main(["--registry", str(reg), "--repo-root", str(repo_root), str(bad_path)])
+        out = capsys.readouterr().out
+        payload = json.loads(out)
+        _check(code == int(ParityExitCode.MISSING_OR_EMPTY_CORPUS))
+        _check(payload["code"] == "PATH_ESCAPES_REPO_ROOT")
+        _check(payload["exit_code"] == int(ParityExitCode.MISSING_OR_EMPTY_CORPUS))
+        _check("Traceback" not in out)
+
+    rep_ctrl = check_corpus_parity(CANONICAL, [inside], repo_root)
+    _check(rep_ctrl.exit_code == ParityExitCode.CLEAN)
+    _check(rep_ctrl.checked_files == 1 and rep_ctrl.checked_citations == 1)
+    _check(rep_ctrl.violations == ())
+    _check(main(["--registry", str(reg), "--repo-root", str(repo_root), str(inside)]) == 0)
+    ctrl_payload = json.loads(capsys.readouterr().out)
+    _check(ctrl_payload["exit_code"] == 0 and ctrl_payload["violations"] == [])

@@ -1,0 +1,40 @@
+"""Which relative tolerance makes the value iteration in lqr.py stop correctly? (F-AD-035)"""
+import numpy as np
+from scipy.linalg import solve_discrete_are
+
+def solve(a, b, q, r, rel, cap=10_000):
+    s = q.copy()
+    for i in range(cap):
+        g = np.linalg.solve(r + b.T @ s @ b, b.T @ s @ a)
+        n = q + a.T @ s @ (a - b @ g); n = 0.5 * (n + n.T)
+        if not np.all(np.isfinite(n)) or np.abs(n).max() > 1e150:
+            return None, i
+        if np.abs(n - s).max() <= rel * max(1.0, np.abs(n).max()):
+            return n, i
+        s = n
+    return None, cap
+
+for rel in (1e-14, 1e-13, 1e-12):
+    for scale in (1.0, 1e3, 1e6):
+        rng = np.random.default_rng(0); fail = 0; worst = 0.0; itmax = 0
+        for _ in range(200):
+            a = rng.normal(size=(4, 4)); a *= 1.1 / np.abs(np.linalg.eigvals(a)).max()
+            b = rng.normal(size=(4, 2)); q = scale * np.eye(4); r = np.eye(2)
+            s, it = solve(a, b, q, r, rel); itmax = max(itmax, it)
+            if s is None: fail += 1; continue
+            ref = solve_discrete_are(a, b, q, r)
+            worst = max(worst, np.abs(s - ref).max() / np.abs(ref).max())
+        print(f"rel={rel:g} Q={scale:g}I fail={fail}/200 worst_rel_err={worst:.2e} max_iter={itmax}")
+
+print("-- same 40-system sample as repro_fad035b.py")
+for rel in (1e-14, 1e-13, 1e-12):
+    rng = np.random.default_rng(20261222)
+    for scale in (1.0, 1e3, 1e6):
+        fail = 0; worst = 0.0; itmax = 0
+        for _ in range(40):
+            a = np.eye(4) + 0.05 * rng.standard_normal((4, 4)); b = 0.1 * rng.standard_normal((4, 2))
+            q = scale * np.eye(4); r = np.eye(2); ref = solve_discrete_are(a, b, q, r)
+            s, it = solve(a, b, q, r, rel); itmax = max(itmax, it)
+            if s is None: fail += 1; continue
+            worst = max(worst, np.abs(s - ref).max() / np.abs(ref).max())
+        print(f"rel={rel:g} Q={scale:g}I fail={fail}/40 worst_rel_err={worst:.2e} max_iter={itmax}")

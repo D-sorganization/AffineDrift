@@ -1,0 +1,1792 @@
+The Physics of Golf
+Force, Drift, and Control in the Golf Swing
+
+An A
+neDrift Textbook
+
+A
+neDrift
+https://affinedrift.com
+First Edition  March 2026
+
+
+
+Preface
+Every golf swing brings together muscular work, motion already acquired, stored elastic
+energy, and changing contact geometry.
+
+The question running through this book is how
+
+those interactions shape club delivery: what the current state makes possible, how an input
+changes the motion, and what evidence lets us distinguish competing explanations.
+The useful starting point is a speci
+ed mechanical model.
+
+We choose bodies, joints,
+
+
+exible elements, ground and grip conditions, and the quantities to predict.
+pendulum makes a few interactions visible.
+
+A simple
+
+A whole-body model can ask more detailed
+
+questions, but it also requires more measurements and assumptions. The goal is to make
+each step understandable and testable, with golf as the concrete setting for multibody
+mechanics, control and biological inference.
+
+What Drift and Control Mean
+For a model with an a
+ne input map, a local state description takes the form
+
+ẋ = f (x, t) + G(x, t)u.
+Here x contains the states retained by the model, t is time, u is its declared input, f is
+the state derivative at zero input, and G(x, t)u is the input contribution at that same state
+and time. Position and velocity are typical states; muscle activation, tissue deformation and
+shaft vibration may require others. Time-dependent loads and changing contact modes must
+also be speci
+ed. A smooth equation within one contact mode does not by itself describe
+an impact or a change of mode.
+We call f
+
+drift. It includes the kinematic rate of position change as well as the modeled
+
+zero-input dynamics. Drift and control are contributions to a state derivative; they are not
+two fundamentally dierent kinds of physical force. Whether the input is net joint torque,
+muscle excitation or another channel changes the meaning of zero input and may change
+whether the model is a
+ne in that input at all. The relevant equations, assumptions and
+derivations appear in the chapters that use them.
+Setting a modeled torque input to zero is a precisely de
+ned calculation.
+
+It does not
+
+make a golfer's muscles go limp. The retained state can still contain activation and elastic
+deformation, and the eective plant can retain passive forces or other speci
+ed loads. Net
+torque alone also cannot identify muscle recruitment or co-contraction.
+
+Earlier muscular
+
+work helped create the very state from which the calculation starts.
+Momentum is a property of motion, not an additional force or energy source. A shaft or
+tendon can return energy previously stored in it. Ideal stationary constraints can transmit
+forces and redistribute energy between connected bodies while their total constraint power
+is zero; moving supports require their own work accounting. These distinctions let us trace
+work and motion through the swing without treating an accelerating segment as proof of
+local muscular power or treating continued motion as proof of muscular inactivity.
+i
+
+
+The Physics of Golf
+
+ii
+
+From a Decomposition to a Golf Explanation
+At a
+xed state, the a
+ne equation separates the modeled instantaneous input contribution.
+A forward zero-input rollout asks a dierent question: what trajectory follows when the
+declared input remains zero over an interval? The changing state then changes the dynamics.
+Comparing that rollout with another trajectory requires an explicit initial state, horizon,
+retained loads, contact rules and output metric. Neither calculation automatically identi
+es
+the physiological cause of an observed swing.
+Control authority is also a task question.
+
+The ability to change clubface orientation,
+
+impact location or speed depends on available inputs, their bounds and dynamics, the
+remaining time, contact constraints and the chosen output. A large drift-to-control norm
+ratio cannot establish that every relevant correction is unavailable.
+
+Nor does it establish
+
+a universal phase in which golfers lose control, or prove why elite players perform better.
+Those are hypotheses requiring appropriately de
+ned calculations and evidence.
+The aspects of the model are intertwined. Moving a joint center changes hand paths and
+force moment arms. Changing the grip changes loop closure and transmitted loads. Ground
+contact changes feasible body motion and reaction forces.
+
+Muscle activation and force
+
+lengthvelocity behavior constrain how joint moments develop, while shaft deformation
+changes the state delivered to impact. A change that improves one
+tted motion trace may
+therefore have several explanations. Comparing alternatives and propagating uncertainty
+are part of the mechanical argument.
+
+How to Read This Book
+The chapters build from pendulum examples and joint mechanics to constrained multibody
+dynamics, energy,
+exible structures, muscles, inverse problems, motor control and impact. Worked models establish what follows from declared assumptions. Measurements test
+whether those assumptions and predictions are adequate for a task. Claims about human
+strategy, learning, tissue injury or coaching outcomes require evidence beyond a successful
+mechanical calculation.
+Read with three questions in view: What was speci
+ed?
+
+What was observed?
+
+What
+
+conclusion follows? The distinctions connect the equations to practical investigation. They
+also keep a model's limitations visible while allowing it to explain something useful. The
+book is intended as a technical reference and a guide to reasoning about the swing; it does
+not prescribe one universal technique or present modeled tissue loads as a clinical diagnosis.
+
+A
+neDrift
+March 2026
+
+
+Nomenclature
+Throughout this book, we use the following notation conventions and symbol de
+nitions.
+Chapter-local de
+nitions specify the model, reference frame, units and any exceptions to
+these conventions. Reusing a letter does not identify two physical quantities.
+
+General Conventions
+ Scalars are generally lowercase Roman or Greek letters: m, t, θ, ω ; energy symbols T, V
+are exceptions.
+
+ Vectors are bold lowercase: x, u, q, v .
+ Matrices are bold uppercase: A, B, M , J .
+ Sets and manifolds are script or blackboard bold: Q, M, R.
+ A dot above a symbol denotes a time derivative: q̇ = dq
+dt .
+ Subscript drift denotes zero-declared-input (u = 0) evolution, retaining gravity,
+passive forces and internal state; it is autonomous only when the model has no explicit
+time dependence.
+
+ Subscript head refers to the clubhead; hand to the grip/handle point.
+
+Coordinates and Kinematics
+q ∈ Rn Rigid generalized coordinates in a local independent chart. Flexible coordinates η
+are kept separate here.
+
+q̇, q̈ Coordinate velocity and acceleration. Nonminimal representations may use speeds v
+satisfying q̇ = N (q)v , with dierent coordinate and speed dimensions.
+x ∈ Rnx Full state. In local mechanical coordinates, x = [q T , q̇ T ]T ; with
+exibility, append
+η, η̇ once. Activation, hysteresis or other internal states z must also be included when
+modeled.
+
+n Number of rigid-body degrees of freedom.
+m Number of
+exible shaft modal coordinates in this coordinate convention; chapter-local
+m may instead denote mass.
+θ1 , θ2 , . . . Joint angles (shoulder, elbow, wrist, etc.).
+phead ∈ R3 Position of the clubhead center of mass.
+vhead ∈ R3 Velocity of the clubhead.
+phand ∈ R3 Position of the grip/hand point.
+iii
+
+
+The Physics of Golf
+
+iv
+
+Dynamics and Forces
+M (q) ∈ Rn×n Mass matrix; symmetric positive de
+nite for independent coordinates with
+a nondegenerate positive kinetic-energy metric.
+
+C(q, q̇) ∈ Rn×n A generally nonunique matrix representation of velocity-dependent inertial
+loads. The generalized load is C q̇ , not C alone.
+g(q) ∈ Rn Gravitational generalized load on the left-hand side of the declared force balance;
+units depend on the corresponding coordinates.
+
+d(q, q̇) ∈ Rn Dissipative (damping/friction) forces.
+u ∈ Rp Declared actuator input; generalized torques, muscle forces and neural commands
+are dierent possible input choices, not interchangeable measurements.
+
+B(q) ∈ Rn×p Input-to-generalized-force map. It may be a selection matrix; redundant actuation permits p > n.
+τtotal Total generalized-force vector in the stated balance, with each component powerconjugate to its coordinate velocity.
+
+τdrift Generalized drift term in the stated balance with declared control set to zero (u = 0),
+retaining explicit time dependence when present.
+
+τinput Generalized control force: contribution from the applied control channel (Bu).
+λ Constraint multipliers; Qc = JcT λ is the generalized constraint force. Multiplier units
+depend on constraint scaling.
+
+A
+ne Control Decomposition
+x The full system state, equivalent to x (used interchangeably for readability).
+f (x) Zero-declared-input vector
+eld of the full eective plant. Use f (x, t) for explicit time
+dependence, or include time as an augmented state.
+
+G(x) Input (control) matrix
+eld, mapping control inputs to state derivatives.
+G(x)u Control vector
+eld: state-derivative contribution from the declared control channel.
+ẋ = f (x) + G(x)u The control-a
+ne system equation.
+xZTCF (t) Forward Zero-Torque Counterfactual trajectory (evolution of the declared eective plant with u = 0).
+aZVCF (q, z) Instantaneous Zero-Velocity Counterfactual acceleration with velocity and declared control set to zero.
+
+DCRW,U (x) Drift-Control Ratio: ∥W adrift ∥ /(supu∈U ∥W Ba u∥ + ε). Declare the acceleration map Ba after solving constraints, feasible input set U , weighting W and positive
+regularizer ε in the denominator's units. This pointwise norm ratio is not a reachability
+certi
+cate.
+
+
+v
+
+Constraint Mechanics
+Φ(q, t) = 0 Holonomic constraints, allowing explicit time dependence; Jc q̇ = −Φt .
+Jc (q, t) Constraint Jacobian: Jc = ∂Φ
+∂q .
+Jloop Loop-closure Jacobian for parallel mechanisms.
+λ Lagrange multipliers under the convention Qc = JcT λ.
+N (Jc ) Feasible virtual-displacement directions at
+xed time, for regular constraints. Actual
+velocities lie in this null space only when Φt = 0.
+R(JcT ) Range of JcT (directions in which constraints exert force).
+
+Shaft and Flexibility
+η ∈ Rm Shaft modal coordinates (
+exible deformation modes).
+η̇ Shaft modal velocities.
+Ks Shaft bending stiness (or modal stiness matrix).
+Ds Shaft damping coe
+cient (or modal damping matrix).
+EI Shaft
+exural rigidity (Young's modulus × second moment of area), with units N m2 .
+Modal stiness and damping units depend on mode normalization.
+
+Energy and Power
+T (q, q̇) Kinetic energy: T = 21 q̇ T M (q)q̇ .
+V (q) Potential energy (gravitational + elastic).
+T
+Pdrift (t) Coordinate-balance quantity τdrift
+q̇ .
+
+If drift includes velocity-dependent inertial
+
+terms, this is not a separate physical energy source; the kinetic-energy balance also
+contains
+
+1 T
+2 q̇ Ṁ q̇ .
+
+Pinput (t) Power delivered by the declared control channel: Pinput = (Bu)T q̇ .
+Pconstraint (t) Actual power QTc q̇ = −λT Φt .
+
+It vanishes for ideal stationary constraints.
+
+Ideal moving constraints can exchange energy even though their virtual work is zero.
+
+W Work (time-integrated power).
+
+
+vi
+
+The Physics of Golf
+
+Biomechanics and Tissue
+ai ∈ [0, 1] Muscle activation level for muscle i.
+FiM Muscle force for muscle i.
+ℓM
+Muscle
+ber length.
+i
+viM Muscle
+ber contraction velocity.
+Ktissue Tissue stiness (for fascia, tendon, ligament).
+σ Stress (force per unit area in tissue).
+ε Tissue strain (deformation per unit length); distinct from the DCR regularizer.
+
+Pendulum Models
+L1 , L2 , L3 Link lengths (proximal, medial, distal).
+m1 , m2 , m3 Link masses.
+I1 , I2 , I3 Link moments of inertia about their centers of mass.
+ℓ1 , ℓ2 , ℓ3 Distance from joint to center of mass for each link.
+τ1 , τ2 , τ3 Applied torques at each joint.
+
+
+Contents
+Preface
+
+i
+
+Nomenclature
+
+iii
+
+I Foundations
+
+1
+
+1 Why Physics Matters in Golf
+
+2
+
+1.1
+
+What We Actually Know About Swings
+
+. . . . . . . . . . . . . . . . . . . .
+
+2
+
+1.2
+
+Two Incomplete Stories . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+2
+
+1.2.1
+
+The Kinematic Story . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+2
+
+1.2.2
+
+The Strength and Flexibility Story
+
+3
+
+. . . . . . . . . . . . . . . . . .
+
+1.3
+
+The Missing Story: Forces, Motion and Work
+
+1.4
+
+Two Kinds of Terms: A Preview
+
+1.5
+
+1.6
+
+Drift: Evolution at the Chosen Input Zero . . . . . . . . . . . . . .
+
+4
+
+1.4.2
+
+Control: The Selected Model Input . . . . . . . . . . . . . . . . . .
+
+4
+
+The Central Equation
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+1.5.1
+
+Constraints and Energy Complete the Interpretation
+
+1.5.2
+
+The Input Baseline Matters
+
+. . . . . . . .
+
+5
+5
+
+. . . . . . . . . . . . . . . . . . . . . .
+
+6
+
+Why a Physics Textbook for Golfers? . . . . . . . . . . . . . . . . . . . . . .
+
+6
+
+Connecting the Swing to the Shot . . . . . . . . . . . . . . . . . . .
+
+7
+
+The Double Pendulum: Your Guide . . . . . . . . . . . . . . . . . . . . . . .
+
+7
+
+1.7.1
+1.8
+
+3
+4
+
+1.4.1
+
+1.6.1
+1.7
+
+. . . . . . . . . . . . . . . . .
+
+. . . . . . . . . . . . . . . . . . . . . . . .
+
+What Happens If You Let Go Mid-Swing? . . . . . . . . . . . . . .
+
+A Road Map
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+7
+9
+
+1.9
+
+Chapter Exercises . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+10
+
+1.10
+
+Worked Answers
+
+10
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+2 The Language of Motion
+2.1
+
+2.2
+
+2.3
+
+2.4
+2.5
+
+12
+
+Coordinates: Measuring Position
+
+. . . . . . . . . . . . . . . . . . . . . . . .
+. . . . . . . . . . . .
+
+12
+
+2.1.1
+
+Cartesian Coordinates and Body Orientation
+
+2.1.2
+
+Generalized Coordinates and Degrees of Freedom
+
+2.1.3
+
+A Declared Two-Link Model . . . . . . . . . . . . . . . . . . . . . .
+
+13
+
+Con
+guration Space and Constraints . . . . . . . . . . . . . . . . . . . . . .
+
+13
+
+2.2.1
+
+A Map of Con
+gurations . . . . . . . . . . . . . . . . . . . . . . . .
+
+13
+
+2.2.2
+
+Admissibility Is Not Reachability
+
+13
+
+2.2.3
+
+Position, Velocity and Contact Constraints . . . . . . . . . . . . . .
+
+15
+
+2.2.4
+
+What a Constraint Reaction Means . . . . . . . . . . . . . . . . . .
+
+15
+
+. . . . . . . . . .
+
+. . . . . . . . . . . . . . . . . . .
+
+12
+12
+
+State: What Is Needed to Predict Motion? . . . . . . . . . . . . . . . . . . .
+
+15
+
+2.3.1
+
+Velocity and Its Units
+
+15
+
+2.3.2
+
+A State Belongs to a Speci
+ed Model . . . . . . . . . . . . . . . . .
+
+Phase Space and Trajectories
+
+. . . . . . . . . . . . . . . . . . . . . . . . .
+. . . . . . . . . . . . . . . . . . . . . . . . . .
+
+From Joint Motion to Endpoint Motion
+2.5.1
+
+16
+16
+
+. . . . . . . . . . . . . . . . . . . .
+
+17
+
+Positions and Centers of Mass . . . . . . . . . . . . . . . . . . . . .
+
+17
+
+vii
+
+
+The Physics of Golf
+
+viii
+
+2.5.2
+
+The Jacobian Is a Directional Map
+
+. . . . . . . . . . . . . . . . . .
+
+17
+
+2.5.3
+
+Acceleration and a Moving Support . . . . . . . . . . . . . . . . . .
+
+18
+
+2.6
+
+A Consistent Manufactured Trajectory . . . . . . . . . . . . . . . . . . . . .
+
+18
+
+2.7
+
+From Motion to Forces and Golf Outcomes
+
+. . . . . . . . . . . . . . . . . .
+
+19
+
+2.8
+
+Chapter Exercises With Worked Answers
+
+. . . . . . . . . . . . . . . . . . .
+
+20
+
+2.9
+
+On This Site
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+21
+
+3 The Double Pendulum: Golf's Simplest Useful Model
+
+22
+
+3.1
+
+The Double Pendulum: Physical Setup . . . . . . . . . . . . . . . . . . . . .
+
+22
+
+3.2
+
+The Kinetic Energy . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+25
+
+3.3
+
+The Potential Energy . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+26
+
+3.4
+
+The Lagrangian and Euler-Lagrange Equations
+
+. . . . . . . . . . . . . . . .
+
+27
+
+3.5
+
+Rewriting in Matrix Form . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+29
+
+3.6
+
+Numerical Example: A Declared Two-Link State
+
+. . . . . . . . . . . . . . .
+
+31
+
+3.7
+
+The Interaction Torque: How the Links Couple
+
+. . . . . . . . . . . . . . . .
+
+31
+
+3.8
+
+Chaotic Dynamics: What Sensitivity Establishes
+
+. . . . . . . . . . . . . . .
+
+32
+
+3.9
+
+Decomposing the Equation of Motion . . . . . . . . . . . . . . . . . . . . . .
+
+33
+
+II The A
+ne Framework
+
+36
+
+4 Forces and Torques: Where They Come From
+
+37
+
+4.1
+
+Five Parts of a Mechanical Accounting . . . . . . . . . . . . . . . . . . . . .
+
+37
+
+4.2
+
+Inertial Terms and Coupled Acceleration . . . . . . . . . . . . . . . . . . . .
+
+38
+
+4.3
+
+Velocity-Dependent Terms: Coriolis and Centrifugal
+
+4.4
+
+Gravitational Forces and Potential
+
+4.5
+
+Muscular Forces and the Input Model
+
+4.6
+
+Constraint Forces and Contact Feasibility
+
+4.7
+
+Putting It Together: Attribution Before Contact
+
+. . . . . . . . . . . . . . .
+
+43
+
+4.8
+
+Wrenches: Forces, Moments and Power . . . . . . . . . . . . . . . . . . . . .
+
+46
+
+4.9
+
+Numerical Summary: Compare Declared States . . . . . . . . . . . . . . . .
+
+47
+
+4.10
+
+The Fundamental Insight
+
+47
+
+. . . . . . . . . . . . .
+
+39
+
+. . . . . . . . . . . . . . . . . . . . . . .
+
+41
+
+. . . . . . . . . . . . . . . . . . . . .
+. . . . . . . . . . . . . . . . . . .
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+5 The A
+ne Structure: Drift and Control
+
+41
+42
+
+49
+
+5.1
+
+From Equations of Motion to State Space
+
+. . . . . . . . . . . . . . . . . . .
+
+49
+
+5.2
+
+Explicit Form for the Double Pendulum
+
+. . . . . . . . . . . . . . . . . . . .
+
+51
+
+5.3
+
+Drift as a Vector Field . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+52
+
+5.4
+
+Control as a Steering Input
+
+53
+
+5.5
+
+The Drift-Control Ratio (DCR) . . . . . . . . . . . . . . . . . . . . . . . . .
+
+55
+
+5.6
+
+Riding the Drift: A Hypothesis to Test . . . . . . . . . . . . . . . . . . . . .
+
+57
+
+5.7
+
+The Geometry of the Golf Swing
+
+. . . . . . . . . . . . . . . . . . . . . . . .
+
+57
+
+5.8
+
+Optimal Control and the Swing . . . . . . . . . . . . . . . . . . . . . . . . .
+
+58
+
+5.9
+
+Putting It All Together: The Uni
+ed Picture
+
+59
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+. . . . . . . . . . . . . . . . .
+
+6 The Zero-Torque Counterfactual
+
+62
+
+6.1
+
+Formal De
+nition of the ZTCF
+
+. . . . . . . . . . . . . . . . . . . . . . . . .
+
+62
+
+6.2
+
+Normative ZTCF Contract . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+63
+
+The Decomposition: What the ZTCF Reveals . . . . . . . . . . . . . . . . .
+
+63
+
+6.3.1
+
+64
+
+6.3
+
+Constraints and Physical Outputs . . . . . . . . . . . . . . . . . . .
+
+
+Contents
+
+ix
+
+6.3.2
+
+Force Bookkeeping and Inverse Dynamics
+
+. . . . . . . . . . . . . .
+
+64
+
+6.4
+
+Computing the ZTCF: Algorithm and Simulation . . . . . . . . . . . . . . .
+
+64
+
+6.5
+
+The Zero-Velocity Counterfactual . . . . . . . . . . . . . . . . . . . . . . . .
+
+65
+
+6.6
+
+Two Uniform Rods: A Mechanics Check
+
+66
+
+6.7
+
+The Drift-Control Ratio and Correction Authority
+
+. . . . . . . . . . . . . . . . . . . .
+. . . . . . . . . . . . . .
+
+67
+
+. . . . . . . . . . . . .
+
+68
+
+6.8
+
+Why ZTCF Cannot Be Measured Directly . . . . . . . . . . . . . . . . . . .
+
+68
+
+6.9
+
+Summary and Preview . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+69
+
+6.7.1
+
+Magnitude Is Not Direction or Reachability
+
+III Constraints and Mechanisms
+
+70
+
+7 Constraint Forces: Coupling, Work and Control
+
+71
+
+7.1
+
+Holonomic Constraints and Their Jacobians . . . . . . . . . . . . . . . . . .
+
+7.2
+
+The Constrained Equations of Motion
+
+7.3
+
+Solving for the Constraint Forces
+
+7.4
+
+The Null Space and Range of the Constraint Jacobian
+
+7.5
+
+Energy Transfer via Constraint Forces
+
+7.6
+
+A Compatible Two-Link Constraint Example
+7.6.1
+
+71
+
+. . . . . . . . . . . . . . . . . . . . .
+
+73
+
+. . . . . . . . . . . . . . . . . . . . . . . .
+
+74
+
+. . . . . . . . . . . .
+
+. . . . . . . . . . . . . . . . . . . . .
+. . . . . . . . . . . . . . . . .
+
+75
+76
+77
+
+Engaging and Releasing a Constraint . . . . . . . . . . . . . . . . .
+
+78
+
+7.7
+
+Constraint Forces and Joint Reaction Forces . . . . . . . . . . . . . . . . . .
+
+80
+
+7.8
+
+Coupling and Control in the Kinetic Chain
+
+. . . . . . . . . . . . . . . . . .
+
+81
+
+7.9
+
+Constraint Forces in Real Swings: Grip Forces and Ground Reaction Forces
+
+82
+
+7.10
+
+Summary and Key Insights
+
+83
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+8 The Triple Pendulum
+8.1
+
+86
+
+The Triple Pendulum Model . . . . . . . . . . . . . . . . . . . . . . . . . . .
+
+86
+
+8.1.1
+
+87
+
+Understanding the Three Segments . . . . . . . . . . . . . . . . . .
+
+8.2
+
+Equations of Motion for the Triple Pendulum
+
+8.3
+
+The Mass Matrix: Understanding Coupling
+8.3.1
+
+8.4
+
+8.5
+
+8.7
+
+88
+
+. . . . . . . . . . . . . . . . . .
+
+88
+
+What the Mass Matrix Entries Mean . . . . . . . . . . . . . . . . .
+
+89
+
+Coriolis Terms in the Triple Pendulum . . . . . . . . . . . . . . . . . . . . .
+
+90
+
+8.4.1
+
+The Velocity-Dependent Terms and Their Signs . . . . . . . . . . .
+
+90
+
+The Whip Eect: What Constraint Release Changes . . . . . . . . . . . . .
+
+91
+
+8.5.1
+8.6
+
+. . . . . . . . . . . . . . . . .
+
+Why the State at Release Matters . . . . . . . . . . . . . . . . . . .
+
+91
+
+Wrist Cock and Release as a Constraint Mechanism . . . . . . . . . . . . . .
+
+91
+
+8.6.1
+
+92
+
+Wrist Cock and Recoverable Energy
+
+. . . . . . . . . . . . . . . . .
+
+Triple Pendulum ZTCF Family: A Computed Counterfactual
+8.7.1
+
+Drift, Available Control and the Task Output
+
+. . . . . . . .
+
+92
+
+. . . . . . . . . . . .
+
+93
+
+8.8
+
+Comparison: Double vs. Triple Pendulum
+
+. . . . . . . . . . . . . . . . . . .
+
+94
+
+8.9
+
+Energy Redistribution in the Triple Pendulum . . . . . . . . . . . . . . . . .
+
+94
+
+8.9.1
+
+When a Distal Segment Can Move Faster
+
+. . . . . . . . . . . . . .
+
+95
+
+8.9.2
+
+What Golf Research Adds
+
+. . . . . . . . . . . . . . . . . . . . . . .
+
+95
+
+8.10
+
+Summary: The Triple Pendulum and the Kinetic Chain
+
+. . . . . . . . . . .
+
+96
+
+
+The Physics of Golf
+
+x
+
+9 Parallel Mechanisms and Loop Constraints
+
+99
+
+9.1
+
+Draw the Actual Mechanical Graph . . . . . . . . . . . . . . . . . . . . . . .
+
+9.2
+
+Mobility and Independent Constraints
+9.2.1
+
+9.3
+
+A Stewart-Platform Count With All the Parts Included
+
+Grip Closure With Separated Hand Frames
+9.3.1
+
+A Planar Example You Can Dierentiate . . . . . . . . . . . . . . . 102
+
+Three Dierent Null Spaces
+
+9.5
+
+Constraint Reactions and the Forward Dynamics
+
+9.6
+
+9.8
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . 102
+. . . . . . . . . . . . . . . 103
+
+Reactions Depend on Applied Muscle Loads . . . . . . . . . . . . . 103
+
+Club Wrenches and Bilateral Load Sharing . . . . . . . . . . . . . . . . . . . 104
+9.6.1
+
+9.7
+
+. . . . . . 101
+
+. . . . . . . . . . . . . . . . . . 101
+
+9.4
+
+9.5.1
+
+99
+
+. . . . . . . . . . . . . . . . . . . . . 100
+
+Force Transmission, Power, and Internal Loading
+
+. . . . . . . . . . 104
+
+Ground Contact: Wrench, Momentum, and Energy . . . . . . . . . . . . . . 105
+9.7.1
+
+A Force Plate's Reference Point Matters
+
+9.7.2
+
+Support Can Enable Work Without Supplying Energy
+
+. . . . . . . . . . . . . . . 105
+. . . . . . . 106
+
+X-Factor, Compliance, and Muscle State . . . . . . . . . . . . . . . . . . . . 107
+
+9.9
+
+Constrained Drift and Forward Counterfactuals . . . . . . . . . . . . . . . . 107
+
+9.10
+
+Kinematics, Singularities, and Feasible Control
+
+9.11
+
+An Investigation That Connects the Pieces . . . . . . . . . . . . . . . . . . . 109
+
+9.12
+
+Exercises and Checks . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 110
+
+. . . . . . . . . . . . . . . . 108
+
+10 Passive Stabilization in Parallel Loops
+
+111
+
+10.1
+
+What Needs to Be Stabilized? . . . . . . . . . . . . . . . . . . . . . . . . . . 111
+
+10.2
+
+Constraints, Impedance, and Activation
+
+10.3
+
+How Muscle Stiness Becomes Joint Stiness
+
+10.4
+10.5
+
+. . . . . . . . . . . . . . . . . . . . 111
+. . . . . . . . . . . . . . . . . 112
+
+10.3.1
+
+Loaded Loops: Geometry Enters the Restoring Stiness
+
+. . . . . . 112
+
+10.3.2
+
+A Preload Example With Unchanged Degrees of Freedom
+
+. . . . . 113
+
+Energy Minima, Stability, and Attractors
+
+. . . . . . . . . . . . . . . . . . . 113
+
+What Pre-Tension Changes in an A
+ne Model
+10.5.1
+
+. . . . . . . . . . . . . . . . 114
+
+Why a Drift Ratio Is Not an E
+ciency Measurement . . . . . . . . 114
+
+10.6
+
+Stiness Modulation Has an Energy Budget . . . . . . . . . . . . . . . . . . 115
+
+10.7
+
+Testing Coordination With the Uncontrolled Manifold
+
+10.8
+
+An Experimental Program for the Golf Swing . . . . . . . . . . . . . . . . . 116
+
+10.9
+
+Optimizing a Stiness Strategy
+
+10.10
+
+How the Mechanisms Fit Together
+
+. . . . . . . . . . . . 115
+
+. . . . . . . . . . . . . . . . . . . . . . . . . 116
+. . . . . . . . . . . . . . . . . . . . . . . 117
+
+IV Forces in Detail
+
+118
+
+11 Energy Transfer: How Power Flows Through the Kinetic Chain
+11.1
+
+Energy Fundamentals: De
+ne the System
+11.1.1
+
+11.2
+
+What Is Stored, and What Is Merely a Con
+guration?
+
+. . . . . . . 120
+
+Power and the Whole-System Work Balance . . . . . . . . . . . . . . . . . . 120
+11.2.1
+
+11.3
+
+119
+
+. . . . . . . . . . . . . . . . . . . 119
+
+Signed Work, Positive Work and Metabolic Cost
+
+. . . . . . . . . . 121
+
+Constraint Power: Zero for Which Boundary? . . . . . . . . . . . . . . . . . 121
+11.3.1
+
+Why Energy Can Cross an Ideal Joint
+
+11.3.2
+
+Reporting Point, Observer and Ground Contact . . . . . . . . . . . 122
+
+. . . . . . . . . . . . . . . . 122
+
+11.4
+
+Energy Partition During a Declared Passive Motion . . . . . . . . . . . . . . 123
+
+11.5
+
+Sequential Speed Peaks and Their Interpretation
+
+. . . . . . . . . . . . . . . 123
+
+
+Contents
+11.6
+
+xi
+
+Storage, Active Work and a Balanced Swing Ledger . . . . . . . . . . . . . . 124
+11.6.1
+
+11.7
+
+11.7.1
+11.8
+
+Impact Is a New Boundary and Time Interval . . . . . . . . . . . . 125
+
+Lag, Elasticity and Release Timing . . . . . . . . . . . . . . . . . . . . . . . 125
+A Fair Release-Timing Comparison . . . . . . . . . . . . . . . . . . 126
+
+Two-Link Dynamics and Physical Energy Transfer
+11.8.1
+
+. . . . . . . . . . . . . . 126
+
+Reproducible Calculation . . . . . . . . . . . . . . . . . . . . . . . . 127
+
+11.9
+
+Evidence, Measurement and an Investigable Golf-Swing Argument
+
+11.10
+
+Chapter Exercises: Energy Transfer . . . . . . . . . . . . . . . . . . . . . . . 129
+
+. . . . . 128
+
+11.11
+
+Worked Answers
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 129
+
+12 Ground-Reaction Forces and Constrained Dynamics
+
+131
+
+12.1
+
+Scope of This Chapter
+
+12.2
+
+Declare the System and the Frame
+
+12.3
+
+Force, Moment, Center of Pressure, and Free Moment
+
+12.4
+
+Whole-Body Momentum Balance . . . . . . . . . . . . . . . . . . . . . . . . 133
+
+12.5
+
+Contact Work Is a Conditional Statement
+
+12.6
+
+Constrained-Reaction Mechanics
+
+12.7
+12.8
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 131
+. . . . . . . . . . . . . . . . . . . . . . . 131
+. . . . . . . . . . . . 132
+
+. . . . . . . . . . . . . . . . . . . 133
+
+. . . . . . . . . . . . . . . . . . . . . . . . 134
+
+12.6.1
+
+A Coupled Example With Zero Contact Work . . . . . . . . . . . . 135
+
+12.6.2
+
+Pointwise Ground-Reaction ZTCF
+
+. . . . . . . . . . . . . . . . . . 136
+
+12.6.3
+
+Pointwise Ground-Reaction ZVCF
+
+. . . . . . . . . . . . . . . . . . 136
+
+12.6.4
+
+Feasibility and Moving Constraints
+
+. . . . . . . . . . . . . . . . . . 136
+
+What a GRF Residual Cannot Establish . . . . . . . . . . . . . . . . . . . . 137
+Interpreting Common Golf Measurements
+
+. . . . . . . . . . . . . . . . . . . 137
+
+12.8.1
+
+Vertical Force . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 137
+
+12.8.2
+
+Horizontal Shear
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . 137
+
+12.8.3
+
+Center of Pressure
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . 137
+
+12.8.4
+
+Bilateral Forces and Free Moment . . . . . . . . . . . . . . . . . . . 137
+
+12.8.5
+
+Association With Clubhead Speed . . . . . . . . . . . . . . . . . . . 138
+
+12.9
+
+Falsifying a Drift-Based GRF Model
+
+12.10
+
+Key Takeaways
+
+. . . . . . . . . . . . . . . . . . . . . . 138
+
+12.11
+
+Chapter Exercises . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 139
+
+12.12
+
+Worked Solutions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 140
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 139
+
+13 From Muscle Forces to Joint Torques
+13.1
+13.2
+
+13.3
+
+13.4
+
+142
+
+The Problem: Muscles Pull, Joints Rotate . . . . . . . . . . . . . . . . . . . 142
+Moment Arms and the Geometry of Force . . . . . . . . . . . . . . . . . . . 142
+13.2.1
+
+The Basic De
+nition
+
+13.2.2
+
+Example: The Biceps at the Elbow . . . . . . . . . . . . . . . . . . 143
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . 142
+
+13.2.3
+
+Moment Arms Are Con
+guration-Dependent . . . . . . . . . . . . . 143
+
+13.2.4
+
+Moment Arm as a Function of Joint Angle . . . . . . . . . . . . . . 144
+
+The Muscle Jacobian: From Muscle Space to Joint Space
+
+. . . . . . . . . . 144
+
+13.3.1
+
+The Muscle Jacobian Matrix . . . . . . . . . . . . . . . . . . . . . . 144
+
+13.3.2
+
+Numerical Example: A Two-Joint Arm . . . . . . . . . . . . . . . . 145
+
+13.3.3
+
+Con
+guration-Dependent Jacobian
+
+. . . . . . . . . . . . . . . . . . 145
+
+Redundancy: More Muscles Than Joints . . . . . . . . . . . . . . . . . . . . 145
+13.4.1
+
+The Null Space of the Muscle Jacobian . . . . . . . . . . . . . . . . 146
+
+13.4.2
+
+Why Redundancy Matters for Golf
+
+13.4.3
+
+In the Control-A
+ne Framework
+
+. . . . . . . . . . . . . . . . . . 147
+
+. . . . . . . . . . . . . . . . . . . 148
+
+
+The Physics of Golf
+
+xii
+
+13.5
+
+13.6
+
+13.7
+
+13.8
+
+13.9
+
+Joint Torques as a Modeling Choice . . . . . . . . . . . . . . . . . . . . . . . 148
+13.5.1
+
+Su
+ciency . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 148
+
+13.5.2
+
+Redundancy Avoidance . . . . . . . . . . . . . . . . . . . . . . . . . 149
+
+13.5.3
+
+Experimental Accessibility . . . . . . . . . . . . . . . . . . . . . . . 149
+
+13.5.4
+
+Connection to Control
+
+13.5.5
+
+What Is Lost? . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 150
+
+. . . . . . . . . . . . . . . . . . . . . . . . . 149
+
+Biarticular Muscles: Coupling Between Joints . . . . . . . . . . . . . . . . . 150
+13.6.1
+
+The Moment Arm Matrix for Biarticular Muscles . . . . . . . . . . 150
+
+13.6.2
+
+Energy Transfer via Biarticular Muscles
+
+13.6.3
+
+Example: The Wrist Flexors in Golf
+
+. . . . . . . . . . . . . . . 150
+
+. . . . . . . . . . . . . . . . . 151
+
+The Inverse Problem: From Desired Torques to Muscle Forces . . . . . . . . 151
+13.7.1
+
+The Underdetermined Inverse
+
+13.7.2
+
+Optimization Approaches
+
+13.7.3
+
+Why This Matters for Golf (And Why It Is Hard) . . . . . . . . . . 152
+
+Practical Example: The Golf Grip
+
+. . . . . . . . . . . . . . . . . . . . . 151
+
+. . . . . . . . . . . . . . . . . . . . . . . 152
+. . . . . . . . . . . . . . . . . . . . . . . 153
+
+13.8.1
+
+Anatomy of the Grip . . . . . . . . . . . . . . . . . . . . . . . . . . 153
+
+13.8.2
+
+Grip Force vs. Grip Torque
+
+13.8.3
+
+Moment Arm Changes With Hand Con
+guration
+
+13.8.4
+
+Grip Force Modulation During the Swing . . . . . . . . . . . . . . . 153
+
+13.8.5
+
+Grip Stiness and Impact
+
+. . . . . . . . . . . . . . . . . . . . . . 153
+. . . . . . . . . . 153
+
+. . . . . . . . . . . . . . . . . . . . . . . 154
+
+Worked Answers and Modeling Checks . . . . . . . . . . . . . . . . . . . . . 155
+
+14 Muscle Force Generation: The Biological Engine
+
+157
+
+14.1
+
+Muscle Architecture: What a Muscle Actually Is
+
+14.2
+
+The Force-Length Relationship
+
+14.3
+
+The Force-Velocity Relationship: Hill's Equation
+
+14.4
+
+Muscle Activation Dynamics . . . . . . . . . . . . . . . . . . . . . . . . . . . 162
+
+14.5
+
+The Hill-Type Muscle Model
+14.5.1
+
+14.6
+14.7
+14.8
+
+. . . . . . . . . . . . . . . . . . . . . . . . . 159
+. . . . . . . . . . . . . . . 160
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . 163
+
+Geometry Connects Fiber, Tendon and Joint Motion
+
+. . . . . . . . 164
+
+How Muscle Biology Maps to Control Theory
+
+. . . . . . . . . . . . . . . . . 166
+
+14.6.1
+
+. . . . . . . . . . . . . . . . . 167
+
+Drift, Cancellation and Reachability
+
+Muscle Force in the Golf Swing: What Numbers Establish . . . . . . . . . . 168
+Implications for Swing Mechanics and Training
+
+. . . . . . . . . . . . . . . . 169
+
+14.8.1
+
+Looking Ahead
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . 170
+
+14.8.2
+
+Worked Answers
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . 170
+
+15 Aerodynamic Loads in Swing and Flight
+15.1
+
+. . . . . . . . . . . . . . . 157
+
+De
+ne the Relative Air
+ow
+15.1.1
+
+172
+
+. . . . . . . . . . . . . . . . . . . . . . . . . . . 172
+
+Quadratic Scaling and Its Limits
+
+. . . . . . . . . . . . . . . . . . . 173
+
+15.2
+
+A Force Estimate With a Clear Scope
+
+. . . . . . . . . . . . . . . . . . . . . 173
+
+15.3
+
+Distributed Shaft Loads and the Actual Pivot . . . . . . . . . . . . . . . . . 174
+
+15.4
+
+From Air Loads to Generalized Loads
+
+. . . . . . . . . . . . . . . . . . . . . 174
+
+15.5
+
+Power, Frames, and System Boundaries
+
+. . . . . . . . . . . . . . . . . . . . 175
+
+15.6
+
+The Sign of an Inverse-Dynamics Correction . . . . . . . . . . . . . . . . . . 176
+
+15.7
+
+A Reproducible Forward Counterfactual
+
+15.8
+
+Ball Flight Connects the Swing to the Outcome . . . . . . . . . . . . . . . . 178
+
+. . . . . . . . . . . . . . . . . . . . 176
+
+15.9
+
+Environment and Model Uncertainty . . . . . . . . . . . . . . . . . . . . . . 179
+
+15.10
+
+Choosing the Aerodynamic Model . . . . . . . . . . . . . . . . . . . . . . . . 179

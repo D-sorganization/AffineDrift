@@ -1,0 +1,105 @@
+"""Independent reproductions for still-open 2026-12-02 observations (AD-M)."""
+import math
+import numpy as np
+from scipy.integrate import solve_ivp
+
+print("== BIO-01 whole-period Hermite-Simpson increment")
+w = 1.0
+T = 2 * math.pi / w
+simpson = T / 6 * (math.sin(0) + 4 * math.sin(w * T / 2) + math.sin(w * T))
+print(" simpson whole-period increment =", simpson, " exact midpoint state =", 2 / w)
+half = (T / 2) / 6 * (math.sin(0) + 4 * math.sin(w * T / 4) + math.sin(w * T / 2))
+print(" half-period Simpson increment =", half, " exact =", 2 / w, " rel err =", (half - 2 / w) / (2 / w))
+
+print("== BIO-02 nuisance prior Schur complement")
+H = np.array([[2.0, 1.0], [1.0, 2.0]])
+marg = H[0, 0] - H[0, 1] / H[1, 1] * H[1, 0]
+print(" marginal precision =", marg, " variance =", 1 / marg, " displayed recipe precision = 1.0")
+
+print("== BIO-05 correlated unobserved parameter")
+rho = 0.9
+print(" Var(b2|y) =", 1 - rho**2 / 2, " prior var = 1")
+
+print("== BIO-06 ZMP negative normal force")
+g = 9.80665
+m = 70.0
+az = -2 * g
+denom = az + g
+print(" denom =", denom, " |denom|<1e-6 guard trips?", abs(denom) < 1e-6, " normal force =", m * denom)
+
+print("== FDM-01 feedback gain")
+A = np.array([[0.0, 1.0], [0.0, 0.0]]); B = np.array([[0.0], [1.0]]); K = np.array([[1.0, math.sqrt(3)]])
+print(" K shape", K.shape, " eig(A-BK) =", np.linalg.eigvals(A - B @ K))
+print(" scalar continuous A=2,B=1,K=1 pole:", 2 - 1, " discrete A=2,B=1,K=.5 multiplier:", 2 - 0.5)
+
+print("== LMM01 azimuth derivative in x-downrange,y-up,z-right frame")
+c, s = math.cos(math.radians(15)), math.sin(math.radians(15))
+n = np.array([c, s, 0.0])
+for om in ([0, -1, 0], [0, 0, 1]):
+    nd = np.cross(np.array(om, float), n)
+    printed = (n[0] * nd[1] - n[1] * nd[0]) / (n[0] ** 2 + n[1] ** 2)
+    correct = (n[0] * nd[2] - n[2] * nd[0]) / (n[0] ** 2 + n[2] ** 2)
+    print(" omega", om, " printed", round(printed, 12), " right-positive horizontal", round(correct, 12))
+
+print("== MI-01 scalar invariance vs 2-D sensitivity")
+for wgt in (0.1, 1.0, 50.0):
+    print(" w", wgt, " DCR(d=2,3) =", [math.sqrt(wgt) * d / math.sqrt(wgt) for d in (2, 3)])
+for W in (np.diag([4.0, 1.0]), np.diag([1.0, 4.0])):
+    # drift e1,e2; unit-ball input; DCR = ||d||_W / max_{|u|<=1} ||u||_W
+    cap = math.sqrt(np.linalg.eigvalsh(W).max())
+    print(" W", np.diag(W), " ratios", [math.sqrt(e @ W @ e) / cap for e in np.eye(2)])
+
+print("== POG-F01 quadratic surface")
+a, b, cc = 0.8, 0.002, 0.00002
+for th in (13, 14, 14.5, 16):
+    dth, dOm = th - 14, 2200 - 2400
+    D = 230 - 0.5 * a * dth**2 - b * dth * dOm - 0.5 * cc * dOm**2
+    print(f" launch {th}: D = {D:.3f} yd")
+
+print("== POG-F02 drag-only carry")
+mass, radius, rho_air, cd = 0.04593, 0.02135, 1.2, 0.15
+area, speed = math.pi * radius**2, 140 * 0.44704
+k = 0.5 * rho_air * cd * area / mass
+def rhs(t, y):
+    vx, vz = y[2], y[3]
+    v = math.hypot(vx, vz)
+    return [vx, vz, -k * v * vx, -9.81 - k * v * vz]
+def land(t, y):
+    return y[1]
+land.terminal = True; land.direction = -1
+for th in (13, 14, 14.5, 16):
+    r = math.radians(th)
+    sol = solve_ivp(rhs, [0, 30], [0, 0, speed * math.cos(r), speed * math.sin(r)], events=land, rtol=1e-11, atol=1e-12)
+    print(f" launch {th}: carry = {sol.y_events[0][0][0] / 0.9144:.3f} yd")
+
+print("== SG-01 resonance particular solution")
+t = np.linspace(0, 200, 20001)
+qp = -0.5 * t * np.cos(t)
+res = np.gradient(np.gradient(qp, t), t) + qp - np.sin(t)
+print(" max |q_p''+q_p-sin t| (interior, FD) =", np.abs(res[5:-5]).max(), " |q_p| at t=200:", abs(qp[-1]))
+
+print("== ST-01 Z-up azimuth/elevation unit check")
+v = np.array([50.0, 0.0, 0.0])
+def az_right(v):  # right-positive azimuth in X-downrange, Y-left, Z-up
+    return math.degrees(math.atan2(-v[1], v[0]))
+def elev(v):
+    return math.degrees(math.atan2(v[2], math.hypot(v[0], v[1])))
+for dv, lab in (([0, 0, 1.0], "+Z"), ([0, -1.0, 0], "-Y")):
+    vv = v + np.array(dv)
+    print(f" add {lab}: azimuth {az_right(vv):.4f} deg, elevation {elev(vv):.4f} deg")
+
+print("== ST-05 depth vs heel offset")
+nrm = np.array([1.0, 0, 0])
+for r in ([-0.03, 0, 0], [-0.03, -0.02, 0]):
+    r = np.array(r)
+    print(" r", r, " depth n.r =", nrm @ r, " heel component (-e_y) =", -r[1])
+
+print("== TS-01 sphere example")
+print(" S^2 in R^3: n=3,p=1, dim T=2; hyperplane in T_xM needs rank G = 1 = dim-1, not n-1 =", 3 - 1)
+
+print("== FP-01 axial couples do not constrain alpha")
+u = np.array([0, 0, 1.0]); d = 1.0
+rL, rR = -0.5 * d * u, 0.5 * d * u
+for alpha in (0.0, 3.0):
+    fL, fR = -alpha * u, alpha * u
+    print(" alpha", alpha, " net moment of axial pair =", np.cross(rL, fL) + np.cross(rR, fR), " 2alpha^2 =", 2 * alpha**2)

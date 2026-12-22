@@ -28,8 +28,10 @@ import numpy as np
 
 from src.affine_control.double_pendulum_affine import (
     SANDBOX_DEFAULT_PARAMS,
+    DoublePendulumParams,
     affine_split,
     generalized_torque,
+    sandbox_params,
     simulate,
     tip_acceleration_split,
 )
@@ -79,16 +81,22 @@ def _floats(values: Any) -> Any:
 # drift-control-sandbox (WEB-06.3, #4533)
 # --------------------------------------------------------------------------
 
+
+def _sandbox_params_dict(params: DoublePendulumParams) -> dict[str, float]:
+    """JSON-ready parameter object for a fixture case."""
+    return {
+        "m1": params.m1,
+        "m2": params.m2,
+        "l1": params.l1,
+        "l2": params.l2,
+        "l_c2": params.club_com_from_grip_m,
+        "I_c2": params.I_c2,
+        "gravity": params.gravity,
+    }
+
+
 #: Declared illustrative parameters shared with js/drift-control-sandbox.js.
-SANDBOX_PARAMS = {
-    "m1": SANDBOX_DEFAULT_PARAMS.m1,
-    "m2": SANDBOX_DEFAULT_PARAMS.m2,
-    "l1": SANDBOX_DEFAULT_PARAMS.l1,
-    "l2": SANDBOX_DEFAULT_PARAMS.l2,
-    "l_c2": SANDBOX_DEFAULT_PARAMS.l_c2,
-    "I_c2": SANDBOX_DEFAULT_PARAMS.I_c2,
-    "gravity": SANDBOX_DEFAULT_PARAMS.gravity,
-}
+SANDBOX_PARAMS = _sandbox_params_dict(SANDBOX_DEFAULT_PARAMS)
 SANDBOX_HORIZON = 0.5
 SANDBOX_STEPS = 500
 SANDBOX_SAMPLE_EVERY = 25
@@ -98,6 +106,13 @@ SANDBOX_PRESETS = {
     "shoulder-drive": {"shoulder": -20.0, "wrist": 0.0},
     "shoulder-and-wrist": {"shoulder": -20.0, "wrist": -3.0},
 }
+#: Slider corners of the widget (articles/theory-part1.qmd) pinned by the fixture.
+SANDBOX_SLIDER_CORNERS = (
+    ("club-short", {"l1": 0.75, "l2": 0.8, "m1": 7.0, "m2": 0.32}),
+    ("club-long", {"l1": 0.75, "l2": 1.3, "m1": 7.0, "m2": 0.32}),
+    ("club-light", {"l1": 0.75, "l2": 1.1, "m1": 7.0, "m2": 0.2}),
+    ("club-heavy", {"l1": 0.75, "l2": 1.1, "m1": 7.0, "m2": 1.5}),
+)
 SANDBOX_Q0 = [2.6, 4.2]
 SANDBOX_QD0 = [0.0, 0.0]
 SPLIT_STATES = [
@@ -124,17 +139,17 @@ def _sandbox_split_case(case_id: str, state: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _sandbox_trajectory_case(preset: str) -> dict[str, Any]:
-    params = SANDBOX_DEFAULT_PARAMS
-    joints = SANDBOX_PRESETS[preset]
+def _sandbox_trajectory_case(
+    case_id: str, params: DoublePendulumParams, joints: dict[str, float]
+) -> dict[str, Any]:
     torque = generalized_torque(joints["shoulder"], joints["wrist"])
     samples = simulate(params, SANDBOX_Q0, SANDBOX_QD0, torque, SANDBOX_HORIZON, SANDBOX_STEPS)
     kept = samples[::SANDBOX_SAMPLE_EVERY]
     return {
-        "id": f"preset-{preset}",
+        "id": case_id,
         "tolerance": INTEGRATED,
         "inputs": {
-            "params": SANDBOX_PARAMS,
+            "params": _sandbox_params_dict(params),
             "q0": SANDBOX_Q0,
             "qd0": SANDBOX_QD0,
             **joints,
@@ -154,7 +169,16 @@ def _sandbox_trajectory_case(preset: str) -> dict[str, Any]:
 
 def _sandbox_cases() -> list[dict[str, Any]]:
     cases = [_sandbox_split_case(f"split-{i}", state) for i, state in enumerate(SPLIT_STATES)]
-    return cases + [_sandbox_trajectory_case(preset) for preset in SANDBOX_PRESETS]
+    cases += [
+        _sandbox_trajectory_case(f"preset-{preset}", SANDBOX_DEFAULT_PARAMS, joints)
+        for preset, joints in SANDBOX_PRESETS.items()
+    ]
+    return cases + [
+        _sandbox_trajectory_case(
+            f"geometry-{name}", sandbox_params(**corner), SANDBOX_PRESETS["shoulder-drive"]
+        )
+        for name, corner in SANDBOX_SLIDER_CORNERS
+    ]
 
 
 # --------------------------------------------------------------------------

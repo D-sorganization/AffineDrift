@@ -1,0 +1,13 @@
+"""AD-J-04: ||dq||_M/||q||_M depends on the angle zero; the velocity ratio and energy ratio do not.
+Point-mass pendulum, m=1 kg, L=1 m, M = m L^2 constant. Two rollouts, 100 ms, passive spring k on/off."""
+import numpy as np
+from scipy.integrate import solve_ivp
+g, L, k = 9.80665, 1.0, 1.0
+def roll(spring):
+    f = lambda t, x: [x[1], -(g / L) * np.sin(x[0]) - (spring * k) * x[0]]
+    return solve_ivp(f, (0, 0.1), [2.0, -1.0], rtol=1e-10, atol=1e-12, t_eval=np.linspace(0, 0.1, 101)).y
+tot, act = roll(0), roll(1)
+rms = lambda a: np.sqrt(np.mean(a**2))
+for name, zero in (("zero at hanging", 0.0), ("zero at top", np.pi), ("zero at 2.0 rad", 2.0)):
+    q_t, q_a = tot[0] - zero, act[0] - zero
+    print(f"{name:16s} atlas ratio at t_end = {abs(q_a[-1]-q_t[-1])/abs(q_t[-1]):.4f}   page velocity ratio = {rms(act[1]-tot[1])/rms(tot[1]):.4f}")

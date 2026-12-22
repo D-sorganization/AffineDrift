@@ -3,7 +3,9 @@
 The model is the point-mass double pendulum of
 :func:`src.affine_control.dynamics.double_pendulum_mass_matrix`: absolute link
 angles measured from the downward vertical, a point mass ``m1`` at the middle of
-link 1 and a point mass ``m2`` at the middle of link 2. Its equation of motion
+link 1 and, for link 2, a club represented by a point mass at ``l_c2`` plus a
+central rotary inertia ``I_c2`` (by default its midpoint with no inertia). Its
+equation of motion
 ``M(q) qdd + C(q, qd) qd + dV/dq = tau`` is control-affine,
 
     qdd = f(x) + G(x) tau,   f = -M^-1 (C qd + dV/dq),   G = M^-1,
@@ -56,6 +58,7 @@ __all__ = [
     "generalized_torque",
     "grad_potential",
     "potential",
+    "sandbox_params",
     "simulate",
     "tip_acceleration_split",
     "tip_position",
@@ -84,6 +87,11 @@ class DoublePendulumParams:
             object.__setattr__(self, "l_c2", self.l2 / 2.0)
         elif not (math.isfinite(self.l_c2) and self.l_c2 > 0.0):
             raise ValueError(f"l_c2 must be finite and positive, got {self.l_c2!r}")
+        if self.club_com_from_grip_m > self.l2:
+            raise ValueError(
+                f"l_c2 must not exceed l2, got l_c2={self.club_com_from_grip_m!r} "
+                f"and l2={self.l2!r}"
+            )
         if not (math.isfinite(self.I_c2) and self.I_c2 >= 0.0):
             raise ValueError(f"I_c2 must be finite and nonnegative, got {self.I_c2!r}")
 
@@ -115,6 +123,26 @@ SANDBOX_DEFAULT_PARAMS = DoublePendulumParams(
     I_c2=SANDBOX_CLUB_INERTIA_KG_M2,
     gravity=GRAVITY_M_S2,
 )
+
+
+def sandbox_params(l1: float, l2: float, m1: float, m2: float) -> DoublePendulumParams:
+    """Slider-driven sandbox parameters for a geometrically similar club.
+
+    The centre-of-mass fraction and the radius-of-gyration fraction are held
+    fixed, so ``l_c2`` scales with ``l2`` and ``I_c2`` with ``m2 * l2**2``. At
+    the default slider values both ratios are exactly one, and the result
+    equals :data:`SANDBOX_DEFAULT_PARAMS`.
+    """
+    scale = l2 / SANDBOX_DEFAULT_PARAMS.l2
+    return DoublePendulumParams(
+        m1=m1,
+        m2=m2,
+        l1=l1,
+        l2=l2,
+        gravity=GRAVITY_M_S2,
+        l_c2=SANDBOX_CLUB_COM_M * scale,
+        I_c2=SANDBOX_CLUB_INERTIA_KG_M2 * (m2 / SANDBOX_CLUB_MASS_KG) * scale**2,
+    )
 
 
 @dataclass(frozen=True)

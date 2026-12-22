@@ -1,0 +1,31 @@
+"""AD-A: alpha_war.filter_sweep - boundary readout of gradient(gradient()) and effective cutoff."""
+import numpy as np
+from scipy.signal import butter, freqz
+from src.alpha_war import filter_sweep as F
+
+time_s, dt, impact = F._time_base()
+theta_clean, theta_impact, true_tau = F._angles(time_s, dt, impact)
+end = F._retention_end(time_s, impact)
+retained = slice(0, end + 1)
+# (1) no filter at all: differentiate the retained clean angle exactly as _filtered_couple does
+alpha = np.gradient(np.gradient(theta_clean[retained], dt), dt)
+tau_nofilter = F.INERTIA_KG_M2 * alpha
+print("true couple at boundary sample (t=%.3f s): %.4f N m" % (time_s[end], true_tau[end]))
+print("unfiltered gradient(gradient()) at last 4 retained samples / true couple:",
+      np.round(tau_nofilter[-4:] / true_tau[end - 3:end + 1], 4).tolist())
+# pure quadratic check: theta = 0.5*c*t^2 -> exact second derivative c
+c = 3.0; t = np.arange(0, 0.2, dt); quad = 0.5 * c * t**2
+print("pure quadratic (true 2nd derivative %.1f): gradient(gradient()) last 4 samples =" % c, np.round(np.gradient(np.gradient(quad, dt), dt)[-4:], 6).tolist(),
+      "| with edge_order=2 =", np.round(np.gradient(np.gradient(quad, dt, edge_order=2), dt, edge_order=2)[-4:], 6).tolist())
+# (2) published sweep rows
+sweep = F.run_butterworth_cutoff_sweep()
+print("cutoff  boundary_nm  5ms_before_boundary_nm   (true at boundary %.3f, true 5 ms earlier %.3f)" % (true_tau[end], true_tau[end - 5]))
+for row in sweep["rows"]:
+    print("  %5.0f  %10.3f  %10.3f" % (row["cutoff_hz"], row["truncated_pre_contact_at_boundary_nm"], row["truncated_pre_contact_5ms_before_boundary_nm"]))
+# (3) effective -3 dB frequency of the two-pass filter labelled by the single-pass cutoff
+for fc in (10.0, 20.0):
+    b, a = butter(2, fc / 500.0)
+    w, h = freqz(b, a, worN=200000, fs=1000.0)
+    mag2 = np.abs(h) ** 2      # filtfilt magnitude response
+    f3 = w[np.argmin(np.abs(mag2 - 1 / np.sqrt(2)))]
+    print("nominal cutoff %.0f Hz: two-pass (filtfilt) -3 dB frequency = %.3f Hz (ratio %.4f; Winter factor (2**0.5-1)**0.25 = %.4f)" % (fc, f3, f3 / fc, (2**0.5 - 1) ** 0.25))

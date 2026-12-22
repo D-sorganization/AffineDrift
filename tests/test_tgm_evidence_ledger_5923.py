@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import array
 import ast
 import dataclasses
-from collections.abc import Iterator, Mapping
+import time
+from collections import Counter, deque
+from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 import pytest
@@ -14,7 +18,8 @@ from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_CONTRACT_ERROR,
     EXIT_OK,
     MAX_PAYLOAD_DEPTH,
-    MAX_PAYLOAD_VISITS,
+    MAX_PAYLOAD_MATERIALIZED_BYTES,
+    MAX_PAYLOAD_NODES,
     ClaimLedgerEntry,
     DuplicateClaimIdError,
     FrontmatterContractError,
@@ -22,6 +27,7 @@ from src.tools.tgm_evidence_ledger_5923 import (
     LedgerTypeError,
     NumericDomainError,
     PayloadCycleOrDepthError,
+    PayloadWidthBudgetError,
     build_evidence_ledger,
     evaluate_ledger_payload,
     inspect_nested_payload,
@@ -35,8 +41,8 @@ VALID_FM = "---\ntitle: TGM Scientific Review\ndraft: true\nlisting: false\n---\
 ROBERTS_2001 = {
     "bib_key": "roberts2001contacttime",
     "bib_path": "references/affine-drift.bib",
-    "line_start": 1369,
-    "line_end": 1379,
+    "line_start": 1286,
+    "line_end": 1296,
     "access_tier": "full-text",
 }
 ABSTRACT_ONLY_BIB = {
@@ -98,6 +104,98 @@ def _baseline_claims() -> list[dict[str, object]]:
             "legacy_row_id": "C12-04",
         },
     ]
+
+
+class _SpanMapping(Mapping[str, object]):
+    """Custom Mapping that is not a dict subclass."""
+
+    def __init__(self, items: dict[str, object]) -> None:
+        self._items = items
+
+    def __getitem__(self, key: str) -> object:
+        return self._items[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+class _SpanSequence(Sequence[object]):
+    """Custom Sequence that is not a list or tuple subclass."""
+
+    def __init__(self, items: list[object]) -> None:
+        self._items = items
+
+    def __getitem__(self, index: int) -> object:
+        return self._items[index]
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+class _SpanSet(AbstractSet[object]):
+    """Custom Set that is not a set or frozenset subclass."""
+
+    def __init__(self, items: list[object]) -> None:
+        self._items = items
+
+    def __contains__(self, other: object) -> bool:
+        return any(other is item for item in self._items)
+
+    def __iter__(self) -> Iterator[object]:
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+def _wrap(kind: str, child: object) -> object:
+    if kind == "mapping":
+        return _SpanMapping({"nest": child})
+    if kind == "sequence":
+        return _SpanSequence([child])
+    return _SpanSet([child])
+
+
+def _self_cyclic(kind: str) -> object:
+    if kind == "mapping":
+        holder: dict[str, object] = {}
+        cyclic = _SpanMapping(holder)
+        holder["self"] = cyclic
+        return cyclic
+    if kind == "sequence":
+        rows: list[object] = []
+        cyclic_seq = _SpanSequence(rows)
+        rows.append(cyclic_seq)
+        return cyclic_seq
+    members: list[object] = []
+    cyclic_set = _SpanSet(members)
+    members.append(cyclic_set)
+    return cyclic_set
+
+
+def _chain(kind: str, levels: int) -> object:
+    node: object = "leaf"
+    for _ in range(levels):
+        node = _wrap(kind, node)
+    return node
+
+
+def _builtin_chain(kind: str, levels: int) -> object:
+    node: object = "leaf"
+    for _ in range(levels):
+        if kind == "mapping":
+            node = {"nest": node}
+        elif kind == "sequence":
+            node = [node]
+        else:
+            node = frozenset((node,))
+    return node
+
+
+CONTAINER_KINDS = ("mapping", "sequence", "set")
 
 
 def test_valid_cited_verdicts_rulings_and_deep_immutability() -> None:
@@ -230,130 +328,6 @@ def test_iterative_cycle_and_depth_guard_prevents_recursion_error() -> None:
         deep = {"nest": deep}
     with pytest.raises(PayloadCycleOrDepthError):
         inspect_nested_payload(deep, max_depth=16)
-
-
-def _diamond(levels: int) -> list[object]:
-    """Return a shared-structure diamond whose every level reuses the level below twice."""
-    node: list[object] = ["leaf"]
-    for _ in range(levels - 1):
-        node = [node, node]
-    return node
-
-
-def test_shared_diamond_inside_depth_bounds_fails_closed_on_visits() -> None:
-    payload = _diamond(MAX_PAYLOAD_DEPTH)
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
-    message = str(exc_info.value)
-    assert "visit" in message.lower()
-    assert "cyclic" not in message.lower()
-    assert "max_depth" not in message
-    with pytest.raises(PayloadCycleOrDepthError) as raised:
-        inspect_nested_payload(payload, max_depth=4 * MAX_PAYLOAD_DEPTH)
-    assert "visit" in str(raised.value).lower()
-
-
-def test_deep_non_shared_payload_still_reports_depth_not_visits() -> None:
-    deep: dict[str, object] = {"leaf": "ok"}
-    for _ in range(25):
-        deep = {"nest": deep}
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload(deep, max_depth=MAX_PAYLOAD_DEPTH)
-    message = str(exc_info.value)
-    assert "max_depth" in message
-    assert "visit" not in message.lower()
-
-
-@pytest.mark.parametrize("visits", [MAX_PAYLOAD_VISITS - 1, MAX_PAYLOAD_VISITS])
-def test_flat_payload_at_or_below_the_visit_cap_still_passes(visits: int) -> None:
-    inspect_nested_payload([{} for _ in range(visits - 1)])
-
-
-def test_flat_payload_one_visit_over_the_cap_fails_closed() -> None:
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload([{} for _ in range(MAX_PAYLOAD_VISITS)])
-    assert "visit" in str(exc_info.value).lower()
-
-
-@pytest.mark.parametrize(
-    "bad_visits", [True, False, 3.0, "3", float("nan"), float("inf"), -1, None]
-)
-def test_max_visits_override_is_validated_like_max_depth(bad_visits: object) -> None:
-    """Refuse an out-of-domain budget from the validator alone, on a leaf-free payload.
-
-    ``PayloadCycleOrDepthError`` derives from ``LedgerContractError``, so walking a container
-    lets the walk's own refusal satisfy ``pytest.raises`` and the row passes even when
-    ``_require_bound`` never runs. A scalar enters no container, so the only reachable raise is
-    the precondition, and the exact type separates it from the walk subclass.
-    """
-    with pytest.raises(LedgerContractError) as exc_info:
-        inspect_nested_payload("flat_scalar", max_visits=bad_visits)  # type: ignore[arg-type]
-    assert type(exc_info.value) is LedgerContractError
-    assert "max_visits must be a non-negative int" in str(exc_info.value)
-
-
-def test_max_visits_override_tightens_the_bound_without_a_cycle_or_depth_breach() -> None:
-    payload: list[object] = [{"left": "a"}, {"right": "b"}]
-    inspect_nested_payload(payload, max_visits=7)
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload(payload, max_visits=6)
-    assert "visit" in str(exc_info.value).lower()
-    inspect_nested_payload("flat_scalar", max_visits=0)
-
-
-def test_visit_cap_is_enforced_through_the_public_builder_with_exit_code_2() -> None:
-    wide: list[dict[str, object]] = [_baseline_claims()[0]] * (MAX_PAYLOAD_VISITS + 1)
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        build_evidence_ledger(wide, [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
-    assert "visit" in str(exc_info.value).lower()
-    code = evaluate_ledger_payload(
-        wide, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
-    )
-    assert code == EXIT_CONTRACT_ERROR
-
-
-class _CountingWideMapping(Mapping[str, int]):
-    """A mapping that records every member the walk pulls out of it."""
-
-    def __init__(self, width: int) -> None:
-        self.width = width
-        self.key_pulls = 0
-        self.value_lookups = 0
-
-    def __len__(self) -> int:
-        return self.width
-
-    def __iter__(self) -> Iterator[str]:
-        for index in range(self.width):
-            self.key_pulls += 1
-            yield f"k{index}"
-
-    def __getitem__(self, key: str) -> int:
-        self.value_lookups += 1
-        return 0
-
-
-def test_single_node_fan_out_fails_closed_without_materialising_the_node() -> None:
-    """One node's fan-out is charged per pulled occurrence, streamed one child at a time.
-
-    Failing-first against the eager walk this raised nothing while pulling every key
-    (``2 * width`` pulls) and every value, because children were materialised before any
-    descendant was charged and leaves were never charged.
-    """
-    wide = _CountingWideMapping(MAX_PAYLOAD_VISITS * 2)
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload(wide)
-    assert "visit" in str(exc_info.value).lower()
-    assert wide.key_pulls < wide.width
-    assert wide.value_lookups < wide.width
-    assert wide.key_pulls + wide.value_lookups <= MAX_PAYLOAD_VISITS + 2
-
-
-def test_wide_scalar_children_are_charged_as_occurrences() -> None:
-    payload = {f"k{index}": index for index in range(MAX_PAYLOAD_VISITS)}
-    with pytest.raises(PayloadCycleOrDepthError) as exc_info:
-        inspect_nested_payload(payload)
-    assert "visit" in str(exc_info.value).lower()
 
 
 @pytest.mark.parametrize("bad_container", [123, None, "draft", b"raw", {"claim_id": "C01-06"}])
@@ -497,3 +471,778 @@ def test_depth_guard_traverses_mapping_keys() -> None:
     with pytest.raises(PayloadCycleOrDepthError):
         inspect_nested_payload(payload, max_depth=16)
     inspect_nested_payload(payload, max_depth=32)
+
+
+def _diamond(levels: int) -> list[object]:
+    """Return a shared-structure diamond whose every level reuses the level below twice."""
+    node: list[object] = ["leaf"]
+    for _ in range(levels - 1):
+        node = [node, node]
+    return node
+
+
+def test_shared_diamond_is_charged_linearly_not_per_path() -> None:
+    """A revisited node is walked once, so total visits grow with levels, not with paths."""
+    payload = _diamond(MAX_PAYLOAD_DEPTH)
+    occurrences = 2 * MAX_PAYLOAD_DEPTH  # root, two edges per shared level, one leaf
+    inspect_nested_payload(payload, max_nodes=occurrences)
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(payload, max_nodes=occurrences - 1)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_cycle_through_a_custom_container_is_caught_at_entry_and_as_descendant(
+    kind: str,
+) -> None:
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_self_cyclic(kind), max_depth=MAX_PAYLOAD_DEPTH)
+    nested = {"row": {"cells": [_self_cyclic(kind)]}}
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(nested, max_depth=MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_wrap(kind, _self_cyclic(kind)), max_depth=MAX_PAYLOAD_DEPTH)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_custom_container_depth_parity_with_the_builtin_equivalent(kind: str) -> None:
+    inside = MAX_PAYLOAD_DEPTH + 1
+    beyond = MAX_PAYLOAD_DEPTH + 2
+    inspect_nested_payload(_builtin_chain(kind, inside), max_depth=MAX_PAYLOAD_DEPTH)
+    inspect_nested_payload(_chain(kind, inside), max_depth=MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_builtin_chain(kind, beyond), max_depth=MAX_PAYLOAD_DEPTH)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(_chain(kind, beyond), max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def _shared_dag() -> dict[str, object]:
+    """A DAG whose frozen twin holds one container below its root."""
+    return {"inner": {"leaf": "x"}}
+
+
+@pytest.mark.parametrize("order", ["shallow-then-deep", "deep-then-shallow"])
+def test_shared_dag_depth_is_validated_at_every_reuse_not_only_the_first_visit(
+    order: str,
+) -> None:
+    shared = _shared_dag()
+    payload = [shared, [shared]] if order == "shallow-then-deep" else [[shared], shared]
+    # The reused twin sits at depth 2 with one container below it, so its deepest container
+    # would be at 3: the second visit must be refused even though the twin is already frozen.
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(payload, max_depth=2)
+
+
+def test_shared_dag_exactly_at_the_depth_boundary_is_accepted_in_both_orders() -> None:
+    shared = _shared_dag()
+    inspect_nested_payload([shared], max_depth=2)
+    inspect_nested_payload([shared, shared], max_depth=2)
+    flat = {"leaf": "x"}
+    inspect_nested_payload([flat, [flat]], max_depth=2)
+    inspect_nested_payload([[flat], flat], max_depth=2)
+
+
+def test_cycle_is_refused_as_a_cycle_not_as_depth_exhaustion() -> None:
+    cyclic: dict[str, object] = {}
+    cyclic["self"] = cyclic
+    # max_depth=0 would also be exceeded one level down; the cycle must be the reported cause.
+    with pytest.raises(PayloadCycleOrDepthError, match="cyclic"):
+        inspect_nested_payload(cyclic, max_depth=0)
+    with pytest.raises(PayloadCycleOrDepthError, match="cyclic"):
+        inspect_nested_payload(cyclic, max_depth=10**6)
+
+
+def test_cycle_is_refused_as_a_cycle_not_as_width_exhaustion() -> None:
+    root: list[object] = []
+    node = root
+    for _ in range(3):
+        child: list[object] = []
+        node.append(child)
+        node = child
+    node.append(root)
+    # Re-entry happens after exactly max_nodes container occurrences; a maintainer reading
+    # the refusal must be pointed at the cycle, not at a visit budget to tune.
+    with pytest.raises(PayloadCycleOrDepthError, match="cyclic"):
+        inspect_nested_payload(root, max_depth=MAX_PAYLOAD_DEPTH, max_nodes=4)
+
+
+def test_text_and_binary_views_stay_scalar_instead_of_being_walked() -> None:
+    payload = {"text": "leaf" * 40, "raw": b"leaf" * 40, "view": memoryview(b"leaf")}
+    inspect_nested_payload(payload, max_depth=0)
+    inspect_nested_payload(bytearray(b"leaf" * 40), max_depth=0)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload({"cells": ["leaf"]}, max_depth=0)
+
+
+def test_mutable_leaves_are_copied_so_caller_mutation_cannot_change_the_snapshot() -> None:
+    raw = bytearray(b"abc")
+    view = memoryview(raw)
+    samples = array.array("i", [1, 2, 3])
+    snapshot = inspect_nested_payload({"raw": raw, "view": view, "samples": samples}, max_depth=0)
+    raw[0] = ord("z")
+    view[1] = ord("z")
+    samples[0] = 99
+    assert snapshot["raw"] == b"abc"
+    assert snapshot["view"] == b"abc"
+    assert isinstance(snapshot["view"], bytes)
+    assert snapshot["samples"] == (1, 2, 3)
+    with pytest.raises(TypeError):
+        snapshot["samples"][0] = 99  # type: ignore[index]
+
+
+def test_array_leaf_is_frozen_to_an_immutable_tuple() -> None:
+    samples = array.array("i", [1, 2, 3])
+    snapshot = inspect_nested_payload({"samples": samples}, max_depth=1)
+    assert snapshot["samples"] == (1, 2, 3)
+    assert isinstance(snapshot["samples"], tuple)
+    samples[0] = 99
+    assert snapshot["samples"] == (1, 2, 3)
+    with pytest.raises(TypeError):
+        snapshot["samples"][0] = 99  # type: ignore[index]
+
+
+class _CountingArray(array.array):
+    """array.array subclass whose __iter__ records any attempt to materialise its members."""
+
+    def __new__(cls, typecode: str, initializer: object = b"") -> _CountingArray:
+        return super().__new__(cls, typecode, initializer)  # type: ignore[call-arg]
+
+    def __init__(self, typecode: str, initializer: object = b"") -> None:
+        self.materialisations = 0
+
+    def __iter__(self) -> Iterator[object]:
+        self.materialisations += 1
+        return super().__iter__()
+
+
+def test_generous_array_leaf_is_refused_before_its_tuple_is_materialised() -> None:
+    # Exact-head review (Claude, 410a7892): a wide array charged one node was tuple()d before
+    # any budget check, so a payload safe on base raised MemoryError instead of exiting 2.
+    wide = _CountingArray("B", bytes(MAX_PAYLOAD_NODES + 1))
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload({"samples": wide}, max_depth=1)
+    assert wide.materialisations == 0
+    assert time.perf_counter() - started < 0.5
+    room = MAX_PAYLOAD_NODES - 3  # the mapping, its key and the array node are already charged
+    fits = inspect_nested_payload({"samples": array.array("B", bytes(room))}, max_depth=1)
+    assert len(fits["samples"]) == room
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload({"samples": array.array("B", bytes(room + 1))}, max_depth=1)
+
+
+def test_generous_array_simulation_ref_exits_two_without_materialising_the_tuple() -> None:
+    refs = _CountingArray("B", bytes(MAX_PAYLOAD_NODES + 1))
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "simulation_refs": refs,
+    }
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+    assert refs.materialisations == 0
+
+
+def test_repeated_reference_to_one_array_is_materialised_once_and_shared() -> None:
+    # Aggregate amplification (batch 99): every legal occurrence of a leaf charged one node,
+    # but every occurrence re-ran tuple(array), so N references copied the same payload N
+    # times while the counted node allowance barely moved.
+    shared = _CountingArray("i", range(1024))
+    snapshot = inspect_nested_payload([shared] * 64, max_depth=1)
+    assert shared.materialisations == 1
+    assert snapshot[0] is snapshot[-1]
+
+
+def test_copied_bytes_are_charged_once_per_identity_against_a_separate_budget() -> None:
+    # Asserted on the accounted budget, not on wall-clock time: one identity referenced twice
+    # is one copy and fits a 1024-byte budget; two distinct identities are two copies.
+    chunk = array.array("i", range(256))  # 1024 bytes
+    snapshot = inspect_nested_payload([chunk, chunk], max_depth=1, max_bytes=1024)
+    assert snapshot[0] is snapshot[1]
+    with pytest.raises(PayloadWidthBudgetError, match="byte budget"):
+        inspect_nested_payload(
+            [array.array("i", range(256)), array.array("i", range(256))],
+            max_depth=1,
+            max_bytes=1024,
+        )
+
+
+def test_binary_leaf_payload_dwarfs_its_single_counted_node() -> None:
+    # A memoryview is one node however many bytes it holds: the node budget alone cannot
+    # bound the copy, so the byte budget must refuse it before tobytes() runs.
+    view = memoryview(b"x" * 2048)
+    with pytest.raises(PayloadWidthBudgetError, match="byte budget"):
+        inspect_nested_payload({"blob": view}, max_depth=1, max_bytes=1024)
+
+
+def test_materialisation_budget_boundary_is_exact() -> None:
+    at_budget = inspect_nested_payload(
+        {"blob": bytearray(MAX_PAYLOAD_MATERIALIZED_BYTES)}, max_depth=1
+    )
+    assert len(at_budget["blob"]) == MAX_PAYLOAD_MATERIALIZED_BYTES
+    with pytest.raises(PayloadWidthBudgetError, match="byte budget"):
+        inspect_nested_payload({"blob": bytearray(MAX_PAYLOAD_MATERIALIZED_BYTES + 1)}, max_depth=1)
+
+
+def test_genuinely_large_honest_document_still_loads_under_both_budgets() -> None:
+    # 200 rows x 1024 ints = 800 KiB of copied leaves across ~1,000 nodes: large but honest,
+    # inside both budgets, so the byte budget is not a blanket refusal of legitimate input.
+    rows = [
+        {"values": array.array("i", range(1024)), "label": f"row-{index}"} for index in range(200)
+    ]
+    snapshot = inspect_nested_payload({"rows": rows}, max_depth=MAX_PAYLOAD_DEPTH)
+    assert len(snapshot["rows"]) == 200
+    assert len(snapshot["rows"][-1]["values"]) == 1024
+    assert snapshot["rows"][-1]["label"] == "row-199"
+
+
+class _MutableLeaf:
+    """Arbitrary caller object the freezer neither walks nor copies."""
+
+    def __init__(self) -> None:
+        self.value = 1
+
+
+def test_unknown_leaf_is_retained_by_identity_as_documented() -> None:
+    leaf = _MutableLeaf()
+    snapshot = inspect_nested_payload({"leaf": leaf}, max_depth=1)
+    assert snapshot["leaf"] is leaf
+
+
+def test_binary_leaf_bytes_are_copied_in_full_but_charge_a_single_node() -> None:
+    blob = bytearray(b"x" * MAX_PAYLOAD_MATERIALIZED_BYTES)
+    # Three nodes: the mapping, its key and the leaf. The node count charges the leaf once;
+    # its byte volume is charged separately, sitting exactly on the materialisation budget.
+    snapshot = inspect_nested_payload({"blob": blob}, max_depth=1, max_nodes=3)
+    assert snapshot["blob"] == bytes(blob)
+
+
+def test_freeze_preserves_container_kind_instead_of_collapsing_everything_to_tuple() -> None:
+    snapshot = inspect_nested_payload(
+        {"names": {"b", "a"}, "rows": ["a"]}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert snapshot["names"] == frozenset({"a", "b"})
+    assert snapshot["rows"] == ("a",)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_custom_container_reached_twice_is_not_reported_as_a_cycle(kind: str) -> None:
+    shared = _wrap(kind, "leaf")
+    inspect_nested_payload([shared, shared], max_depth=MAX_PAYLOAD_DEPTH)
+    inspect_nested_payload({"a": shared, "b": shared}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_cycle_through_a_custom_sequence_in_key_position_is_caught() -> None:
+    holder: dict[object, object] = {}
+    holder[_SpanSequence([holder])] = "value"
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(holder, max_depth=MAX_PAYLOAD_DEPTH)
+
+    tuple_holder: dict[object, object] = {}
+    tuple_holder[(_SpanSequence([tuple_holder]),)] = "value"
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(tuple_holder, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_hashable_scalar_keys_are_still_accepted_by_the_guard() -> None:
+    inspect_nested_payload({(1, 2): "x", 3: "y", None: "z"}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+class _HashableMapping(_SpanMapping):
+    """Mapping that is legal as a mapping key because it defines __hash__."""
+
+    def __hash__(self) -> int:
+        return 0
+
+
+def test_mapping_key_conversion_preserves_kind_or_raises_a_typed_error() -> None:
+    snapshot = inspect_nested_payload(
+        {(1, 2): "tuple", frozenset({1, 2}): "set"}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert dict(snapshot) == {(1, 2): "tuple", frozenset({1, 2}): "set"}
+    with pytest.raises(LedgerTypeError, match="mapping key"):
+        inspect_nested_payload({_HashableMapping({"k": "v"}): "value"}, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+def test_mapping_keys_that_freeze_to_the_same_twin_are_refused_not_silently_lost() -> None:
+    payload = {_SpanSequence([1]): "custom", (1,): "tuple"}
+    with pytest.raises(LedgerTypeError, match="collide"):
+        inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+class _HashableSequence(_SpanSequence):
+    """Sequence that is legal as a set member because it defines __hash__."""
+
+    def __hash__(self) -> int:
+        return 0
+
+
+def test_set_members_that_freeze_to_the_same_twin_are_refused_not_silently_collapsed() -> None:
+    payload = {_HashableSequence([1]), (1,)}
+    with pytest.raises(LedgerTypeError, match="collide"):
+        inspect_nested_payload(payload, max_depth=MAX_PAYLOAD_DEPTH)
+
+
+@pytest.mark.parametrize("kind", CONTAINER_KINDS)
+def test_cycle_hidden_in_a_custom_container_fails_closed_in_the_ledger_builder(
+    kind: str,
+) -> None:
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Unfalsifiable",
+        "falsification_label": "unfalsifiable",
+    }
+    hidden = _self_cyclic(kind)
+    claim["metadata" if kind == "mapping" else "citation_keys"] = hidden
+    with pytest.raises(PayloadCycleOrDepthError):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    # Both the cycle guard and the later field guard exit 2, so only the class proves the walk.
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+
+
+def test_leaf_sequences_range_and_array_stay_scalar_without_materialising() -> None:
+    started = time.perf_counter()
+    inspect_nested_payload(
+        {"metadata": range(10**9), "samples": array.array("i", [1, 2, 3])},
+        max_depth=0,
+    )
+    assert time.perf_counter() - started < 0.5
+
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Unfalsifiable",
+        "falsification_label": "unfalsifiable",
+        "metadata": range(10**9),
+    }
+    started = time.perf_counter()
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+    assert time.perf_counter() - started < 0.5
+
+
+def test_deque_and_counter_remain_walked_as_containers() -> None:
+    cyclic_deque: deque[object] = deque()
+    cyclic_deque.append(cyclic_deque)
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(cyclic_deque, max_depth=MAX_PAYLOAD_DEPTH)
+
+    counts: Counter[object] = Counter({("a",): 1})
+    with pytest.raises(PayloadCycleOrDepthError):
+        inspect_nested_payload(counts, max_depth=0)
+
+
+class _EndlessSequence(Sequence[object]):
+    """Sequence reporting a huge width and yielding leaves lazily, storing none of them."""
+
+    def __init__(self, width: int = 10**9, pull_limit: int = 200_000) -> None:
+        self._width = width
+        self._pull_limit = pull_limit
+        self.pulls = 0
+
+    def __len__(self) -> int:
+        return self._width
+
+    def __getitem__(self, index: int) -> object:
+        self.pulls += 1
+        return index
+
+    def __iter__(self) -> Iterator[object]:
+        for index in range(min(self._width, self._pull_limit)):
+            self.pulls += 1
+            yield index
+
+
+class _EndlessMapping(Mapping[int, object]):
+    """Mapping reporting a huge width and iterating its keys lazily."""
+
+    def __init__(self, width: int = 10**9, pull_limit: int = 200_000) -> None:
+        self._width = width
+        self._pull_limit = pull_limit
+        self.pulls = 0
+
+    def __len__(self) -> int:
+        return self._width
+
+    def __iter__(self) -> Iterator[int]:
+        for index in range(min(self._width, self._pull_limit)):
+            self.pulls += 1
+            yield index
+
+    def __getitem__(self, key: int) -> object:
+        return key
+
+
+def _self_cycle() -> dict[str, object]:
+    node: dict[str, object] = {}
+    node["self"] = node
+    return node
+
+
+def test_over_wide_caller_sequence_is_refused_within_the_documented_node_budget() -> None:
+    rows = _EndlessSequence()
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(rows, max_depth=MAX_PAYLOAD_DEPTH)
+    assert time.perf_counter() - started < 0.5
+    # Incremental: the walk stops at the budget instead of materialising the reported width.
+    assert rows.pulls <= MAX_PAYLOAD_NODES + 1
+
+
+def test_over_wide_caller_mapping_is_refused_within_the_documented_node_budget() -> None:
+    rows = _EndlessMapping()
+    started = time.perf_counter()
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(rows, max_depth=MAX_PAYLOAD_DEPTH)
+    assert time.perf_counter() - started < 0.5
+    assert rows.pulls <= MAX_PAYLOAD_NODES + 1
+
+
+def test_node_budget_boundary_is_exact_and_legitimate_wide_payloads_still_pass() -> None:
+    leaves = [f"row-{index}" for index in range(MAX_PAYLOAD_NODES - 1)]
+    inspect_nested_payload(leaves, max_depth=0)
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload([*leaves, "one-more"], max_depth=0)
+    inspect_nested_payload(leaves, max_depth=0, max_nodes=MAX_PAYLOAD_NODES)
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(leaves, max_depth=0, max_nodes=MAX_PAYLOAD_NODES - 1)
+
+
+BAD_BOUND_VALUES: list[object] = [True, -1, 3.5, float("nan"), float("inf"), "10", None]
+
+
+@pytest.mark.parametrize("bound", ["max_depth", "max_nodes", "max_bytes"])
+@pytest.mark.parametrize("bad_bound", BAD_BOUND_VALUES)
+def test_bad_budget_is_a_contract_error(bound: str, bad_bound: object) -> None:
+    budgets: dict[str, object] = {"max_depth": 0, "max_nodes": 1, "max_bytes": 1}
+    budgets[bound] = bad_bound
+    # A scalar payload with the other budgets valid: only the named validator can raise.
+    with pytest.raises(LedgerContractError, match=bound):
+        inspect_nested_payload("leaf", **budgets)  # type: ignore[arg-type]
+
+
+def test_over_wide_caller_container_fails_closed_in_the_ledger_builder() -> None:
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        build_evidence_ledger(
+            _EndlessSequence(), [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+        )
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        build_evidence_ledger(
+            _baseline_claims(),
+            [ROBERTS_2001],
+            row_id_map=_EndlessMapping(),  # type: ignore[arg-type]
+            frontmatter_text=VALID_FM,
+        )
+
+
+class _OneShotSequence(Sequence[object]):
+    """Sequence over a stream: its members are yielded once, then the stream is spent."""
+
+    def __init__(self, items: Sequence[object]) -> None:
+        self._items = tuple(items)
+        self.consumed = 0
+        self.spent = False
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __getitem__(self, index: int) -> object:
+        return self._items[index]
+
+    def __iter__(self) -> Iterator[object]:
+        if self.spent:
+            return iter(())
+        self.spent = True
+        for item in self._items:
+            self.consumed += 1
+            yield item
+
+
+def test_one_shot_caller_sequence_is_read_exactly_once_and_the_ledger_uses_that_read() -> None:
+    claims = _baseline_claims()
+    stream = _OneShotSequence(claims)
+    ledger = build_evidence_ledger(
+        stream, [ROBERTS_2001], row_id_map={"C12-04": "C02-19"}, frontmatter_text=VALID_FM
+    )
+    # A second enumeration of the now-spent stream would have produced an empty ledger.
+    assert sorted(ledger.claims_by_id) == ["C01-06", "C02-19", "C02-27", "C02-27F", "CG-03"]
+    assert stream.consumed == len(claims)
+    assert verify_evidence_ledger(ledger).passed is True
+
+
+def test_shared_one_shot_sequence_is_read_once_per_identity_not_per_occurrence() -> None:
+    shared = _OneShotSequence(("roberts2001contacttime",))
+    snapshot = inspect_nested_payload(
+        {"left": shared, "right": shared}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert shared.consumed == 1
+    assert snapshot["left"] == ("roberts2001contacttime",)
+    assert snapshot["right"] is snapshot["left"]
+
+
+def test_text_name_collection_is_read_once_inside_the_same_snapshot() -> None:
+    keys = _OneShotSequence(("roberts2001contacttime",))
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": keys,
+    }
+    ledger = build_evidence_ledger(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert ledger.claims_by_id["C07-01"].citation_keys == ("roberts2001contacttime",)
+    assert keys.consumed == 1
+
+
+def test_set_arriving_where_a_sequence_is_required_is_refused_not_coerced() -> None:
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": {"roberts2001contacttime"},
+    }
+    with pytest.raises(LedgerTypeError, match="citation_keys"):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    code = evaluate_ledger_payload(
+        [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
+    )
+    assert code == EXIT_CONTRACT_ERROR
+
+
+def test_name_collection_consumption_is_bounded_by_the_node_budget() -> None:
+    names = array.array("u", "n" * (MAX_PAYLOAD_NODES + 1))
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": names,
+    }
+    started = time.perf_counter()
+    # The freezer refuses the oversized array leaf at snapshot time (width budget) before
+    # _require_names reaches its member bound; both stay inside PayloadWidthBudgetError.
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+    assert time.perf_counter() - started < 0.5
+
+
+def test_guard_returns_the_snapshot_it_validated_instead_of_the_live_payload() -> None:
+    rows: list[object] = [{"cell": "leaf"}]
+    source: dict[str, object] = {"rows": rows}
+    snapshot = inspect_nested_payload(source, max_depth=MAX_PAYLOAD_DEPTH)
+    rows.append("mutated")
+    assert snapshot == {"rows": ({"cell": "leaf"},)}
+
+
+def test_documented_contract_errors_fire_on_the_snapshot_not_after_a_spent_stream() -> None:
+    claim: dict[str, object] = {
+        "claim_id": "C07-01",
+        "chapter_anchor": "ch07",
+        "page_anchor": "6th-ed-p11",
+        "verdict": "Supported",
+        "falsification_label": "confirmed",
+        "citation_keys": _OneShotSequence((7,)),
+    }
+    with pytest.raises(LedgerTypeError, match="citation_keys"):
+        build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
+
+
+class _CursorMapping(Mapping[str, str]):
+    """Mapping over a one-pass cursor: the first walk drains it, later walks see nothing."""
+
+    def __init__(self, pairs: dict[str, str]) -> None:
+        self._pairs = tuple(pairs.items())
+        self.walks = 0
+        self.spent = False
+
+    def __len__(self) -> int:
+        return len(self._pairs)
+
+    def __getitem__(self, key: str) -> str:
+        return dict(self._pairs)[key]
+
+    def _walk(self, rows: object) -> Iterator[str]:
+        self.walks += 1
+        return iter(rows)  # type: ignore[call-overload]
+
+    def __iter__(self) -> Iterator[str]:
+        if self.spent:
+            return iter(())
+        self.spent = True
+        return self._walk([key for key, _ in self._pairs])
+
+    def items(self) -> Iterator[tuple[str, str]]:  # type: ignore[override]
+        if self.spent:
+            return iter(())
+        self.spent = True
+        return self._walk(self._pairs)
+
+
+def test_one_shot_caller_mapping_is_read_exactly_once_and_the_ledger_keeps_its_rows() -> None:
+    pairs = _CursorMapping({"C12-04": "C02-19"})
+    ledger = build_evidence_ledger(
+        _baseline_claims(), [ROBERTS_2001], row_id_map=pairs, frontmatter_text=VALID_FM
+    )
+    assert ledger.row_id_map["C12-04"] == "C02-19"
+    assert pairs.walks == 1
+
+
+def test_shared_one_shot_mapping_is_read_once_per_identity_not_per_occurrence() -> None:
+    shared = _CursorMapping({"k": "v"})
+    snapshot = inspect_nested_payload(
+        {"left": shared, "right": shared}, max_depth=MAX_PAYLOAD_DEPTH
+    )
+    assert shared.walks == 1
+    assert snapshot["left"] == {"k": "v"}
+    assert snapshot["right"] is snapshot["left"]
+
+
+def test_each_root_has_its_own_memo_so_twins_are_never_aliased_across_calls() -> None:
+    shared = {"inner": {"leaf": "x"}}
+    first = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    second = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    assert first == second
+    assert first is not second
+    assert first["inner"] is not second["inner"]
+
+
+def test_a_one_shot_container_shared_between_two_roots_is_frozen_once_per_root() -> None:
+    shared = _OneShotSequence(("roberts2001contacttime",))
+    first = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    second = inspect_nested_payload(shared, max_depth=MAX_PAYLOAD_DEPTH)
+    assert first == ("roberts2001contacttime",)
+    # No memo crosses roots, so the second root re-enumerates the stream instead of reusing
+    # the first root's twin.
+    assert second == ()
+    assert shared.consumed == 1
+
+
+def test_builder_roots_do_not_share_a_memo() -> None:
+    claims = _baseline_claims()
+    stream = _OneShotSequence(claims)
+    ledger = build_evidence_ledger(stream, stream, row_id_map={}, frontmatter_text=VALID_FM)
+    assert stream.consumed == len(claims)
+    # The citations root re-enumerated the spent stream instead of seeing the claims snapshot.
+    assert dict(ledger.citations_by_key) == {}
+    assert verify_evidence_ledger(ledger).passed is False
+
+
+def _drive_ledger(payload: dict[str, object]) -> tuple[str, int]:
+    """Return the error class the builder raised (or ``none``) and the CLI exit code."""
+    raised = "none"
+    try:
+        build_evidence_ledger(
+            payload["claims"],  # type: ignore[arg-type]
+            payload["citations"],  # type: ignore[arg-type]
+            row_id_map=payload["row_id_map"],  # type: ignore[arg-type]
+            frontmatter_text=payload["frontmatter_text"],  # type: ignore[arg-type]
+        )
+    except (LedgerContractError, LedgerTypeError) as exc:
+        raised = type(exc).__name__
+    code = evaluate_ledger_payload(
+        payload["claims"],  # type: ignore[arg-type]
+        payload["citations"],  # type: ignore[arg-type]
+        row_id_map=payload["row_id_map"],  # type: ignore[arg-type]
+        frontmatter_text=payload["frontmatter_text"],  # type: ignore[arg-type]
+    )
+    return raised, code
+
+
+def _valid_payload() -> dict[str, object]:
+    return {
+        "claims": _baseline_claims(),
+        "citations": [ROBERTS_2001],
+        "row_id_map": {"C12-04": "C02-19"},
+        "frontmatter_text": VALID_FM,
+    }
+
+
+def _exit_code_cases() -> list[tuple[str, dict[str, object], str, int]]:
+    """One payload per mapped branch: (label, payload, raised class name, exit code)."""
+    nan_claims = _baseline_claims()
+    nan_claims[0]["confidence_tol"] = float("nan")
+    duplicate_claims = _baseline_claims()
+    duplicate_claims.append(dict(duplicate_claims[0]))
+    cyclic_claims = _baseline_claims()
+    cyclic_claims[0]["metadata"] = _self_cycle()
+    uncited_claims = _baseline_claims()
+    uncited_claims[0]["citation_keys"] = ("missing_key",)
+    return [
+        ("pass", _valid_payload(), "none", EXIT_OK),
+        (
+            "audit-violation",
+            _valid_payload() | {"claims": uncited_claims},
+            "none",
+            EXIT_AUDIT_FAILED,
+        ),
+        (
+            "frontmatter",
+            _valid_payload() | {"frontmatter_text": "---\ndraft: false\n---\n"},
+            "FrontmatterContractError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "payload-type",
+            _valid_payload() | {"claims": 123},
+            "LedgerTypeError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "numeric-domain",
+            _valid_payload() | {"claims": nan_claims},
+            "NumericDomainError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "duplicate-id",
+            _valid_payload() | {"claims": duplicate_claims},
+            "DuplicateClaimIdError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "cycle",
+            _valid_payload() | {"claims": cyclic_claims},
+            "PayloadCycleOrDepthError",
+            EXIT_CONTRACT_ERROR,
+        ),
+        (
+            "width-budget",
+            _valid_payload() | {"claims": _EndlessSequence()},
+            "PayloadWidthBudgetError",
+            EXIT_CONTRACT_ERROR,
+        ),
+    ]
+
+
+EXIT_CODE_CASES = _exit_code_cases()
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_error", "expected_code"),
+    [case[1:] for case in EXIT_CODE_CASES],
+    ids=[case[0] for case in EXIT_CODE_CASES],
+)
+def test_each_error_class_maps_to_the_documented_exit_code(
+    payload: dict[str, object], expected_error: str, expected_code: int
+) -> None:
+    raised, code = _drive_ledger(payload)
+    assert raised == expected_error
+    assert code == expected_code

@@ -1,0 +1,44 @@
+"""AD-A: SwingOptimizer config weights / units / convergence semantics."""
+import logging, os
+import numpy as np
+from src.affine_control.swing_optimizer import SwingOptimizer
+from src.affine_control.swing_types import SwingOptimizationConfig
+from src.core.optimizers.optimizer_factory import ilqr_solver_wrapper
+
+logging.disable(logging.CRITICAL)
+
+def double_integrator(x, u):
+    n = len(x) // 2
+    return np.concatenate([x[n:], np.asarray(u, dtype=float).reshape(n)])
+
+print("== (1) do control_weight / terminal_weight reach the solver? ==")
+res = {}
+for cw, tw in ((0.01, 100.0), (10.0, 100.0), (0.01, 1.0)):
+    cfg = SwingOptimizationConfig(n_joints=1, horizon_steps=20, dt=0.01, max_iterations=3,
+                                  control_weight=cw, terminal_weight=tw, target_velocity=5.0)
+    r = SwingOptimizer(cfg, ddp_solver=ilqr_solver_wrapper).optimize(np.zeros(2), double_integrator)
+    u = np.array(r.optimal_controls).ravel()
+    res[(cw, tw)] = u
+    print(f" control_weight={cw:5.2f} terminal_weight={tw:6.1f}: sum|u|={np.abs(u).sum():.6f} final_velocity={r.final_velocity:.6f} reported cost={r.cost:.4f}")
+base = res[(0.01, 100.0)]
+print(" max |u(cw=10) - u(cw=0.01)| =", float(np.max(np.abs(res[(10.0, 100.0)] - base))))
+print(" max |u(tw=1) - u(tw=100)|   =", float(np.max(np.abs(res[(0.01, 1.0)] - base))))
+
+print("== (2) 'clubhead m/s' is the Euclidean norm of joint rates ==")
+cfg = SwingOptimizationConfig(n_joints=3, horizon_steps=5, target_velocity=50.0)
+opt = SwingOptimizer(cfg, ddp_solver=ilqr_solver_wrapper)
+xt = opt._build_target_state()
+print(" target state:", xt, "-> a trajectory that hits the target exactly reports final_velocity =",
+      opt._package_result(np.array([xt]), np.zeros((1, 3)), 0.0, True, 1, cfg).final_velocity)
+
+print("== (3) converged=True from a solver that does not optimise ==")
+calls = {"n": 0}
+def do_nothing_solver(f, x0, xf, u_init, eps_residual=1e-3, max_iters=50, dt=0.01):
+    calls["n"] += 1
+    xs = [np.array(x0, dtype=float)]
+    for u in u_init:
+        xs.append(xs[-1] + dt * f(xs[-1], u))
+    return np.array(xs), np.array(u_init), np.arange(len(xs)) * dt
+cfg = SwingOptimizationConfig(n_joints=1, horizon_steps=20, dt=0.01, target_velocity=5.0)
+r = SwingOptimizer(cfg, ddp_solver=do_nothing_solver).optimize(np.zeros(2), double_integrator)
+print(f" do-nothing solver: converged={r.converged} iterations={r.iterations} final_velocity={r.final_velocity} cost={r.cost:.3f} solver calls={calls['n']}")

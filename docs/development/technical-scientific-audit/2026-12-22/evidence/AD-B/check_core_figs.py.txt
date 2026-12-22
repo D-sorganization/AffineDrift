@@ -1,0 +1,30 @@
+import sys, hashlib, re
+from pathlib import Path
+import numpy as np
+out = Path("core_figs"); out.mkdir(exist_ok=True)
+import scripts.core_theory_figures as cf
+from src.affine_control.core_theory_simulations import (ztcf_figure_series, superposition_breakdown_series,
+    superposition_instantaneous_vectors, superposition_modal_responses)
+repo = Path("<checkouts>/AffineDrift/articles/figures/core_theory")
+builders = {n: getattr(cf, n) for n in cf.__all__ if n.startswith("build_")}
+for name, fn in builders.items():
+    fig = "fig_" + name[len("build_"):] + ".svg"
+    fn(out / fig)
+    a = (out / fig).read_bytes(); b = (repo / fig).read_bytes()
+    print(f"{fig:48s} byte-identical={a == b}  new={len(a)} committed={len(b)}")
+s = superposition_breakdown_series()
+t = s.time_s
+for sc in s.torque_scales:
+    e = s.scaled_position_error_norm[sc]
+    i1, i2 = 100, 200
+    slope_early = np.log(e[i2] / e[i1]) / np.log(t[i2] / t[i1])
+    slope_late = np.log(e[800] / e[400]) / np.log(t[800] / t[400])
+    print(f"scale {sc}: err(80ms)={e[-1]:.4e}  slope[10-20ms]={slope_early:.3f}  slope[40-80ms]={slope_late:.3f}")
+e1, e2, e02 = s.scaled_position_error_norm[1.0], s.scaled_position_error_norm[2.0], s.scaled_position_error_norm[0.2]
+print("ratio err(2x)/err(1x) at 20ms, 80ms:", e2[200]/e1[200], e2[-1]/e1[-1], " (bilinear => 4)")
+print("ratio err(0.2x)/err(1x) at 20ms, 80ms:", e02[200]/e1[200], e02[-1]/e1[-1], " (bilinear => 0.04)")
+v = superposition_instantaneous_vectors()
+print("parallelogram closure:", np.abs(v.baseline + v.delta_u1 + v.delta_u2 - v.combined).max())
+z = ztcf_figure_series()
+print("ztcf dt ms:", (z.time_s[1]-z.time_s[0])*1000, "n:", len(z.time_s), "final speed:", z.actual_speed_m_s[-1], {k: float(vv[-1]) for k, vv in z.branch_speeds_m_s.items()})
+print("distal total qdd range:", (z.distal_drift_qdd+z.distal_input_qdd).min(), (z.distal_drift_qdd+z.distal_input_qdd).max())
