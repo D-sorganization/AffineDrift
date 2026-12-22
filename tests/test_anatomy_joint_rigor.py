@@ -22,8 +22,8 @@ def test_joint_constraints_declare_frames_and_independent_rank(source: Path) -> 
     for equation in (
         r"R u_B=u_A",
         r"u_A^T R u_B=0",
-        r"W(\alpha)^T W(\alpha)=I_2",
-        r"Q=W^T m",
+        r"J_\omega(\alpha)^T J_\omega(\alpha)=I_2",
+        r"Q=J_\omega^T m",
         r"6(4-1)-3(6-1)=3",
     ):
         assert equation in text

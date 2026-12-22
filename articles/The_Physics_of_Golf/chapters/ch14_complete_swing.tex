@@ -21,28 +21,28 @@ Modal positions without modal velocities do not determine shaft evolution. Likew
 
 For a declared torque-input model, write the mechanical equations as
 \begin{equation}
-M(q)\dot v=r(q,v,z)+B(q)\tau+J(q)^T\lambda,
-\qquad Jv=0.
+M(q)\dot v+h(q,v,z)=B(q)u+J_c(q)^T\lambda,
+\qquad J_cv=0.
 \label{eq:complete_dynamics}
 \end{equation}
-Here $M$ is positive definite on the chosen independent velocity coordinates. The vector $r$ includes known passive, gravity, velocity-dependent and other declared loads with their signs; $B\tau$ is the modeled applied generalized load. The rows of $J$ describe independent, stationary, active ideal constraints. A two-hand grip can close a kinematic loop; foot contact can constrain a floating base. Neither makes its reaction an independently commanded actuator.
+Here $M$ is positive definite on the chosen independent velocity coordinates. The bias load $h$ collects the known velocity-dependent, gravity, passive and other declared loads on the left-hand side, so it enters the acceleration as $-M^{-1}h$. In this model $u$ is at torque level and $Bu$ is the modeled applied generalized load; the activation model later in this chapter uses $u$ for neural excitation instead. The rows of $J_c$ describe independent, stationary, active ideal constraints. A two-hand grip can close a kinematic loop; foot contact can constrain a floating base. Neither makes its reaction an independently commanded actuator.
 
-For a fixed feasible contact mode with full-row-rank $J$, differentiate the velocity constraint and eliminate $\lambda$. Define
+For a fixed feasible contact mode with full-row-rank $J_c$, differentiate the velocity constraint and eliminate $\lambda$. Define
 \begin{equation}
 \begin{aligned}
-A_c&=JM^{-1}J^T,\\
-D_c&=M^{-1}-M^{-1}J^TA_c^{-1}JM^{-1},\\
-a_0&=D_cr-M^{-1}J^TA_c^{-1}\dot Jv,\\
-B_c&=D_cB,\qquad \dot v=a_0+B_c\tau.
+K_c&=J_cM^{-1}J_c^T,\\
+\mathcal H_M&=M^{-1}-M^{-1}J_c^TK_c^{-1}J_cM^{-1},\\
+a_0&=-\mathcal H_Mh-M^{-1}J_c^TK_c^{-1}\dot J_cv,\\
+B_c&=\mathcal H_MB,\qquad \dot v=a_0+B_cu.
 \end{aligned}
 \label{eq:complete_reduced}
 \end{equation}
 The reaction follows from
 \begin{equation}
-\lambda=-A_c^{-1}\{JM^{-1}(r+B\tau)+\dot Jv\}.
+\lambda=-K_c^{-1}\{J_cM^{-1}(Bu-h)+\dot J_cv\}.
 \label{eq:complete_reaction}
 \end{equation}
-It depends on input. Keeping the measured reaction fixed while changing torque generally violates the same constraint. The acceleration offset contains the moving-tangent term $\dot Jv$ even for a stationary curved constraint. These equations are a derivation of the torque-affine mechanics, not an assertion that every physiological model is globally control-affine in neural excitation.
+It depends on input. Keeping the measured reaction fixed while changing torque generally violates the same constraint. The acceleration offset contains the moving-tangent term $\dot J_cv$ even for a stationary curved constraint. These equations are a derivation of the torque-affine mechanics, not an assertion that every physiological model is globally control-affine in neural excitation.
 
 For muscles, an excitation input can first alter $z$, with force subsequently determined by activation, length, shortening velocity, tendon state and history. The attainable torque set can therefore depend on both state and recent inputs. A zero-torque actuator intervention differs from zero excitation, which need not immediately remove muscle force. Use $\dot x=f(x)+G(x)u$ only when the selected input and constitutive model actually support that representation.
 
@@ -61,7 +61,7 @@ Contact feasibility remains an additional condition: normal forces cannot pull a
 
 A norm requires compatible units and an explicit metric. Comparing meters, radians, velocities and activation entries in an unscaled state vector can make a ratio depend mainly on unit choices. For one acceleration-based diagnostic, choose a positive-definite weighting $W$ and an admissible torque set $\mathcal U(x)$. Define
 \begin{equation}
-c(x)=\sup_{\tau\in\mathcal U(x)}\|B_c(x)\tau\|_W,
+c(x)=\sup_{u\in\mathcal U(x)}\|B_c(x)u\|_W,
 \qquad D_{\rm avail}(x)=\frac{\|a_0(x)\|_W}{c(x)}.
 \label{eq:complete_dcr}
 \end{equation}
@@ -71,15 +71,15 @@ The ratio loses direction. In the dimensionless system $\dot x_1=1000$, $\dot x_
 
 For fixed $q$, fixed ideal contacts and the torque-input assumptions above, the instantaneous derivative is
 \begin{equation}
-\frac{\partial\dot v}{\partial\tau}=B_c(q).
+\frac{\partial\dot v}{\partial u}=B_c(q).
 \label{eq:complete_gain}
 \end{equation}
-Increasing speed can increase the velocity-dependent bias without reducing this derivative. Physiological torque limits may change with speed, and configuration can change $M$, $J$ and $B$; those are distinct mechanisms. ``The inertia becomes large because the body is moving fast'' is not a general property of rigid-body mass matrices.
+Increasing speed can increase the velocity-dependent bias without reducing this derivative. Physiological torque limits may change with speed, and configuration can change $M$, $J_c$ and $B$; those are distinct mechanisms. ``The inertia becomes large because the body is moving fast'' is not a general property of rigid-body mass matrices.
 
 For an independently checkable constrained example, take
 \begin{equation}
 M=\begin{bmatrix}2&0.4\\0.4&1\end{bmatrix},\qquad
-J=\begin{bmatrix}1&1\end{bmatrix},\qquad B=I.
+J_c=\begin{bmatrix}1&1\end{bmatrix},\qquad B=I.
 \label{eq:complete_gain_example}
 \end{equation}
 The constraint allows only opposite coordinate accelerations. Adding the generalized input $(10,0)^T$ changes acceleration by $(10/2.2,-10/2.2)^T$, regardless of the existing velocity-dependent bias. Equal inputs $(1,1)^T$ produce no acceleration change and are balanced by the reaction. Thus even a large available input norm says little about a particular useful direction unless constraints are included.
@@ -91,7 +91,7 @@ There is no calculated universal DCR curve in this chapter. Earlier numerical ph
 
 At an ideal steady address, generalized velocity and acceleration vanish, but supporting muscle loads need not vanish. Equilibrium requires the applied, passive and contact loads to balance, together with feasible contact forces. The reduced zero-input acceleration need not point vertically downward: geometry and support constraints shape the permitted motion. A nearly stationary person may also have small postural motion or changing activation, so a video frame alone does not establish a full-state equilibrium.
 
-Stance, ball position, grip and alignment change geometry and the reachable set of club poses. They can also change feasible support moments and muscle moment arms. Gravitational potential changes by $\sum_i m_i g\,\Delta h_i$ for the chosen segments; a wider stance or increased forward lean does not universally raise their centers of mass. The energy claim must follow the actual geometry.
+Stance, ball position, grip and alignment change geometry and the reachable set of club poses. They can also change feasible support moments and muscle moment arms. Gravitational potential changes by $\sum_i m_i g_0\,\Delta h_i$ for the chosen segments; a wider stance or increased forward lean does not universally raise their centers of mass. The energy claim must follow the actual geometry.
 
 Preparation is consequently more than selecting a photograph. The initial velocities, shaft state, activation and task intention influence what follows. Repeatable address geometry can reduce one source of variation, but movement variability, fatigue, equipment and subsequent control still matter. No claim of maximal control authority at address follows merely from knowing $G$ or standing still.
 
