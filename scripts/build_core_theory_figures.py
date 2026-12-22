@@ -44,6 +44,12 @@ from scripts.core_theory_figures.ztcf import (
 
 LOGGER = logging.getLogger("build_core_theory_figures")
 
+# The matplotlib build the committed SVGs are reproduced with, as pinned in
+# requirements.txt. The SVG comparison is build-sensitive: another matplotlib
+# moves the axes bbox by fractions of a point and reorders mathtext glyph runs,
+# so a mismatch on another build is not evidence of a hand edit (#6255).
+SUPPORTED_MATPLOTLIB = "3.11.2"
+
 FIGURE_NAMES = (
     "fig_dcr_vector_decomposition.svg",
     "fig_dcr_swing_phases.svg",
@@ -64,6 +70,7 @@ __all__ = [
     "PRIMARY_BLUE",
     "SAGE_GREEN",
     "SLATE_GRAY",
+    "SUPPORTED_MATPLOTLIB",
     "TEXT_COLOR",
     "_clean_svg",
     "build_all_figures",
@@ -200,8 +207,22 @@ def _canonical_svg(text: str) -> list[str]:
     return render(root, 0)
 
 
+def _matplotlib_version() -> str:
+    """Return the version of the matplotlib that draws the figures."""
+    import matplotlib
+
+    return str(matplotlib.__version__)
+
+
 def check_figures_fresh(output_dir: Path) -> list[str]:
-    """Rebuild every figure and report any committed SVG whose content differs."""
+    """Rebuild every figure and report any committed SVG whose content differs.
+
+    The canonical comparison is defined for the matplotlib build pinned in
+    requirements.txt (``SUPPORTED_MATPLOTLIB == 3.11.2``). Another build draws the
+    same figure with sub-point layout drift and reordered mathtext glyph runs, so a
+    mismatch there is prefixed with that explanation instead of being read as a hand
+    edit.
+    """
     errors: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         rebuilt_dir = Path(tmp)
@@ -216,6 +237,15 @@ def check_figures_fresh(output_dir: Path) -> list[str]:
                 rebuilt.read_text(encoding="utf-8")
             ):
                 errors.append(f"Stale figure (a rebuild draws different content): {filename}")
+    if errors:
+        installed = _matplotlib_version()
+        if installed != SUPPORTED_MATPLOTLIB:
+            errors.insert(
+                0,
+                f"Unsupported matplotlib {installed} (the figure comparison is defined for "
+                f"{SUPPORTED_MATPLOTLIB} from requirements.txt): the differences below may be "
+                "build drift rather than stale figures",
+            )
     return errors
 
 

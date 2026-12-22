@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
+from packaging.version import Version
 
 from scripts import build_core_theory_figures
 from scripts.core_theory_figure_provenance_data import pinned_figures
@@ -15,6 +17,8 @@ ISSUE_5590_PINNED_FIGURES = pinned_figures()
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIGURES_DIR = REPO_ROOT / "articles/figures/core_theory"
+REQUIREMENTS_PATH = REPO_ROOT / "requirements.txt"
+PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
 
 def _figure_embed_pattern(fig_name: str) -> re.Pattern[str]:
@@ -159,6 +163,55 @@ def test_check_mode_exits_zero_on_a_clean_tree(monkeypatch: pytest.MonkeyPatch) 
         sys, "argv", ["build_core_theory_figures", "--check", "--output-dir", str(FIGURES_DIR)]
     )
     assert build_core_theory_figures.main() == 0
+
+
+def _requirement_pin(name: str) -> str:
+    """Return the exact version ``name`` is pinned to in requirements.txt."""
+    for line in REQUIREMENTS_PATH.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(rf"{re.escape(name)}\s*==\s*([^\s;#]+)", line.strip())
+        if match:
+            return str(match.group(1))
+    raise AssertionError(f"{name} is not exactly pinned in requirements.txt")
+
+
+def _pyproject_requirement(name: str) -> str:
+    """Return the dependency specifier ``name`` is declared with in pyproject.toml."""
+    project = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))["project"]
+    for entry in project["dependencies"]:
+        if re.match(rf"{re.escape(name)}\s*(?:[<>=!~]|$)", entry):
+            return entry
+    raise AssertionError(f"{name} is not declared in pyproject.toml")
+
+
+def test_supported_matplotlib_matches_the_requirements_pin() -> None:
+    """The gate's declared build is the one requirements.txt installs, so the two cannot drift."""
+    assert build_core_theory_figures.SUPPORTED_MATPLOTLIB == _requirement_pin("matplotlib")
+
+
+def test_pyproject_matplotlib_floor_admits_no_older_build_than_the_pin() -> None:
+    """A floor below the pinned build lets pip install a matplotlib the gate cannot compare."""
+    entry = _pyproject_requirement("matplotlib")
+    floors = [Version(value) for value in re.findall(r">=\s*([0-9][0-9A-Za-z.]*)", entry)]
+    assert floors, f"pyproject declares no lower bound for matplotlib: {entry}"
+    pinned = Version(_requirement_pin("matplotlib"))
+    assert min(floors) >= pinned, (
+        f"pyproject floor {min(floors)} admits matplotlib builds older than the pinned {pinned}; "
+        "the figure freshness gate is only reproducible at the pinned build"
+    )
+
+
+def test_freshness_check_explains_an_unsupported_matplotlib_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On another matplotlib the differences are attributed to the build before the figures."""
+    edited_path = _copy_figures(tmp_path)
+    monkeypatch.setattr(
+        build_core_theory_figures, "_matplotlib_version", lambda: "3.10.9", raising=False
+    )
+    errors = build_core_theory_figures.check_figures_fresh(tmp_path)
+    assert errors, "a hand-edited figure must still be reported on an unsupported build"
+    assert errors[0].startswith("Unsupported matplotlib 3.10.9"), errors
+    assert any(edited_path.name in error for error in errors[1:]), errors
 
 
 @pytest.mark.parametrize("article_rel_path,expected_figures", list(ARTICLE_FIGURE_MAP.items()))
