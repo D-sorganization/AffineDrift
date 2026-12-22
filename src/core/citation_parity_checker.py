@@ -171,17 +171,42 @@ def _is_pinned_anchor(match: re.Match[str], repo: str) -> bool:
     return match.group(1) == repo and _SHA40_RE.fullmatch(match.group(2)) is not None
 
 
-def _require_provenance(definition: Mapping[str, Any], name: str, repo: str) -> None:
+def _anchor_sha_differs(match: re.Match[str], sha: str) -> bool:
+    """Return whether a parsed anchor names a commit other than the registry pin."""
+    return match.group(2).lower() != sha.lower()
+
+
+def _anchor_range_inverted(match: re.Match[str]) -> bool:
+    """Return whether a parsed anchor carries a line range that ends before it starts."""
+    start, end = match.group(4), match.group(5)
+    return start is not None and end is not None and _digit_str_gt(start, end)
+
+
+def _require_source_anchor(anchor: Any, name: str, repo: str, sha: str) -> None:
+    """Require a symbol anchor to name `repo` at the registry pin over a forward range."""
+    match = _ANCHOR_RE.match(anchor) if isinstance(anchor, str) and anchor else None
+    if match is None or not _is_pinned_anchor(match, repo):
+        raise _err(
+            "INVALID_SOURCE_ANCHOR", f"{name}.source_anchor must pin {repo} at a 40-hex commit"
+        )
+    _req(
+        not _anchor_sha_differs(match, sha),
+        "UPSTREAM_SHA_MISMATCH",
+        f"{name}.source_anchor SHA differs from the registry upstream_sha",
+    )
+    _req(
+        not _anchor_range_inverted(match),
+        "INVALID_LINE_RANGE",
+        f"{name}.source_anchor line range is inverted",
+    )
+
+
+def _require_provenance(definition: Mapping[str, Any], name: str, repo: str, sha: str) -> None:
     """Require a pinned source anchor or an explicit provenance note for one symbol."""
     anchor = definition.get("source_anchor")
     note = definition.get("provenance")
     if anchor is not None:
-        match = _ANCHOR_RE.match(anchor) if isinstance(anchor, str) and anchor else None
-        _req(
-            match is not None and _is_pinned_anchor(match, repo),
-            "INVALID_SOURCE_ANCHOR",
-            f"{name}.source_anchor must pin {repo} at a 40-hex commit",
-        )
+        _require_source_anchor(anchor, name, repo, sha)
     if note is not None:
         _req(
             isinstance(note, str) and bool(note.strip()),
@@ -245,7 +270,7 @@ def _normalize(
             "tol": _as_tolerance(definition["tol"], f"{name}.tol") if "tol" in definition else 0.0,
         }
         if require_provenance:
-            _require_provenance(definition, name, repo)
+            _require_provenance(definition, name, repo, sha)
     return repo, str(sha), symbols
 
 
@@ -327,12 +352,11 @@ def _link_violations(
         if match is None:
             add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
         else:
-            _, a_sha, _p, start, end = match.groups()
             if not _is_pinned_anchor(match, repo):
                 add("FLOATING_UPSTREAM_REF", "anchor lacks a 40-hex pin")
-            elif a_sha.lower() != sha.lower():
+            elif _anchor_sha_differs(match, sha):
                 add("UPSTREAM_SHA_MISMATCH", "anchor SHA differs from pin")
-            if start is not None and end is not None and _digit_str_gt(start, end):
+            if _anchor_range_inverted(match):
                 add("INVALID_LINE_RANGE", "anchor line range is inverted")
     local_ref = entry.get("local_ref")
     if local_ref is not None and _local_dead(local_ref, root):
