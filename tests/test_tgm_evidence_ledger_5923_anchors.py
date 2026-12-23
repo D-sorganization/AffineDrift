@@ -386,6 +386,55 @@ def test_relative_glob_matching_nothing_is_not_refused(tmp_path: Path) -> None:
     assert load_repo_anchor_registry(tmp_path).section_labels == frozenset()
 
 
+@pytest.mark.parametrize("pattern", ["!", "**x", ".", "**.qmd", "\\abs\\*.qmd"])
+def test_malformed_render_glob_fails_closed_without_pathlib_leak(
+    tmp_path: Path, pattern: str
+) -> None:
+    """A glob ``Path.glob`` cannot honour raises the contract error, never a pathlib leak."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "_quarto.yml").write_text(f'project:\n  render:\n    - "{pattern}"\n', encoding="utf-8")
+    with pytest.raises(AnchorVerificationError) as exc_info:
+        load_repo_anchor_registry(root)
+    assert isinstance(exc_info.value, LedgerContractError)
+
+
+def test_backslash_rooted_paths_share_one_relative_guard(tmp_path: Path) -> None:
+    """One shared relative-path check refuses a ``\\``-rooted glob and bib path alike."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "refs").mkdir()
+    (root / "refs" / "q.bib").write_text("@article{k,\n}\n", encoding="utf-8")
+    (root / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "\\refs\\*.qmd"\n', encoding="utf-8"
+    )
+    with pytest.raises(AnchorVerificationError) as glob_exc:
+        load_repo_anchor_registry(root)
+    source = CitationSource(
+        bib_key="k",
+        bib_path="\\refs\\q.bib",
+        line_start=1,
+        line_end=2,
+        access_tier="full-text",
+    )
+    with pytest.raises(AnchorVerificationError) as bib_exc:
+        verify_citation_anchor(source, root)
+    assert "must be relative to the repository root" in str(glob_exc.value)
+    assert "must be relative to the repository root" in str(bib_exc.value)
+
+
+def test_dot_path_component_glob_is_still_honoured(tmp_path: Path) -> None:
+    """A ``.`` component mid-pattern parses, so only a terminating ``.`` is refused."""
+    (tmp_path / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "./articles/*.qmd"\n    - "articles/./*.qmd"\n',
+        encoding="utf-8",
+    )
+    articles = tmp_path / "articles"
+    articles.mkdir()
+    (articles / "keep.qmd").write_text("# Keep {#sec-dot-kept}\n", encoding="utf-8")
+    assert load_repo_anchor_registry(tmp_path).section_labels == frozenset({"@sec-dot-kept"})
+
+
 def test_symlinked_glob_hit_escaping_trusted_root_fails_closed(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
