@@ -76,6 +76,7 @@ class Claim:
     source_url: str
 
     def __post_init__(self) -> None:
+        """Require a ref, text and source URL that are all non-empty strings."""
         _require_text(f"claim {self.ref!r}", text=self.text, source_url=self.source_url)
         if not isinstance(self.ref, str) or not self.ref.strip():
             raise ScriptError(f"claim {self.ref!r}: ref must be a non-empty string")
@@ -90,6 +91,7 @@ class Turn:
     claims: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        """Require a known host, non-empty text and a tuple of claim refs."""
         if self.speaker not in HOSTS:
             raise ScriptError(f"turn speaker must be one of {HOSTS}, got {self.speaker!r}")
         _require_text(self.speaker, text=self.text)
