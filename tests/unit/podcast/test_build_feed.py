@@ -60,6 +60,7 @@ def _episode(**overrides: object) -> Episode:
         published=date(2026, 12, 22),
         source_rev="e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9",
         recipe_version="r1",
+        series="affinedrift",
         learning_objective="Explain the shared putting core.",
         recall_question="What does one putting core replace?",
         sources=(SOURCE,),
