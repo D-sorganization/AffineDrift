@@ -19,6 +19,7 @@ that registry, so the two lint lanes cannot collide.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
 import re
 from collections.abc import Iterator, Sequence
@@ -83,10 +84,12 @@ class NotationFinding:
 
 @dataclass(frozen=True)
 class DeferredDrift:
-    """A measured violation a later slice owns, pinned to the rule it violates."""
+    """A measured violation a later slice owns, anchored to one exact source line."""
 
     path: str
     rule_id: str
+    line: int
+    line_sha256: str
     reason: str
 
 
@@ -105,25 +108,30 @@ class AuditReport:
         order = [_sort_key(finding) for finding in self.findings]
         if order != sorted(order):
             raise NotationContractError("AuditReport findings are not sorted deterministically")
-        pinned = {(pin.path, pin.rule_id) for pin in DEFERRED_PINS}
+        unused = {(pin.path, pin.line, pin.rule_id) for pin in DEFERRED_PINS}
         for finding in self.deferred:
-            if (finding.path, finding.rule_id) not in pinned:
+            key = (finding.path, finding.line, finding.rule_id)
+            if key not in unused:
                 raise NotationContractError(
                     "AuditReport verdict defers an undeclared finding: "
                     f"{finding.path}:{finding.line} {finding.rule_id}"
                 )
+            unused.remove(key)
 
 
 #: ch25_motor_learning.qmd overloads bare $g^\\star$ for the task goal, while
 #: NOTATION.md:213 reserves lowercase $g$ for gravity. Fixing it changes the bytes
 #: of a file pinned by data/trust/claim_audit_inventory.json, which expires that
 #: route's signed review; clearing the expiry needs a claim-audit re-read that an
-#: implementation lane must not sign. The pin is re-verified on every scan: if the
-#: drift is fixed or moves, ``pog-deferral-expired`` becomes a finding.
+#: implementation lane must not sign. The pin covers one line number with one exact
+#: content digest and is re-verified on every scan: any other match is a finding,
+#: and a fixed, moved or edited line raises ``pog-deferral-expired``.
 DEFERRED_PINS: Final[tuple[DeferredDrift, ...]] = (
     DeferredDrift(
         path=f"{QUARTO_DIR}/ch25_motor_learning.qmd",
         rule_id="pog-ch25-goal-g",
+        line=215,
+        line_sha256="cff73326631af12439aec49e3638753520249c39268fec9313bf1806ad602038",
         reason="claim-audit review re-sign required (data/trust/claim_audit_inventory.json)",
     ),
 )
@@ -434,6 +442,39 @@ def _chapter_sources(root: Path) -> Iterator[tuple[str, str]]:
             yield relative, body
 
 
+def _apply_pins(
+    relative: str, body: str, hits: Sequence[NotationFinding]
+) -> tuple[list[NotationFinding], list[NotationFinding]]:
+    """Split the pins of ``relative`` into accepted deferrals and expiry findings."""
+    lines = body.splitlines()
+    accepted: list[NotationFinding] = []
+    expired: list[NotationFinding] = []
+    for pin in (pin for pin in DEFERRED_PINS if pin.path == relative):
+        match = next(
+            (
+                hit
+                for hit in hits
+                if (hit.line, hit.rule_id) == (pin.line, pin.rule_id)
+                and hashlib.sha256(lines[hit.line - 1].strip().encode()).hexdigest()
+                == pin.line_sha256
+            ),
+            None,
+        )
+        if match is not None:
+            accepted.append(match)
+            continue
+        expired.append(
+            NotationFinding(
+                relative,
+                pin.line,
+                "pog-deferral-expired",
+                pin.reason,
+                f"pinned deferral {pin.rule_id} no longer matches the source",
+            )
+        )
+    return accepted, expired
+
+
 def audit_repo_slice(repo_root: Path) -> AuditReport:
     """Audit the scoped Ch. 10 and Ch. 24-27 sources below ``repo_root``; never writes."""
     _require(repo_root.is_dir(), f"repo_root is not a directory: {repo_root}")
@@ -446,21 +487,10 @@ def audit_repo_slice(repo_root: Path) -> AuditReport:
             replace(finding, path=relative)
             for finding in audit_chapter_text(Path(relative).name, body)
         )
-        fired = {finding.rule_id for finding in hits}
-        pinned = {pin.rule_id for pin in DEFERRED_PINS if pin.path == relative}
-        for finding in hits:
-            (deferred if finding.rule_id in pinned else findings).append(finding)
-        for rule_id in sorted(pinned - fired):
-            reason = next(pin.reason for pin in DEFERRED_PINS if pin.path == relative)
-            findings.append(
-                NotationFinding(
-                    relative,
-                    1,
-                    "pog-deferral-expired",
-                    reason,
-                    f"pinned deferral {rule_id} no longer matches the source",
-                )
-            )
+        accepted, expired = _apply_pins(relative, body, hits)
+        deferred.extend(accepted)
+        findings.extend(finding for finding in hits if finding not in accepted)
+        findings.extend(expired)
     ordered = tuple(sorted(findings, key=_sort_key))
     return AuditReport(
         passed=not ordered,

@@ -31,6 +31,13 @@ from src.tools.pog_ch10_ch24_27_notation import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CH10 = "ch10_energy_transfer.qmd"
+CH25_SOURCE = REPO_ROOT / "articles/The_Physics_of_Golf/quarto/ch25_motor_learning.qmd"
+
+
+def _pinned_ch25_body() -> str:
+    """Return a Ch. 25 body carrying only the pinned line, at its pinned position."""
+    line = CH25_SOURCE.read_text(encoding="utf-8").splitlines()[214]
+    return "\n" * 214 + line + "\n"
 
 
 def _ids(findings: tuple[NotationFinding, ...]) -> set[str]:
@@ -176,7 +183,7 @@ def _mini_repo(tmp_path: Path, drift: dict[str, str] | None = None) -> Path:
     bodies = {
         "ch10_energy_transfer": "",
         "ch24_motor_control_brain": "",
-        "ch25_motor_learning": "The policy takes the goal $g^\\star$ as an argument.\n",
+        "ch25_motor_learning": _pinned_ch25_body(),
         "ch26_remarkable_brain": "",
         "ch27_passive_distributed_control": "",
     }
@@ -208,6 +215,28 @@ def test_repo_slice_fails_when_a_pin_no_longer_matches(tmp_path: Path) -> None:
     report = audit_repo_slice(root)
     assert report.passed is False
     assert [f.rule_id for f in report.findings] == ["pog-deferral-expired"]
+
+
+def test_repo_slice_rejects_a_second_drift_of_the_pinned_rule(tmp_path: Path) -> None:
+    body = _pinned_ch25_body() + "The desired outcome is $g^\\star$ again.\n"
+    report = audit_repo_slice(_mini_repo(tmp_path, {"ch25_motor_learning": body}))
+    assert report.passed is False
+    assert [(f.line, f.rule_id) for f in report.findings] == [(216, "pog-ch25-goal-g")]
+    assert [f.line for f in report.deferred] == [215]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("\n" + _pinned_ch25_body(), id="moved"),
+        pytest.param(_pinned_ch25_body().rstrip() + " Also $g^\\star$.\n", id="edited"),
+    ],
+)
+def test_repo_slice_expires_a_moved_or_edited_pin(tmp_path: Path, body: str) -> None:
+    report = audit_repo_slice(_mini_repo(tmp_path, {"ch25_motor_learning": body}))
+    assert report.passed is False
+    assert {f.rule_id for f in report.findings} == {"pog-ch25-goal-g", "pog-deferral-expired"}
+    assert report.deferred == ()
 
 
 def test_repo_slice_refuses_a_missing_scoped_chapter(tmp_path: Path) -> None:
