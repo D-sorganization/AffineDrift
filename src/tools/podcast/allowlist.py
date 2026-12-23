@@ -37,6 +37,7 @@ class SourceAllowlist:
             raise AllowlistError(f"source is not on the public allowlist: {url!r}")
 
     def _admits(self, url: str) -> bool:
+        """Return whether ``url`` is an explicitly allowlisted public source."""
         if not _PLAIN_URL.fullmatch(url):
             return False
         if url.startswith(REPO_BLOB_PREFIX):
@@ -45,6 +46,7 @@ class SourceAllowlist:
         return url.startswith(SITE_PREFIX) and url.removeprefix(SITE_PREFIX) in self.site_paths
 
     def _admits_repo_path(self, path: str) -> bool:
+        """Return whether ``path`` is an allowlisted file or directory, without ``..``."""
         if {"", ".", ".."} & set(path.split("/")):
             return False
         return path in self.repo_files or path.startswith(self.repo_directories)
