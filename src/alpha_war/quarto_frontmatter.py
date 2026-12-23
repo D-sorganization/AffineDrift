@@ -146,12 +146,29 @@ def _require_mapping(data: Any, *, block_index: int, line_offset: int) -> dict[s
     return data
 
 
+def _opens_block(lines: list[str], position: int) -> bool:
+    """True if the ``---`` at ``position`` opens metadata rather than a rule.
+
+    Non-blank content on the next line opens the block directly. A blank-run
+    only opens a block when it ends on a closing fence; otherwise the ``---``
+    is a horizontal rule over its following paragraph.
+    """
+    following = lines[position + 1] if position + 1 < len(lines) else ""
+    if following.strip():
+        return True
+    probe = position + 1
+    while probe < len(lines) and not lines[probe].strip():
+        probe += 1
+    return probe < len(lines) and lines[probe].rstrip() in ("---", "...")
+
+
 def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     """Yield ``(content, line_offset)`` for each metadata block after the first.
 
     Follows Pandoc's rule: an opening ``---`` follows a blank line (or the
-    previous block) and is not followed by one. Any other ``---`` is body text
-    (horizontal rule, heading underline), as is everything in a code fence.
+    previous block) and carries content or a closing fence. Any other ``---``
+    is body text (horizontal rule, heading underline), as is everything in a
+    code fence.
 
     Raises:
         QuartoFrontmatterError: If a block has no closing fence.
@@ -164,13 +181,12 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     while position < len(lines):
         line = lines[position]
         fence = _CODE_FENCE_RE.match(line)
-        following = lines[position + 1] if position + 1 < len(lines) else ""
         if code_fence:
             if fence and fence.group(1).startswith(code_fence) and not fence.group(2).strip():
                 code_fence = ""
         elif fence:
             code_fence = fence.group(1)
-        elif boundary and line.rstrip() == "---" and following.strip():
+        elif boundary and line.rstrip() == "---" and _opens_block(lines, position):
             index += 1
             end = position + 1
             while end < len(lines) and lines[end].rstrip() not in ("---", "..."):

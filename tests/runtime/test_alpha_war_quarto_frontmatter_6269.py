@@ -66,12 +66,23 @@ def test_non_mapping_first_block_raises(block: str) -> None:
 
 @pytest.mark.parametrize(
     "block",
-    ["- a\n- b\n", "just text\n", "~\n"],
+    ["\n", "- a\n- b\n", "just text\n", "~\n"],
 )
 def test_non_mapping_later_block_raises(block: str) -> None:
     with pytest.raises(QuartoFrontmatterError) as excinfo:
         parse_frontmatter_flags(GOOD_FRONTMATTER + f"---\n{block}---\n")
     assert excinfo.value.block_index == 1
+
+
+@pytest.mark.parametrize(
+    "gap",
+    ["", "\n", "   \n", "\n\n"],
+)
+def test_empty_later_block_raises_not_skips(gap: str) -> None:
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(GOOD_FRONTMATTER + f"---\n{gap}---\n")
+    assert excinfo.value.block_index == 1
+    assert "mapping" in str(excinfo.value)
 
 
 def test_empty_block_raises() -> None:
