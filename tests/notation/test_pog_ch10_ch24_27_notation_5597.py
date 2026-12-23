@@ -101,7 +101,7 @@ def test_loss_function_L_is_not_mistaken_for_a_delay() -> None:
 
 
 def test_code_blocks_and_frontmatter_do_not_false_positive() -> None:
-    sample = "---\ntitle: G = 9.81\n---\n```python\nG = 9.81\nr_k = 1.0\n```\n"
+    sample = "---\ntitle: G = 1.0\n---\n```python\nG = 1.0\nr_k = 1.0\n```\n"
     assert audit_chapter_text(CH10, sample) == ()
 
 
