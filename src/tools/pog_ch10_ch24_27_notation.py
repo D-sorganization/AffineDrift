@@ -151,11 +151,11 @@ _DELAY_DRIFT: Final[str] = (
     r"|\\Delta\s*=(?!\s*(?:t|h)\b)"
 )
 _TD_REWARD_DRIFT: Final[str] = r"\\delta_[^$]*?\br_[kt]"
-#: ``T_a`` is the activation time constant, so ``\tau_a`` and ``\tau_{a}`` are
-#: drift -- but the subscript must end there: ``\tau_{ankle}``, ``\tau_{act}``
-#: and ``\tau_{ag}`` name ankle, actuator and agonist torques, and a bare
-#: ``a`` prefix must never swallow them.
-_TAU_A_DRIFT: Final[str] = r"\\tau_(?:a(?![A-Za-z])|\{\s*a\s*\})"
+#: ``T_a`` is the activation time constant, so a ``\tau`` subscripted ``a`` is
+#: drift: bare, braced, indexed (``\tau_{a,i}``) or upright
+#: (``\tau_{\mathrm{a}}``). Another letter after the ``a`` makes it a different
+#: word (``\tau_{ankle}``, ``\tau_{act}``, ``\tau_{ag}``), which is allowed.
+_TAU_A_DRIFT: Final[str] = r"\\tau_(?:\{\s*)?(?:\\(?:mathrm|text)\s*\{\s*)?a(?![A-Za-z])"
 
 
 def _spec(
