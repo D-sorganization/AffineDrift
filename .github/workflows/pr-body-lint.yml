@@ -4,11 +4,11 @@ name: PR Body Lint
 # Closes/Refs issue link. merge_group runs are a no-op success (the check
 # evaluates the PR body only). Flipping to required is a separate
 # owner-gated step after the baseline is measured. Runs on
-# pull_request_target and checks out only the trusted base-branch script,
-# so PR-head code is never executed by this workflow.
+# pull_request (GitHub blocks pull_request_target on public repos, #6287) with
+# a read-only token, and checks out only the base-branch script.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
   merge_group:
     types: [checks_requested]
