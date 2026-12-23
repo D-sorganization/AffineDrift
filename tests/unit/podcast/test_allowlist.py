@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.podcast.allowlist import AllowlistError, SourceAllowlist, load_allowlist
+from src.tools.podcast.allowlist import AllowlistError, SourceAllowlist, load_allowlist
 
 pytestmark = pytest.mark.unit
 

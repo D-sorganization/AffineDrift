@@ -43,7 +43,7 @@ without a row, or a row names a directory that no longer exists.
 | `_includes/` | Shared Quarto/HTML fragments (site head, MathJax loader, reusable mechanics boundaries) — the DRY home for prose reused across chapters |
 | `_extensions/`, `_templates/` | Local Quarto extensions (`status`, `provenance`, `vis-video`) and page templates |
 | `css/`, `js/` | Canonical stylesheets and browser scripts; both are mirrored into `_site/` and checked by `make check` — edit here, never in `_site/` |
-| `podcast/` | Public source allowlist for podcast episodes, enforced by `scripts/podcast/allowlist.py` |
+| `podcast/` | Public source allowlist for podcast episodes, enforced by `src/tools/podcast/allowlist.py` |
 | `assets/`, `logo/`, `pics/`, `fonts/`, `static/` | Branding and social previews, logos, images, self-hosted fonts, and `static/` explainer videos (with captions) and article images |
 | `data/` | Site data: canonical parameters, glossary, bibliography, search maturity, and `data/trust/*.json` claim ledgers (editing a bound path requires `python3 -m scripts.regenerate_claim_audit_evidence`) |
 | `references/` | BibTeX bibliography databases |
