@@ -44,6 +44,31 @@ def test_parent_traversal_out_of_root_is_refused(tmp_path: Path) -> None:
         sitemap_content_dirs(sneaky, root=tmp_path / "root")
 
 
+def test_symlink_escaping_root_is_refused_before_it_runs(tmp_path: Path) -> None:
+    marker = tmp_path / "executed.marker"
+    target = _script(
+        tmp_path / "outside",
+        "from pathlib import Path\n"
+        f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
+        "SITEMAP_CONTENT_DIRS = ['pages']\n",
+    )
+    root = tmp_path / "root"
+    root.mkdir()
+    link = root / "generate_sitemap.py"
+    try:
+        link.symlink_to(target)
+    except OSError as exc:  # Windows without Developer Mode
+        pytest.skip(f"symlink creation is not permitted here: {exc}")
+
+    with pytest.raises(ValueError, match="outside root"):
+        sitemap_content_dirs(link, root=root)
+    assert not marker.exists(), "the escaping script ran before it was refused"
+
+    # Positive control: the same script does run, and leaves the marker, once contained.
+    assert sitemap_content_dirs(target, root=target.parent) == ["pages"]
+    assert marker.exists()
+
+
 def test_root_must_be_a_path(tmp_path: Path) -> None:
     script = _script(tmp_path, 'SITEMAP_CONTENT_DIRS = ["pages"]\n')
     bad: Any = str(tmp_path)
