@@ -92,7 +92,7 @@ def test_escape_classes_report_the_import_time_dirs(
     """No mutation path may let the guard certify a list the imported script does not hold."""
     del case_id
     script = _script(tmp_path, source, extras)
-    assert sitemap_content_dirs(script) == ["pages", "research"]
+    assert sitemap_content_dirs(script, root=tmp_path) == ["pages", "research"]
 
 
 def test_late_rebinding_reports_the_final_value(tmp_path: Path) -> None:
@@ -101,7 +101,7 @@ def test_late_rebinding_reports_the_final_value(tmp_path: Path) -> None:
         tmp_path,
         'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS = ["pages", "notes"]\n',
     )
-    assert sitemap_content_dirs(script) == ["pages", "notes"]
+    assert sitemap_content_dirs(script, root=tmp_path) == ["pages", "notes"]
 
 
 def test_constant_aliased_from_a_module_is_read(tmp_path: Path) -> None:
@@ -111,7 +111,7 @@ def test_constant_aliased_from_a_module_is_read(tmp_path: Path) -> None:
         "from helper import SITEMAP_CONTENT_DIRS\n",
         {"helper.py": 'SITEMAP_CONTENT_DIRS = ["pages", "research"]\n'},
     )
-    assert sitemap_content_dirs(script) == ["pages", "research"]
+    assert sitemap_content_dirs(script, root=tmp_path) == ["pages", "research"]
 
 
 def test_import_time_crash_fails_closed(tmp_path: Path) -> None:
@@ -121,7 +121,7 @@ def test_import_time_crash_fails_closed(tmp_path: Path) -> None:
         'SITEMAP_CONTENT_DIRS = ["pages"]\nraise RuntimeError("boom")\n',
     )
     with pytest.raises(ValueError, match="sitemap"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_process_exit_fails_closed(tmp_path: Path) -> None:
@@ -131,7 +131,7 @@ def test_process_exit_fails_closed(tmp_path: Path) -> None:
         'import os\nSITEMAP_CONTENT_DIRS = ["pages"]\nos._exit(0)\n',
     )
     with pytest.raises(ValueError, match="sitemap"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_stray_sentinel_with_os_exit_fails_closed(tmp_path: Path) -> None:
@@ -150,7 +150,7 @@ def test_stray_sentinel_with_os_exit_fails_closed(tmp_path: Path) -> None:
         "os._exit(0)\n",
     )
     with pytest.raises(ValueError, match="sitemap"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_duplicate_answer_lines_fail_closed(
@@ -173,7 +173,7 @@ def test_duplicate_answer_lines_fail_closed(
 
     monkeypatch.setattr(scope.subprocess, "run", fake_run)
     with pytest.raises(ValueError, match="sitemap"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_output_after_the_answer_line_fails_closed(
@@ -195,7 +195,7 @@ def test_output_after_the_answer_line_fails_closed(
 
     monkeypatch.setattr(scope.subprocess, "run", fake_run)
     with pytest.raises(ValueError, match="sitemap"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_nonzero_exit_with_valid_answer_line_fails_closed(
@@ -219,7 +219,7 @@ def test_nonzero_exit_with_valid_answer_line_fails_closed(
 
     monkeypatch.setattr(scope.subprocess, "run", fake_run)
     with pytest.raises(ValueError, match="exited 1"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_timeout_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -232,7 +232,7 @@ def test_timeout_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         'import time\nSITEMAP_CONTENT_DIRS = ["pages"]\ntime.sleep(30)\n',
     )
     with pytest.raises(ValueError, match="timed out") as excinfo:
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
     assert "import json" not in str(excinfo.value)
 
 
@@ -247,7 +247,7 @@ def test_non_string_dirs_are_refused(tmp_path: Path, source: str) -> None:
     """The constant must be a list of strings whether the literal or the runtime says so."""
     script = _script(tmp_path, source)
     with pytest.raises(ValueError, match="must be a list of strings"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_literal_only_spellings_stay_readable(tmp_path: Path) -> None:
@@ -258,7 +258,7 @@ def test_literal_only_spellings_stay_readable(tmp_path: Path) -> None:
         'SITEMAP_CONTENT_DIRS: list[str] = [\n    ".",\n    "research",\n]\n',
     ):
         script = _script(tmp_path, source)
-        assert sitemap_content_dirs(script) == [".", "research"]
+        assert sitemap_content_dirs(script, root=tmp_path) == [".", "research"]
 
 
 def test_repo_sitemap_script_reaches_no_research_directory() -> None:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -158,6 +159,11 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
 #: Name of the constant the sitemap oracle answers with.
 _SITEMAP_CONSTANT = "SITEMAP_CONTENT_DIRS"
 _EXEC_TIMEOUT_SECONDS = 30
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+#: The only variables the scanned script inherits; anything else may hold a secret.
+_CHILD_ENV_ALLOWLIST = frozenset(
+    "COMSPEC LANG LC_ALL LC_CTYPE PATH PATHEXT SYSTEMROOT TEMP TMP TMPDIR WINDIR".split()
+)
 
 #: Runs the scanned script in an interpreter that ignores PYTHONPATH and user site, then
 #: reports the constant as the import left it. Static analysis cannot decide mutation
@@ -249,7 +255,12 @@ def _answer_from_stdout(stdout: str, nonce: str, sitemap_script: Path) -> dict[s
     return payload
 
 
-def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
+def _child_env() -> dict[str, str]:
+    """Return the allowlisted subset of this process's environment."""
+    return {k: v for k, v in os.environ.items() if k.upper() in _CHILD_ENV_ALLOWLIST}
+
+
+def _sitemap_dirs_by_exec(sitemap_script: Path, root: Path) -> list[str]:
     """Run ``sitemap_script`` in an isolated interpreter and report the live constant.
 
     A per-call nonce prefixes the answer line so stray or stale output cannot be mistaken
@@ -278,6 +289,8 @@ def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
             text=True,
             timeout=_EXEC_TIMEOUT_SECONDS,
             check=False,
+            cwd=root,
+            env=_child_env(),
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError(
@@ -297,7 +310,7 @@ def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
     raise ValueError(f"sitemap oracle refused {sitemap_script}: {answer.get('reason')}")
 
 
-def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
+def sitemap_content_dirs(sitemap_script: Path, *, root: Path = _REPO_ROOT) -> list[str]:
     """Return the ``SITEMAP_CONTENT_DIRS`` the imported ``sitemap_script`` actually holds.
 
     A body of one literal binding is answered statically; every other script is executed
@@ -306,17 +319,25 @@ def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
     adversarial script that forges the oracle's answer is out of scope (#6211): no
     in-process oracle can be made unforgeable against the code it runs.
 
+    The script must resolve to a file under ``root`` (default: this repository). An
+    executed script runs with ``root`` as its cwd and an allowlisted environment.
+
     Raises:
         FileNotFoundError: ``sitemap_script`` does not exist.
-        TypeError: ``sitemap_script`` is not a ``Path``.
-        ValueError: the constant is missing, is not a list or tuple of strings, or the
+        TypeError: ``sitemap_script`` or ``root`` is not a ``Path``.
+        ValueError: the script is outside ``root``, the constant is missing, is not a list or tuple of strings, or the
             oracle cannot import the script.
     """
     if not isinstance(sitemap_script, Path):
         raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
+    if not isinstance(root, Path):
+        raise TypeError(f"root must be a Path, got {type(root).__name__}")
     if not sitemap_script.is_file():
         raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
-    literal = _sole_literal_dirs(sitemap_script.read_text(encoding="utf-8"))
+    script, resolved_root = sitemap_script.resolve(), root.resolve()
+    if not script.is_relative_to(resolved_root):
+        raise ValueError(f"sitemap script {script} is outside root {resolved_root}")
+    literal = _sole_literal_dirs(script.read_text(encoding="utf-8"))
     if literal is not None:
         return literal
-    return _sitemap_dirs_by_exec(sitemap_script)
+    return _sitemap_dirs_by_exec(script, resolved_root)
