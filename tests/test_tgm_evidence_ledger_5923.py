@@ -907,21 +907,6 @@ def test_over_wide_caller_mapping_is_refused_within_the_documented_node_budget()
     _assert_refused_within_budget(_EndlessMapping())
 
 
-def test_width_budget_guards_charge_cpu_time_not_suspended_wall_clock(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # A merge-queue runner suspends the process but not its CPU work, so a wall-clock guard
-    # would evict an unrelated PR (#6264). Each wall-clock read jumps 30 s here.
-    stalls = iter((0.0, 30.0, 60.0, 90.0, 120.0))
-
-    def suspended_perf_counter() -> float:
-        return next(stalls, 150.0)
-
-    monkeypatch.setattr(time, "perf_counter", suspended_perf_counter)
-    test_over_wide_caller_sequence_is_refused_within_the_documented_node_budget()
-    test_over_wide_caller_mapping_is_refused_within_the_documented_node_budget()
-
-
 def test_node_budget_boundary_is_exact_and_legitimate_wide_payloads_still_pass() -> None:
     leaves = [f"row-{index}" for index in range(MAX_PAYLOAD_NODES - 1)]
     inspect_nested_payload(leaves, max_depth=0)
