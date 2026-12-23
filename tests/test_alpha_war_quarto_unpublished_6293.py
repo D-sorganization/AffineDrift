@@ -13,12 +13,18 @@ from pathlib import Path
 import pytest
 
 from src.alpha_war.quarto_unpublished import (
+    DEFAULT_V0_DRAFT_REL,
+    DEFAULT_V1_DRAFT_REL,
+    UnpublishedRenderReport,
     check_unpublished_render_contract,
     extract_quarto_render_patterns,
     extract_sitemap_content_dirs,
     render_includes,
     validate_unpublished_frontmatter,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+_SAMPLE = "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n$$x$$\n"
 
 
 def _write(path: Path, text: str) -> Path:
@@ -122,3 +128,42 @@ def test_unpublished_render_contract(tmp_path: Path) -> None:
     assert report.bib_entry_count == 1
     with pytest.raises(TypeError):
         check_unpublished_render_contract(repo_root=tmp_path, sample_markdown=True)  # type: ignore[arg-type]
+
+
+def _contract_report(
+    tmp_path: Path, *, render: list[str], dirs: list[str]
+) -> UnpublishedRenderReport:
+    entries = "".join(f"    - '{pattern}'\n" for pattern in render)
+    _write(tmp_path / "_quarto.yml", f"project:\n  render:\n{entries}")
+    _write(tmp_path / "scripts" / "generate_sitemap.py", f"SITEMAP_CONTENT_DIRS = {dirs!r}\n")
+    _write(tmp_path / "research" / "alpha-war" / "references.bib", "@book{key1,\n}\n")
+    return check_unpublished_render_contract(repo_root=tmp_path, sample_markdown=_SAMPLE)
+
+
+@pytest.mark.parametrize("draft", [DEFAULT_V0_DRAFT_REL, DEFAULT_V1_DRAFT_REL])
+def test_contract_reports_rendered_draft(tmp_path: Path, draft: Path) -> None:
+    report = _contract_report(tmp_path, render=["*.qmd", draft.as_posix()], dirs=["pages"])
+    assert report.site_render_excluded is False
+    assert report.sitemap_excluded is True
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["research", "research/alpha-war", "./", "pages/../research", "..", "/srv/site", "C:/site"],
+)
+def test_contract_reports_exposing_sitemap_entry(tmp_path: Path, entry: str) -> None:
+    report = _contract_report(tmp_path, render=["*.qmd"], dirs=["pages", entry])
+    assert report.sitemap_excluded is False
+    assert report.site_render_excluded is True
+
+
+def test_contract_accepts_root_sitemap_entry(tmp_path: Path) -> None:
+    report = _contract_report(tmp_path, render=["*.qmd"], dirs=[".", "pages"])
+    assert report.sitemap_excluded is True
+
+
+def test_repository_keeps_alpha_war_drafts_unpublished() -> None:
+    """The real ``_quarto.yml`` and sitemap script must not publish the drafts."""
+    report = check_unpublished_render_contract(repo_root=REPO_ROOT, sample_markdown=_SAMPLE)
+    assert report.site_render_excluded is True
+    assert report.sitemap_excluded is True
