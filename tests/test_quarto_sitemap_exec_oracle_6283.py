@@ -19,6 +19,7 @@ from src.tools.quarto_render_scope import sitemap_content_dirs
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _PROBE_VAR = "AD6283_TEST__PROBE_VAR"
 
+_LITERAL = 'SITEMAP_CONTENT_DIRS = ["pages"]\n'
 _NON_LITERAL = 'SITEMAP_CONTENT_DIRS = ["pages"]\nSITEMAP_CONTENT_DIRS += []\n'
 
 
@@ -48,8 +49,8 @@ def test_script_outside_root_is_refused_before_execution(tmp_path: Path) -> None
 def test_literal_script_outside_root_is_refused_before_read(tmp_path: Path) -> None:
     """Containment precedes even the static literal path: outside scripts are refused."""
     root = tmp_path / "root"
-    (root).mkdir()
-    script = _write(tmp_path / "outside", "generate_sitemap.py", _NON_LITERAL)
+    root.mkdir()
+    script = _write(tmp_path / "outside", "generate_sitemap.py", _LITERAL)
     with pytest.raises(ValueError, match="outside"):
         sitemap_content_dirs(script, root=root)
 
