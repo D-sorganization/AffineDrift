@@ -290,8 +290,6 @@ def render_feed(
     for episode in episodes:
         _require_public(episode, allowlist)
     visible = [episode for episode in episodes if as_of is None or episode.published <= as_of]
-    if not visible:
-        raise FeedError(f"no episode is dated on or before {as_of}")
     approved = sorted(
         (episode for episode in visible if episode.review_status == APPROVED),
         key=lambda episode: (episode.published, episode.lesson_id),
@@ -308,8 +306,10 @@ def render_feed(
         f"    <itunes:category text={quoteattr(channel.category)}/>",
         f"    <itunes:explicit>{'true' if channel.explicit else 'false'}</itunes:explicit>",
         f"    <itunes:image href={quoteattr(channel.image)}/>",
-        f"    <lastBuildDate>{_pubdate(max(e.published for e in visible))}</lastBuildDate>",
     ]
+    if visible:  # A queue that has not started yet publishes an empty, undated channel.
+        latest = max(episode.published for episode in visible)
+        lines.append(f"    <lastBuildDate>{_pubdate(latest)}</lastBuildDate>")
     for episode in approved:
         lines.extend(_item(episode))
     lines.extend(["  </channel>", "</rss>", ""])

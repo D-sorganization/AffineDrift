@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 import yaml
@@ -67,9 +68,19 @@ def test_future_episode_is_withheld_until_its_date() -> None:
     assert "<lastBuildDate>Wed, 23 Dec 2026 00:00:00 +0000</lastBuildDate>" in xml
 
 
-def test_release_date_before_the_first_episode_is_refused() -> None:
-    with pytest.raises(FeedError, match="2026-12-21"):
-        render_feed([_episode(0)], PUBLIC, as_of=START - timedelta(days=1))
+def test_release_date_before_the_first_episode_builds_an_empty_feed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = tmp_path / "episodes.yaml"
+    manifest.write_text(yaml.safe_dump([_entry(0)]), encoding="utf-8")
+    monkeypatch.setattr(build_feed, "MANIFEST", manifest)
+    output = tmp_path / "feed.xml"
+    day_before = (START - timedelta(days=1)).isoformat()
+    assert build_feed.main(["--as-of", day_before, "--output", str(output)]) == 0
+    xml = output.read_text(encoding="utf-8")
+    assert ElementTree.fromstring(xml).find("channel") is not None
+    assert _titles(xml) == []
+    assert "lastBuildDate" not in xml
 
 
 def test_alternating_daily_schedule_is_accepted_in_any_manifest_order() -> None:
@@ -120,6 +131,21 @@ def test_build_feed_writes_a_dated_feed_to_the_requested_output(
     output = tmp_path / "feed.xml"
     assert build_feed.main(["--as-of", START.isoformat(), "--output", str(output)]) == 0
     assert _titles(output.read_text(encoding="utf-8")) == ["ep001-lesson"]
+
+
+@pytest.mark.parametrize("script", [build_feed, check_queue])
+def test_scripts_refuse_a_broken_schedule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: ModuleType
+) -> None:
+    manifest = tmp_path / "episodes.yaml"
+    clash = [_entry(0), _entry(1) | {"published": START}]
+    manifest.write_text(yaml.safe_dump(clash), encoding="utf-8")
+    monkeypatch.setattr(script, "MANIFEST", manifest)
+    output = tmp_path / "feed.xml"
+    extra = ["--output", str(output)] if script is build_feed else []
+    with pytest.raises(FeedError, match="both scheduled"):
+        script.main(["--as-of", START.isoformat(), *extra])
+    assert not output.exists()
 
 
 def test_deploy_withholds_future_episodes_before_verifying_audio() -> None:
