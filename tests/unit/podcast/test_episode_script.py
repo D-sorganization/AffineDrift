@@ -1,0 +1,189 @@
+"""The reviewable two-host episode script gates cues, claims and alternation (#6275)."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from scripts.podcast import generate_episode
+from src.tools.podcast.allowlist import SourceAllowlist
+from src.tools.podcast.episode_script import ScriptError, load_script, render_review
+
+pytestmark = pytest.mark.unit
+
+PUTTING = "https://affinedrift.com/articles/putting-roll-models.html"
+DRIFT = "https://affinedrift.com/articles/drift-control-ratio.html"
+PRIVATE = "https://affinedrift.com/articles/superposition.html"
+PUBLIC = SourceAllowlist(
+    site_paths=frozenset(
+        {"/articles/putting-roll-models.html", "/articles/drift-control-ratio.html"}
+    ),
+    repo_revisions=frozenset(),
+    repo_files=frozenset(),
+    repo_directories=(),
+)
+
+
+def _raw() -> dict[str, Any]:
+    return {
+        "lesson_id": "ep002-shaft-rebound",
+        "title": "When the Shaft Rebounds",
+        "learning_objective": "Explain how a rebounding shaft changes the delivered loft.",
+        "recall_question": "Which two quantities decide the delivered loft?",
+        "pronunciation_cues": [
+            {"written": "usga-stimp-roll/1", "spoken": "you ess gee ay stimp roll one"},
+            {"written": "ZTCF", "spoken": "zee tee see eff"},
+            {"written": "m/s", "spoken": "meters per second"},
+        ],
+        "claims": [
+            {
+                "ref": "c1",
+                "text": "Eleven private putting models collapsed into one core.",
+                "source": PUTTING,
+            },
+            {
+                "ref": "c2",
+                "text": "Shaft load scales with the speed of the head at impact.",
+                "source": DRIFT,
+            },
+        ],
+        "turns": [
+            {
+                "speaker": "host_a",
+                "text": "Welcome back. Today: why eleven putting models collapsed into one core.",
+                "claims": ["c1"],
+            },
+            {
+                "speaker": "host_b",
+                "text": "The roll lives in usga-stimp-roll/1, so every run names its ZTCF target first.",
+                "claims": ["c1"],
+            },
+            {
+                "speaker": "host_a",
+                "text": "And the head crosses impact at tens of m/s, so the shaft loads before it rebounds.",
+                "claims": ["c2"],
+            },
+            {
+                "speaker": "host_b",
+                "text": "Which is why delivered loft is a story about speed and rebound, not a number.",
+            },
+        ],
+    }
+
+
+def _write(tmp_path: Path, raw: dict[str, Any]) -> Path:
+    path = tmp_path / "ep002.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
+
+
+def _load(tmp_path: Path, raw: dict[str, Any]) -> None:
+    load_script(_write(tmp_path, raw), PUBLIC)
+
+
+def test_load_accepts_a_cued_two_host_script(tmp_path: Path) -> None:
+    script = load_script(_write(tmp_path, _raw()), PUBLIC)
+    assert script.lesson_id == "ep002-shaft-rebound"
+    assert len(script.turns) == 4
+    assert len(script.claims) == 2
+
+
+def test_phrase_cue_covers_the_tokens_inside_it(tmp_path: Path) -> None:
+    raw = _raw()
+    raw["pronunciation_cues"][1]["written"] = "ZTCF target"
+    _load(tmp_path, raw)
+
+
+def test_review_lists_dialogue_cues_and_sources(tmp_path: Path) -> None:
+    review = render_review(load_script(_write(tmp_path, _raw()), PUBLIC))
+    assert "1. **host_a**: Welcome back." in review
+    assert "[c1]" in review
+    assert '`ZTCF` is read as "zee tee see eff"' in review
+    assert f"<{PUTTING}>" in review
+
+
+BROKEN: list[Any] = [
+    (lambda r: r.pop("recall_question"), "exactly the keys"),
+    (lambda r: r.update(extra="x"), "exactly the keys"),
+    (lambda r: r.update(lesson_id=True), "lesson_id"),
+    (lambda r: r.update(recall_question="Name the two quantities."), "question"),
+    (lambda r: r["turns"][0].update(speaker="solo"), "speaker"),
+    (lambda r: [t.update(speaker="host_a") for t in r["turns"]], "both hosts"),
+    (lambda r: r["turns"].insert(1, copy.deepcopy(r["turns"][0])), "alternate"),
+    (lambda r: r["turns"][0].update(claims=["c9"]), "unknown claim"),
+    (lambda r: [r["turns"][0].update(claims=[]), r["turns"][1].update(claims=[])], "never cited"),
+    (lambda r: r["claims"].append(copy.deepcopy(r["claims"][0])), "unique"),
+    (
+        lambda r: r["pronunciation_cues"].append({"written": "ZVCF", "spoken": "zee vee"}),
+        "never spoken",
+    ),
+    (lambda r: r["pronunciation_cues"][1].update(spoken="ZTCF"), "no spoken form"),
+    (lambda r: r["pronunciation_cues"].append(dict(r["pronunciation_cues"][1])), "duplicate cue"),
+    (lambda r: r["pronunciation_cues"].pop(), r"uncued.*m/s"),
+    (lambda r: r["turns"][0].update(text=True), "text"),
+    (lambda r: r["claims"][0].update(source=False), "source"),
+    (lambda r: r["claims"][0].update(source=PRIVATE), "non-public"),
+    (lambda r: r.update(turns=[]), "turns"),
+    (lambda r: r.update(claims="c1"), "claims"),
+    (lambda r: r.update(pronunciation_cues={}), "pronunciation_cues"),
+]
+
+
+@pytest.mark.parametrize(("mutate", "match"), BROKEN)
+def test_broken_scripts_are_refused(tmp_path: Path, mutate: Any, match: str) -> None:
+    raw = _raw()
+    mutate(raw)
+    with pytest.raises(ScriptError, match=match):
+        _load(tmp_path, raw)
+
+
+def _allow_file(tmp_path: Path) -> Path:
+    path = tmp_path / "allowlist.yaml"
+    sites = ["/articles/putting-roll-models.html", "/articles/drift-control-ratio.html"]
+    body = {"site_paths": sites, "repo_revisions": [], "repo_files": [], "repo_directories": []}
+    path.write_text(yaml.safe_dump(body), encoding="utf-8")
+    return path
+
+
+def _cli_args(tmp_path: Path) -> list[str]:
+    return [str(_write(tmp_path, _raw())), "--allowlist", str(_allow_file(tmp_path))]
+
+
+def test_cli_writes_a_review_and_check_detects_staleness(tmp_path: Path) -> None:
+    script = _write(tmp_path, _raw())
+    out = tmp_path / "ep002.md"
+    base = [str(script), "--allowlist", str(_allow_file(tmp_path)), "--output", str(out)]
+    assert generate_episode.main(base) == 0
+    assert out.read_text(encoding="utf-8") == render_review(load_script(script, PUBLIC))
+    assert generate_episode.main([*base, "--check"]) == 0
+    out.write_text("stale\n", encoding="utf-8")
+    assert generate_episode.main([*base, "--check"]) == 1
+
+
+def test_cli_refuses_a_broken_script_and_writes_nothing(tmp_path: Path) -> None:
+    raw = _raw()
+    raw["turns"][0]["claims"] = ["c9"]
+    out = tmp_path / "ep002.md"
+    args = [
+        str(_write(tmp_path, raw)),
+        "--allowlist",
+        str(_allow_file(tmp_path)),
+        "--output",
+        str(out),
+    ]
+    with pytest.raises(ScriptError, match="unknown claim"):
+        generate_episode.main(args)
+    assert not out.exists()
+
+
+def test_cli_defaults_the_review_under_the_reviews_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reviews = tmp_path / "reviews"
+    monkeypatch.setattr(generate_episode, "REVIEWS", reviews)
+    assert generate_episode.main(_cli_args(tmp_path)) == 0
+    assert (reviews / "ep002-shaft-rebound.md").is_file()

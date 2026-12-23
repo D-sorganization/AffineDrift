@@ -1,0 +1,294 @@
+"""Two-host episode script contracts for the podcast pipeline (#6275, deliverable 1).
+
+The Gemini drafting and the multi-speaker TTS render live outside this module; what is
+decided here is the reviewable artifact a human approves before any render cost is spent.
+Exactly two hosts alternate turns and both speak; every claim is passage-level, cited by
+a turn, and cites a source passing the fail-closed public allowlist; equations, units and
+identifiers (``ZTCF``, ``usga-stimp-roll/1``, ``m/s``) carry explicit spoken-form cues,
+and an uncued token or dead cue fails the build; one objective and one recall question
+(phrased as a question) are required; ``render_review`` is deterministic, so CI can
+freshness-check a review document the way it checks ``podcast/feed.xml``.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from src.tools.podcast.allowlist import SourceAllowlist
+
+LESSON_ID = re.compile(r"ep[0-9]{3}-[a-z0-9-]+")
+HOSTS = ("host_a", "host_b")
+# Slug ids like "zvcf/2" always carry a slash; the acronym and digit-plus-letter rules
+# catch "ZTCF" and "mp3" while leaving plain prose and bare years like "2026" alone.
+ACRONYM = re.compile(r"[A-Z]{2,}[0-9]*")
+TOKEN = re.compile(r"[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*")
+REQUIRED_KEYS = {
+    "claims",
+    "lesson_id",
+    "learning_objective",
+    "pronunciation_cues",
+    "recall_question",
+    "title",
+    "turns",
+}
+
+
+class ScriptError(ValueError):
+    """Raised when an episode script breaks a preparation contract."""
+
+
+def _require_text(where: str, **fields: object) -> None:
+    """Raise ``ScriptError`` on any field that is not a non-empty string; bool is not text."""
+    for name, value in fields.items():
+        if not isinstance(value, str) or not value.strip():
+            raise ScriptError(f"{where}: {name} must be a non-empty string")
+
+
+def _needs_cue(token: str) -> bool:
+    """Return whether a spoken voice cannot be expected to read ``token`` unaided."""
+    if ACRONYM.fullmatch(token) or "_" in token or "/" in token:
+        return True
+    return any(char.isdigit() for char in token) and any(char.isalpha() for char in token)
+
+
+def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
+    """Return the hard-to-speak tokens in ``text`` that no cue written form covers."""
+    written = [key for key, _ in cues]
+    return {
+        token
+        for token in TOKEN.findall(text)
+        if _needs_cue(token) and not any(token in key for key in written)
+    }
+
+
+@dataclass(frozen=True)
+class Claim:
+    """One passage-level assertion, tied to the public source that backs it."""
+
+    ref: str
+    text: str
+    source_url: str
+
+    def __post_init__(self) -> None:
+        _require_text(f"claim {self.ref!r}", text=self.text, source_url=self.source_url)
+        if not isinstance(self.ref, str) or not self.ref.strip():
+            raise ScriptError(f"claim {self.ref!r}: ref must be a non-empty string")
+
+
+@dataclass(frozen=True)
+class Turn:
+    """One spoken block by one host, citing zero or more claim refs."""
+
+    speaker: str
+    text: str
+    claims: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.speaker not in HOSTS:
+            raise ScriptError(f"turn speaker must be one of {HOSTS}, got {self.speaker!r}")
+        _require_text(self.speaker, text=self.text)
+        if not isinstance(self.claims, tuple) or not all(
+            isinstance(ref, str) and ref.strip() for ref in self.claims
+        ):
+            raise ScriptError(f"{self.speaker}: turn claims must be a tuple of non-empty refs")
+
+
+@dataclass(frozen=True)
+class EpisodeScript:
+    """A reviewable two-host script: cues, cited claims, alternating dialogue."""
+
+    lesson_id: str
+    title: str
+    learning_objective: str
+    recall_question: str
+    cues: tuple[tuple[str, str], ...]
+    claims: tuple[Claim, ...]
+    turns: tuple[Turn, ...]
+
+    def __post_init__(self) -> None:
+        """Enforce every script contract, raising ``ScriptError`` on any violation."""
+        if not isinstance(self.lesson_id, str) or not LESSON_ID.fullmatch(self.lesson_id):
+            raise ScriptError(f"lesson_id must match {LESSON_ID.pattern!r}, got {self.lesson_id!r}")
+        _require_text(
+            self.lesson_id,
+            title=self.title,
+            learning_objective=self.learning_objective,
+            recall_question=self.recall_question,
+        )
+        if not self.recall_question.rstrip().endswith("?"):
+            raise ScriptError(f"{self.lesson_id}: recall_question must be phrased as a question")
+        self._require_cues()
+        self._require_values("claims", Claim, "Claim")
+        self._require_values("turns", Turn, "Turn")
+        if len({claim.ref for claim in self.claims}) != len(self.claims):
+            raise ScriptError(f"{self.lesson_id}: claim refs must be unique")
+        self._require_dialogue()
+
+    def _require_values(self, name: str, kind: type, label: str) -> None:
+        """Require a non-empty tuple of already-validated values of ``kind``."""
+        values = getattr(self, name)
+        if (
+            not isinstance(values, tuple)
+            or not values
+            or not all(isinstance(value, kind) for value in values)
+        ):
+            raise ScriptError(f"{self.lesson_id}: {name} must be a non-empty tuple of {label}")
+
+    def _require_cues(self) -> None:
+        """Require unique written forms, each with a distinct non-empty spoken form."""
+        self._require_values("cues", tuple, "written/spoken pairs")
+        for written, spoken in self.cues:
+            if not all(isinstance(value, str) and value.strip() for value in (written, spoken)):
+                raise ScriptError(f"{self.lesson_id}: cue {written!r} needs non-empty text")
+        forms = [written for written, _ in self.cues]
+        if len(set(forms)) != len(forms):
+            raise ScriptError(f"{self.lesson_id}: duplicate cue written form")
+        if any(written.strip() == spoken.strip() for written, spoken in self.cues):
+            raise ScriptError(f"{self.lesson_id}: a cue carries no spoken form")
+
+    def _require_dialogue(self) -> None:
+        """Require alternating two-host dialogue that cites every claim and cues every token."""
+        speakers = {turn.speaker for turn in self.turns}
+        if speakers != set(HOSTS):
+            raise ScriptError(f"{self.lesson_id}: both hosts must speak, got {sorted(speakers)}")
+        clash = [a.speaker for a, b in pairwise(self.turns) if a.speaker == b.speaker]
+        if clash:
+            raise ScriptError(f"{self.lesson_id}: hosts must alternate, {clash[0]!r} speaks twice")
+        known = {claim.ref for claim in self.claims}
+        cited = {ref for turn in self.turns for ref in turn.claims}
+        unknown = sorted(cited - known)
+        if unknown:
+            raise ScriptError(f"{self.lesson_id}: turn cites unknown claim {unknown[0]!r}")
+        orphaned = sorted(known - cited)
+        if orphaned:
+            raise ScriptError(f"{self.lesson_id}: claims never cited: {orphaned}")
+        missing = sorted({t for turn in self.turns for t in _uncued(turn.text, self.cues)})
+        if missing:
+            raise ScriptError(
+                f"{self.lesson_id}: uncued equations, units or identifiers: {missing}"
+            )
+        dead = sorted({w for w, _ in self.cues if not any(w in t.text for t in self.turns)})
+        if dead:
+            raise ScriptError(f"{self.lesson_id}: cues never spoken in any turn: {dead}")
+
+
+def _text(mapping: dict[str, Any], key: str, where: str) -> str:
+    """Return ``mapping[key]`` as a non-empty string or raise ``ScriptError``."""
+    value = mapping.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ScriptError(f"{where}: {key} must be a non-empty string")
+    return value
+
+
+def _entries(mapping: dict[str, Any], key: str, where: str) -> list[Any]:
+    """Return ``mapping[key]`` as a non-empty list or raise ``ScriptError``."""
+    value = mapping.get(key)
+    if not isinstance(value, list) or not value:
+        raise ScriptError(f"{where}: {key} must be a non-empty list")
+    return value
+
+
+def _exact_mapping(item: Any, keys: set[str], where: str) -> dict[str, Any]:
+    """Return ``item`` as a mapping carrying exactly ``keys``."""
+    if not isinstance(item, dict) or set(item) != keys:
+        raise ScriptError(f"{where} entry needs exactly the keys {sorted(keys)}")
+    return item
+
+
+def _cue_list(raw: dict[str, Any], where: str) -> tuple[tuple[str, str], ...]:
+    """Return ``pronunciation_cues`` as ordered ``(written, spoken)`` pairs."""
+    pairs = [
+        _exact_mapping(item, {"written", "spoken"}, f"{where}: cue")
+        for item in _entries(raw, "pronunciation_cues", where)
+    ]
+    return tuple((_text(pair, "written", where), _text(pair, "spoken", where)) for pair in pairs)
+
+
+def _claim_list(raw: dict[str, Any], where: str) -> tuple[Claim, ...]:
+    """Return ``claims`` as ``Claim`` values with their public sources attached."""
+    entries = [
+        _exact_mapping(item, {"ref", "text", "source"}, f"{where}: claim")
+        for item in _entries(raw, "claims", where)
+    ]
+    claims = tuple(
+        Claim(
+            _text(entry, "ref", where), _text(entry, "text", where), _text(entry, "source", where)
+        )
+        for entry in entries
+    )
+    return claims
+
+
+def _turn_list(raw: dict[str, Any], where: str) -> tuple[Turn, ...]:
+    """Return ``turns`` as ``Turn`` values, keeping optional claim refs ordered."""
+    turns: list[Turn] = []
+    for item in _entries(raw, "turns", where):
+        keys = set(item) if isinstance(item, dict) else set()
+        if not {"speaker", "text"} <= keys or keys - {"speaker", "text", "claims"}:
+            raise ScriptError(f"{where}: turn entry needs speaker and text, optionally claims")
+        refs = item.get("claims", [])
+        if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+            raise ScriptError(f"{where}: turn claims must be a list of claim refs")
+        turns.append(Turn(_text(item, "speaker", where), _text(item, "text", where), tuple(refs)))
+    return tuple(turns)
+
+
+def load_script(path: Path, allowlist: SourceAllowlist) -> EpisodeScript:
+    """Load one episode script YAML, refusing anything the review gate would not approve."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or set(raw) != REQUIRED_KEYS:
+        raise ScriptError(f"{path}: expected exactly the keys {sorted(REQUIRED_KEYS)}")
+    lesson_id = _text(raw, "lesson_id", str(path))
+    script = EpisodeScript(
+        lesson_id=lesson_id,
+        title=_text(raw, "title", lesson_id),
+        learning_objective=_text(raw, "learning_objective", lesson_id),
+        recall_question=_text(raw, "recall_question", lesson_id),
+        cues=_cue_list(raw, lesson_id),
+        claims=_claim_list(raw, lesson_id),
+        turns=_turn_list(raw, lesson_id),
+    )
+    for claim in script.claims:
+        try:
+            allowlist.require(claim.source_url)
+        except ValueError as exc:
+            raise ScriptError(
+                f"{lesson_id}: claim {claim.ref!r} cites a non-public source: {exc}"
+            ) from exc
+    return script
+
+
+def render_review(script: EpisodeScript) -> str:
+    """Render the deterministic review document a human approves before any render cost."""
+    lines = [
+        f"# {script.title}",
+        "",
+        f"Lesson: `{script.lesson_id}`",
+        "",
+        f"Learning objective: {script.learning_objective}",
+        "",
+        f"Recall question: {script.recall_question}",
+        "",
+        "## Pronunciation Cues",
+        "",
+        *[f'- `{written}` is read as "{spoken}"' for written, spoken in script.cues],
+        "",
+        "## Dialogue",
+        "",
+        *[
+            f"{index}. **{turn.speaker}**: {turn.text}{''.join(f' [{r}]' for r in turn.claims)}"
+            for index, turn in enumerate(script.turns, start=1)
+        ],
+        "",
+        "## Sources",
+        "",
+        *[f"- {claim.ref}: {claim.text} <{claim.source_url}>" for claim in script.claims],
+        "",
+    ]
+    return "\n".join(lines)
