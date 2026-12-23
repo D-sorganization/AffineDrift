@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from src.alpha_war.filter_sweep import TWO_PASS_CUTOFF_RATIO
 from src.alpha_war.svg_axes import AxisMap
 from src.alpha_war.svg_axes import axis_ticks as _axis_ticks
 from src.alpha_war.svg_axes import band as _band
@@ -21,14 +22,16 @@ COLOR_COUPLE = "#1f77b4"
 COLOR_ZTCF = "#2ca02c"
 COLOR_COM = "#ff7f0e"
 COLOR_BLEED = "#d62728"
+COLOR_TRUTH = "#333"
 COUPLE_AXIS_LABEL = "Couple / moment (N·m)"
 FIG2_ALT_TEXT = (
     "Line chart of the hand couple, ZTCF couple, and moment about the center of mass "
     "in N·m against downswing time in seconds, with propagated uncertainty bands"
 )
 FIG4_ALT_TEXT = (
-    "Two-panel line chart of filtered couple in N·m against Butterworth cutoff in Hz: "
-    "pre-impact truncation on the left, filtering across impact on the right"
+    "Two-panel line chart of a synthetic couple in N·m against per-pass Butterworth design "
+    "cutoff in Hz: on the left, one pre-impact sample with and without later data beside "
+    "its true value; on the right, filtering across impact"
 )
 
 
@@ -236,14 +239,15 @@ def _fig4_captions(sweep: dict[str, Any]) -> list[str]:
     truncation_ms = float(sweep["truncation_before_contact_s"]) * 1000.0
     return [
         '<text x="64" y="20" font-size="13" font-weight="bold">'
-        "Fig 4: Butterworth Cutoff Sweep (4-100 Hz), Truncation vs Bleed</text>",
+        "Fig 4: Butterworth Cutoff Sweep of a Synthetic Couple, End Effect vs Bleed</text>",
         '<text x="64" y="38" font-size="11" fill="#333">Plain-language takeaway: '
-        "Cutoffs under 10 Hz can erase the late negative peak and flip its sign.</text>",
+        "The error at the end of a cut record comes from missing later data.</text>",
         '<text x="64" y="54" font-size="11" fill="#333">'
         "Filtering through impact bleeds the collision backward; "
-        f"panel (a) stops {truncation_ms:.0f} ms before contact.</text>",
+        f"panel (a) reads one sample at least {truncation_ms:.0f} ms before contact.</text>",
         f'<text x="64" y="70" font-size="10.5" fill="#555">{sweep["phase_handling"]} | '
-        "Frame: F_FSP (+CCW uncocking) | "
+        f"two-pass -3 dB point: about {TWO_PASS_CUTOFF_RATIO:.2f} f_c</text>",
+        '<text x="64" y="84" font-size="10.5" fill="#555">Frame: F_FSP (+CCW uncocking) | '
         "Panel (b) band: readout spread, not an inverse-dynamics covariance.</text>",
     ]
 
@@ -259,55 +263,75 @@ def _fig4_panel(axis: AxisMap, primary: _DrawnSeries, secondary: _DrawnSeries) -
     return lines
 
 
-def _fig4_notes(
-    axis_a: AxisMap, axis_b: AxisMap, low: dict[str, Any], bleed: dict[str, Any]
-) -> list[str]:
-    """Callouts for the 8 Hz truncation boundary and the 30 Hz bleed value."""
+def _boundary_notes(axis: AxisMap, sweep: dict[str, Any], low: dict[str, Any]) -> list[str]:
+    """Same-instant callout and line key for the record-end panel."""
+    boundary_ms = float(sweep["retained_end_time_s"]) * 1000.0
     truncated = float(low["truncated_pre_contact_at_boundary_nm"])
-    full_record = float(low["clean_filtered_at_impact_nm"])
+    full_record = float(low["full_record_at_boundary_nm"])
+    truth = float(sweep["true_couple_at_boundary_nm"])
+    key = [
+        (COLOR_COUPLE, "Solid blue = record cut at this sample"),
+        (COLOR_ZTCF, "Dashed green = later data kept"),
+        (COLOR_TRUTH, "Dotted = true couple"),
+    ]
+    return [
+        f'<text x="{axis.x0 + 8}" y="{axis.y_top + 16}" font-size="10" fill="{COLOR_TRUTH}">'
+        f"8 Hz at t = {boundary_ms:.0f} ms: cut {truncated:+.2f}, "
+        f"full {full_record:+.2f}, true {truth:+.2f} N·m</text>",
+        *(
+            f'<text x="{axis.x1 - 8}" y="{axis.y_bot - 36 + 14 * index}" font-size="10" '
+            f'text-anchor="end" fill="{color}">{text}</text>'
+            for index, (color, text) in enumerate(key)
+        ),
+    ]
+
+
+def _bleed_notes(axis_b: AxisMap, bleed: dict[str, Any]) -> list[str]:
+    """Callout for the 30 Hz bleed value."""
     bled = float(bleed["across_impact_filtered_at_impact_nm"])
     bled_100 = float(bleed["full_record_100_hz_nm"])
     return [
-        f'<text x="{axis_a.x0 + 8}" y="{axis_a.y_top + 16}" font-size="10" fill="{COLOR_BLEED}">'
-        f"8 Hz at retention boundary: {truncated:.2f} N·m "
-        f"(full record at impact: {full_record:+.2f} N·m)</text>",
         f'<text x="{axis_b.x0 + 8}" y="{axis_b.y_top + 16}" font-size="10" fill="{COLOR_BLEED}">'
         f"30 Hz bleed at impact: {bled:.2f} N·m (100 Hz: {bled_100:.2f} N·m)</text>",
     ]
 
 
 def fig_filter_sweep(sweep: dict[str, Any]) -> str:
-    """Draw pre-impact truncation and across-impact bleed as two panels."""
+    """Draw the record-end effect and across-impact bleed as two panels."""
     rows = _sweep_rows(sweep)
     xs = _row_column(rows, "cutoff_hz")
     trunc = _row_column(rows, "truncated_pre_contact_at_boundary_nm")
-    trunc_early = _row_column(rows, "truncated_pre_contact_5ms_before_boundary_nm")
+    full = _row_column(rows, "full_record_at_boundary_nm")
+    truth = [float(sweep["true_couple_at_boundary_nm"])] * len(xs)
     bleed = _row_column(rows, "across_impact_filtered_at_impact_nm")
     bleed_early = _row_column(rows, "across_impact_filtered_5ms_pre_nm")
-    y_min, y_max = _padded_span([*trunc, *trunc_early, *bleed, *bleed_early])
-    axis_a = AxisMap(min(xs), max(xs), y_min, y_max, 64, 390, 96, 370)
-    axis_b = AxisMap(min(xs), max(xs), y_min, y_max, 470, 796, 96, 370)
+    y_min, y_max = _padded_span([*trunc, *full, *truth, *bleed, *bleed_early])
+    axis_a = AxisMap(min(xs), max(xs), y_min, y_max, 64, 390, 112, 370)
+    axis_b = AxisMap(min(xs), max(xs), y_min, y_max, 470, 796, 112, 370)
     low = _row_at(rows, 8.0)
     high = _row_at(rows, 100.0)
     noted = _bleed_note(_row_at(rows, 30.0), high)
     panel_a = _DrawnSeries(xs, trunc, COLOR_COUPLE)
-    panel_a_early = _DrawnSeries(xs, trunc_early, COLOR_COUPLE, dash="5 3")
+    panel_a_full = _DrawnSeries(xs, full, COLOR_ZTCF, dash="5 3")
+    panel_a_truth = _DrawnSeries(xs, truth, COLOR_TRUTH, dash="1.5 3")
     panel_b = _DrawnSeries(xs, bleed, COLOR_BLEED, half=_readout_spread(rows))
     panel_b_early = _DrawnSeries(xs, bleed_early, COLOR_BLEED, dash="5 3")
     lines = [
         _svg_header(FIG4_WIDTH, FIG4_HEIGHT, FIG4_ALT_TEXT),
         *_fig4_captions(sweep),
-        '<text x="64" y="88" font-size="11.5" font-weight="bold" fill="#1f77b4">'
-        "Panel (a): Pre-impact truncation (&gt;=20 ms before contact)</text>",
-        '<text x="470" y="88" font-size="11.5" font-weight="bold" fill="#d62728">'
+        '<text x="64" y="104" font-size="11.5" font-weight="bold" fill="#1f77b4">'
+        "Panel (a): End Effect: Same Sample, With and Without Later Data</text>",
+        '<text x="470" y="104" font-size="11.5" font-weight="bold" fill="#d62728">'
         "Panel (b): Filtering across impact (collision bleed)</text>",
-        *_fig4_panel(axis_a, panel_a, panel_a_early),
+        *_fig4_panel(axis_a, panel_a, panel_a_full),
+        _polyline(axis_a, panel_a_truth),
         *_fig4_panel(axis_b, panel_b, panel_b_early),
-        *_fig4_notes(axis_a, axis_b, low, noted),
+        *_boundary_notes(axis_a, sweep, low),
+        *_bleed_notes(axis_b, noted),
         _y_axis_label(axis_a, 16, COUPLE_AXIS_LABEL),
         _y_axis_label(axis_b, 422, COUPLE_AXIS_LABEL),
-        '<text x="120" y="434" font-size="11">Butterworth cutoff f_c (Hz)</text>',
-        '<text x="530" y="434" font-size="11">Butterworth cutoff f_c (Hz)</text>',
+        '<text x="120" y="434" font-size="11">Per-pass design cutoff f_c (Hz)</text>',
+        '<text x="530" y="434" font-size="11">Per-pass design cutoff f_c (Hz)</text>',
         "</svg>",
     ]
     return "\n".join(lines)
