@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Iterator
 from typing import Any, Final
 
 import yaml
@@ -16,11 +17,7 @@ import yaml
 _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
     r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
-_LATER_METADATA_BLOCK_RE: Final[re.Pattern[str]] = re.compile(
-    r"^---[ \t]*\r?\n(.*?)^(?:---|\.\.\.)(?:[ \t]*\r?\n|\Z)",
-    re.DOTALL | re.MULTILINE,
-)
-_LINE_RE: Final[re.Pattern[str]] = re.compile(r"^.*(?:\r?\n|\Z)", re.MULTILINE)
+_CODE_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _BOOL_SINCE_KEYS: Final[frozenset[str]] = frozenset({"draft", "listing"})
 _MAX_NESTING_DEPTH: Final[int] = 32
 _BOM: Final[str] = "\ufeff"
@@ -126,8 +123,6 @@ def _reject_noncanonical_bool_spellings(
             continue
         if not isinstance(value_node, yaml.ScalarNode):
             continue
-        if value_node.style not in (None, "") and value_node.value in ("true", "false"):
-            continue
         if value_node.value not in ("true", "false"):
             detail = (
                 f"frontmatter {key_node.value!r} must be 'true' or 'false', "
@@ -151,36 +146,58 @@ def _require_mapping(data: Any, *, block_index: int, line_offset: int) -> dict[s
     return data
 
 
-def _check_unterminated_later(text: str, start: int, spans: list[tuple[int, int]]) -> None:
-    """Raise for a ``---`` fence after the first block with no closing fence."""
-    later_starts = [span_start for span_start, _ in spans]
-    for line in _LINE_RE.finditer(text, start):
-        offset = line.start()
-        if any(span_start <= offset < span_end for span_start, span_end in spans):
+def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
+    """Yield ``(content, line_offset)`` for each metadata block after the first.
+
+    Follows Pandoc's rule: an opening ``---`` follows a blank line (or the
+    previous block) and is not followed by one. Any other ``---`` is body text
+    (horizontal rule, heading underline), as is everything in a code fence.
+
+    Raises:
+        QuartoFrontmatterError: If a block has no closing fence.
+    """
+    lines = [line.rstrip("\r\n") for line in text[start:].split("\n")]
+    first_line = text.count("\n", 0, start) + 1
+    code_fence = ""
+    boundary = True
+    index = position = 0
+    while position < len(lines):
+        line = lines[position]
+        fence = _CODE_FENCE_RE.match(line)
+        following = lines[position + 1] if position + 1 < len(lines) else ""
+        if code_fence:
+            if fence and fence.group(1).startswith(code_fence) and not fence.group(2).strip():
+                code_fence = ""
+        elif fence:
+            code_fence = fence.group(1)
+        elif boundary and line.rstrip() == "---" and following.strip():
+            index += 1
+            end = position + 1
+            while end < len(lines) and lines[end].rstrip() not in ("---", "..."):
+                end += 1
+            if end == len(lines):
+                detail = f"frontmatter block {index} is missing its closing fence"
+                raise _error(
+                    detail,
+                    block_index=index,
+                    line_offset=first_line + position,
+                    parser_message=detail,
+                )
+            yield "\n".join(lines[position + 1 : end]), first_line + position
+            position = end + 1
+            boundary = True
             continue
-        if line.group(0).rstrip("\r\n").rstrip(" \t") != "---":
-            continue
-        block_index = 1 + sum(1 for span_start in later_starts if span_start < offset)
-        line_offset = text.count("\n", 0, offset) + 1
-        detail = f"frontmatter block {block_index} is missing its closing fence"
-        raise _error(
-            detail, block_index=block_index, line_offset=line_offset, parser_message=detail
-        )
+        boundary = not line.strip()
+        position += 1
 
 
 def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> dict[str, Any]:
     """Validate blocks after the first and merge them into ``merged``, last-wins."""
-    spans: list[tuple[int, int]] = []
-    for index, block in enumerate(_LATER_METADATA_BLOCK_RE.finditer(text, first_end), start=1):
-        line_offset = text.count("\n", 0, block.start()) + 1
-        data = _load_block(block.group(1), block_index=index, line_offset=line_offset)
+    for index, (content, line_offset) in enumerate(_later_blocks(text, first_end), start=1):
+        data = _load_block(content, block_index=index, line_offset=line_offset)
         mapping = _require_mapping(data, block_index=index, line_offset=line_offset)
-        _reject_noncanonical_bool_spellings(
-            block.group(1), block_index=index, line_offset=line_offset
-        )
+        _reject_noncanonical_bool_spellings(content, block_index=index, line_offset=line_offset)
         merged.update(mapping)
-        spans.append((block.start(), block.end()))
-    _check_unterminated_later(text, first_end, spans)
     return merged
 
 

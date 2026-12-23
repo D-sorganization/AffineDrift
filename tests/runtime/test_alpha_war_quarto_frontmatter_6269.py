@@ -66,7 +66,7 @@ def test_non_mapping_first_block_raises(block: str) -> None:
 
 @pytest.mark.parametrize(
     "block",
-    ["\n", "- a\n- b\n", "just text\n", "~\n"],
+    ["- a\n- b\n", "just text\n", "~\n"],
 )
 def test_non_mapping_later_block_raises(block: str) -> None:
     with pytest.raises(QuartoFrontmatterError) as excinfo:
@@ -77,6 +77,20 @@ def test_non_mapping_later_block_raises(block: str) -> None:
 def test_empty_block_raises() -> None:
     with pytest.raises(QuartoFrontmatterError):
         parse_frontmatter_flags("---\n\n---\n")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\nIntro.\n\n---\n\nNote: a: b\n",
+        "\n---\n\nProse: with: colons\n\n---\n\nMore.\n",
+        "\nHeading\n---\nText: a: b\n",
+        "\n```yaml\n\n---\ntitle: [unclosed\n```\n",
+    ],
+    ids=["single-rule", "paired-rules", "setext-heading", "code-fence"],
+)
+def test_body_horizontal_rules_are_not_metadata(body: str) -> None:
+    assert parse_frontmatter_flags(GOOD_FRONTMATTER + body)["title"] == "Alpha War"
 
 
 def test_crlf_parity_with_lf() -> None:
