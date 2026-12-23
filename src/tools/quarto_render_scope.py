@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -158,6 +159,11 @@ def render_includes(patterns: list[str], rel_path: str) -> bool:
 #: Name of the constant the sitemap oracle answers with.
 _SITEMAP_CONSTANT = "SITEMAP_CONTENT_DIRS"
 _EXEC_TIMEOUT_SECONDS = 30
+#: Repository root this module ships in: the default containment root (#6283).
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+#: Parent variables the oracle child may inherit: enough to locate the interpreter and
+#: its platform libraries, never secrets such as CI tokens (#6283).
+_CHILD_ENV_ALLOWLIST = ("PATH", "SYSTEMROOT", "TEMP", "TMP")
 
 #: Runs the scanned script in an interpreter that ignores PYTHONPATH and user site, then
 #: reports the constant as the import left it. Static analysis cannot decide mutation
@@ -249,7 +255,38 @@ def _answer_from_stdout(stdout: str, nonce: str, sitemap_script: Path) -> dict[s
     return payload
 
 
-def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
+def _child_env() -> dict[str, str]:
+    """Return only the allowlisted parent variables the oracle child may inherit."""
+    return {name: os.environ[name] for name in _CHILD_ENV_ALLOWLIST if name in os.environ}
+
+
+def _resolve_contained(sitemap_script: Path, root: Path | None) -> tuple[Path, Path]:
+    """Return ``(resolved_script, resolved_root)`` or refuse a script outside root.
+
+    Resolution follows symlinks on both sides, so a link inside the root that points
+    out of it is refused. Checked before any read or execution (#6283).
+
+    Raises:
+        TypeError: ``root`` is neither a ``Path`` nor ``None``.
+        ValueError: the resolved script does not lie under the resolved root.
+    """
+    if root is None:
+        resolved_root = _REPO_ROOT
+    elif not isinstance(root, Path):
+        raise TypeError(f"root must be a Path, got {type(root).__name__}")
+    else:
+        resolved_root = root.resolve()
+    resolved_script = sitemap_script.resolve()
+    try:
+        resolved_script.relative_to(resolved_root)
+    except ValueError:
+        raise ValueError(
+            f"sitemap script {sitemap_script} is outside root {resolved_root}"
+        ) from None
+    return resolved_script, resolved_root
+
+
+def _sitemap_dirs_by_exec(sitemap_script: Path, root: Path) -> list[str]:
     """Run ``sitemap_script`` in an isolated interpreter and report the live constant.
 
     A per-call nonce prefixes the answer line so stray or stale output cannot be mistaken
@@ -278,6 +315,8 @@ def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
             text=True,
             timeout=_EXEC_TIMEOUT_SECONDS,
             check=False,
+            cwd=str(root),
+            env=_child_env(),
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError(
@@ -297,7 +336,7 @@ def _sitemap_dirs_by_exec(sitemap_script: Path) -> list[str]:
     raise ValueError(f"sitemap oracle refused {sitemap_script}: {answer.get('reason')}")
 
 
-def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
+def sitemap_content_dirs(sitemap_script: Path, root: Path | None = None) -> list[str]:
     """Return the ``SITEMAP_CONTENT_DIRS`` the imported ``sitemap_script`` actually holds.
 
     A body of one literal binding is answered statically; every other script is executed
@@ -306,17 +345,22 @@ def sitemap_content_dirs(sitemap_script: Path) -> list[str]:
     adversarial script that forges the oracle's answer is out of scope (#6211): no
     in-process oracle can be made unforgeable against the code it runs.
 
+    The resolved script must lie under the resolved ``root`` (default: the repository
+    root), else ``ValueError`` before any read or execution (#6283). The oracle child
+    gets an allowlisted environment and runs with ``cwd=root``.
+
     Raises:
         FileNotFoundError: ``sitemap_script`` does not exist.
-        TypeError: ``sitemap_script`` is not a ``Path``.
-        ValueError: the constant is missing, is not a list or tuple of strings, or the
-            oracle cannot import the script.
+        TypeError: ``sitemap_script`` or ``root`` is not a ``Path``.
+        ValueError: the script is outside ``root``, the constant is missing, is not a
+            list or tuple of strings, or the oracle cannot import the script.
     """
     if not isinstance(sitemap_script, Path):
         raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
-    if not sitemap_script.is_file():
+    resolved_script, resolved_root = _resolve_contained(sitemap_script, root)
+    if not resolved_script.is_file():
         raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
-    literal = _sole_literal_dirs(sitemap_script.read_text(encoding="utf-8"))
+    literal = _sole_literal_dirs(resolved_script.read_text(encoding="utf-8"))
     if literal is not None:
         return literal
-    return _sitemap_dirs_by_exec(sitemap_script)
+    return _sitemap_dirs_by_exec(resolved_script, resolved_root)
