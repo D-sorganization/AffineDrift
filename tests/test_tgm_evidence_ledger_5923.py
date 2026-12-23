@@ -602,11 +602,13 @@ def test_generous_array_leaf_is_refused_before_its_tuple_is_materialised() -> No
     # Exact-head review (Claude, 410a7892): a wide array charged one node was tuple()d before
     # any budget check, so a payload safe on base raised MemoryError instead of exiting 2.
     wide = _CountingArray("B", bytes(MAX_PAYLOAD_NODES + 1))
-    started = time.perf_counter()
+    # Every 0.5 s guard in this module charges CPU time: a suspended merge-queue runner stalls
+    # the wall clock without stalling the walk, which evicted an unrelated PR (#6264).
+    started = time.process_time()
     with pytest.raises(PayloadWidthBudgetError, match="width budget"):
         inspect_nested_payload({"samples": wide}, max_depth=1)
     assert wide.materialisations == 0
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
     room = MAX_PAYLOAD_NODES - 3  # the mapping, its key and the array node are already charged
     fits = inspect_nested_payload({"samples": array.array("B", bytes(room))}, max_depth=1)
     assert len(fits["samples"]) == room
@@ -794,12 +796,12 @@ def test_cycle_hidden_in_a_custom_container_fails_closed_in_the_ledger_builder(
 
 
 def test_leaf_sequences_range_and_array_stay_scalar_without_materialising() -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     inspect_nested_payload(
         {"metadata": range(10**9), "samples": array.array("i", [1, 2, 3])},
         max_depth=0,
     )
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
     claim: dict[str, object] = {
         "claim_id": "C07-01",
@@ -809,12 +811,12 @@ def test_leaf_sequences_range_and_array_stay_scalar_without_materialising() -> N
         "falsification_label": "unfalsifiable",
         "metadata": range(10**9),
     }
-    started = time.perf_counter()
+    started = time.process_time()
     code = evaluate_ledger_payload(
         [claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM
     )
     assert code == EXIT_CONTRACT_ERROR
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def test_deque_and_counter_remain_walked_as_containers() -> None:
@@ -1031,12 +1033,12 @@ def test_name_collection_consumption_is_bounded_by_the_node_budget() -> None:
         "falsification_label": "confirmed",
         "citation_keys": names,
     }
-    started = time.perf_counter()
+    started = time.process_time()
     # The freezer refuses the oversized array leaf at snapshot time (width budget) before
     # _require_names reaches its member bound; both stay inside PayloadWidthBudgetError.
     with pytest.raises(PayloadWidthBudgetError, match="width budget"):
         build_evidence_ledger([claim], [ROBERTS_2001], row_id_map={}, frontmatter_text=VALID_FM)
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def test_guard_returns_the_snapshot_it_validated_instead_of_the_live_payload() -> None:
