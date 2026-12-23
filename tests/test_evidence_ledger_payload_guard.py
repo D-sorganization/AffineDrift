@@ -179,3 +179,47 @@ def test_nonfinite_at_root_rejected() -> None:
     with pytest.raises(PayloadGuardError) as excinfo:
         assert_acyclic_payload(float("nan"))
     assert excinfo.value.path == ()
+
+
+class LazySequence(Sequence):
+    """Acyclic Sequence building a fresh child on every access."""
+
+    def __init__(self, depth: int) -> None:
+        self._depth = depth
+
+    def __getitem__(self, index: int) -> object:
+        if index >= 1:
+            raise IndexError(index)
+        return LazySequence(self._depth - 1) if self._depth else 0
+
+    def __len__(self) -> int:
+        return 1
+
+
+class LazyMapping(Mapping):
+    """Acyclic Mapping building a fresh child view on every access."""
+
+    def __init__(self, depth: int) -> None:
+        self._depth = depth
+
+    def __getitem__(self, key: object) -> object:
+        return LazyMapping(self._depth - 1) if self._depth else 0
+
+    def __iter__(self):  # type: ignore[no-untyped-def]
+        return iter(("n",))
+
+    def __len__(self) -> int:
+        return 1
+
+
+@pytest.mark.parametrize("factory", [LazySequence, LazyMapping])
+def test_lazily_built_acyclic_containers_pass(factory: type) -> None:
+    assert_acyclic_payload(factory(8))
+
+
+def test_deep_mapping_key_raises_depth_error_not_recursionerror() -> None:
+    key: tuple = ()
+    for _ in range(20000):
+        key = (key,)
+    with pytest.raises(PayloadDepthError):
+        assert_acyclic_payload({key: 1})

@@ -14,6 +14,7 @@ responsibility.
 from __future__ import annotations
 
 import math
+import reprlib
 from collections.abc import Mapping, Sequence, Set
 from typing import Final
 
@@ -49,7 +50,8 @@ def _validate_max_depth(max_depth: object) -> int:
         or not MIN_MAX_DEPTH <= max_depth <= MAX_MAX_DEPTH
     ):
         raise PayloadGuardError(
-            f"max_depth must be an int in [{MIN_MAX_DEPTH}, {MAX_MAX_DEPTH}], got {max_depth!r}",
+            f"max_depth must be an int in [{MIN_MAX_DEPTH}, {MAX_MAX_DEPTH}], "
+            f"got {reprlib.repr(max_depth)}",
             (),
         )
     return max_depth
@@ -60,7 +62,7 @@ def _check_hashable(key: object, path: Path) -> None:
     try:
         hash(key)
     except TypeError as exc:
-        raise PayloadGuardError(f"unhashable key at {path!r}", path) from exc
+        raise PayloadGuardError(f"unhashable key at {reprlib.repr(path)}", path) from exc
 
 
 def _children(node: object, path: Path) -> list[tuple[object, Path]]:
@@ -99,26 +101,28 @@ def assert_acyclic_payload(root: object, *, max_depth: int = 32) -> None:
     """
     limit = _validate_max_depth(max_depth)
     active: set[int] = set()
-    # Stack entries: ("visit", node, path) or ("exit", container_id, ()).
+    # Stack entries: ("visit", node, path) or ("exit", node, ()).
+    # Exit entries hold the node itself: containers built on demand by a custom
+    # Mapping/Sequence must stay alive so their ids cannot be reused while active.
     stack: list[tuple[str, object, Path]] = [("visit", root, ())]
     while stack:
         action, node, path = stack.pop()
         if action == "exit":
-            active.discard(node)  # type: ignore[arg-type]
+            active.discard(id(node))
             continue
         if isinstance(node, bool) or node is None or isinstance(node, _TEXT_LEAVES):
             continue
         if isinstance(node, float):
             if not math.isfinite(node):
-                raise PayloadGuardError(f"non-finite float at {path!r}", path)
+                raise PayloadGuardError(f"non-finite float at {reprlib.repr(path)}", path)
             continue
         if not isinstance(node, (Mapping, Set, Sequence)):
             continue
         if id(node) in active:
-            raise PayloadCycleError(f"cycle at {path!r}", path)
+            raise PayloadCycleError(f"cycle at {reprlib.repr(path)}", path)
         if len(path) >= limit:
-            raise PayloadDepthError(f"depth exceeded at {path!r}", path)
+            raise PayloadDepthError(f"depth exceeded at {reprlib.repr(path)}", path)
         active.add(id(node))
-        stack.append(("exit", id(node), ()))
+        stack.append(("exit", node, ()))
         for child, child_path in reversed(_children(node, path)):
             stack.append(("visit", child, child_path))
