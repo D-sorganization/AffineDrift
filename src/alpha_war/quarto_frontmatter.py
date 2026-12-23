@@ -32,7 +32,7 @@ class QuartoFrontmatterError(ValueError):
     def __init__(
         self, message: str, *, block_index: int, line_offset: int, parser_message: str
     ) -> None:
-        """Build a typed frontmatter error, validating every field (DbC)."""
+        """Validate and store the failing block location and parser message."""
         if not isinstance(message, str):
             raise TypeError(f"message must be a str, got {type(message).__name__}")
         if not message:
@@ -58,7 +58,7 @@ class QuartoFrontmatterError(ValueError):
 def _error(
     message: str, *, block_index: int, line_offset: int, parser_message: str
 ) -> QuartoFrontmatterError:
-    """Assemble a ``QuartoFrontmatterError`` from its keyword fields."""
+    """Build a ``QuartoFrontmatterError`` for the given block location."""
     return QuartoFrontmatterError(
         message, block_index=block_index, line_offset=line_offset, parser_message=parser_message
     )
@@ -139,7 +139,7 @@ def _reject_noncanonical_bool_spellings(
 
 
 def _require_mapping(data: Any, *, block_index: int, line_offset: int) -> dict[str, Any]:
-    """Return ``data`` as a mapping, rejecting non-mapping roots and non-finite values."""
+    """Return ``data`` if it is a finite mapping, else raise the typed error."""
     _check_finite(data, block_index=block_index, line_offset=line_offset, depth=0)
     if not isinstance(data, dict):
         detail = (
@@ -169,7 +169,7 @@ def _check_unterminated_later(text: str, start: int, spans: list[tuple[int, int]
 
 
 def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> dict[str, Any]:
-    """Merge every later metadata block last-wins, raising on any bad block."""
+    """Validate blocks after the first and merge them into ``merged``, last-wins."""
     spans: list[tuple[int, int]] = []
     for index, block in enumerate(_LATER_METADATA_BLOCK_RE.finditer(text, first_end), start=1):
         line_offset = text.count("\n", 0, block.start()) + 1
