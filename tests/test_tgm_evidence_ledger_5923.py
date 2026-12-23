@@ -474,6 +474,23 @@ def test_depth_guard_traverses_mapping_keys() -> None:
     inspect_nested_payload(payload, max_depth=32)
 
 
+def _diamond(levels: int) -> list[object]:
+    """Return a shared-structure diamond whose every level reuses the level below twice."""
+    node: list[object] = ["leaf"]
+    for _ in range(levels - 1):
+        node = [node, node]
+    return node
+
+
+def test_shared_diamond_is_charged_linearly_not_per_path() -> None:
+    """A revisited node is walked once, so total visits grow with levels, not with paths."""
+    payload = _diamond(MAX_PAYLOAD_DEPTH)
+    occurrences = 2 * MAX_PAYLOAD_DEPTH  # root, two edges per shared level, one leaf
+    inspect_nested_payload(payload, max_nodes=occurrences)
+    with pytest.raises(PayloadWidthBudgetError, match="width budget"):
+        inspect_nested_payload(payload, max_nodes=occurrences - 1)
+
+
 @pytest.mark.parametrize("kind", CONTAINER_KINDS)
 def test_cycle_through_a_custom_container_is_caught_at_entry_and_as_descendant(
     kind: str,
