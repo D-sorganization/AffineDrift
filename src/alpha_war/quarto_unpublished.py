@@ -65,9 +65,7 @@ def extract_quarto_render_patterns(quarto_yml: Path) -> list[str]:
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
-    """Translate a Quarto render glob to a regex anchored at the project root."""
-    if any(ch in _UNSUPPORTED_GLOB_CHARS for ch in pattern):
-        raise ValueError(f"unsupported glob syntax in pattern: {pattern!r}")
+    """Translate a normalized glob to a regex anchored at the project root."""
     out: list[str] = []
     i = 0
     while i < len(pattern):
@@ -404,8 +402,6 @@ def _static_str(node: ast.AST) -> str | None:
 
 def _namespace_string(node: ast.AST) -> str | None:
     """Return the name string used to reach ``node`` through a namespace dict, if any."""
-    owner: ast.expr
-    key: str | None
     if isinstance(node, ast.Subscript):
         owner, key = node.value, _static_str(node.slice)
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
@@ -552,13 +548,10 @@ def _escapes_via_return(
 
 def _is_copy_call(call: ast.Call, node: ast.Name) -> bool:
     """Return True when ``call`` builds a copy of ``node`` (``list(NAME)``, ``NAME.copy()``)."""
-    if isinstance(call.func, ast.Name):
-        return call.func.id in _COPY_CALL_NAMES and node in call.args
-    return (
-        isinstance(call.func, ast.Attribute)
-        and call.func.attr == "copy"
-        and call.func.value is node
-    )
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id in _COPY_CALL_NAMES and node in call.args
+    return isinstance(func, ast.Attribute) and func.attr == "copy" and func.value is node
 
 
 def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
@@ -596,7 +589,6 @@ def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
         tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
     except SyntaxError as exc:
         raise ValueError(f"generate_sitemap.py is not valid Python: {exc}") from exc
-
     dirs = ast.literal_eval(_sitemap_dirs_binding_value(tree))
     if isinstance(dirs, (list, tuple)) and all(isinstance(d, str) for d in dirs):
         return list(dirs)
@@ -651,16 +643,12 @@ def _reject_noncanonical_bool_spellings(block_text: str) -> None:
             )
 
 
-def _flag_is(actual: object, wanted: bool) -> bool:
-    """Accept only a real YAML boolean; a quoted ``"true"`` is a string in YAML 1.2."""
-    return actual is wanted
-
-
 def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     """Verify ``draft: true``, ``listing: false``, and ``status: do-not-publish``."""
     flags = parse_frontmatter_flags(text)
     for key, wanted in (("draft", True), ("listing", False)):
-        if not _flag_is(flags.get(key), wanted):
+        # Accept only a real YAML boolean; a quoted ``"true"`` is a string in YAML 1.2.
+        if flags.get(key) is not wanted:
             raise ValueError(
                 f"frontmatter {key!r} must be {str(wanted).lower()!r}, got {flags.get(key)!r}"
             )
