@@ -151,6 +151,11 @@ _DELAY_DRIFT: Final[str] = (
     r"|\\Delta\s*=(?!\s*(?:t|h)\b)"
 )
 _TD_REWARD_DRIFT: Final[str] = r"\\delta_[^$]*?\br_[kt]"
+#: ``T_a`` is the activation time constant, so ``\tau_a`` and ``\tau_{a}`` are
+#: drift -- but the subscript must end there: ``\tau_{ankle}``, ``\tau_{act}``
+#: and ``\tau_{ag}`` name ankle, actuator and agonist torques, and a bare
+#: ``a`` prefix must never swallow them.
+_TAU_A_DRIFT: Final[str] = r"\\tau_(?:a(?![A-Za-z])|\{\s*a\s*\})"
 
 
 def _spec(
@@ -212,7 +217,7 @@ _RULES: Final[tuple[LintRule, ...]] = (
     _spec(
         "pog-ch24-27-activation-tau-a",
         _CH2427,
-        r"\\tau_\{?\s*a\}?",
+        _TAU_A_DRIFT,
         "NOTATION.md:524 locks the activation time constant to T_a, not tau_a",
     ),
     _spec(

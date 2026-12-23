@@ -93,6 +93,28 @@ def test_ch24_27_rejects_tau_a_and_td_error_index_drift() -> None:
     } <= rule_ids
 
 
+@pytest.mark.parametrize("symbol", ["\\tau_a", "\\tau_{a}", "\\tau_{ a }", "\\tau_{a}"])
+def test_ch24_27_rejects_every_spelling_of_tau_a(symbol: str) -> None:
+    sample = f"Activation constant ${symbol} = 0.08$.\n"
+    findings = audit_chapter_text("ch24_optimal_control.qmd", sample)
+    assert [f.rule_id for f in findings] == ["pog-ch24-27-activation-tau-a"]
+
+
+@pytest.mark.parametrize(
+    "symbol",
+    [
+        "\\tau_{ankle}",
+        "\\tau_{ag}",
+        "\\tau_{ant}",
+        "\\tau_{act}",
+        "\\tau_{ankle,i}",
+    ],
+)
+def test_ch24_27_accepts_legitimate_tau_symbols_that_only_start_with_a(symbol: str) -> None:
+    sample = f"Joint torque ${symbol} = 12$.\n"
+    assert audit_chapter_text("ch24_optimal_control.qmd", sample) == ()
+
+
 def test_discount_qualified_by_a_declared_episode_is_accepted() -> None:
     sample = (
         "Using time index $t$ within an episode,\n\n$$\n"
