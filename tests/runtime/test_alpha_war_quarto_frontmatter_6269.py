@@ -85,6 +85,20 @@ def test_empty_later_block_raises_not_skips(gap: str) -> None:
     assert "mapping" in str(excinfo.value)
 
 
+@pytest.mark.parametrize(
+    "doc",
+    [
+        "---\ntitle: first\ntitle: second\ndraft: true\n---\n",
+        GOOD_FRONTMATTER + "---\ndraft: false\ndraft: true\n---\n",
+        GOOD_FRONTMATTER.replace("draft: true\n", "draft: false\ndraft: true\n"),
+    ],
+    ids=["first-block-dup", "later-block-dup-draft", "forged-first-block-dup"],
+)
+def test_duplicate_key_within_one_block_raises(doc: str) -> None:
+    with pytest.raises(QuartoFrontmatterError):
+        parse_frontmatter_flags(doc)
+
+
 def test_empty_block_raises() -> None:
     with pytest.raises(QuartoFrontmatterError):
         parse_frontmatter_flags("---\n\n---\n")

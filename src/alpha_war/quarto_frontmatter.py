@@ -106,7 +106,13 @@ def _check_finite(value: Any, *, block_index: int, line_offset: int, depth: int)
 def _reject_noncanonical_bool_spellings(
     block_text: str, *, block_index: int, line_offset: int
 ) -> None:
-    """Reject ``draft``/``listing`` values spelled outside YAML 1.2 booleans."""
+    """Reject duplicate keys and non-YAML-1.2 ``draft``/``listing`` spellings.
+
+    A duplicate key inside one block is a forged-record shape: readers see
+    the first value while ``safe_load`` keeps the last, so the guard must
+    refuse it instead of merging silently. Duplicates across separate
+    blocks stay last-wins (see ``_merge_later_blocks``).
+    """
     try:
         node = yaml.compose(block_text)
     except (yaml.YAMLError, RecursionError) as exc:
@@ -118,7 +124,16 @@ def _reject_noncanonical_bool_spellings(
         ) from exc
     if not isinstance(node, yaml.MappingNode):
         return
+    seen_keys: set[tuple[str, str]] = set()
     for key_node, value_node in node.value:
+        if isinstance(key_node, yaml.ScalarNode):
+            identity = (key_node.tag, key_node.value)
+            if identity in seen_keys:
+                detail = f"frontmatter block {block_index} has duplicate key {key_node.value!r}"
+                raise _error(
+                    detail, block_index=block_index, line_offset=line_offset, parser_message=detail
+                )
+            seen_keys.add(identity)
         if not isinstance(key_node, yaml.ScalarNode) or key_node.value not in _BOOL_SINCE_KEYS:
             continue
         if not isinstance(value_node, yaml.ScalarNode):
