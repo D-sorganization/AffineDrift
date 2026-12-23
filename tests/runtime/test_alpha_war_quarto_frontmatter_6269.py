@@ -202,3 +202,69 @@ def test_error_constructor_validates_contract() -> None:
     err = QuartoFrontmatterError("m", block_index=2, line_offset=7, parser_message="p")
     assert isinstance(err, ValueError)
     assert (err.block_index, err.line_offset, err.parser_message) == (2, 7, "p")
+
+
+@pytest.mark.parametrize(
+    ("line", "cause"),
+    [
+        ("date: 2026-13-45", ValueError),
+        ("n: !!int abc", ValueError),
+        ("n: !!bool abc", KeyError),
+        ('n: !!int ""', IndexError),
+        ("n: !!timestamp abc", AttributeError),
+    ],
+)
+@pytest.mark.parametrize("block_index", [0, 1])
+def test_constructor_failures_raise_typed_error(
+    line: str, cause: type[Exception], block_index: int
+) -> None:
+    doc = (GOOD_FRONTMATTER if block_index else "") + f"---\n{line}\n---\n"
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(doc)
+    assert excinfo.value.block_index == block_index
+    assert excinfo.value.parser_message
+    assert isinstance(excinfo.value.__cause__, cause)
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        GOOD_FRONTMATTER + "\n---\nJust prose here.\n",
+        GOOD_FRONTMATTER + "\n<!--\n\n---\ndraft: false\n-->\n\nBody.\n",
+        GOOD_FRONTMATTER.removesuffix("---\n") + "...\nBody.\n",
+    ],
+    ids=["rule-then-prose", "html-comment", "dots-close-first-block"],
+)
+def test_pandoc_accepted_shapes_parse(doc: str) -> None:
+    assert validate_unpublished_frontmatter(doc)["draft"] is True
+
+
+FLIP = "\n---\ndraft: false\n---\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\n``` not a fence ```\n" + FLIP,
+        "\n```\n" + FLIP,
+        "\n~~~\n" + FLIP,
+        "\n```\ncode\n```\n---\ndraft: false\n---\n",
+        "\n<!-- note -->\n---\ndraft: false\n---\n",
+        "\nUse `<!--` here.\n" + FLIP + "-->\n",
+        "\n<!-- never closed\n" + FLIP,
+        "\n```\n<!--\n```\n" + FLIP + "-->\n",
+    ],
+    ids=[
+        "inline-code",
+        "unclosed-backtick-fence",
+        "unclosed-tilde-fence",
+        "block-after-code-fence",
+        "block-after-comment",
+        "inline-code-comment-opener",
+        "unclosed-comment",
+        "comment-opener-in-code",
+    ],
+)
+def test_later_block_is_not_hidden(body: str) -> None:
+    with pytest.raises(ValueError, match="draft|fence"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)

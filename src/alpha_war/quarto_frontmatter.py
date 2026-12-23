@@ -15,9 +15,10 @@ from typing import Any, Final
 import yaml
 
 _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
-    r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
+    r"\A---\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
 _CODE_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_COMMENT_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<!--")
 _BOOL_SINCE_KEYS: Final[frozenset[str]] = frozenset({"draft", "listing"})
 _MAX_NESTING_DEPTH: Final[int] = 32
 _BOM: Final[str] = "\ufeff"
@@ -62,15 +63,20 @@ def _error(
 
 
 def _load_block(content: str, *, block_index: int, line_offset: int) -> Any:
-    """Load one block with ``safe_load``; any parser failure becomes typed."""
+    """Load one block with ``safe_load``; any parser failure becomes typed.
+
+    PyYAML tag constructors leak builtin errors (``ValueError``, ``KeyError``
+    and others) on bad scalars, so every ``Exception`` is converted.
+    """
     try:
         return yaml.safe_load(content)
-    except (yaml.YAMLError, RecursionError) as exc:
+    except Exception as exc:
+        reason = str(exc) if isinstance(exc, yaml.YAMLError) else f"{type(exc).__name__}: {exc}"
         raise _error(
-            f"frontmatter block {block_index} is not valid YAML: {exc}",
+            f"frontmatter block {block_index} is not valid YAML: {reason}",
             block_index=block_index,
             line_offset=line_offset,
-            parser_message=str(exc),
+            parser_message=reason,
         ) from exc
 
 
@@ -177,20 +183,41 @@ def _opens_block(lines: list[str], position: int) -> bool:
     return probe < len(lines) and lines[probe].rstrip() in ("---", "...")
 
 
+def _comment_end(lines: list[str], position: int) -> int | None:
+    """Return the line closing the HTML comment opened at ``position``, if any."""
+    if "-->" in lines[position].partition("<!--")[2]:
+        return position
+    for end in range(position + 1, len(lines)):
+        if "-->" in lines[end]:
+            return end
+    return None
+
+
+def _closing_fence(lines: list[str], position: int) -> int:
+    """Return the line closing the block opened at ``position``, else ``len(lines)``."""
+    for end in range(position + 1, len(lines)):
+        if lines[end].rstrip() in ("---", "..."):
+            return end
+    return len(lines)
+
+
 def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     """Yield ``(content, line_offset)`` for each metadata block after the first.
 
     Follows Pandoc's rule: an opening ``---`` follows a blank line (or the
     previous block) and carries content or a closing fence. Any other ``---``
     is body text (horizontal rule, heading underline), as is everything in a
-    code fence.
+    code fence or an HTML comment. An unclosed ``---`` after a blank line is a
+    horizontal rule.
 
     Raises:
-        QuartoFrontmatterError: If a block has no closing fence.
+        QuartoFrontmatterError: If a block appended directly to the previous
+            one has no closing fence, or a code fence is never closed.
     """
     lines = [line.rstrip("\r\n") for line in text[start:].split("\n")]
     first_line = text.count("\n", 0, start) + 1
     code_fence = ""
+    fence_position = 0
     boundary = True
     index = position = 0
     while position < len(lines):
@@ -199,13 +226,26 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
         if code_fence:
             if fence and fence.group(1).startswith(code_fence) and not fence.group(2).strip():
                 code_fence = ""
-        elif fence:
-            code_fence = fence.group(1)
+                boundary = True
+                position += 1
+                continue
+        elif fence and not (fence.group(1)[0] == "`" and "`" in fence.group(2)):
+            code_fence, fence_position = fence.group(1), position
+        elif (
+            boundary
+            and _COMMENT_OPEN_RE.match(line)
+            and (closing := _comment_end(lines, position)) is not None
+        ):
+            boundary = lines[closing].rstrip().endswith("-->")
+            position = closing + 1
+            continue
         elif boundary and line.rstrip() == "---" and _opens_block(lines, position):
+            end = _closing_fence(lines, position)
+            if end == len(lines) and position and not lines[position - 1].strip():
+                boundary = False
+                position += 1
+                continue
             index += 1
-            end = position + 1
-            while end < len(lines) and lines[end].rstrip() not in ("---", "..."):
-                end += 1
             if end == len(lines):
                 detail = f"frontmatter block {index} is missing its closing fence"
                 raise _error(
@@ -220,6 +260,14 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
             continue
         boundary = not line.strip()
         position += 1
+    if code_fence:
+        detail = f"code fence before frontmatter block {index + 1} is never closed"
+        raise _error(
+            detail,
+            block_index=index + 1,
+            line_offset=first_line + fence_position,
+            parser_message=detail,
+        )
 
 
 def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> dict[str, Any]:
