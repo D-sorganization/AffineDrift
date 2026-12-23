@@ -5,9 +5,10 @@ from __future__ import annotations
 import array
 import ast
 import dataclasses
+import itertools
 import time
 from collections import Counter, deque
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from pathlib import Path
 
@@ -1240,3 +1241,22 @@ def test_each_error_class_maps_to_the_documented_exit_code(
     raised, code = _drive_ledger(payload)
     assert raised == expected_error
     assert code == expected_code
+
+
+CPU_TIME_GUARDS: tuple[Callable[[], None], ...] = (
+    test_generous_array_leaf_is_refused_before_its_tuple_is_materialised,
+    test_leaf_sequences_range_and_array_stay_scalar_without_materialising,
+    test_over_wide_caller_sequence_is_refused_within_the_documented_node_budget,
+    test_over_wide_caller_mapping_is_refused_within_the_documented_node_budget,
+    test_name_collection_consumption_is_bounded_by_the_node_budget,
+)
+
+
+@pytest.mark.parametrize("guard", CPU_TIME_GUARDS, ids=lambda guard: guard.__name__)
+def test_each_width_budget_guard_ignores_a_stalled_wall_clock(
+    guard: Callable[[], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every wall-clock read jumps 30 s, so any 0.5 s block charged to it fails (#6268).
+    stalled_clock = itertools.count(step=30.0)
+    monkeypatch.setattr(time, "perf_counter", lambda: next(stalled_clock))
+    guard()
