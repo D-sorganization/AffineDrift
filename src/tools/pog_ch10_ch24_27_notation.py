@@ -266,7 +266,7 @@ def _mask_non_math(text: str) -> list[str]:
     """Blank YAML frontmatter and fenced code, preserving every line number (INV-01)."""
     kept: list[str] = []
     in_frontmatter = in_fence = False
-    fence_char = ""
+    fence_run = ""
     for number, line in enumerate(text.splitlines()):
         stripped = line.strip()
         if number == 0 and stripped == "---":
@@ -278,13 +278,14 @@ def _mask_non_math(text: str) -> list[str]:
             kept.append("")
             continue
         if in_fence:
-            if stripped.startswith(fence_char) and stripped == fence_char * len(stripped):
+            # CommonMark: a closing run is the same character and at least as long.
+            if stripped.startswith(fence_run) and stripped == fence_run[0] * len(stripped):
                 in_fence = False
             kept.append("")
             continue
         fence = _FENCE_OPEN.match(stripped)
         if fence:
-            in_fence, fence_char = True, fence.group(1)[0]
+            in_fence, fence_run = True, fence.group(1)
             kept.append("")
             continue
         kept.append(line)

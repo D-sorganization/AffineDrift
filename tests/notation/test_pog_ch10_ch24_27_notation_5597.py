@@ -150,9 +150,22 @@ def test_loss_function_L_is_not_mistaken_for_a_delay() -> None:
     assert audit_chapter_text("ch24_optimal_control.qmd", sample) == ()
 
 
-def test_code_blocks_and_frontmatter_do_not_false_positive() -> None:
-    sample = "---\ntitle: G = 1.0\n---\n```python\nG = 1.0\nr_k = 1.0\n```\n"
-    assert audit_chapter_text(CH10, sample) == ()
+@pytest.mark.parametrize(
+    ("opening", "inner", "closing"),
+    [
+        ("```python", "", "```"),
+        ("~~~", "", "~~~"),
+        ("````markdown", "```", "````"),
+        ("~~~~", "~~~", "~~~~~"),
+    ],
+)
+def test_code_blocks_and_frontmatter_do_not_false_positive(
+    opening: str, inner: str, closing: str
+) -> None:
+    drift = "$M\\ddot q + h + G = \\tau$"
+    sample = f"---\ntitle: {drift}\n---\n{opening}\n{inner}\n{drift}\n{closing}\n{drift}\n"
+    assert [s.line for s in extract_math_spans(sample)] == [8]
+    assert [f.line for f in audit_chapter_text(CH10, sample)] == [8]
 
 
 def test_equation_environments_are_scanned_and_keep_line_numbers() -> None:
