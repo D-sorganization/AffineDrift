@@ -10,6 +10,7 @@ import pytest
 import yaml
 from defusedxml import ElementTree
 
+from scripts.podcast import build_feed
 from scripts.podcast.build_feed import ALLOWLIST, FEED, MANIFEST
 from src.tools.podcast.allowlist import AllowlistError, SourceAllowlist
 from src.tools.podcast.feed import (
@@ -199,6 +200,51 @@ def test_rebuilding_an_unchanged_manifest_is_byte_identical(
 ) -> None:
     episodes = [_episode()]
     assert render_feed(episodes, allowlist, channel) == render_feed(episodes, allowlist, channel)
+
+
+def test_items_are_ordered_by_published_then_lesson_id(
+    allowlist: SourceAllowlist, channel: Channel
+) -> None:
+    episodes = [
+        _episode(
+            lesson_id=lesson_id,
+            guid=f"urn:affinedrift:podcast:{lesson_id}",
+            title=lesson_id,
+            published=date(2026, 12, day),
+        )
+        for lesson_id, day in (("ep003", 23), ("ep002", 22), ("ep001", 22))
+    ]
+    root = ElementTree.fromstring(render_feed(episodes, allowlist, channel))
+    titles = [item.findtext("title") for item in root.findall("channel/item")]
+    assert titles == ["ep001", "ep002", "ep003"]
+
+
+def test_non_allowlisted_show_note_fails_closed(
+    allowlist: SourceAllowlist, channel: Channel
+) -> None:
+    private = "https://affinedrift.com/articles/private.html"
+    with pytest.raises(AllowlistError):
+        render_feed([_episode(show_notes=(("Private", private),))], allowlist, channel)
+
+
+def test_draft_with_non_allowlisted_source_fails_closed(
+    allowlist: SourceAllowlist, channel: Channel
+) -> None:
+    draft = _episode(
+        review_status="draft", sources=("https://affinedrift.com/articles/private.html",)
+    )
+    with pytest.raises(AllowlistError):
+        render_feed([draft], allowlist, channel)
+
+
+@pytest.mark.parametrize(("content", "expected"), [(None, 0), ("stale", 1)])
+def test_check_mode_exit_code_reports_staleness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str | None, expected: int
+) -> None:
+    feed = tmp_path / "feed.xml"
+    feed.write_text(content or FEED.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(build_feed, "FEED", feed)
+    assert build_feed.main(["--check"]) == expected
 
 
 @pytest.mark.parametrize(
