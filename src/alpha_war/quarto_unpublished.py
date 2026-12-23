@@ -11,6 +11,8 @@ from typing import Any, Final
 
 import yaml
 
+from src.alpha_war.quarto_unpublished_flow import reject_uncopied_parameter_returns
+
 DEFAULT_V0_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v0.md")
 DEFAULT_V1_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v1.md")
 
@@ -575,6 +577,7 @@ def _sitemap_dirs_binding_value(tree: ast.Module) -> ast.expr:
                 f"{_SITEMAP_DIRS_NAME} must not be rebound, deleted, or mutated "
                 f"(generate_sitemap.py line {line})"
             )
+    reject_uncopied_parameter_returns(tree, names, _SITEMAP_DIRS_NAME)
     _reject_container_escapes(tree, names)
     return value
 
@@ -676,14 +679,9 @@ def _sitemap_dir_exposes_research(entry: str) -> bool:
     parts: list[str] = []
     for raw_segment in path.split("/"):
         segment = _windows_segment(raw_segment)
-        if segment in ("", "."):
-            continue
-        if segment == "..":
-            if parts and parts[-1] != "..":
-                parts.pop()
-            else:
-                parts.append(segment)
-        else:
+        if segment == ".." and parts and parts[-1] != "..":
+            parts.pop()
+        elif segment not in ("", "."):
             parts.append(segment)
     if ".." in parts:
         return True

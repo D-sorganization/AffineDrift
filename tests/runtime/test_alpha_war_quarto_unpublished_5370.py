@@ -773,6 +773,27 @@ def test_sitemap_constant_rebound_anywhere_in_the_tree_is_an_error(
             'def _m(x):\n    x.append("research")\n\n\n_m(SITEMAP_CONTENT_DIRS)\n',
             id="helper-mutates-param",
         ),
+        pytest.param(
+            "def scan(dirs):\n    return dirs\n\n\n"
+            'scan(SITEMAP_CONTENT_DIRS).append("research")\n',
+            id="parameter-return",
+        ),
+        pytest.param(
+            "def scan(d):\n    return d\n\n\n"
+            "def relay(x):\n    return scan(x)\n\n\n"
+            'relay(SITEMAP_CONTENT_DIRS).append("research")\n',
+            id="two-hop-parameter-return",
+        ),
+        pytest.param(
+            "def scan(*, dirs):\n    return dirs\n\n\n"
+            'scan(dirs=SITEMAP_CONTENT_DIRS).append("research")\n',
+            id="keyword-parameter-return",
+        ),
+        pytest.param(
+            "def scan(d):\n    return d\n\n\n"
+            '_e = SITEMAP_CONTENT_DIRS\nscan(_e).append("research")\n',
+            id="alias-to-parameter-return",
+        ),
     ],
 )
 def test_sitemap_constant_mutated_through_an_alias_is_an_error(
@@ -858,6 +879,11 @@ def test_sitemap_constant_iterated_entries_are_not_aliases(tmp_path: Path) -> No
             '_d = SITEMAP_CONTENT_DIRS\ndef _f():\n    return [*_d]\n\n\n_f().append("research")\n',
             id="alias-return-star-copy",
         ),
+        pytest.param(
+            "def scan(dirs):\n    return list(dirs)\n\n\n"
+            'scan(SITEMAP_CONTENT_DIRS).append("research")\n',
+            id="parameter-copy-return",
+        ),
     ],
 )
 def test_sitemap_constant_copies_may_mutate_freely(tmp_path: Path, copy: str) -> None:
@@ -885,12 +911,16 @@ def test_sitemap_constant_without_a_single_top_level_binding_is_an_error(
 
 
 def test_sitemap_constant_read_only_uses_are_accepted(tmp_path: Path) -> None:
-    """Reading, passing, and non-mutating calls on the constant stay allowed."""
+    """Reading, passing, and non-mutating calls on the constant stay allowed.
+
+    ``def scan(dirs): return dirs`` deliberately no longer appears here: handing
+    the live list back through a parameter is the #6212 leak, now rejected.
+    """
     script = tmp_path / "generate_sitemap.py"
     script.write_text(
         _BASE_SITEMAP
-        + "def scan(dirs):\n    return dirs\n\n\n"
-        + 'scan(SITEMAP_CONTENT_DIRS)\nSITEMAP_CONTENT_DIRS.index("pages")\n'
+        + "def size(dirs):\n    return len(dirs)\n\n\n"
+        + 'size(SITEMAP_CONTENT_DIRS)\nSITEMAP_CONTENT_DIRS.index("pages")\n'
         + "def local():\n    other = SITEMAP_CONTENT_DIRS\n    return list(other)\n",
         encoding="utf-8",
     )
