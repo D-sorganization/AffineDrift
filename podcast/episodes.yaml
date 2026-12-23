@@ -1,0 +1,27 @@
+# Validated by schemas/podcast-episode.schema.json. Only approved episodes are
+# published. Never change or reuse a lesson_id: the GUID is derived from it.
+# After editing, run: python3 -m scripts.podcast.build_feed
+schema_version: 1
+episodes:
+  - lesson_id: ep001-upstreamdrift-putting-core
+    guid: affinedrift.com:podcast:ep001-upstreamdrift-putting-core
+    title: "One Shared Putting Physics Core"
+    learning_objective: >-
+      Explain why UpstreamDrift replaced two putting roll models with one
+      based on the geometry of the USGA Stimpmeter.
+    recall_question: >-
+      Why must an archived putting result always be read with the name of its
+      roll model?
+    source_rev: e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9
+    recipe_version: 0.1.0
+    sources:
+      - https://github.com/D-sorganization/UpstreamDrift/blob/e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9/docs/adr/0045-putting-integration-one-experience-two-preserved-stacks.md
+      - https://github.com/D-sorganization/UpstreamDrift/blob/e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9/docs/adr/0058-one-shared-putting-core.md
+    show_notes_links:
+      - https://affinedrift.com/articles/putting-roll-models.html
+      - https://github.com/D-sorganization/UpstreamDrift/blob/e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9/docs/adr/0058-one-shared-putting-core.md
+    review_status: draft
+    published_at: null
+    audio_url: null
+    audio_bytes: null
+    duration_seconds: null

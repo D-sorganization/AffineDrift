@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affinedrift.com/schemas/podcast-episode.schema.json",
+  "title": "Podcast Episode Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "episodes"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "episodes": { "type": "array", "items": { "$ref": "#/$defs/episode" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "links": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string" }
+    },
+    "episode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lesson_id",
+        "guid",
+        "title",
+        "learning_objective",
+        "recall_question",
+        "source_rev",
+        "recipe_version",
+        "sources",
+        "show_notes_links",
+        "review_status",
+        "published_at",
+        "audio_url",
+        "audio_bytes",
+        "duration_seconds"
+      ],
+      "properties": {
+        "lesson_id": { "type": "string", "pattern": "^ep[0-9]{3,}(-[a-z0-9]+)+$" },
+        "guid": { "$ref": "#/$defs/text" },
+        "title": { "$ref": "#/$defs/text" },
+        "learning_objective": { "$ref": "#/$defs/text" },
+        "recall_question": { "$ref": "#/$defs/text" },
+        "source_rev": {
+          "description": "UpstreamDrift commit that every repository source is pinned to.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "recipe_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "sources": { "$ref": "#/$defs/links" },
+        "show_notes_links": { "$ref": "#/$defs/links" },
+        "review_status": { "enum": ["draft", "approved"] },
+        "published_at": { "type": ["string", "null"] },
+        "audio_url": {
+          "type": ["string", "null"],
+          "pattern": "^(?!.*\\s)https://[A-Za-z0-9.-]+/[^?#]+\\.mp3$"
+        },
+        "audio_bytes": { "type": ["integer", "null"], "minimum": 1 },
+        "duration_seconds": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "if": { "properties": { "review_status": { "const": "approved" } } },
+      "then": {
+        "properties": {
+          "published_at": { "type": "string" },
+          "audio_url": { "type": "string" },
+          "audio_bytes": { "type": "integer" },
+          "duration_seconds": { "type": "integer" }
+        }
+      }
+    }
+  }
+}
