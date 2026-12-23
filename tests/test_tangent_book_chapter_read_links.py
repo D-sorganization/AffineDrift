@@ -15,6 +15,16 @@ _CHAPTER_SECTION = re.compile(
 )
 _RESOURCE_LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)\{\.resource-link\}")
 
+_PINNED_NOTEBOOK_URL = re.compile(
+    r"https://(?:github\.com|colab\.research\.google\.com/github)"
+    r"/D-sorganization/AffineDrift/blob/([^/]+)/([^)\s]+\.ipynb)"
+)
+_CH3_NOTEBOOK = (
+    "notebooks/geometry_of_motion/vol1_ch3_superposition_in_control_affine_systems.ipynb"
+)
+# Main merge commit of PR #6252, which replaced the fabricated error curve.
+_CH3_NOTEBOOK_COMMIT = "ba9c68544d376f31a5186a3d0bb2baa2807103c5"
+
 _SERIES_PART_TITLES: dict[str, str] = {
     Path(part)
     .with_suffix(".html")
@@ -210,3 +220,17 @@ def test_tangent_summaries_do_not_overstate_linear_superposition() -> None:
         ), f"{label} must not drop 'first variation' from the rate-increment claim"
 
     assert "first variations also propagate linearly" in hub
+
+
+def test_chapter_three_notebook_links_pin_the_measured_superposition_notebook() -> None:
+    """Colab and GitHub links must both open the notebook corrected by PR #6252 (#6282)."""
+    links = {
+        text: _PINNED_NOTEBOOK_URL.findall(href)
+        for text, href in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", _chapter_blocks()[3])
+        if "Notebook" in text
+    }
+    expected = [(_CH3_NOTEBOOK_COMMIT, _CH3_NOTEBOOK)]
+    assert links == {
+        "Open Notebook in Colab": expected,
+        "View Notebook on GitHub": expected,
+    }
