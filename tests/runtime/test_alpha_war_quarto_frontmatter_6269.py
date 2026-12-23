@@ -1,0 +1,165 @@
+"""Typed YAML errors for Quarto frontmatter parsing (#6269).
+
+A malformed later metadata block must raise ``QuartoFrontmatterError``
+instead of being silently skipped, so the unpublished guard fails loudly.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from src.alpha_war.quarto_frontmatter import (
+    QuartoFrontmatterError,
+    parse_frontmatter_flags,
+    validate_unpublished_frontmatter,
+)
+
+GOOD_FRONTMATTER = (
+    "---\ntitle: Alpha War\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
+)
+MALFORMED_LATER = "---\ntitle: ok\ndraft: true\n---\n" "---\ntitle: [unclosed\n---\n" "Body text.\n"
+
+
+def test_malformed_later_block_raises_not_skips() -> None:
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(MALFORMED_LATER)
+    assert excinfo.value.block_index == 1
+    assert excinfo.value.line_offset == 5
+    assert excinfo.value.parser_message
+
+
+def test_malformed_first_block_raises_typed_error() -> None:
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags("---\ntitle: [unclosed\n---\n")
+    assert excinfo.value.block_index == 0
+    assert excinfo.value.line_offset == 1
+    assert excinfo.value.parser_message
+
+
+def test_missing_closing_fence_first_block_raises() -> None:
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags("---\ntitle: x\n")
+    assert excinfo.value.block_index == 0
+
+
+def test_missing_closing_fence_later_block_raises() -> None:
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(GOOD_FRONTMATTER + "---\ntitle: later\n")
+    assert excinfo.value.block_index == 1
+
+
+def test_duplicate_keys_last_wins_for_valid_blocks() -> None:
+    doc = GOOD_FRONTMATTER + "---\ntitle: Later Title\ndraft: false\n---\n"
+    flags = parse_frontmatter_flags(doc)
+    assert flags["title"] == "Later Title"
+    assert flags["draft"] is False
+
+
+@pytest.mark.parametrize(
+    "block",
+    ["\n", "- a\n- b\n", "just text\n", "~\n", "42\n"],
+)
+def test_non_mapping_first_block_raises(block: str) -> None:
+    with pytest.raises(QuartoFrontmatterError):
+        parse_frontmatter_flags(f"---\n{block}---\n")
+
+
+@pytest.mark.parametrize(
+    "block",
+    ["\n", "- a\n- b\n", "just text\n", "~\n"],
+)
+def test_non_mapping_later_block_raises(block: str) -> None:
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(GOOD_FRONTMATTER + f"---\n{block}---\n")
+    assert excinfo.value.block_index == 1
+
+
+def test_empty_block_raises() -> None:
+    with pytest.raises(QuartoFrontmatterError):
+        parse_frontmatter_flags("---\n\n---\n")
+
+
+def test_crlf_parity_with_lf() -> None:
+    crlf = MALFORMED_LATER.replace("\n", "\r\n")
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(crlf)
+    assert excinfo.value.block_index == 1
+    assert excinfo.value.line_offset == 5
+    good_crlf = GOOD_FRONTMATTER.replace("\n", "\r\n")
+    assert parse_frontmatter_flags(good_crlf) == parse_frontmatter_flags(GOOD_FRONTMATTER)
+
+
+def test_bom_prefix_parity() -> None:
+    assert parse_frontmatter_flags("\ufeff" + GOOD_FRONTMATTER) == parse_frontmatter_flags(
+        GOOD_FRONTMATTER
+    )
+
+
+@pytest.mark.parametrize("bad", [None, b"---\ndraft: true\n---\n", 42, ["---"]])
+def test_wrong_type_argument_raises_type_error(bad: object) -> None:
+    with pytest.raises(TypeError):
+        parse_frontmatter_flags(bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("text", ["", "   \n\t\n", "no frontmatter here\n"])
+def test_empty_or_missing_block_raises(text: str) -> None:
+    with pytest.raises(QuartoFrontmatterError):
+        parse_frontmatter_flags(text)
+
+
+@pytest.mark.parametrize("literal", [".nan", "-.inf", ".inf"])
+def test_nonfinite_numeric_value_raises(literal: str) -> None:
+    with pytest.raises(QuartoFrontmatterError):
+        parse_frontmatter_flags(f"---\ndraft: true\nscore: {literal}\n---\n")
+
+
+def test_nonfinite_later_block_raises_with_index() -> None:
+    doc = GOOD_FRONTMATTER + "---\nscore: .nan\n---\n"
+    with pytest.raises(QuartoFrontmatterError) as excinfo:
+        parse_frontmatter_flags(doc)
+    assert excinfo.value.block_index == 1
+
+
+def test_alias_cycle_raises_typed_error_not_hang() -> None:
+    doc = "---\ndraft: true\nnode: &x {self: *x}\n---\n"
+    with pytest.raises(QuartoFrontmatterError):
+        parse_frontmatter_flags(doc)
+
+
+def test_bool_flag_is_real_bool_not_int() -> None:
+    flags = parse_frontmatter_flags(GOOD_FRONTMATTER)
+    assert flags["draft"] is True
+    assert type(flags["draft"]) is bool
+
+
+def test_validate_rejects_int_where_bool_required() -> None:
+    bad = GOOD_FRONTMATTER.replace("draft: true", "draft: 1")
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(bad)
+
+
+def test_validate_accepts_good_and_rejects_forged_later_flip() -> None:
+    validate_unpublished_frontmatter(GOOD_FRONTMATTER)
+    forged = GOOD_FRONTMATTER + "\nBody.\n\n---\ndraft: false\n---\n"
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(forged)
+
+
+def test_forged_later_malformed_block_fails_validation() -> None:
+    forged = GOOD_FRONTMATTER + "---\ntitle: [unclosed\n---\n"
+    with pytest.raises(QuartoFrontmatterError):
+        validate_unpublished_frontmatter(forged)
+
+
+def test_error_constructor_validates_contract() -> None:
+    with pytest.raises(TypeError):
+        QuartoFrontmatterError("m", block_index=True, line_offset=1, parser_message="p")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        QuartoFrontmatterError("m", block_index=-1, line_offset=1, parser_message="p")
+    with pytest.raises(ValueError):
+        QuartoFrontmatterError("m", block_index=0, line_offset=0, parser_message="p")
+    with pytest.raises(TypeError):
+        QuartoFrontmatterError("m", block_index=0, line_offset=1, parser_message=3)  # type: ignore[arg-type]
+    err = QuartoFrontmatterError("m", block_index=2, line_offset=7, parser_message="p")
+    assert isinstance(err, ValueError)
+    assert (err.block_index, err.line_offset, err.parser_message) == (2, 7, "p")
