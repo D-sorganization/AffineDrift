@@ -119,10 +119,23 @@ def _normalize_quarto_glob(pattern: str, *, is_exclude: bool) -> str:
     return cleaned
 
 
-def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False) -> bool:
-    """Return True when ``pattern`` would select ``rel_path`` (or an ancestor of it)."""
+def _validate_rel_path(rel_path: str) -> None:
+    """Reject a rel_path that is not a normalized relative POSIX path."""
     if not isinstance(rel_path, str):
         raise TypeError(f"rel_path must be a str, got {type(rel_path).__name__}")
+    if (
+        not rel_path
+        or "\\" in rel_path
+        or rel_path.startswith("/")
+        or _WINDOWS_DRIVE_RE.match(rel_path)
+        or any(segment in ("", ".", "..") for segment in rel_path.split("/"))
+    ):
+        raise ValueError(f"rel_path must be a normalized relative path, got {rel_path!r}")
+
+
+def quarto_glob_matches(pattern: str, rel_path: str, *, is_exclude: bool = False) -> bool:
+    """Return True when ``pattern`` would select ``rel_path`` (or an ancestor of it)."""
+    _validate_rel_path(rel_path)
     normalized = _normalize_quarto_glob(pattern, is_exclude=is_exclude)
     regex = _glob_to_regex(normalized)
     parts = rel_path.split("/")
@@ -592,6 +605,8 @@ def extract_sitemap_content_dirs(sitemap_script: Path) -> list[str]:
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     """Parse the top YAML frontmatter mapping, merging later blocks last-wins."""
+    if not isinstance(text, str):
+        raise TypeError(f"text must be a str, got {type(text).__name__}")
     match = _FRONTMATTER_RE.match(text)
     if match is None:
         raise ValueError("missing YAML frontmatter block")

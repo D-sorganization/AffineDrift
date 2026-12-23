@@ -936,3 +936,37 @@ def test_contract_requires_path_repo_root() -> None:
             repo_root=".",  # type: ignore[arg-type]
             sample_markdown=SAMPLE_DRAFT,
         )
+
+
+@pytest.mark.parametrize("bad", [1, None, True, float("nan"), float("inf"), b"---\n", 1.5])
+def test_frontmatter_helpers_require_str_text(bad: object) -> None:
+    """Non-str frontmatter text (incl. bool/NaN/inf/bytes) is a named TypeError."""
+    with pytest.raises(TypeError, match="text"):
+        parse_frontmatter_flags(bad)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="text"):
+        validate_unpublished_frontmatter(bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "bad_rel",
+    [
+        "",
+        "/abs.md",
+        "../a.md",
+        "a/../b.md",
+        "a/./b.md",
+        "a//b.md",
+        "a\\b.md",
+        "C:/a.md",
+        "C:a.md",
+        "a/b.md/",
+        ".",
+        "..",
+    ],
+)
+def test_glob_helpers_reject_malformed_rel_path(bad_rel: str) -> None:
+    """A non-normalized rel_path fails closed instead of silently matching."""
+    with pytest.raises((TypeError, ValueError), match="rel_path"):
+        quarto_glob_matches("**/*.md", bad_rel)
+    with pytest.raises((TypeError, ValueError), match="rel_path"):
+        render_includes(["**/*.md"], bad_rel)
