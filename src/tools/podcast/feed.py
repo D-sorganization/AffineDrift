@@ -117,6 +117,7 @@ class Episode:
     duration_seconds: int | None = None
 
     def __post_init__(self) -> None:
+        """Validate the episode fields, raising ``FeedError`` on any violation."""
         if not isinstance(self.published, date) or isinstance(self.published, datetime):
             raise FeedError(f"{self.lesson_id}: published must be a calendar date")
         if self.guid != GUID_PREFIX + self.lesson_id:
