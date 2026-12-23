@@ -1,0 +1,57 @@
+diff --git a/.github/workflows/collate-changes.yml b/.github/workflows/collate-changes.yml
+index d793543..a2d7604 100644
+--- a/.github/workflows/collate-changes.yml
++++ b/.github/workflows/collate-changes.yml
+@@ -44,6 +44,9 @@ jobs:
+     name: Collate merged change fragments
+     runs-on: ${{ vars.RUNNER_TARGET == 'local' && 'd-sorg-fleet' || 'ubuntu-latest' }}
+     timeout-minutes: 10
++    env:
++      # One pin for both the tool-cache seed and actions/setup-python.
++      PYTHON_VERSION: "3.12"
+     steps:
+       - name: Validate fleet app secrets
+         shell: bash
+@@ -83,19 +86,39 @@ jobs:
+           # come from this same canonical checkout.
+           sparse-checkout: scripts
+ 
++      # Container lane only (#6222): publish a private copy of the pinned
++      # interpreter into the job-local cache, or fail the job.
+       - name: Isolate Python tool cache (prevent shared-cache races)
++        id: toolcache
+         if: runner.os != 'Windows'
+         shell: bash
+         run: |
+           if [ -f /.dockerenv ]; then
+-            mkdir -p "$RUNNER_TEMP/hostedtoolcache"
+-            echo "RUNNER_TOOL_CACHE=$RUNNER_TEMP/hostedtoolcache" >> "$GITHUB_ENV"
++            bash scripts/ci/seed_python_toolcache.sh \
++              "${RUNNER_TOOL_CACHE:-${RUNNER_WORKSPACE}/../_tool}" \
++              "$RUNNER_TEMP/hostedtoolcache" "$PYTHON_VERSION"
+           fi
+ 
+       - name: Set up Python
++        if: steps.toolcache.outputs.seeded != 'true'
+         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+         with:
+-          python-version: "3.12"
++          python-version: ${{ env.PYTHON_VERSION }}
++
++      # The seeded entry must satisfy this step by itself. The dead proxy makes
++      # any download attempt fail instead of provisioning from the network.
++      - name: Set up Python (seeded cache, downloads blocked)
++        if: steps.toolcache.outputs.seeded == 'true'
++        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
++        with:
++          python-version: ${{ steps.toolcache.outputs.python_version }}
++          check-latest: false
++        env:
++          # Lowercase wins in the action's HTTP client. no_proxy must be
++          # non-empty, or an inherited NO_PROXY would apply.
++          http_proxy: http://127.0.0.1:9
++          https_proxy: http://127.0.0.1:9
++          no_proxy: none.invalid
+ 
+       # document_title_case.py needs defusedxml; without it the collated
+       # DL-#<issue> heading is not title-cased and docs-governance's
