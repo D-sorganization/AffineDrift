@@ -1,0 +1,194 @@
+"""Alpha War unpublished guard on the shared Quarto oracle (#6293, supersede option).
+
+Render-glob and sitemap answers come only from
+``src.tools.quarto_render_scope`` -- the one interpreter every other
+"stays unpublished" test uses. This module adds no second glob/sitemap
+parser; its only new mechanism is the AST taint check in
+``quarto_unpublished_flow`` (rejecting a helper that returns the live
+``SITEMAP_CONTENT_DIRS`` list uncopied), layered over the oracle.
+"""
+
+from __future__ import annotations
+
+import ast
+import posixpath
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+import yaml
+
+from src.alpha_war.quarto_unpublished_flow import reject_uncopied_parameter_returns
+from src.tools.quarto_render_scope import (
+    render_includes as _oracle_render_includes,
+)
+from src.tools.quarto_render_scope import (
+    render_patterns,
+    sitemap_content_dirs,
+)
+
+__all__ = [
+    "DEFAULT_V0_DRAFT_REL",
+    "DEFAULT_V1_DRAFT_REL",
+    "UnpublishedRenderReport",
+    "check_unpublished_render_contract",
+    "extract_quarto_render_patterns",
+    "extract_sitemap_content_dirs",
+    "render_includes",
+    "validate_unpublished_frontmatter",
+]
+
+DEFAULT_V0_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v0.md")
+DEFAULT_V1_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v1.md")
+_SITEMAP_NAME: Final = "SITEMAP_CONTENT_DIRS"
+_FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
+    r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
+)
+_DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
+_CALLOUT_RE: Final[re.Pattern[str]] = re.compile(r"^:::\s*\{\.callout-[a-z]+\}", re.MULTILINE)
+_TABLE_RE: Final[re.Pattern[str]] = re.compile(r"^\|.+\|\n\|[\s:-]+\|", re.MULTILINE)
+_BIB_ENTRY_RE: Final[re.Pattern[str]] = re.compile(r"^@\w+\{([^,\s]+),", re.MULTILINE)
+_WINDOWS_DRIVE_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z]:")
+
+
+@dataclass(frozen=True)
+class UnpublishedRenderReport:
+    """Result of verifying the Alpha War unpublished render contract."""
+
+    site_render_excluded: bool
+    sitemap_excluded: bool
+    frontmatter_unpublished: bool
+    has_display_math: bool
+    has_callout: bool
+    has_markdown_table: bool
+    bib_entry_count: int
+
+
+def extract_quarto_render_patterns(quarto_yml: Path) -> list[str]:
+    """Return ``project.render`` entries via the shared oracle."""
+    return render_patterns(quarto_yml)
+
+
+def render_includes(patterns: list[str], rel_path: str) -> bool:
+    """Return True when the shared oracle's render list selects ``rel_path``."""
+    return _oracle_render_includes(patterns, rel_path)
+
+
+def extract_sitemap_content_dirs(sitemap_script: Path, *, root: Path | None = None) -> list[str]:
+    """Return sitemap dirs from the oracle, after the stricter taint check.
+
+    Raises:
+        TypeError: ``sitemap_script``/``root`` is not a ``Path`` (bool included).
+        FileNotFoundError: ``sitemap_script`` does not exist.
+        ValueError: a helper returns the live list uncopied, or the oracle refuses.
+    """
+    if not isinstance(sitemap_script, Path):
+        raise TypeError(f"sitemap_script must be a Path, got {type(sitemap_script).__name__}")
+    if root is not None and not isinstance(root, Path):
+        raise TypeError(f"root must be a Path, got {type(root).__name__}")
+    if not sitemap_script.is_file():
+        raise FileNotFoundError(f"missing sitemap script: {sitemap_script}")
+    try:
+        tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
+    except SyntaxError as exc:
+        raise ValueError(f"sitemap script is not valid Python: {exc}") from exc
+    reject_uncopied_parameter_returns(tree, frozenset({_SITEMAP_NAME}), _SITEMAP_NAME)
+    kwargs = {} if root is None else {"root": root}
+    return sitemap_content_dirs(sitemap_script, **kwargs)
+
+
+def _sitemap_dir_exposes_draft(entry: str) -> bool:
+    """Return True when a sitemap entry reaches the draft tree or escapes root."""
+    path = entry.replace("\\", "/")
+    if posixpath.isabs(path) or _WINDOWS_DRIVE_RE.match(path):
+        return True
+    parts: list[str] = []
+    for segment in path.split("/"):
+        if segment in ("", "."):
+            continue
+        if segment == "..":
+            if parts:
+                parts.pop()
+            else:
+                return True
+        else:
+            parts.append(segment.casefold().rstrip(". "))
+    if not parts:
+        return entry != "."
+    joined = "/".join(parts)
+    return parts[0] == "research" or "alpha-war" in joined
+
+
+def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
+    """Verify ``draft: true``, ``listing: false``, ``status: do-not-publish``.
+
+    Only real YAML booleans pass (``draft: 1`` / ``draft: 'true'`` fail).
+    """
+    if not isinstance(text, str):
+        raise TypeError(f"text must be a str, got {type(text).__name__}")
+    match = _FRONTMATTER_RE.match(text)
+    if match is None:
+        raise ValueError("missing YAML frontmatter block")
+    try:
+        data = yaml.safe_load(match.group(1))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"frontmatter is not valid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("frontmatter must be a YAML mapping")
+    for key, wanted in (("draft", True), ("listing", False)):
+        if data.get(key) is not wanted:
+            raise ValueError(
+                f"frontmatter {key!r} must be {str(wanted).lower()!r}, got {data.get(key)!r}"
+            )
+    if data.get("status") != "do-not-publish":
+        raise ValueError(
+            f"frontmatter 'status' must be 'do-not-publish', got {data.get('status')!r}"
+        )
+    return dict(data)
+
+
+def check_unpublished_render_contract(
+    *, repo_root: Path, sample_markdown: str | None = None
+) -> UnpublishedRenderReport:
+    """Verify render/sitemap exclusion, bibliography, and draft frontmatter.
+
+    Verdicts are recomputed from ``_quarto.yml`` and the sitemap script at
+    call time via the shared oracle; no recorded answer is trusted.
+    """
+    if not isinstance(repo_root, Path):
+        raise TypeError(f"repo_root must be a Path, got {type(repo_root).__name__}")
+    if sample_markdown is not None and not isinstance(sample_markdown, str):
+        raise TypeError(
+            f"sample_markdown must be a str or None, got {type(sample_markdown).__name__}"
+        )
+    patterns = extract_quarto_render_patterns(repo_root / "_quarto.yml")
+    drafts = (DEFAULT_V0_DRAFT_REL, DEFAULT_V1_DRAFT_REL)
+    site_render_excluded = not any(render_includes(patterns, rel.as_posix()) for rel in drafts)
+    dirs = extract_sitemap_content_dirs(
+        repo_root / "scripts" / "generate_sitemap.py", root=repo_root
+    )
+    sitemap_excluded = not any(_sitemap_dir_exposes_draft(d) for d in dirs)
+    bib_path = repo_root / "research" / "alpha-war" / "references.bib"
+    if not bib_path.is_file():
+        raise FileNotFoundError(f"missing bibliography: {bib_path}")
+    bib_keys = _BIB_ENTRY_RE.findall(bib_path.read_text(encoding="utf-8"))
+    target_text = sample_markdown
+    if target_text is None:
+        for rel in (DEFAULT_V1_DRAFT_REL, DEFAULT_V0_DRAFT_REL):
+            candidate = repo_root / rel
+            if candidate.is_file():
+                target_text = candidate.read_text(encoding="utf-8")
+                break
+    if target_text is None:
+        raise ValueError("no draft markdown provided or found on disk")
+    validate_unpublished_frontmatter(target_text)
+    return UnpublishedRenderReport(
+        site_render_excluded=site_render_excluded,
+        sitemap_excluded=sitemap_excluded,
+        frontmatter_unpublished=True,
+        has_display_math=_DISPLAY_MATH_RE.search(target_text) is not None,
+        has_callout=_CALLOUT_RE.search(target_text) is not None,
+        has_markdown_table=_TABLE_RE.search(target_text) is not None,
+        bib_entry_count=len(bib_keys),
+    )
