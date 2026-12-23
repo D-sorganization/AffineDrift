@@ -30,6 +30,7 @@ GUID_PREFIX = "urn:affinedrift:podcast:"
 APPROVED = "approved"
 DRAFT = "draft"
 STATUSES = (DRAFT, APPROVED)
+SERIES = ("affinedrift", "upstreamdrift")
 REQUIRED_KEYS = (
     "lesson_id",
     "guid",
@@ -38,6 +39,7 @@ REQUIRED_KEYS = (
     "published",
     "source_rev",
     "recipe_version",
+    "series",
     "learning_objective",
     "recall_question",
     "sources",
@@ -107,6 +109,7 @@ class Episode:
     published: date
     source_rev: str
     recipe_version: str
+    series: str
     learning_objective: str
     recall_question: str
     sources: tuple[str, ...]
@@ -126,6 +129,8 @@ class Episode:
             )
         if self.review_status not in STATUSES:
             raise FeedError(f"{self.lesson_id}: review_status must be one of {STATUSES}")
+        if self.series not in SERIES:
+            raise FeedError(f"{self.lesson_id}: series must be one of {SERIES}")
         for name in ("title", "description", "source_rev", "recipe_version"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
@@ -209,6 +214,7 @@ def _parse_episode(entry: object, index: int) -> Episode:
         published=_published(entry, lesson_id),
         source_rev=_text(entry, "source_rev", lesson_id),
         recipe_version=_text(entry, "recipe_version", lesson_id),
+        series=_text(entry, "series", lesson_id),
         learning_objective=_text(entry, "learning_objective", lesson_id),
         recall_question=_text(entry, "recall_question", lesson_id),
         sources=_text_tuple(entry, "sources", lesson_id),
@@ -269,15 +275,23 @@ def _item(episode: Episode) -> list[str]:
 
 
 def render_feed(
-    episodes: Sequence[Episode], allowlist: SourceAllowlist, channel: Channel = CHANNEL
+    episodes: Sequence[Episode],
+    allowlist: SourceAllowlist,
+    channel: Channel = CHANNEL,
+    *,
+    as_of: date | None = None,
 ) -> str:
-    """Render the whole feed; approved episodes only, ordered by date then lesson id."""
+    """Render approved episodes, ordered by date then lesson id.
+
+    With ``as_of``, episodes published after that date are validated but withheld.
+    """
     if not episodes:
         raise FeedError("cannot render a feed from an empty manifest")
     for episode in episodes:
         _require_public(episode, allowlist)
+    visible = [episode for episode in episodes if as_of is None or episode.published <= as_of]
     approved = sorted(
-        (episode for episode in episodes if episode.review_status == APPROVED),
+        (episode for episode in visible if episode.review_status == APPROVED),
         key=lambda episode: (episode.published, episode.lesson_id),
     )
     lines = [
@@ -292,8 +306,10 @@ def render_feed(
         f"    <itunes:category text={quoteattr(channel.category)}/>",
         f"    <itunes:explicit>{'true' if channel.explicit else 'false'}</itunes:explicit>",
         f"    <itunes:image href={quoteattr(channel.image)}/>",
-        f"    <lastBuildDate>{_pubdate(max(e.published for e in episodes))}</lastBuildDate>",
     ]
+    if visible:  # A queue that has not started yet publishes an empty, undated channel.
+        latest = max(episode.published for episode in visible)
+        lines.append(f"    <lastBuildDate>{_pubdate(latest)}</lastBuildDate>")
     for episode in approved:
         lines.extend(_item(episode))
     lines.extend(["  </channel>", "</rss>", ""])

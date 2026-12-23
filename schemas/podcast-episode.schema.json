@@ -16,6 +16,7 @@
       "published",
       "source_rev",
       "recipe_version",
+      "series",
       "learning_objective",
       "recall_question",
       "sources",
@@ -39,6 +40,7 @@
         "pattern": "^[0-9a-f]{40}$"
       },
       "recipe_version": { "type": "string", "minLength": 1 },
+      "series": { "enum": ["affinedrift", "upstreamdrift"] },
       "learning_objective": { "type": "string", "minLength": 1 },
       "recall_question": { "type": "string", "minLength": 1 },
       "sources": {
