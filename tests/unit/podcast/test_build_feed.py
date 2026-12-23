@@ -10,17 +10,15 @@ import pytest
 import yaml
 from defusedxml import ElementTree
 
-from scripts.podcast.build_feed import (
-    ALLOWLIST,
-    FEED,
-    MANIFEST,
+from scripts.podcast.build_feed import ALLOWLIST, FEED, MANIFEST
+from src.tools.podcast.allowlist import AllowlistError, SourceAllowlist
+from src.tools.podcast.feed import (
     Channel,
     Episode,
     FeedError,
     load_episodes,
     render_feed,
 )
-from src.tools.podcast.allowlist import AllowlistError, SourceAllowlist
 
 pytestmark = pytest.mark.unit
 
