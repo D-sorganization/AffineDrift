@@ -158,6 +158,13 @@ jobs:
       - name: Generate RSS feed.xml
         run: python3 scripts/generate_feed.py --output _site/feed.xml
 
+      - name: Verify hosted podcast audio
+        # Never publish an episode whose MP3 is missing, unseekable, or a
+        # different size than the feed states (#6275). The step starts running
+        # once the podcast feed (#6274) is part of the rendered site.
+        if: hashFiles('_site/podcast/feed.xml') != ''
+        run: python3 -m src.tools.check_podcast_enclosures --feed _site/podcast/feed.xml
+
       - name: Post-generation Link Check
         run: python3 -m src.tools.check_links
 
