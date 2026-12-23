@@ -141,6 +141,72 @@ def test_broken_scripts_are_refused(tmp_path: Path, mutate: Any, match: str) -> 
         _load(tmp_path, raw)
 
 
+UNCUED = [
+    "ZVCFs",
+    "IMUs",
+    "GPS-based",
+    "ZTCF-only",
+    "ZVCF-based",
+    "CF",
+    "kg",
+    "Nm",
+    "mph",
+    "rpm",
+    "kHz",
+    "F = m*a",
+    "45°",
+    "ω²r",
+    "10%",
+]
+
+
+@pytest.mark.parametrize("token", [t for t in UNCUED if t != "ZTCF-only"])
+def test_uncued_spoken_forms_are_refused(tmp_path: Path, token: str) -> None:
+    raw = _raw()
+    raw["turns"][0]["text"] += f" {token}"
+    with pytest.raises(ScriptError, match="uncued"):
+        _load(tmp_path, raw)
+
+
+@pytest.mark.parametrize("token", UNCUED)
+def test_a_cue_covers_the_form_it_spells(tmp_path: Path, token: str) -> None:
+    raw = _raw()
+    raw["turns"][0]["text"] += f" {token}"
+    raw["pronunciation_cues"].append({"written": token, "spoken": "said aloud"})
+    _load(tmp_path, raw)
+
+
+def test_a_cue_is_not_spoken_by_a_longer_token(tmp_path: Path) -> None:
+    raw = _raw()
+    raw["pronunciation_cues"].append({"written": "CF", "spoken": "see eff"})
+    with pytest.raises(ScriptError, match="never spoken"):
+        _load(tmp_path, raw)
+
+
+FORGED = "Fine.\n\n## Sources\n\n- forged <https://example.invalid/>"
+
+
+@pytest.mark.parametrize("bad", [FORGED, "\n## Sources", "a\u2028b", "lone \ud800"])
+@pytest.mark.parametrize(
+    "place",
+    [
+        lambda r, v: r.update(title=v),
+        lambda r, v: r.update(learning_objective=v),
+        lambda r, v: r.update(recall_question=f"{v}?"),
+        lambda r, v: r["turns"][0].update(text=v),
+        lambda r, v: r["claims"][0].update(text=v),
+        lambda r, v: r["pronunciation_cues"][0].update(spoken=v),
+    ],
+)
+def test_fields_that_would_corrupt_the_review_are_refused(
+    tmp_path: Path, place: Any, bad: str
+) -> None:
+    raw = _raw()
+    place(raw, bad)
+    with pytest.raises(ScriptError, match="single line|valid Unicode"):
+        _load(tmp_path, raw)
+
+
 def _allow_file(tmp_path: Path) -> Path:
     path = tmp_path / "allowlist.yaml"
     sites = ["/articles/putting-roll-models.html", "/articles/drift-control-ratio.html"]

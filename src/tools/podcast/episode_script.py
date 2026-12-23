@@ -3,10 +3,11 @@
 The Gemini drafting and the multi-speaker TTS render live outside this module; what is
 decided here is the reviewable artifact a human approves before any render cost is spent.
 Exactly two hosts alternate turns and both speak; every claim is passage-level, cited by
-a turn, and cites a source passing the fail-closed public allowlist; equations, units and
-identifiers (``ZTCF``, ``usga-stimp-roll/1``, ``m/s``) carry explicit spoken-form cues,
-and an uncued token or dead cue fails the build; one objective and one recall question
-(phrased as a question) are required; ``render_review`` is deterministic, so CI can
+a turn, and cites a source passing the fail-closed public allowlist; acronyms (plural and
+hyphenated too), identifiers, digit-letter mixes, math symbols and the units listed in
+``UNITS`` (``ZTCF``, ``usga-stimp-roll/1``, ``m/s``, ``kg``, ``%``) carry explicit
+spoken-form cues, and an uncued token or dead cue fails the build; every rendered field is a
+single line; one objective and one recall question (phrased as a question) are required; ``render_review`` is deterministic, so CI can
 freshness-check a review document the way it checks ``podcast/feed.xml``.
 """
 
@@ -26,8 +27,13 @@ LESSON_ID = re.compile(r"ep[0-9]{3}-[a-z0-9-]+")
 HOSTS = ("host_a", "host_b")
 # Slug ids like "zvcf/2" always carry a slash; the acronym and digit-plus-letter rules
 # catch "ZTCF" and "mp3" while leaving plain prose and bare years like "2026" alone.
-ACRONYM = re.compile(r"[A-Z]{2,}[0-9]*")
+ACRONYM = re.compile(r"[A-Z]{2,}[0-9]*s?")
 TOKEN = re.compile(r"[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*")
+# Unit spellings with no digit or slash to give them away; extend as scripts need more.
+UNITS = frozenset(
+    "kg mg lb lbf Nm mph kph rpm Hz kHz MHz mm cm km ms Pa kPa MPa kW kJ dB deg rad".split()
+)
+SYMBOL = re.compile(r"[=+*^%<>°±²³×÷·√∑∫∂≈≠≤≥Α-ω]")
 REQUIRED_KEYS = {
     "claims",
     "lesson_id",
@@ -48,23 +54,41 @@ def _require_text(where: str, **fields: object) -> None:
     for name, value in fields.items():
         if not isinstance(value, str) or not value.strip():
             raise ScriptError(f"{where}: {name} must be a non-empty string")
+        # A line break would let a field forge headings or sources in the review document;
+        # a lone surrogate would truncate that document when it fails to encode.
+        if len(value.rstrip().splitlines()) > 1:
+            raise ScriptError(f"{where}: {name} must be a single line")
+        if any("\ud800" <= char <= "\udfff" for char in value):
+            raise ScriptError(f"{where}: {name} must be valid Unicode text")
 
 
 def _needs_cue(token: str) -> bool:
     """Return whether a spoken voice cannot be expected to read ``token`` unaided."""
-    if ACRONYM.fullmatch(token) or "_" in token or "/" in token:
+    if ACRONYM.fullmatch(token) or token in UNITS or "_" in token or "/" in token:
         return True
     return any(char.isdigit() for char in token) and any(char.isalpha() for char in token)
 
 
+def _whole(written: str) -> re.Pattern[str]:
+    """Match ``written`` only where it is not glued to a neighbouring letter or digit."""
+    head = r"(?<![A-Za-z0-9])" if written[0].isalnum() else ""
+    tail = r"(?![A-Za-z0-9])" if written[-1].isalnum() else ""
+    return re.compile(head + re.escape(written) + tail)
+
+
 def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
-    """Return the hard-to-speak tokens in ``text`` that no cue written form covers."""
+    """Return the hard-to-speak tokens and symbols in ``text`` that no cue covers."""
     written = [key for key, _ in cues]
-    return {
-        token
-        for token in TOKEN.findall(text)
-        if _needs_cue(token) and not any(token in key for key in written)
-    }
+    hard: set[str] = set()
+    for token in TOKEN.findall(text):
+        # Identifiers are cued whole; a hyphenated word ("GPS-based") is judged by its parts.
+        parts = [token] if "/" in token or "_" in token else token.split("-")
+        hard.update(part for part in parts if _needs_cue(part))
+    missing = {item for item in hard if not any(_whole(item).search(key) for key in written)}
+    residual = text
+    for key in sorted(written, key=len, reverse=True):
+        residual = _whole(key).sub(" ", residual)
+    return missing | set(SYMBOL.findall(residual))
 
 
 @dataclass(frozen=True)
@@ -77,9 +101,9 @@ class Claim:
 
     def __post_init__(self) -> None:
         """Require a ref, text and source URL that are all non-empty strings."""
-        _require_text(f"claim {self.ref!r}", text=self.text, source_url=self.source_url)
-        if not isinstance(self.ref, str) or not self.ref.strip():
-            raise ScriptError(f"claim {self.ref!r}: ref must be a non-empty string")
+        _require_text(
+            f"claim {self.ref!r}", ref=self.ref, text=self.text, source_url=self.source_url
+        )
 
 
 @dataclass(frozen=True)
@@ -146,8 +170,7 @@ class EpisodeScript:
         """Require unique written forms, each with a distinct non-empty spoken form."""
         self._require_values("cues", tuple, "written/spoken pairs")
         for written, spoken in self.cues:
-            if not all(isinstance(value, str) and value.strip() for value in (written, spoken)):
-                raise ScriptError(f"{self.lesson_id}: cue {written!r} needs non-empty text")
+            _require_text(f"{self.lesson_id}: cue {written!r}", written=written, spoken=spoken)
         forms = [written for written, _ in self.cues]
         if len(set(forms)) != len(forms):
             raise ScriptError(f"{self.lesson_id}: duplicate cue written form")
@@ -175,7 +198,9 @@ class EpisodeScript:
             raise ScriptError(
                 f"{self.lesson_id}: uncued equations, units or identifiers: {missing}"
             )
-        dead = sorted({w for w, _ in self.cues if not any(w in t.text for t in self.turns)})
+        dead = sorted(
+            {w for w, _ in self.cues if not any(_whole(w).search(t.text) for t in self.turns)}
+        )
         if dead:
             raise ScriptError(f"{self.lesson_id}: cues never spoken in any turn: {dead}")
 
