@@ -141,8 +141,37 @@ def test_load_catalog_rejects_affinedrift_entry_missing_required_field(tmp_path:
 def test_load_catalog_parses_real_data_file() -> None:
     """The committed data/datasets.yml parses into non-empty third-party and affinedrift lists."""
     catalog = load_catalog(REAL_CATALOG_PATH)
-    assert len(catalog.third_party) == 8
+    assert len(catalog.third_party) == 10
     assert len(catalog.affinedrift) == 3
+
+
+@pytest.mark.unit
+def test_issue_6272_coit_zenodo_datasets_are_catalogued() -> None:
+    """Issue #6272: both vetted Coit Zenodo preview datasets are catalogued accurately."""
+    by_id = {entry.id: entry for entry in load_catalog(REAL_CATALOG_PATH).third_party}
+    expected = {
+        "coit-pga-strokes-gained": (
+            "PGA Tour Strokes Gained and Golf Shot Telemetry (30-Day Preview, Nov-Dec 2026)",
+            "https://doi.org/10.5281/zenodo.25460732",
+            "7 files, 243.7 KB (CSV + Parquet + datapackage.json + CITATION.cff)",
+        ),
+        "coit-golf-course-layouts": (
+            "Golf Course Layouts and Hole-by-Hole Scoring Difficulty (30-Day Preview, Nov-Dec 2026)",
+            "https://doi.org/10.5281/zenodo.25460787",
+            "7 files, 29.3 KB (CSV + Parquet + datapackage.json + CITATION.cff)",
+        ),
+    }
+    for entry_id, (name, paper_url, size) in expected.items():
+        entry = by_id[entry_id]
+        assert entry.name == name
+        assert entry.paper_url == paper_url
+        assert entry.size == size
+        assert entry.licence == "CC BY 4.0 (per the Zenodo record)"
+        assert entry.repo_url is None
+        assert "30-day preview" in entry.description.lower()
+        assert "commercial" in entry.access.lower()
+        assert "citoapi.com" not in entry.paper_url
+        assert "?" not in entry.paper_url  # clean DOI URL, no UTM parameters
 
 
 @pytest.mark.unit

@@ -116,6 +116,8 @@ ALLOWED_TRACKED_ROOT_DIRECTORIES: frozenset[str] = frozenset(
         "notebooks",
         "pages",
         "pics",
+        # Public podcast allowlist, episode manifest, and generated feed (#6274).
+        "podcast",
         "references",
         "reports",
         # Motion-measurement epic (#5408) critique tree; thesis collateral (#5466) uses the same layout.

@@ -31,6 +31,8 @@ AUDIT_STEP_NAME = "- name: Audit Python Dependencies"
 PILLOW_ADVISORY = "CVE-2026-137940"
 GHSA_ADVISORY = "GHSA-rr9w-vmjp-9cg9"
 TODAY = date(2026, 12, 21)
+# Fleet-wide bound for this advisory, matching the other repos that waive it (#6239).
+PILLOW_WAIVER_EXPIRY = "2027-01-04"
 
 
 def _entry(**overrides: object) -> dict[str, object]:
@@ -79,6 +81,7 @@ def test_tracked_exceptions_carry_only_the_unfixed_pillow_advisory() -> None:
     assert (
         "no fixed" in entry["rationale"].lower()
     ), "the rationale must record why no pin clears it"
+    assert entry["expires"] == PILLOW_WAIVER_EXPIRY
 
 
 def test_tracked_exceptions_validate_and_are_unexpired_today() -> None:
