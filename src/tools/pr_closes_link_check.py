@@ -57,7 +57,7 @@ def _load_shared_module() -> ModuleType:
     try:
         from scripts import check_closes_link
 
-        return cast(ModuleType, check_closes_link)
+        return check_closes_link
     except ImportError:
         path = Path(__file__).resolve().parents[2] / "scripts" / "check_closes_link.py"
         spec = importlib.util.spec_from_file_location("check_closes_link_shared", path)
