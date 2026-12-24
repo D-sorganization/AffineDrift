@@ -25,6 +25,82 @@ _COMMENT_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<!--")
 _RAW_OPEN_RE: Final[re.Pattern[str]] = re.compile(
     r"^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE
 )
+_RAW_TAGS: Final[frozenset[str]] = frozenset({"pre", "script", "style", "textarea"})
+_HTML_BLOCK_TAGS: Final[frozenset[str]] = frozenset(
+    {
+        "address",
+        "article",
+        "aside",
+        "base",
+        "basefont",
+        "blockquote",
+        "body",
+        "caption",
+        "center",
+        "col",
+        "colgroup",
+        "dd",
+        "details",
+        "dialog",
+        "dir",
+        "div",
+        "dl",
+        "dt",
+        "fieldset",
+        "figcaption",
+        "figure",
+        "footer",
+        "form",
+        "frame",
+        "frameset",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "head",
+        "header",
+        "hr",
+        "html",
+        "iframe",
+        "legend",
+        "li",
+        "link",
+        "main",
+        "menu",
+        "menuitem",
+        "nav",
+        "noframes",
+        "ol",
+        "optgroup",
+        "option",
+        "p",
+        "param",
+        "search",
+        "section",
+        "summary",
+        "table",
+        "tbody",
+        "td",
+        "tfoot",
+        "th",
+        "thead",
+        "title",
+        "tr",
+        "track",
+        "ul",
+    }
+)
+_TAG_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<(/?)([A-Za-z][A-Za-z0-9-]*)")
+_STANDALONE_TAG_RE: Final[re.Pattern[str]] = re.compile(
+    r"^ {0,3}</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*?)?/?>[ \t]*$"
+)
+_SPECIAL_BLOCK_CLOSERS: Final[tuple[tuple[str, str], ...]] = (
+    ("<?", "?>"),
+    ("<!--", "-->"),
+    ("<![CDATA[", "]]>"),
+)
 # A ``---`` nested in a blockquote, list item or footnote (non-empty prefix).
 _NESTED_FENCE_RE: Final[re.Pattern[str]] = re.compile(
     r"^((?=[ \t>\-*+:(\[0-9])[ \t>]*(?:(?:[-*+:]|\(?@?\w{0,9}[.)]|\[\^[^\]]*\]:)[ \t]+)?)"
@@ -310,6 +386,66 @@ def _classify_fence(fence: re.Match[str], lines: list[str], position: int) -> st
     return "open"
 
 
+def _blank_block_end(lines: list[str], position: int) -> int:
+    """Return the last line of the blank-terminated HTML block at ``position``."""
+    end = position
+    while end + 1 < len(lines) and lines[end + 1].strip():
+        end += 1
+    return end
+
+
+def _special_block_end(lines: list[str], position: int, content: str) -> int | None:
+    """Return the closer line for a ``<?``/comment/CDATA/``<!x`` block, if any."""
+    for opener, closer in _SPECIAL_BLOCK_CLOSERS:
+        if not content.startswith(opener):
+            continue
+        for end in range(position, len(lines)):
+            if closer in lines[end]:
+                return end
+        return len(lines) - 1
+    if content.startswith("<!") and len(content) > 2 and content[2].isalpha():
+        for end in range(position, len(lines)):
+            if ">" in lines[end]:
+                return end
+        return len(lines) - 1
+    return None
+
+
+def _html_block_end(lines: list[str], position: int) -> int | None:
+    """Return the last raw-HTML line of the block at ``position``, if it opens one.
+
+    CommonMark/Pandoc HTML blocks (types 2-7) are literal text: a fence-looking
+    line inside one opens no code fence, so a metadata block after the HTML
+    block (after its blank line, or after its closer) is real metadata.
+    """
+    line = lines[position]
+    content = line.lstrip(" ")
+    if len(line) - len(content) > 3 or not content.startswith("<"):
+        return None
+    special = _special_block_end(lines, position, content)
+    if special is not None:
+        return special
+    tag = _TAG_OPEN_RE.match(line)
+    if tag is None or tag.group(2).lower() in _RAW_TAGS:
+        return None
+    if tag.group(2).lower() in _HTML_BLOCK_TAGS:
+        return _blank_block_end(lines, position)
+    at_boundary = position == 0 or not lines[position - 1].strip()
+    if at_boundary and _STANDALONE_TAG_RE.match(line):
+        return _blank_block_end(lines, position)
+    return None
+
+
+def _mark_html_blocks(lines: list[str], raw: set[int]) -> None:
+    """Mark every line inside an HTML block, where no code fence opens."""
+    for position in range(len(lines)):
+        if position in raw:
+            continue
+        end = _html_block_end(lines, position)
+        if end is not None:
+            raw.update(range(position, end + 1))
+
+
 def _fence_lines(lines: list[str]) -> set[int]:
     """Return the positions inside raw HTML blocks, where no code fence opens.
 
@@ -325,6 +461,7 @@ def _fence_lines(lines: list[str]) -> set[int]:
             if closer in lines[end].lower():
                 raw.update(range(position, end + 1))
                 break
+    _mark_html_blocks(lines, raw)
     return raw
 
 

@@ -323,6 +323,9 @@ def test_alias_fan_out_is_walked_once_per_node() -> None:
     "body",
     [
         "\n<pre>\n```\n</pre>\n" + FLIP + "\n```\n",
+        "\n<div>\n```\n\n" + FLIP + "```\n",
+        "\n<p>\n```\n\n" + FLIP + "```\n",
+        "\n<?php\n```\n?>\n\n" + FLIP + "```\n",
         "\n> ---\n> draft: false\n> ---\n",
         "\n- item\n\n  ---\n  draft: false\n  ---\n",
         "\n[^1]: a\n\n    ---\n    draft: false\n    ---\n",
@@ -333,6 +336,9 @@ def test_alias_fan_out_is_walked_once_per_node() -> None:
     ],
     ids=[
         "fence-inside-raw-pre",
+        "fence-inside-html-block-div",
+        "fence-inside-html-block-p",
+        "fence-inside-processing-instruction",
         "blockquote",
         "list-item",
         "footnote",
