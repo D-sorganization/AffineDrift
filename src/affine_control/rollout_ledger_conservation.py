@@ -18,9 +18,11 @@ from numpy.typing import NDArray
 from src.affine_control.shaft_flex_counterfactuals import (
     CONTACT_HOLD,
     PlanarShaftFlexPlant,
+    frozen_reaction_N,
     normal_compliances,
     recorded_energy,
     replay_contact_step,
+    tip_normal_velocities,
     tip_position,
 )
 
@@ -192,6 +194,9 @@ def _load_bundle(payload: Mapping[str, object]) -> dict[str, NDArray[np.float64]
         raise RolloutContractError("switch_time_s must lie inside the sampled time grid")
     if float(preload) < 0.0:
         raise RolloutContractError("initial_preload_J must be non-negative")
+    fields["initial_preload_J"] = preload
+    is_frozen = payload.get("contact_convention") == "frozen_reaction"
+    fields["is_frozen_reaction"] = np.asarray(is_frozen, dtype=np.float64)
     _require_non_negative_channels(fields)
     _validate_shapes(len(grid), fields)
     return fields
@@ -219,6 +224,11 @@ def _check_anti_stacking(payload: Mapping[str, object], fields: _Channels) -> fl
     return input_diff
 
 
+def _power_rate_residuals(fields: _Channels) -> NDArray[np.float64]:
+    """Return ``E_dot - (P_joint - P_diss + P_ext)`` per sample in watts."""
+    return fields["E_dot"] - (fields["P_joint"] - fields["P_diss"] + fields["P_ext"])
+
+
 def _check_instantaneous(fields: _Channels) -> tuple[float, float]:
     """Enforce INV-5911-E1 and passivity; return the worst closure and rate residuals."""
     closure = _peak(fields["a_total"] - (fields["ztcf"] + fields["zvcf"]))
@@ -227,8 +237,7 @@ def _check_instantaneous(fields: _Channels) -> tuple[float, float]:
     parity = _peak(fields["zvcf"] - (fields["a_zv_full"] - fields["zvbl"]))
     if parity > _GRAVITY_PARITY_TOL:
         raise EnergyConservationError(f"single-gravity-count parity failed: {parity} rad/s^2")
-    power = fields["P_joint"] - fields["P_diss"] + fields["P_ext"]
-    rate = _peak(fields["E_dot"] - power)
+    rate = _peak(_power_rate_residuals(fields))
     if rate > _POWER_RATE_TOL:
         raise EnergyConservationError(f"power-rate closure failed: |E_dot - P_net| = {rate} W")
     dissipation = float(np.min(fields["P_diss"]))
@@ -337,14 +346,20 @@ def _interval_weights(nodes: NDArray[np.float64], lo: float, hi: float) -> NDArr
 
 
 def _interval_integrals(
-    times: NDArray[np.float64], values: NDArray[np.float64]
+    times: NDArray[np.float64], values: NDArray[np.float64], kink_index: int = 0
 ) -> NDArray[np.float64]:
     """Integrate *values* over each sample interval with a clamped cubic window.
 
     Fourth-order on smooth rows, so a zero-order-held input times the integrated
-    state reproduces the kernel's exact interval work.
+    state reproduces the kernel's exact interval work. No window crosses
+    ``kink_index``, an interior sample where the slope of *values* may jump.
     """
     count = len(times)
+    if 0 < kink_index < count - 1:
+        before = _interval_integrals(times[: kink_index + 1], values[: kink_index + 1])
+        return np.concatenate(
+            (before, _interval_integrals(times[kink_index:], values[kink_index:]))
+        )
     out = np.empty((max(count - 1, 0), *values.shape[1:]), dtype=np.float64)
     for index in range(count - 1):
         left = max(index - 1, 0)
@@ -354,23 +369,60 @@ def _interval_integrals(
     return out
 
 
-def _zero_order_increments(fields: _Channels, switch_index: int) -> NDArray[np.float64]:
+def _held_reaction_increments(
+    fields: _Channels, switch_index: int, plant: PlanarShaftFlexPlant
+) -> NDArray[np.float64]:
+    """Return the exact per-interval work of the reaction held from the switch sample on.
+
+    The multiplier ``lambda`` is rebuilt from the plant and the recorded state and
+    input at the switch, never from ``P_ext``. It is constant afterwards, so its work
+    is ``-lambda * delta x_tip``. The recorded ``P_ext`` must equal ``-lambda * J v``
+    at every sample, and zero before the switch, or the bundle is refused. A switch at
+    the last sample has no interval left to act on, so nothing is held.
+    """
+    q, v = fields["q"], fields["v"]
+    held = np.zeros(len(q), dtype=np.float64)
+    if switch_index < len(q) - 1:
+        held[switch_index:] = frozen_reaction_N(
+            plant,
+            q[switch_index],
+            v[switch_index],
+            fields["u_ref"][switch_index],
+            float(fields["initial_preload_J"]),
+        )
+    mismatch = _peak(fields["P_ext"] + held * tip_normal_velocities(plant, q, v))
+    if mismatch > _POWER_RATE_TOL:
+        raise EnergyConservationError(f"P_ext is not the held reaction power: {mismatch} W")
+    tip_x = np.array([tip_position(plant, row) for row in q], dtype=np.float64)
+    return -held[:-1] * np.diff(tip_x)
+
+
+def _zero_order_increments(
+    fields: _Channels, switch_index: int, plant: PlanarShaftFlexPlant
+) -> NDArray[np.float64]:
     """Return per-interval net work from the records under the declared zero-order hold.
 
     ``u_ref`` holds its sample value across the interval starting there, so with
     ``qdot = v`` the exact joint work is ``u dot delta q`` - a node-product
-    quadrature would only approximate it. The held reaction starts acting at
-    its switch sample, so the interval ending there carries no contact work;
-    dissipative and external node powers integrate per interval at fourth order.
+    quadrature would only approximate it. Under ``frozen_reaction`` the held
+    work is exact too (:func:`_held_reaction_increments`). Under
+    ``resolved_contact`` the reaction starts at the switch sample, so the
+    interval ending there carries no contact work. Dissipative and resolved
+    external node powers integrate per interval at fourth order.
     """
     joint = cast(
         "NDArray[np.float64]",
         np.einsum("ki,ki->k", fields["u_ref"][:-1], np.diff(fields["q"], axis=0)),
     )
-    external = _interval_integrals(fields["t"], fields["P_ext"])
-    if 0 < switch_index < len(fields["t"]):
-        external[switch_index - 1] = 0.0
-    return joint - _interval_integrals(fields["t"], fields["P_diss"]) + external
+    kink_index = 0
+    if bool(fields["is_frozen_reaction"]):
+        kink_index = switch_index  # the held force makes the slope of P_diss jump here
+        external = _held_reaction_increments(fields, switch_index, plant)
+    else:
+        external = _interval_integrals(fields["t"], fields["P_ext"])
+        if 0 < switch_index < len(fields["t"]):
+            external[switch_index - 1] = 0.0
+    return joint - _interval_integrals(fields["t"], fields["P_diss"], kink_index) + external
 
 
 def _resolve_impulse_ledger(
@@ -403,13 +455,19 @@ def _resolve_impulse_ledger(
     return per_event, identity_err
 
 
-def _check_cumulative(
+def _switch_index(payload: Mapping[str, object], fields: _Channels) -> int:
+    """Return the first sample at or after the declared switch time."""
+    switch_time = float(np.asarray(_require(payload, "switch_time_s")))
+    return int(np.searchsorted(fields["t"], switch_time - _POWER_RATE_TOL))
+
+
+def _cumulative_residuals(
     fields: _Channels,
     plant: PlanarShaftFlexPlant | None,
     switch_index: int,
     impulse_events: NDArray[np.float64] | None,
-) -> tuple[float, float]:
-    """Enforce INV-5911-E2; return the work-energy error and the observed drift.
+) -> NDArray[np.float64]:
+    """Return the running work-energy residual per sample in joules, zero at sample 0.
 
     With ``plant`` the balance is rebuilt from the fundamental records under the
     declared zero-order hold; the interval ending at a recorded impulse event
@@ -423,14 +481,19 @@ def _check_cumulative(
         increments = 0.5 * np.diff(fields["t"]) * (power[1:] + power[:-1])
         residual = step_drift - increments
     else:
-        residual = step_drift - _zero_order_increments(fields, switch_index)
+        residual = step_drift - _zero_order_increments(fields, switch_index, plant)
         if impulse_events is not None:
             events = impulse_events[1:]
             residual = np.where(events > 0.0, 0.0, residual + events)
-    work_err = _peak(np.cumsum(residual)) if len(residual) else 0.0
+    return np.concatenate(([0.0], np.cumsum(residual)))
+
+
+def _check_cumulative(fields: _Channels, residuals: NDArray[np.float64]) -> tuple[float, float]:
+    """Enforce INV-5911-E2; return the work-energy error and the observed drift."""
+    work_err = _peak(residuals)
     if work_err > _WORK_ENERGY_TOL:
         raise EnergyConservationError(f"cumulative work-energy balance failed: {work_err} J")
-    drift = np.concatenate(([0.0], np.cumsum(step_drift)))
+    drift = np.concatenate(([0.0], np.cumsum(np.diff(fields["E_mech"]))))
     return work_err, _peak(drift)
 
 
@@ -443,6 +506,31 @@ def _check_lossless_limit(payload: Mapping[str, object], fields: _Channels, drif
             raise EnergyConservationError(f"lossless bundle declares nonzero {name}")
     if drift > _LOSSLESS_DRIFT_TOL:
         raise EnergyConservationError(f"lossless drift {drift} J exceeds {_LOSSLESS_DRIFT_TOL} J")
+
+
+def power_rate_residuals_W(payload: Mapping[str, object]) -> list[float]:
+    """Return the per-sample power residual [W] that INV-5911-E1 bounds."""
+    return cast("list[float]", _power_rate_residuals(_load_bundle(payload)).tolist())
+
+
+def energy_closure_residuals_J(
+    payload: Mapping[str, object], *, plant: PlanarShaftFlexPlant
+) -> list[float]:
+    """Return the per-sample cumulative work-energy residual [J] that INV-5911-E2 bounds.
+
+    No tolerance is applied and no contact event is replayed: the series is evidence only
+    for a payload that :func:`verify_rollout_ledger_conservation` has accepted.
+
+    Raises:
+        RolloutLedgerError: if the plant, header, channels or impulse record is invalid.
+    """
+    if not isinstance(plant, PlanarShaftFlexPlant):
+        raise RolloutContractError("plant must be a PlanarShaftFlexPlant")
+    _validate_header(payload)
+    fields = _load_bundle(payload)
+    events, _ = _resolve_impulse_ledger(fields, plant)
+    residuals = _cumulative_residuals(fields, plant, _switch_index(payload, fields), events)
+    return cast("list[float]", residuals.tolist())
 
 
 def verify_rollout_ledger_conservation(
@@ -471,12 +559,12 @@ def verify_rollout_ledger_conservation(
     input_diff = _check_anti_stacking(payload, fields)
     accel_err, power_err = _check_instantaneous(fields)
     impulse_events, impulse_err = _resolve_impulse_ledger(fields, plant)
-    switch_time = float(np.asarray(_require(payload, "switch_time_s")))
-    switch_index = int(np.searchsorted(fields["t"], switch_time - _POWER_RATE_TOL))
+    switch_index = _switch_index(payload, fields)
     if plant is not None and impulse_events is not None:
         replay_err = _verify_contact_events(payload, fields, plant, switch_index, impulse_events)
         impulse_err = max(impulse_err, replay_err)
-    work_err, drift = _check_cumulative(fields, plant, switch_index, impulse_events)
+    residuals = _cumulative_residuals(fields, plant, switch_index, impulse_events)
+    work_err, drift = _check_cumulative(fields, residuals)
     _check_lossless_limit(payload, fields, drift)
     return RolloutEnergyReport(
         ok=True,
