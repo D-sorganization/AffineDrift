@@ -25,7 +25,7 @@ class GRFContractError(ValueError):
 
 
 class VerticalGRFPositivityError(GRFContractError):
-    """Raised when Fz is at or below the strictly positive minimum."""
+    """Raised when Fz is below the strictly positive minimum ``min_fz_n``."""
 
 
 class SupportPolygonBoundsError(GRFContractError):
