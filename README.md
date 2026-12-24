@@ -91,7 +91,8 @@ cd AffineDrift
 quarto preview
 ```
 
-The preview opens at `http://localhost:4000`.
+Quarto prints the preview URL when it starts; `_quarto.yml` does not pin a
+preview port.
 
 A container build is also available, either directly:
 
@@ -176,8 +177,9 @@ welcome and useful when they identify one of the following:
 - An assumption stated too weakly, or an unstated one.
 - A broken link, rendering fault, or accessibility problem on the site.
 
-Use the [issue templates](.github/ISSUE_TEMPLATE/) — there is one for content
-corrections, one for critique responses, and one for proposing an article.
+Use the [issue templates](.github/ISSUE_TEMPLATE/) — there are six, for content
+corrections, critique responses, article proposals, resource additions, textbook
+improvements, and website or UX problems.
 Report security issues through [SECURITY.md](SECURITY.md), not through public
 issues.
 
