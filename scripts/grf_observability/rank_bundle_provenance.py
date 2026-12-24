@@ -318,6 +318,16 @@ def _verify_rank_case(record: dict[str, object]) -> None:
         raise ProvenanceError(f"{name}: singular values drifted beyond {SIGMA_TOLERANCE}")
 
 
+def _require_article_commit(article: Path, commit: str) -> None:
+    """Recompute the article pin; the bundle copy must equal that verdict."""
+    try:
+        pinned = pinned_upstream_commit(article)
+    except RankBundleContractError as exc:
+        raise ProvenanceError(str(exc)) from exc
+    if pinned != commit:
+        raise ProvenanceError(f"bundle upstream_commit {commit} != article pin {pinned}")
+
+
 def _verify_article(article: Path, root: Path, figure_rels: set[str]) -> None:
     text = article.read_text(encoding="utf-8")
     if _PANEL_ID_RE.search(text):
@@ -353,6 +363,7 @@ def verify_rank_bundle_provenance(
     for record in cases:
         _verify_rank_case(record)
     _verify_article(article, repo_root, figures)
+    _require_article_commit(article, commit)
     counts = (len(inputs), len(figures), len(cases))
     return ProvenanceReport(True, BUNDLE_SCHEMA_VERSION, commit, *counts)
 
