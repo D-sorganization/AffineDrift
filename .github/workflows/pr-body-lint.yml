@@ -67,20 +67,3 @@ jobs:
             [ -n "$label" ] && ARGS+=(--label="$label")
           done
           python3 "$CHECKER" "${ARGS[@]}"
-
-  # Pinned reusable lint from Repository_Management#3281 (report-only:
-  # enforce_closes=false), alongside the trusted default-branch checker
-  # above. merge_group runs are a no-op: this job only fires on
-  # pull_request events.
-  closes-link-pinned:
-    name: Closes-Link Pinned (Report-Only)
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-    uses: D-sorganization/Repository_Management/.github/workflows/reusable-pr-body-lint.yml@59af0e4b0dec469b2534c9ebae3c33a53991115b
-    with:
-      repo_owner: D-sorganization
-      repo_name: AffineDrift
-      enforce_closes: false
