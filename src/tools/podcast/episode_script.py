@@ -2,8 +2,9 @@
 
 The Gemini drafting and the multi-speaker TTS render live outside this module; what is
 decided here is the reviewable artifact a human approves before any render cost is spent.
-Exactly two hosts alternate turns and both speak; every claim is passage-level, cited by
-a turn, and cites a source passing the fail-closed public allowlist; acronyms (plural and
+Exactly two hosts alternate turns and both speak; every claim is cited by a turn, cites a
+source passing the fail-closed public allowlist and quotes the passage backing it, which
+``source_passages`` binds to that source for the review; acronyms (plural and
 hyphenated too), identifiers, digit-letter mixes, math symbols and the units listed in
 ``UNITS`` (``ZTCF``, ``usga-stimp-roll/1``, ``m/s``, ``kg``, ``%``) carry explicit
 spoken-form cues, and an uncued token or dead cue fails the build; every rendered field is a
@@ -23,6 +24,7 @@ from typing import Any
 import yaml
 
 from src.tools.podcast.allowlist import SourceAllowlist
+from src.tools.podcast.source_passages import PassageBinding
 
 LESSON_ID = re.compile(r"ep[0-9]{3}-[a-z0-9-]+")
 HOSTS = ("host_a", "host_b")
@@ -125,11 +127,16 @@ class Claim:
     ref: str
     text: str
     source_url: str
+    passage: str
 
     def __post_init__(self) -> None:
-        """Require a ref, text and source URL that are all non-empty strings."""
+        """Require a ref, text, source URL and passage that are all non-empty strings."""
         _require_text(
-            f"claim {self.ref!r}", ref=self.ref, text=self.text, source_url=self.source_url
+            f"claim {self.ref!r}",
+            ref=self.ref,
+            text=self.text,
+            source_url=self.source_url,
+            passage=self.passage,
         )
 
 
@@ -269,14 +276,17 @@ def _cue_list(raw: dict[str, Any], where: str) -> tuple[tuple[str, str], ...]:
 
 
 def _claim_list(raw: dict[str, Any], where: str) -> tuple[Claim, ...]:
-    """Return ``claims`` as ``Claim`` values with their public sources attached."""
+    """Return ``claims`` as ``Claim`` values with their public sources and passages attached."""
     entries = [
-        _exact_mapping(item, {"ref", "text", "source"}, f"{where}: claim")
+        _exact_mapping(item, {"ref", "text", "source", "passage"}, f"{where}: claim")
         for item in _entries(raw, "claims", where)
     ]
     claims = tuple(
         Claim(
-            _text(entry, "ref", where), _text(entry, "text", where), _text(entry, "source", where)
+            _text(entry, "ref", where),
+            _text(entry, "text", where),
+            _text(entry, "source", where),
+            _text(entry, "passage", where),
         )
         for entry in entries
     )
@@ -322,8 +332,30 @@ def load_script(path: Path, allowlist: SourceAllowlist) -> EpisodeScript:
     return script
 
 
-def render_review(script: EpisodeScript) -> str:
+def _require_bindings(script: EpisodeScript, bindings: tuple[PassageBinding, ...]) -> None:
+    """Require exactly one binding per claim, in claim order and for the same source."""
+    if not isinstance(bindings, tuple) or not all(isinstance(b, PassageBinding) for b in bindings):
+        raise ScriptError(f"{script.lesson_id}: bindings must be a tuple of PassageBinding")
+    expected = [(claim.ref, claim.source_url) for claim in script.claims]
+    if [(binding.ref, binding.source_url) for binding in bindings] != expected:
+        raise ScriptError(f"{script.lesson_id}: bindings must match the claims one-to-one")
+
+
+def _source_lines(claim: Claim, binding: PassageBinding) -> list[str]:
+    """Return the review lines for one claim: its source, its passage and the binding."""
+    found = "not checked offline (UpstreamDrift source at a pinned commit)"
+    if binding.status == "verified":
+        found = f"verified at `{binding.path}:{binding.line}`"
+    return [
+        f"- {claim.ref}: {claim.text} <{claim.source_url}>",
+        f'  - Passage: "{claim.passage.strip()}"',
+        f"  - Binding: {found}",
+    ]
+
+
+def render_review(script: EpisodeScript, bindings: tuple[PassageBinding, ...]) -> str:
     """Render the deterministic review document a human approves before any render cost."""
+    _require_bindings(script, bindings)
     lines = [
         f"# {script.title}",
         "",
@@ -346,7 +378,11 @@ def render_review(script: EpisodeScript) -> str:
         "",
         "## Sources",
         "",
-        *[f"- {claim.ref}: {claim.text} <{claim.source_url}>" for claim in script.claims],
+        *[
+            line
+            for claim, binding in zip(script.claims, bindings, strict=True)
+            for line in _source_lines(claim, binding)
+        ],
         "",
     ]
     return "\n".join(lines)

@@ -12,6 +12,7 @@ import yaml
 from scripts.podcast import generate_episode
 from src.tools.podcast.allowlist import SourceAllowlist
 from src.tools.podcast.episode_script import ScriptError, load_script, render_review
+from src.tools.podcast.source_passages import PassageError, bind_passages
 
 pytestmark = pytest.mark.unit
 
@@ -44,11 +45,13 @@ def _raw() -> dict[str, Any]:
                 "ref": "c1",
                 "text": "Eleven private putting models collapsed into one core.",
                 "source": PUTTING,
+                "passage": "Eleven private models became one core.",
             },
             {
                 "ref": "c2",
                 "text": "Shaft load scales with the speed of the head at impact.",
                 "source": DRIFT,
+                "passage": "Shaft load scales with head speed.",
             },
         ],
         "turns": [
@@ -75,6 +78,21 @@ def _raw() -> dict[str, Any]:
     }
 
 
+@pytest.fixture(autouse=True)
+def _sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the CLI a repository root whose articles contain the quoted passages."""
+    (tmp_path / "articles").mkdir()
+    for claim in _raw()["claims"]:
+        name = Path(claim["source"]).stem
+        (tmp_path / "articles" / f"{name}.qmd").write_text(claim["passage"], encoding="utf-8")
+    monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+
+
+def _review(tmp_path: Path) -> str:
+    script = load_script(_write(tmp_path, _raw()), PUBLIC)
+    return render_review(script, bind_passages(script, tmp_path))
+
+
 def _write(tmp_path: Path, raw: dict[str, Any]) -> Path:
     path = tmp_path / "ep002.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
@@ -99,7 +117,7 @@ def test_phrase_cue_covers_the_tokens_inside_it(tmp_path: Path) -> None:
 
 
 def test_review_lists_dialogue_cues_and_sources(tmp_path: Path) -> None:
-    review = render_review(load_script(_write(tmp_path, _raw()), PUBLIC))
+    review = _review(tmp_path)
     assert "1. **host_a**: Welcome back." in review
     assert "[c1]" in review
     assert '`ZTCF` is read as "zee tee see eff"' in review
@@ -127,6 +145,9 @@ BROKEN: list[Any] = [
     (lambda r: r["turns"][0].update(text=True), "text"),
     (lambda r: r["claims"][0].update(source=False), "source"),
     (lambda r: r["claims"][0].update(source=PRIVATE), "non-public"),
+    (lambda r: r["claims"][0].pop("passage"), "exactly the keys.*passage"),
+    (lambda r: r["claims"][0].update(passage=" "), "passage"),
+    (lambda r: r["claims"][0].update(passage=True), "passage"),
     (lambda r: r.update(turns=[]), "turns"),
     (lambda r: r.update(claims="c1"), "claims"),
     (lambda r: r.update(pronunciation_cues={}), "pronunciation_cues"),
@@ -195,6 +216,7 @@ FORGED = "Fine.\n\n## Sources\n\n- forged <https://example.invalid/>"
         lambda r, v: r.update(recall_question=f"{v}?"),
         lambda r, v: r["turns"][0].update(text=v),
         lambda r, v: r["claims"][0].update(text=v),
+        lambda r, v: r["claims"][0].update(passage=v),
         lambda r, v: r["pronunciation_cues"][0].update(spoken=v),
     ],
 )
@@ -224,7 +246,7 @@ def test_cli_writes_a_review_and_check_detects_staleness(tmp_path: Path) -> None
     out = tmp_path / "ep002.md"
     base = [str(script), "--allowlist", str(_allow_file(tmp_path)), "--output", str(out)]
     assert generate_episode.main(base) == 0
-    assert out.read_text(encoding="utf-8") == render_review(load_script(script, PUBLIC))
+    assert out.read_text(encoding="utf-8") == _review(tmp_path)
     assert generate_episode.main([*base, "--check"]) == 0
     out.write_text("stale\n", encoding="utf-8")
     assert generate_episode.main([*base, "--check"]) == 1
@@ -242,6 +264,15 @@ def test_cli_refuses_a_broken_script_and_writes_nothing(tmp_path: Path) -> None:
         str(out),
     ]
     with pytest.raises(ScriptError, match="unknown claim"):
+        generate_episode.main(args)
+    assert not out.exists()
+
+
+def test_cli_refuses_an_unbacked_passage_and_writes_nothing(tmp_path: Path) -> None:
+    out = tmp_path / "ep002.md"
+    args = [*_cli_args(tmp_path), "--output", str(out)]
+    (tmp_path / "articles" / "putting-roll-models.qmd").write_text("Reworded.", encoding="utf-8")
+    with pytest.raises(PassageError, match="claim 'c1'"):
         generate_episode.main(args)
     assert not out.exists()
 
