@@ -4,17 +4,27 @@
 that builds its URL from repository data (a pinned commit, say) must not be steerable into
 reading a local file or another host, so the scheme and the host are checked here, in one
 place, before any request is made.
+
+A rate limit or an upstream 5xx is a transient answer, not an absence: the read is retried
+a bounded number of times, honouring ``Retry-After`` up to a cap, so a burst of CI checks
+against raw.githubusercontent.com does not report a pinned path as missing.
 """
 
 from __future__ import annotations
 
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 from src.tools.dbc_contracts import ContractError
 
 GITHUB_RAW_HOST = "raw.githubusercontent.com"
+DEFAULT_ATTEMPTS = 3
+DEFAULT_RETRY_DELAY_S = 2.0
+MAX_RETRY_DELAY_S = 10.0
+RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -25,16 +35,46 @@ def require_commit_sha(commit: str) -> str:
     return commit
 
 
-def read_pinned_https(url: str, *, host: str, timeout: float = 60.0) -> bytes:
+def _retry_delay(error: urllib.error.HTTPError, attempt: int, base_delay: float) -> float:
+    """Return the delay before retrying ``error``, clamped to ``MAX_RETRY_DELAY_S``."""
+    header = error.headers.get("Retry-After") if error.headers is not None else None
+    try:
+        seconds = float(header) if header is not None else base_delay * attempt
+    except (TypeError, ValueError):
+        seconds = base_delay * attempt
+    return max(0.0, min(seconds, MAX_RETRY_DELAY_S))
+
+
+def read_pinned_https(
+    url: str,
+    *,
+    host: str,
+    timeout: float = 60.0,
+    attempts: int = DEFAULT_ATTEMPTS,
+    retry_delay: float = DEFAULT_RETRY_DELAY_S,
+) -> bytes:
     """Return the body of ``url``.
 
-    Pre: ``url`` is ``https://<host>/...`` with no user, password or port.
-    Raises ``ValueError`` before any request when it is not.
+    Pre: ``url`` is ``https://<host>/...`` with no user, password or port; ``attempts`` is
+    at least 1 and ``retry_delay`` is non-negative.
+    Post: returns the body, or raises the ``HTTPError`` of the last attempt when a
+    rate-limited or server-side answer never clears. A ``404`` is raised immediately.
+    Raises ``ValueError`` before any request when the preconditions do not hold.
     """
+    if attempts < 1 or retry_delay < 0.0:
+        raise ValueError(f"invalid retry budget: attempts={attempts}, retry_delay={retry_delay}")
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.netloc != host:
         raise ValueError(f"refusing to fetch {url!r}: only https://{host}/ is allowed")
-    # Scheme and host are pinned immediately above, so this is not an open-ended urlopen.
-    with urllib.request.urlopen(url, timeout=timeout) as response:  # nosec B310
-        body: bytes = response.read()
-        return body
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            # Scheme and host are pinned immediately above, so this is not an open-ended urlopen.
+            with urllib.request.urlopen(url, timeout=timeout) as response:  # nosec B310
+                body: bytes = response.read()
+                return body
+        except urllib.error.HTTPError as error:
+            if error.code not in RETRYABLE_STATUS or attempt >= attempts:
+                raise
+            time.sleep(_retry_delay(error, attempt, retry_delay))

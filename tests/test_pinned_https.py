@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import urllib.error
+from email.message import Message
 
 import pytest
 
@@ -88,5 +90,106 @@ def test_a_commit_that_is_not_a_sha_never_reaches_the_network(
         check_companion_launcher_freshness.launcher_tile_ids(commit)
     with pytest.raises(ValueError):
         check_upstreamdrift_readme_parity.fetch_readme(commit)
+
+    assert opened == []
+
+
+URL = f"https://{GITHUB_RAW_HOST}/D-sorganization/UpstreamDrift/{COMMIT}/README.md"
+
+
+def _http_error(url: str, status: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+    """Build an ``HTTPError`` carrying an optional ``Retry-After`` header."""
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError(url, status, "error", headers, None)
+
+
+@pytest.fixture
+def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Delays the retry loop asked for; no test waits."""
+    recorded: list[float] = []
+    monkeypatch.setattr(pinned_https.time, "sleep", recorded.append)
+    return recorded
+
+
+def _sequence_urlopen(
+    monkeypatch: pytest.MonkeyPatch, failures: list[urllib.error.HTTPError]
+) -> list[str]:
+    """Answer ``failures`` in order, then one successful body; return the requested URLs."""
+    calls: list[str] = []
+    pending = list(failures)
+
+    def fake_urlopen(url: str, timeout: float) -> _Response:
+        calls.append(url)
+        if pending:
+            raise pending.pop(0)
+        return _Response(b"body")
+
+    monkeypatch.setattr(pinned_https.urllib.request, "urlopen", fake_urlopen)
+    return calls
+
+
+@pytest.mark.unit
+def test_a_rate_limited_fetch_is_retried_after_its_retry_after_delay(
+    monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    """A 429 is transient, so the fetch waits the advertised delay and succeeds."""
+    calls = _sequence_urlopen(monkeypatch, [_http_error(URL, 429, retry_after="3")])
+
+    assert read_pinned_https(URL, host=GITHUB_RAW_HOST) == b"body"
+    assert calls == [URL, URL]
+    assert sleeps == [3.0]
+
+
+@pytest.mark.unit
+def test_a_retry_after_beyond_the_cap_is_clamped(
+    monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    """An hour-long ``Retry-After`` may not stall the check."""
+    _sequence_urlopen(monkeypatch, [_http_error(URL, 429, retry_after="3600")])
+
+    assert read_pinned_https(URL, host=GITHUB_RAW_HOST) == b"body"
+    assert sleeps == [pinned_https.MAX_RETRY_DELAY_S]
+
+
+@pytest.mark.unit
+def test_a_persistent_rate_limit_raises_after_bounded_attempts(
+    monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    """Three 429s in a row fail the fetch instead of looping forever."""
+    throttled = [_http_error(URL, 429, retry_after="0") for _ in range(3)]
+    calls = _sequence_urlopen(monkeypatch, throttled)
+
+    with pytest.raises(urllib.error.HTTPError) as excinfo:
+        read_pinned_https(URL, host=GITHUB_RAW_HOST, retry_delay=0.0)
+
+    assert excinfo.value.code == 429
+    assert calls == [URL, URL, URL]
+    assert len(sleeps) == pinned_https.DEFAULT_ATTEMPTS - 1
+
+
+@pytest.mark.unit
+def test_a_not_found_response_is_never_retried(
+    monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
+) -> None:
+    """A 404 is a real absence, so it fails the fetch on the first answer."""
+    calls = _sequence_urlopen(monkeypatch, [_http_error(URL, 404)])
+
+    with pytest.raises(urllib.error.HTTPError) as excinfo:
+        read_pinned_https(URL, host=GITHUB_RAW_HOST)
+
+    assert excinfo.value.code == 404
+    assert calls == [URL]
+    assert sleeps == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kwargs", [{"attempts": 0}, {"retry_delay": -1.0}])
+def test_an_impossible_retry_budget_is_refused_before_a_request(
+    kwargs: dict[str, float], opened: list[str]
+) -> None:
+    with pytest.raises(ValueError):
+        read_pinned_https(URL, host=GITHUB_RAW_HOST, **kwargs)  # type: ignore[arg-type]
 
     assert opened == []

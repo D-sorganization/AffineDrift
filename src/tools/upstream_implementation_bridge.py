@@ -138,12 +138,14 @@ FetchPath = Callable[[str, str], None]
 # Bounded retry for transient transport failures on the remote existence check.
 REMOTE_FETCH_ATTEMPTS = 3
 REMOTE_RETRY_DELAY_S = 2.0
+# A throttled or unavailable host is transient; a 404 is a real absence.
+TRANSIENT_HTTP_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
 
 
 def _is_transient(error: BaseException) -> bool:
-    """True for a connection reset or timeout, including one wrapped by ``urlopen``."""
+    """True for a connection reset, a timeout or a throttled host, however wrapped."""
     if isinstance(error, urllib.error.HTTPError):
-        return False
+        return error.code in TRANSIENT_HTTP_STATUS
     if isinstance(error, urllib.error.URLError) and isinstance(error.reason, BaseException):
         return _is_transient(error.reason)
     return isinstance(error, (ConnectionError, TimeoutError))
@@ -182,9 +184,10 @@ def verify_remote_paths(
 ) -> list[str]:
     """Verify ledger paths exist at their pinned commits on raw.githubusercontent.com.
 
-    A transport failure (connection reset, timeout) is retried up to
-    ``REMOTE_FETCH_ATTEMPTS`` times and then reported as unreachable; an HTTP
-    error such as 404, or any other failure, is reported at once as missing.
+    A transport failure (connection reset, timeout) and a throttled or unavailable
+    host (429, 5xx) are retried up to ``REMOTE_FETCH_ATTEMPTS`` times and then
+    reported as unreachable; an HTTP error such as 404, or any other failure, is
+    reported at once as missing.
     """
     fetch = fetch_path or _default_fetch_path
     findings: list[str] = []
