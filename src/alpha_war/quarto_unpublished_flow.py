@@ -579,7 +579,9 @@ def _taint_callee(
         else:
             hit = _leaks(arg, tracked, owner_taint, leakers)
             spread = hit or _spreads(arg, live, holders, leakers)
-            holds = spread and not (isinstance(arg, ast.Name) and arg.id in direct - set(holders))
+            holds = spread and not (
+                isinstance(arg, ast.Name) and arg.id in direct and arg.id not in holders
+            )
             params = signature[index : index + 1] if spread else []
         if holds:
             params += [f"*{param}" for param in params]
@@ -594,7 +596,9 @@ def _taint_callee(
         value = keyword.value
         hit = _leaks(value, tracked, owner_taint, leakers)
         spread = hit or _spreads(value, live, holders, leakers)
-        holds = spread and not (isinstance(value, ast.Name) and value.id in direct - set(holders))
+        holds = spread and not (
+            isinstance(value, ast.Name) and value.id in direct and value.id not in holders
+        )
         marks = {name, f"*{name}"} if holds else {name} if spread else set()
         if not tainted[fn.name].issuperset(marks):
             tainted[fn.name].update(marks)
