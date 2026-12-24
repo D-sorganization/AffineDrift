@@ -21,6 +21,7 @@ from src.affine_control.rollout_ledger_conservation import (
     EnergyConservationError,
     RolloutEnergyReport,
     _interval_weights,
+    energy_closure_residuals_J,
     verify_rollout_ledger_conservation,
 )
 from src.affine_control.shaft_flex_counterfactuals import PlanarShaftFlexPlant
@@ -102,6 +103,23 @@ def test_interval_weights_do_not_depend_on_the_time_origin() -> None:
         shifted = origin + nodes
         weights = _interval_weights(shifted, float(shifted[1]), float(shifted[2]))
         np.testing.assert_allclose(weights, expected, rtol=1e-9)
+
+
+def test_energy_closure_residuals_close_for_honest_frozen_switch() -> None:
+    """The evidence series must recompute the held work, not quadrature it."""
+    bundle = _bundle(0.5 * SPAN_S)
+    residuals = np.asarray(energy_closure_residuals_J(bundle, plant=PLANT))
+    assert residuals[0] == 0.0
+    assert np.max(np.abs(residuals)) <= _WORK_ENERGY_TOL
+
+
+def test_energy_closure_residuals_refuse_forged_held_power() -> None:
+    """A forged ``P_ext`` is refused by the residuals API, not silently integrated."""
+    bundle = _bundle(0.25 * SPAN_S)
+    forged = np.asarray(bundle["P_ext"], dtype=np.float64) * (1.0 + 1e-6)
+    bundle["P_ext"] = forged.tolist()
+    with pytest.raises(EnergyConservationError, match="held reaction"):
+        energy_closure_residuals_J(bundle, plant=PLANT)
 
 
 @pytest.mark.parametrize("forgery", ["scaled", "before_switch", "late_switch"])
