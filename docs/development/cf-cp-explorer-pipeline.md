@@ -62,7 +62,9 @@ differs by stage, so read each `main` docstring rather than assuming:
 5. **Browser view model.** `assertExplorerPayload` applies the same contract as
    `assert_explorer_payload`: provenance, declared results, citations, units and
    arithmetic. `comparisonRows` then turns the payload into display rows; values
-   are formatted only with their declared unit.
+   are formatted only with their declared unit. Values show two decimals and relative
+   differences one; a nonzero number that this would round to zero is shown with two
+   significant digits instead (`0.0040 rad`), so only an exact zero reads as zero.
 6. **Browser DOM binding.** `mountExplorer` reads the embedded
    `script[type="application/json"]` payload. With no payload it shows the closed
    state; a payload that is not JSON, or that the view model rejects, shows the
