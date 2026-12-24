@@ -151,6 +151,7 @@ def _is_new_object(
             return False
 
         def _copied_part(part: ast.expr) -> bool:
+            """True when copying ``part`` cannot keep a live object reachable."""
             return isinstance(part, ast.Name) or not _live_loads(part, live)
 
         return all(_copied_part(arg) for arg in value.args) and all(
