@@ -136,15 +136,138 @@ def _live_loads(node: ast.AST, live: Collection[str]) -> list[ast.Name]:
     ]
 
 
+def _expr_holds_live(expr: ast.expr, live: Collection[str], holding: Collection[str]) -> bool:
+    """True when evaluating ``expr`` yields an object containing a live object.
+
+    A bare live name is the live object itself, not a container holding it;
+    a bare holding name is a container that already contains it, so it holds.
+    A starred live name spreads its elements, so it does not hold the live
+    object, while a starred holding name spreads the live elements it holds.
+    """
+    if isinstance(expr, ast.Name):
+        return expr.id in holding
+    if isinstance(expr, ast.Starred):
+        return _expr_holds_live(expr.value, live, holding)
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+        return any(_element_holds_live(elt, live, holding) for elt in expr.elts)
+    if isinstance(expr, ast.Dict):
+        parts = [key for key in expr.keys if key is not None] + list(expr.values)
+        return any(_element_holds_live(part, live, holding) for part in parts)
+    if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        local = _comprehension_holding(expr.generators, live, holding)
+        return _expr_holds_live(expr.elt, live, frozenset(local)) or any(
+            _expr_holds_live(gen.iter, live, holding) for gen in expr.generators
+        )
+    if isinstance(expr, ast.DictComp):
+        local = _comprehension_holding(expr.generators, live, holding)
+        return _expr_holds_live(expr.key, live, frozenset(local)) or _expr_holds_live(
+            expr.value, live, frozenset(local)
+        )
+    if isinstance(expr, ast.Call):
+        if any(isinstance(n, ast.Name) and n.id in holding for n in ast.walk(expr.func)):
+            return True
+        if isinstance(expr.func, ast.Name) and expr.func.id in _COPIERS:
+            # A shallow copy of the live object itself does not hold it; a
+            # copy of a holding container still contains it.
+            parts = list(expr.args) + [kw.value for kw in expr.keywords]
+            return any(_expr_holds_live(part, live, holding) for part in parts)
+        parts = list(expr.args) + [kw.value for kw in expr.keywords]
+        return any(_element_holds_live(part, live, holding) for part in parts)
+    # Any other shape (``d or []``, ``d[0]``, ``d + []``) yields either the
+    # live object itself, an element of it, or a fresh object built from its
+    # elements: it holds the live object only when a subexpression does.
+    return any(
+        isinstance(child, ast.expr) and _expr_holds_live(child, live, holding)
+        for child in ast.iter_child_nodes(expr)
+    )
+
+
+def _element_holds_live(expr: ast.expr, live: Collection[str], holding: Collection[str]) -> bool:
+    """True when ``expr`` as an element/argument keeps a live object reachable."""
+    if isinstance(expr, ast.Starred):
+        if isinstance(expr.value, ast.Name):
+            return expr.value.id in holding
+        return _expr_holds_live(expr.value, live, holding)
+    if isinstance(expr, ast.Name):
+        return expr.id in live or expr.id in holding
+    return _expr_holds_live(expr, live, holding)
+
+
+def _target_names(target: ast.expr) -> set[str]:
+    """Return every plain name a binding target stores into."""
+    return {
+        node.id
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+
+
+def _comprehension_holding(
+    generators: list[ast.comprehension], live: Collection[str], holding: Collection[str]
+) -> set[str]:
+    """Return holding names plus comprehension targets iterating a holding object."""
+    local = set(holding)
+    for gen in generators:
+        if _expr_holds_live(gen.iter, live, frozenset(local)):
+            local.update(_target_names(gen.target))
+    return local
+
+
+def _binding_pairs(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> list[tuple[ast.expr, ast.expr]]:
+    """Return every (target, value) binding in ``fn`` that can store a value."""
+    pairs: list[tuple[ast.expr, ast.expr]] = []
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Assign):
+            pairs.extend((target, node.value) for target in node.targets)
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            pairs.append((node.target, node.value))
+        elif isinstance(node, ast.NamedExpr):
+            pairs.append((node.target, node.value))
+        elif isinstance(node, (ast.For, ast.AsyncFor)):
+            pairs.append((node.target, node.iter))
+        elif isinstance(node, ast.AugAssign):
+            pairs.append((node.target, node.value))
+    return pairs
+
+
+def _holding_names(fn: ast.FunctionDef | ast.AsyncFunctionDef, live: Collection[str]) -> set[str]:
+    """Return names bound to a container that holds a live object.
+
+    ``w = [d]`` makes ``w`` holding: a shallow copy of ``w`` still contains
+    the live list, so copying ``w`` must not clear taint the way copying
+    ``d`` itself does.
+    """
+    holding: set[str] = set()
+    assigns = _binding_pairs(fn)
+    changed = True
+    while changed:
+        changed = False
+        for target, value in assigns:
+            if isinstance(target, ast.Name) and target.id in holding:
+                continue
+            if _expr_holds_live(value, live, frozenset(holding)):
+                names = _target_names(target) - holding
+                if names:
+                    holding.update(names)
+                    changed = True
+    return holding
+
+
 def _is_new_object(
-    value: ast.expr | None, leakers: Collection[str], live: Collection[str] = frozenset()
+    value: ast.expr | None,
+    leakers: Collection[str],
+    live: Collection[str] = frozenset(),
+    holding: Collection[str] = frozenset(),
 ) -> bool:
     """Return True only when ``value`` is provably not an existing object.
 
     A new outer object that merely wraps a live name (``[d]``, ``list([d])``,
     ``[x for x in (d,)]``) still holds the live object, so a live name counts
     as copied only as a bare copier argument, a starred list element, or a
-    bare comprehension iterable.
+    bare comprehension iterable. Copying a holding container (``w = [d]``;
+    ``list(w)``) likewise keeps the live object reachable and is not new.
     """
     if isinstance(value, ast.Call):
         if not (isinstance(value.func, ast.Name) and value.func.id in _COPIERS.difference(leakers)):
@@ -152,24 +275,37 @@ def _is_new_object(
 
         def _copied_part(part: ast.expr) -> bool:
             """True when copying ``part`` cannot keep a live object reachable."""
-            return isinstance(part, ast.Name) or not _live_loads(part, live)
+            if isinstance(part, ast.Name):
+                return part.id not in holding
+            return not _live_loads(part, live) and not _expr_holds_live(part, live, holding)
 
         return all(_copied_part(arg) for arg in value.args) and all(
             _copied_part(keyword.value) for keyword in value.keywords
         )
     if isinstance(value, ast.List):
         return all(
-            (isinstance(elt, ast.Starred) and isinstance(elt.value, ast.Name))
-            or not _live_loads(elt, live)
+            (
+                isinstance(elt, ast.Starred)
+                and isinstance(elt.value, ast.Name)
+                and elt.value.id not in holding
+            )
+            or (not _live_loads(elt, live) and not _element_holds_live(elt, live, holding))
             for elt in value.elts
         )
     if isinstance(value, ast.ListComp):
+        local = _comprehension_holding(value.generators, live, holding)
         return all(
-            (isinstance(gen.iter, ast.Name) or not _live_loads(gen.iter, live))
+            (
+                (isinstance(gen.iter, ast.Name) and gen.iter.id not in holding)
+                or (
+                    not _expr_holds_live(gen.iter, live, holding)
+                    and not _live_loads(gen.iter, live)
+                )
+            )
             and not _live_loads(gen.target, live)
             and all(not _live_loads(cond, live) for cond in gen.ifs)
             for gen in value.generators
-        ) and not _live_loads(value.elt, live)
+        ) and not _element_holds_live(value.elt, live, frozenset(local))
     return isinstance(value, ast.Constant)
 
 
@@ -201,6 +337,9 @@ _DYNAMIC_NAMESPACE_NAMES = frozenset(
         "attrgetter",
         "methodcaller",
         "get_referrers",
+        "_getframe",
+        "f_builtins",
+        "pydoc",
     }
 )
 _DYNAMIC_NAMESPACE_ATTRS = frozenset(
@@ -217,7 +356,7 @@ _DYNAMIC_NAMESPACE_ATTRS = frozenset(
         "get_referrers",
     }
 )
-_DYNAMIC_NAMESPACE_IMPORTS = frozenset({"gc", "operator", "inspect", "importlib"})
+_DYNAMIC_NAMESPACE_IMPORTS = frozenset({"gc", "operator", "inspect", "importlib", "pydoc"})
 
 
 def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
@@ -234,8 +373,18 @@ def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
             node.attr.startswith("_")
             or "globals" in node.attr
             or "frame" in node.attr
+            or "builtins" in node.attr
             or node.attr in _DYNAMIC_NAMESPACE_ATTRS
         ):
+            return True
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.ctx, ast.Store)
+            and not isinstance(node.value, ast.Name)
+        ):
+            # ``obj[k] = ...`` where ``obj`` is reached through an attribute
+            # or a call (``f().f_builtins[k]``, ``locate(...)[k]``) may write
+            # into a namespace dict rather than a local container.
             return True
         if isinstance(node, ast.alias) and node.name.split(".")[0] in (
             _DYNAMIC_NAMESPACE_NAMES | _DYNAMIC_NAMESPACE_IMPORTS
@@ -266,9 +415,10 @@ def _may_be_restored(
     A walrus counts wherever it is written: a generator can run it later.
     """
     nodes = list(ast.walk(fn))
+    holding = _holding_names(fn, frozenset(live))
     fresh: set[int] = set()
     for node in nodes:
-        if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers, live):
+        if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers, live, holding):
             fresh.update(map(id, node.targets))
         elif isinstance(node, ast.AugAssign):
             # Reflected operators can return an aliased object; only a literal
@@ -279,7 +429,7 @@ def _may_be_restored(
                 and not _live_loads(node.value, [n for n in live if n != name])
             ):
                 fresh.add(id(node.target))
-        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers, live):
+        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers, live, holding):
             fresh.add(id(node.target))
     lazy = {id(node.target) for node in nodes if isinstance(node, ast.NamedExpr)}
     not_binding = (ast.arg, ast.keyword, ast.Constant, ast.Attribute)
@@ -307,6 +457,7 @@ def _effective_taint(
     object back: no later unproven binding, and no ``nonlocal``/``global`` sharing.
     """
     effective = set(base_tainted)
+    holding = _holding_names(fn, frozenset(base_tainted) | tracked)
     node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
     assigns = [
         child
@@ -322,7 +473,7 @@ def _effective_taint(
             continue
         leaks = _leaks(value, tracked, effective, leakers)
         live = frozenset(effective) | tracked
-        fresh = assign in fn.body and _is_new_object(value, leakers, live)
+        fresh = assign in fn.body and _is_new_object(value, leakers, live, holding)
         position = (assign.lineno, assign.col_offset)
         targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
         for target in targets:

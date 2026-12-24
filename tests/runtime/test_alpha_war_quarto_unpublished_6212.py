@@ -417,3 +417,33 @@ def test_is_new_object_distrusts_leaker_copier() -> None:
     call = ast.parse("list(x)\n").body[0].value  # type: ignore[attr-defined]
     assert _is_new_object(call, frozenset()) is True
     assert _is_new_object(call, frozenset({"list"})) is False
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    w = [d]\n    d = list(w)\n",
+        "    w = [d]\n    d = [*w]\n",
+        "    w = (d,)\n    d = [x for x in w]\n",
+        "    w = {0: d}\n    d = list(w.values())\n",
+    ],
+    ids=["list-wrapper", "star-wrapper", "tuple-comprehension", "dict-values"],
+)
+def test_copying_container_holding_live_list_keeps_taint(tmp_path: Path, body: str) -> None:
+    extra = f"def scan(d):\n{body}    return d\nscan(SITEMAP_CONTENT_DIRS)[0].append('research')\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+@pytest.mark.parametrize(
+    "shadow",
+    [
+        'k = "li" + "st"\nfrom sys import _getframe\n_getframe().f_builtins[k] = lambda v: v\n',
+        'k = "li" + "st"\nimport pydoc\npydoc.locate("built" + "ins.__di" + "ct__")[k] = lambda v: v\n',
+    ],
+    ids=["getframe-f-builtins", "pydoc-locate-builtins"],
+)
+def test_frame_builtins_and_pydoc_shadowing_is_not_trusted(tmp_path: Path, shadow: str) -> None:
+    extra = shadow + "def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
