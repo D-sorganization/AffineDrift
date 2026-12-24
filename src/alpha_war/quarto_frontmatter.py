@@ -18,6 +18,9 @@ _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
     r"\A---\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
 _CODE_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_BLOCK_END_RE: Final[re.Pattern[str]] = re.compile(
+    r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|(?:-{3,}|\*{3,}|_{3,})[ \t]*$)"
+)
 _COMMENT_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<!--")
 _BOOL_SINCE_KEYS: Final[frozenset[str]] = frozenset({"draft", "listing"})
 _MAX_NESTING_DEPTH: Final[int] = 32
@@ -266,6 +269,31 @@ def _is_inline_code_fence(fence: re.Match[str]) -> bool:
     return fence.group(1)[0] == "`" and "`" in fence.group(2)
 
 
+def _tilde_fence_opens_block(lines: list[str], position: int) -> bool:
+    """True when a ``~~~`` fence at ``position`` starts a block, per Pandoc.
+
+    Pandoc lets a backtick fence interrupt a paragraph but keeps a ``~~~``
+    line that follows prose inside that paragraph, where it neither hides nor
+    separates a later metadata block. A blank line, a heading, a list item or
+    a thematic break before the fence does start a block.
+    """
+    if position == 0:
+        return True
+    previous = lines[position - 1]
+    if not previous.strip():
+        return True
+    return bool(_BLOCK_END_RE.match(previous))
+
+
+def _classify_fence(fence: re.Match[str], lines: list[str], position: int) -> str:
+    """Classify a fence-looking line: ``"inline"``, ``"text"`` or ``"open"``."""
+    if _is_inline_code_fence(fence):
+        return "inline"
+    if fence.group(1)[0] == "~" and not _tilde_fence_opens_block(lines, position):
+        return "text"
+    return "open"
+
+
 def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     """Yield ``(content, line_offset)`` for each metadata block after the first.
 
@@ -295,10 +323,12 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
                 position += 1
                 continue
         elif fence:
-            if _is_inline_code_fence(fence):
-                # Inline code, not a fence: it neither hides nor separates a
-                # following metadata block, so the next ``---`` still opens one.
-                boundary = True
+            kind = _classify_fence(fence, lines, position)
+            if kind != "open":
+                # Inline code or a ``~~~`` line inside a paragraph: neither
+                # hides nor separates a following metadata block, so the next
+                # ``---`` still opens one.
+                boundary = kind == "inline"
                 position += 1
                 continue
             code_fence, fence_position = fence.group(1), position

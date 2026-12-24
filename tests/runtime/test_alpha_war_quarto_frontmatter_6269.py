@@ -277,6 +277,35 @@ def test_inline_code_line_does_not_hide_adjacent_later_block() -> None:
         validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
 
 
+def test_tilde_fence_in_paragraph_does_not_hide_later_block() -> None:
+    """Pandoc keeps a ``~~~`` line that follows prose inside that paragraph.
+
+    Measured with pandoc 3.8.2.1: ``draft: false`` in the later block is the
+    document's real metadata, so the guard must read it and reject.
+    """
+    body = "text\n~~~\n\n---\ndraft: false\n---\n"
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
+def test_tilde_fence_in_paragraph_exposes_later_block_contents() -> None:
+    """The block behind a prose ``~~~`` is parsed, not swallowed."""
+    body = "text\n~~~\n\n---\nnote: later\n---\n"
+    assert parse_frontmatter_flags(GOOD_FRONTMATTER + body)["note"] == "later"
+
+
+def test_tilde_fence_after_list_item_still_hides_later_block() -> None:
+    """A ``~~~`` after a completed list item does open a code fence in Pandoc."""
+    body = "- item\n~~~\n\n---\ndraft: false\n---\n~~~\n"
+    assert validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)["draft"] is True
+
+
+def test_backtick_fence_in_paragraph_still_hides_later_block() -> None:
+    """Pandoc lets a backtick fence interrupt a paragraph (unlike ``~~~``)."""
+    body = "text\n```\n\n---\ndraft: false\n---\n```\n"
+    assert validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)["draft"] is True
+
+
 def test_bad_yaml_reports_parse_failure_not_non_mapping() -> None:
     with pytest.raises(QuartoFrontmatterError, match="is not valid YAML") as excinfo:
         parse_frontmatter_flags(GOOD_FRONTMATTER + "---\ntitle: [unclosed\n---\n")
