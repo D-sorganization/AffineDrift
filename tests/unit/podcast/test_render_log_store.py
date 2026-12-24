@@ -1,0 +1,229 @@
+"""Durable per-episode cost/retry records for approved renders (#6275, deliverable 1)."""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from src.tools.podcast.allowlist import SourceAllowlist
+from src.tools.podcast.episode_script import load_script
+from src.tools.podcast.render_log_store import (
+    load_render_log,
+    render_log_to_json,
+    save_render_log,
+    verify_stored_render_log,
+)
+from src.tools.podcast.tts_render import RenderError, SynthesisOutcome, render_episode
+
+pytestmark = pytest.mark.unit
+
+PUTTING = "https://affinedrift.com/articles/putting-roll-models.html"
+DRIFT = "https://affinedrift.com/articles/drift-control-ratio.html"
+PUBLIC = SourceAllowlist(
+    site_paths=frozenset(
+        {"/articles/putting-roll-models.html", "/articles/drift-control-ratio.html"}
+    ),
+    repo_revisions=frozenset(),
+    repo_files=frozenset(),
+    repo_directories=(),
+)
+VOICES = {"host_a": "voice-a", "host_b": "voice-b"}
+
+
+def _script(tmp_path: Path) -> Any:
+    c1 = "Eleven private putting models collapsed into one core."
+    c2 = "Shaft load scales with the speed of the head."
+    raw: dict[str, Any] = {
+        "lesson_id": "ep002-shaft-rebound",
+        "title": "When the Shaft Rebounds",
+        "learning_objective": "Explain how a rebounding shaft changes the delivered loft.",
+        "recall_question": "Which two quantities decide the delivered loft?",
+        "pronunciation_cues": [
+            {"written": "ZTCF target", "spoken": "zee tee target"},
+            {"written": "ZTCF", "spoken": "zee tee see eff"},
+            {"written": "m/s", "spoken": "meters per second"},
+        ],
+        "claims": [
+            {"ref": "c1", "text": c1, "source": PUTTING, "passage": c1},
+            {"ref": "c2", "text": c2, "source": DRIFT, "passage": c2},
+        ],
+        "turns": [
+            {"speaker": "host_a", "text": "Welcome. The ZTCF target matters.", "claims": ["c1"]},
+            {
+                "speaker": "host_b",
+                "text": "Name the ZTCF first, then the speed in m/s.",
+                "claims": ["c1"],
+            },
+            {
+                "speaker": "host_a",
+                "text": "Speed loads the shaft before rebound.",
+                "claims": ["c2"],
+            },
+            {"speaker": "host_b", "text": "So loft follows speed and rebound.", "claims": ["c2"]},
+        ],
+    }
+    path = tmp_path / "ep002.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return load_script(path, PUBLIC)
+
+
+class FakeSynth:
+    """Deterministic synthesizer returning fixed audio bytes and cost."""
+
+    def synthesize(self, *, voice_id: str, speaker: str, spoken_text: str) -> Any:
+        return SynthesisOutcome(audio=b"mp3-bytes", cost_usd=0.25)
+
+
+def _log(tmp_path: Path) -> Any:
+    return render_episode(_script(tmp_path), FakeSynth(), voices=VOICES).log
+
+
+def _broken(tmp_path: Path, mutate: Callable[[dict[str, Any]], None]) -> Path:
+    """Write a mutated genuine log so readers must refuse the forged record."""
+    payload = json.loads(render_log_to_json(_log(tmp_path)))
+    mutate(payload)
+    path = tmp_path / "ep002.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_roundtrip_preserves_every_field(tmp_path: Path) -> None:
+    log = _log(tmp_path)
+    path = tmp_path / "ep002.json"
+    save_render_log(path, log)
+    assert load_render_log(path) == log
+
+
+def test_saved_file_is_byte_deterministic(tmp_path: Path) -> None:
+    log = _log(tmp_path)
+    first = tmp_path / "a.json"
+    save_render_log(first, log)
+    save_render_log(tmp_path / "b.json", log)
+    assert first.read_bytes() == (tmp_path / "b.json").read_bytes()
+    keys = list(json.loads(first.read_text(encoding="utf-8")))
+    assert keys == sorted(keys)
+
+
+def test_save_creates_missing_parent_directories(tmp_path: Path) -> None:
+    path = tmp_path / "logs" / "ep002.json"
+    save_render_log(path, _log(tmp_path))
+    assert path.is_file()
+
+
+@pytest.mark.parametrize("bad_value", [math.nan, math.inf, -0.5, True, "0.25"])
+def test_save_refuses_invalid_totals_and_writes_nothing(tmp_path: Path, bad_value: Any) -> None:
+    log = replace(_log(tmp_path), total_cost_usd=bad_value)
+    path = tmp_path / "ep002.json"
+    with pytest.raises(RenderError):
+        save_render_log(path, log)
+    assert not path.exists()
+
+
+def test_save_refuses_empty_segment_tuple(tmp_path: Path) -> None:
+    with pytest.raises(RenderError):
+        save_render_log(tmp_path / "ep.json", replace(_log(tmp_path), segments=()))
+
+
+def test_save_refuses_segment_index_disorder(tmp_path: Path) -> None:
+    log = _log(tmp_path)
+    forged = replace(log.segments[0], index=9)
+    with pytest.raises(RenderError):
+        save_render_log(tmp_path / "ep.json", replace(log, segments=(forged, *log.segments[1:])))
+
+
+def test_load_refuses_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(RenderError):
+        load_render_log(tmp_path / "absent.json")
+
+
+@pytest.mark.parametrize("body", ["not json {", "[1, 2]"])
+def test_load_refuses_unparsable_or_non_object_bodies(tmp_path: Path, body: str) -> None:
+    path = tmp_path / "broken.json"
+    path.write_text(body, encoding="utf-8")
+    with pytest.raises(RenderError):
+        load_render_log(path)
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
+def test_load_refuses_nonfinite_json_constants(tmp_path: Path, literal: str) -> None:
+    text = render_log_to_json(_log(tmp_path)).replace('"cost_usd": 0.25', f'"cost_usd": {literal}')
+    path = tmp_path / "ep002.json"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(RenderError):
+        load_render_log(path)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(lambda p: p.pop("segments"), id="missing-key"),
+        pytest.param(lambda p: p.update(extra=1), id="extra-key"),
+        pytest.param(lambda p: p.update(lesson_id=""), id="empty-lesson-id"),
+        pytest.param(lambda p: p.update(segments=[]), id="empty-segments"),
+        pytest.param(lambda p: p.update(segments="none"), id="segments-not-list"),
+        pytest.param(lambda p: p.update(attempts=True), id="bool-attempts"),
+        pytest.param(lambda p: p.update(attempts=4.0), id="float-attempts"),
+        pytest.param(lambda p: p.update(retries=-1), id="negative-retries"),
+        pytest.param(lambda p: p.update(total_audio_bytes="36"), id="string-bytes"),
+        pytest.param(lambda p: p.update(total_cost_usd=-0.5), id="negative-cost"),
+        pytest.param(lambda p: p["segments"][0].update(index=0), id="zero-index"),
+        pytest.param(lambda p: p["segments"][1].update(index=3), id="skipped-index"),
+        pytest.param(lambda p: p["segments"][0].update(index="1"), id="string-index"),
+        pytest.param(lambda p: p["segments"][0].update(speaker=" "), id="blank-speaker"),
+        pytest.param(lambda p: p["segments"][0].update(voice_id=None), id="null-voice"),
+        pytest.param(lambda p: p["segments"][2].update(spoken_text=123), id="numeric-text"),
+        pytest.param(lambda p: p["segments"][0].update(audio_bytes=0), id="zero-segment-bytes"),
+        pytest.param(lambda p: p["segments"][0].update(audio_bytes=True), id="bool-byte-count"),
+        pytest.param(lambda p: p["segments"][0].pop("cost_usd"), id="segment-missing-key"),
+        pytest.param(lambda p: p["segments"][0].update(extra=0), id="segment-extra-key"),
+    ],
+)
+def test_load_refuses_broken_records(tmp_path: Path, mutate: Callable[[Any], None]) -> None:
+    with pytest.raises(RenderError):
+        load_render_log(_broken(tmp_path, mutate))
+
+
+def test_verify_stored_accepts_the_genuine_record(tmp_path: Path) -> None:
+    script = _script(tmp_path)
+    log = _log(tmp_path)
+    path = tmp_path / "ep002.json"
+    save_render_log(path, log)
+    assert verify_stored_render_log(path, script, voices=VOICES) == log
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(lambda p: p.update(lesson_id="ep999-forged"), id="wrong-lesson"),
+        pytest.param(lambda p: p["segments"][0].update(voice_id="voice-x"), id="wrong-voice"),
+        pytest.param(
+            lambda p: p["segments"][1].update(spoken_text="nothing like the script"),
+            id="wrong-spoken-text",
+        ),
+        pytest.param(lambda p: p["segments"][2].update(cost_usd=0.75), id="cost-total-disagrees"),
+        pytest.param(lambda p: p["segments"][3].update(audio_bytes=1), id="bytes-total-disagrees"),
+        pytest.param(lambda p: p.update(retries=995, attempts=999), id="absurd-retry-accounting"),
+    ],
+)
+def test_verify_stored_refuses_forged_records(
+    tmp_path: Path, mutate: Callable[[Any], None]
+) -> None:
+    script = _script(tmp_path)
+    _log(tmp_path)
+    path = _broken(tmp_path, mutate)
+    with pytest.raises(RenderError):
+        verify_stored_render_log(path, script, voices=VOICES)
+
+
+def test_verify_stored_refuses_wrong_script_type(tmp_path: Path) -> None:
+    path = tmp_path / "ep002.json"
+    save_render_log(path, _log(tmp_path))
+    with pytest.raises(RenderError):
+        verify_stored_render_log(path, "not-a-script", voices=VOICES)  # type: ignore[arg-type]
