@@ -157,6 +157,17 @@ def test_forged_flags_cannot_bypass_guard() -> None:
         ("draft: |-\n  true\nlisting: false", "draft.*block scalar"),
         ("draft: >-\n  true\nlisting: false", "draft.*block scalar"),
         ("draft: !!str true\nlisting: false", "draft.*tag"),
+        # The non-specific tag ``!`` makes a plain scalar a string (YAML spec),
+        # but PyYAML's composer resolves it as if no tag had been written.
+        ("draft: ! true\nlisting: false", "draft.*non-bool tag"),
+        ("draft: true\nlisting: ! false", "listing.*non-bool tag"),
+        ("draft: ! true\nlisting: ! false", "draft.*non-bool tag"),
+        ("draft: !<!> true\nlisting: false", "draft.*non-bool tag"),
+        ("draft: !\n  true\nlisting: false", "draft.*non-bool tag"),
+        ("draft: &a ! true\nlisting: false", "draft.*non-bool tag"),
+        ("x: &a ! true\ndraft: *a\nlisting: false", "draft.*non-bool tag"),
+        ("draft: true\ndraft: ! true\nlisting: false", "draft.*non-bool tag"),
+        ("! <<: {draft: true, listing: false}", "merge key"),
     ],
 )
 def test_indirect_bool_spellings_rejected(flags: str, match: str) -> None:
@@ -165,3 +176,23 @@ def test_indirect_bool_spellings_rejected(flags: str, match: str) -> None:
         parse_frontmatter_flags(text)
     with pytest.raises(ValueError, match=match):
         validate_unpublished_frontmatter(text)
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        "draft: true\nlisting: false",
+        "draft: !!bool true\nlisting: !!bool false",
+        "x: &a true\ndraft: *a\nlisting: false",
+        "! draft: true\nlisting: false",
+        "draft: true\nlisting: false\nmeta: {draft: ! true, listing: 'false'}",
+        "draft: true\nlisting: false\nformat:\n  html:\n    draft: false",
+        "draft: true\nlisting: false\ntitle: ! true",
+    ],
+)
+def test_legitimate_bool_spellings_still_accepted(flags: str) -> None:
+    """Refusing ``!`` on a flag value leaves every accepted control alone."""
+    text = GOOD.replace("draft: true\nlisting: false", flags)
+    result = validate_unpublished_frontmatter(text)
+    assert result["draft"] is True
+    assert result["listing"] is False

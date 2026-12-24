@@ -125,7 +125,27 @@ _BOOL_FLAGS: Final = ("draft", "listing")
 _CANONICAL_BOOL_SPELLINGS: Final = ("true", "false")
 _QUOTED_STYLES: Final = ("'", '"')
 _BOOL_TAG: Final = "tag:yaml.org,2002:bool"
+_STR_TAG: Final = "tag:yaml.org,2002:str"
 _MERGE_TAG: Final = "tag:yaml.org,2002:merge"
+_NON_SPECIFIC_TAG: Final = "!"
+
+
+class _NonSpecificTagLoader(yaml.SafeLoader):
+    """Compose ``! true`` as the string the YAML specification says it is.
+
+    PyYAML resolves a plain scalar tagged ``!`` as if it were untagged, so
+    the composed node cannot show the tag; only the parse event can. Just the
+    bool resolution is corrected, so ``! <<`` stays visible as a merge key.
+    """
+
+    def compose_scalar_node(self, anchor: Any) -> yaml.ScalarNode:
+        """Return the scalar node, tagged ``str`` for a ``!``-tagged bool."""
+        events: Any = self  # PyYAML's stubs leave peek_event untyped
+        event_tag = events.peek_event().tag
+        node = super().compose_scalar_node(anchor)
+        if event_tag == _NON_SPECIFIC_TAG and node.tag == _BOOL_TAG:
+            node.tag = _STR_TAG
+        return node
 
 
 def _reject_noncanonical_value(flag: str, value_node: yaml.Node) -> None:
@@ -150,11 +170,12 @@ def _reject_noncanonical_bool_spellings(block_text: str) -> None:
 
     Raises:
         ValueError: a flag is quoted, a block scalar, explicitly tagged
-            as a non-bool, non-canonical, null, or a list/mapping; or the
-            mapping uses a ``<<`` merge key. No spelling is exempt.
+            as a non-bool (``!!str`` or the non-specific ``!``),
+            non-canonical, null, or a list/mapping; or the mapping uses a
+            ``<<`` merge key. An explicit ``!!bool`` tag is accepted.
     """
     try:
-        node = yaml.compose(block_text)
+        node = yaml.compose(block_text, Loader=_NonSpecificTagLoader)
     except RecursionError as exc:
         raise ValueError(
             "frontmatter draft/listing boolean check failed: nesting too deep"
@@ -180,8 +201,11 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     'True'/'False'), unquoted True/False/TRUE/mixed case, yes/no/on/off,
     1/0, '' (empty, quoted or bare), null/~, 'maybe' and other bare
     words, .nan/.inf, any list/mapping value, block scalars (``|``/``>``),
-    explicit non-bool tags such as ``!!str``, and ``<<`` merge keys. Every occurrence of a
-    ``draft``/``listing`` key is checked, including duplicates.
+    explicit non-bool tags such as ``!!str`` or the non-specific ``!``
+    (a string per the YAML specification), and ``<<`` merge keys. An
+    explicit ``!!bool true``/``!!bool false`` is a real bool and is accepted.
+    Every occurrence of a ``draft``/``listing`` key is checked, including
+    duplicates.
 
     Raises:
         TypeError: ``text`` is not a ``str`` (bool included).
@@ -210,7 +234,7 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
 def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     """Verify ``draft: true``, ``listing: false``, ``status: do-not-publish``.
 
-    Only real YAML booleans pass (``draft: 1`` / ``draft: 'true'`` fail).
+    Only real YAML booleans pass (``draft: 1``, ``draft: 'true'``, ``draft: ! true`` fail).
     """
     data = parse_frontmatter_flags(text)
     for key, wanted in (("draft", True), ("listing", False)):
