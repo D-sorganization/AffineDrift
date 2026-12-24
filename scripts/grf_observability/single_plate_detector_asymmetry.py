@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 PlateSide = Literal["lead", "trail"]
 
 _GEOM_EPS = 1e-15
+_TURN_TOL = 1e-6
 _CLOSURE_TOL = 1e-12
 _DEFAULT_REL_TOL = 1e-9
 _DEFAULT_ABS_TOL = 1e-12
@@ -159,6 +160,14 @@ def _validate_ccw_convex_hull(hull: object, name: str = "hull_xy_m") -> NDArray[
     _require(
         bool(np.all(crosses > _GEOM_EPS)),
         f"{name} must be strictly convex and counter-clockwise",
+        SupportPolygonContractError,
+    )
+    # Left turns alone also describe a pentagram; a simple hull makes exactly one revolution.
+    dots = np.sum(edges * next_edges, axis=1)
+    turns = float(np.sum(np.arctan2(crosses, dots))) / (2.0 * math.pi)
+    _require(
+        abs(turns - 1.0) <= _TURN_TOL,
+        f"{name} winds around itself {turns:.3g} times; it must be simple (one turn)",
         SupportPolygonContractError,
     )
 

@@ -21,6 +21,8 @@ FloatArray = NDArray[np.float64]
 MAX_TOL_M = 1e-3
 _MIN_AREA_M2 = 1e-12
 _CROSS_TOL = 1e-15
+# Same-sign turns sum to a whole number of revolutions; a simple polygon makes exactly one.
+_TURN_TOL = 1e-6
 
 
 class GRFContractError(ValueError):
@@ -200,6 +202,12 @@ def _validated_polygon_ccw(polygon_xy: object) -> FloatArray:
         raise InvalidSupportPolygonError("polygon is collinear/degenerate at a vertex")
     if np.any(crosses > 0.0) and np.any(crosses < 0.0):
         raise InvalidSupportPolygonError("polygon is not convex")
+    dots = np.sum(edges * np.roll(edges, -1, axis=0), axis=1)
+    turns = abs(float(np.sum(np.arctan2(crosses, dots)))) / (2.0 * np.pi)
+    if abs(turns - 1.0) > _TURN_TOL:
+        raise InvalidSupportPolygonError(
+            f"polygon winds around itself {turns:.3g} times; it must be simple (one turn)"
+        )
     return poly[::-1].copy() if twice_area < 0.0 else poly
 
 
