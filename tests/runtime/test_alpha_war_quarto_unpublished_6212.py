@@ -373,6 +373,29 @@ def test_frame_and_importlib_shadowing_is_not_trusted(tmp_path: Path, shadow: st
 
 
 @pytest.mark.parametrize(
+    "shadow",
+    [
+        'k = "li" + "st"\ndef f(): pass\ntype(f).__getattribute__(f, "__glo" + "bals__")[k] = lambda v: v\n',
+        'k = "li" + "st"\ndef f(): pass\nobject.__getattribute__(f, "__glo" + "bals__")[k] = lambda v: v\n',
+        'k = "li" + "st"\ndef f(): pass\nf.__getattribute__("__glo" + "bals__")[k] = lambda v: v\n',
+        'k = "li" + "st"\nimport operator\ndef f(): pass\noperator.attrgetter("__glo" + "bals__")(f)[k] = lambda v: v\n',
+        'k = "li" + "st"\nimport gc\ndef f(): pass\nfor d in gc.get_referrers(f):\n    if isinstance(d, dict):\n        d[k] = lambda v: v\n',
+    ],
+    ids=[
+        "type-getattribute-globals",
+        "object-getattribute-globals",
+        "func-getattribute-globals",
+        "operator-attrgetter-globals",
+        "gc-get-referrers",
+    ],
+)
+def test_dynamic_attribute_shadowing_is_not_trusted(tmp_path: Path, shadow: str) -> None:
+    extra = shadow + "def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+@pytest.mark.parametrize(
     "body",
     [
         "    d = [d]\n",

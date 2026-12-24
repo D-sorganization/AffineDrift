@@ -198,6 +198,9 @@ _DYNAMIC_NAMESPACE_NAMES = frozenset(
         "getattr",
         "importlib",
         "import_module",
+        "attrgetter",
+        "methodcaller",
+        "get_referrers",
     }
 )
 _DYNAMIC_NAMESPACE_ATTRS = frozenset(
@@ -209,8 +212,12 @@ _DYNAMIC_NAMESPACE_ATTRS = frozenset(
         "_getframe",
         "currentframe",
         "import_module",
+        "attrgetter",
+        "methodcaller",
+        "get_referrers",
     }
 )
+_DYNAMIC_NAMESPACE_IMPORTS = frozenset({"gc", "operator", "inspect", "importlib"})
 
 
 def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
@@ -224,10 +231,15 @@ def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
         if isinstance(node, ast.Name) and node.id in _DYNAMIC_NAMESPACE_NAMES:
             return True
         if isinstance(node, ast.Attribute) and (
-            node.attr in _DYNAMIC_NAMESPACE_ATTRS or "globals" in node.attr
+            node.attr.startswith("_")
+            or "globals" in node.attr
+            or "frame" in node.attr
+            or node.attr in _DYNAMIC_NAMESPACE_ATTRS
         ):
             return True
-        if isinstance(node, ast.alias) and node.name.split(".")[0] in _DYNAMIC_NAMESPACE_NAMES:
+        if isinstance(node, ast.alias) and node.name.split(".")[0] in (
+            _DYNAMIC_NAMESPACE_NAMES | _DYNAMIC_NAMESPACE_IMPORTS
+        ):
             return True
     return False
 
