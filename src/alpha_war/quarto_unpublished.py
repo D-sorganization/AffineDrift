@@ -46,8 +46,6 @@ _SITEMAP_NAME: Final = "SITEMAP_CONTENT_DIRS"
 _BOM: Final[str] = "\ufeff"
 _CLOSE_FENCES: Final[frozenset[str]] = frozenset({"---", "..."})
 _LINE_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"\r\n|\n|\r")
-_COMMENT_OPEN: Final[str] = "<!--"
-_COMMENT_CLOSE: Final[str] = "-->"
 _MAX_NESTING_DEPTH: Final[int] = 32
 _DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 _CALLOUT_RE: Final[re.Pattern[str]] = re.compile(r"^:::\s*\{\.callout-[a-z]+\}", re.MULTILINE)
@@ -124,29 +122,13 @@ def _sitemap_dir_exposes_draft(entry: str) -> bool:
     return parts[0] == "research" or "alpha-war" in joined
 
 
-def _ends_in_html_comment(line: str, in_comment: bool) -> bool:
-    """Return the HTML-comment state after scanning ``line`` (#6303)."""
-    rest = line
-    while True:
-        if in_comment:
-            marker = rest.find(_COMMENT_CLOSE)
-            if marker < 0:
-                return True
-            rest, in_comment = rest[marker + len(_COMMENT_CLOSE) :], False
-        else:
-            marker = rest.find(_COMMENT_OPEN)
-            if marker < 0:
-                return False
-            rest, in_comment = rest[marker + len(_COMMENT_OPEN) :], True
-
-
 def _frontmatter_content(text: str) -> str:
     """Return the YAML text of the block opening at the document start.
 
-    A leading BOM is stripped, CRLF counts as a line ending, and a
-    fence-looking line inside an HTML comment never closes the block.
-    The first ``---``/``...`` line outside a comment closes it, so body
-    rules and later blocks stay body. An empty block returns ``""``
+    A leading BOM is stripped and CRLF counts as a line ending. The first
+    column-0 ``---``/``...`` line closes the block, so body rules and later
+    blocks stay body. ``<!--`` has no meaning here: YAML reads it as plain
+    text in quoted strings and comments. An empty block returns ``""``
     (distinct from an absent block, which raises the missing error).
 
     Raises:
@@ -156,12 +138,10 @@ def _frontmatter_content(text: str) -> str:
     if not lines or lines[0].rstrip(" \t") != "---":
         raise ValueError("missing YAML frontmatter block")
     collected: list[str] = []
-    in_comment = False
     for line in lines[1:]:
-        if not in_comment and line.rstrip(" \t") in _CLOSE_FENCES:
+        if line.rstrip(" \t") in _CLOSE_FENCES:
             return "\n".join(collected) + ("\n" if collected else "")
         collected.append(line)
-        in_comment = _ends_in_html_comment(line, in_comment)
     raise ValueError("unterminated YAML frontmatter block")
 
 
@@ -214,9 +194,8 @@ def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     """Verify ``draft: true``, ``listing: false``, ``status: do-not-publish``.
 
     Only real YAML booleans pass (``draft: 1`` / ``draft: 'true'`` fail).
-    The block must open at position 0 (one leading BOM allowed); a dash
-    run inside an HTML comment does not close it, and ``...`` closes it
-    like ``---``. Duplicate keys and non-finite numbers are refused.
+    The block must open at position 0 (one leading BOM allowed), and
+    ``...`` closes it like ``---``. Duplicate keys and non-finite numbers are refused.
 
     Raises:
         TypeError: ``text`` is not a ``str`` (bool and bytes included).

@@ -1,7 +1,7 @@
 """Frontmatter edge cases for the unpublished guard (#6303).
 
 Pins the clean-room spec (band2-affinedrift-20261223-6668): BOM, CRLF,
-HTML-comment-contained dash runs, empty-vs-absent blocks, duplicate keys
+HTML-comment markers, indented dash runs, empty-vs-absent blocks, duplicate keys
 (the forged-record shape) and non-finite scalars. The public entry point
 under test is ``validate_unpublished_frontmatter`` on ``main``; a valid
 document needs ``draft: true``, ``listing: false`` and
@@ -59,14 +59,13 @@ def test_commented_out_block_before_real_block_is_not_harvested() -> None:
         validate_unpublished_frontmatter(text)
 
 
-def test_dash_run_inside_html_comment_does_not_close_block() -> None:
+def test_indented_dash_run_in_block_scalar_does_not_close_block() -> None:
     text = (
         "---\n"
         "draft: true\n"
         "note: |\n"
         "  <!--\n"
         "  ---\n"
-        "  still the note\n"
         "  -->\n"
         "listing: false\n"
         "status: do-not-publish\n"
@@ -74,25 +73,18 @@ def test_dash_run_inside_html_comment_does_not_close_block() -> None:
         "body\n"
     )
     flags = validate_unpublished_frontmatter(text)
-    assert flags == {**_EXPECTED, "note": "<!--\n---\nstill the note\n-->\n"}
+    assert flags == {**_EXPECTED, "note": "<!--\n---\n-->\n"}
 
 
-def test_inline_opened_html_comment_does_not_close_block() -> None:
-    text = (
-        "---\n"
-        "draft: true\n"
-        "note: |\n"
-        "  opening <!--\n"
-        "  ---\n"
-        "  closing -->\n"
-        "listing: false\n"
-        "status: do-not-publish\n"
-        "---\n"
-        "body\n"
-    )
-    flags = validate_unpublished_frontmatter(text)
-    assert flags["listing"] is False
-    assert flags["status"] == "do-not-publish"
+@pytest.mark.parametrize(
+    ("line", "extra"),
+    [('title: "a <!-- b"', {"title": "a <!-- b"}), ("# <!-- todo", {})],
+)
+def test_comment_opener_in_yaml_text_does_not_hide_closing_fence(
+    line: str, extra: dict[str, str]
+) -> None:
+    text = f"---\n{line}\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\nbody\n"
+    assert validate_unpublished_frontmatter(text) == {**_EXPECTED, **extra}
 
 
 def test_column_zero_dash_inside_quoted_comment_is_typed_yaml_error() -> None:
