@@ -14,7 +14,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
+from scripts.pinned_https import (
+    GITHUB_RAW_HOST,
+    RETRYABLE_STATUS,
+    read_pinned_https,
+    require_commit_sha,
+)
 
 SCHEMA = "affinedrift/upstream-implementation-links/v1"
 INCLUDE_DIR = "articles/_includes/upstream-implementation"
@@ -141,9 +146,9 @@ REMOTE_RETRY_DELAY_S = 2.0
 
 
 def _is_transient(error: BaseException) -> bool:
-    """True for a connection reset or timeout, including one wrapped by ``urlopen``."""
+    """True for a connection reset, a timeout or a throttled host, however wrapped."""
     if isinstance(error, urllib.error.HTTPError):
-        return False
+        return error.code in RETRYABLE_STATUS
     if isinstance(error, urllib.error.URLError) and isinstance(error.reason, BaseException):
         return _is_transient(error.reason)
     return isinstance(error, (ConnectionError, TimeoutError))
@@ -171,7 +176,8 @@ def _default_fetch_path(commit: str, path: str) -> None:
     require_commit_sha(commit)
     normalized = path.lstrip("/")
     url = f"https://{GITHUB_RAW_HOST}/D-sorganization/UpstreamDrift/{commit}/{normalized}"
-    read_pinned_https(url, host=GITHUB_RAW_HOST)
+    # _fetch_with_retry owns the retry budget; a second layer would multiply the requests.
+    read_pinned_https(url, host=GITHUB_RAW_HOST, attempts=1)
 
 
 def verify_remote_paths(
@@ -182,9 +188,10 @@ def verify_remote_paths(
 ) -> list[str]:
     """Verify ledger paths exist at their pinned commits on raw.githubusercontent.com.
 
-    A transport failure (connection reset, timeout) is retried up to
-    ``REMOTE_FETCH_ATTEMPTS`` times and then reported as unreachable; an HTTP
-    error such as 404, or any other failure, is reported at once as missing.
+    A transport failure (connection reset, timeout) and a throttled or unavailable
+    host (429, 5xx) are retried up to ``REMOTE_FETCH_ATTEMPTS`` times and then
+    reported as unreachable; an HTTP error such as 404, or any other failure, is
+    reported at once as missing.
     """
     fetch = fetch_path or _default_fetch_path
     findings: list[str] = []

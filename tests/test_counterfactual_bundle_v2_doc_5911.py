@@ -132,6 +132,20 @@ def test_field_values_match_schema_enums_and_consts() -> None:
             raise AssertionError(f"{name}: doc {sorted(documented)} != schema {sorted(expected)}")
 
 
+def test_preload_and_switch_rows_describe_the_kernel() -> None:
+    rows = _rows(_doc(), FIELDS_MARK, FIELD_COLUMNS)
+    meanings = {_one_code(row[0]): row[2].lower() for row in rows}
+    preload, switch = meanings["initial_preload_J"], meanings["switch_time_s"]
+    for phrase in ("first sample", "theta_p = sqrt(2e/k)", "refuses"):
+        if phrase not in preload:
+            raise AssertionError(f"initial_preload_J row must state {phrase!r}: {preload}")
+    if "away from the reference" in switch or "branch switches" in switch:
+        raise AssertionError(f"switch_time_s row claims a branch switch: {switch}")
+    for phrase in ("wall", "first sample at or after", "resolved_contact", "frozen_reaction"):
+        if phrase not in switch:
+            raise AssertionError(f"switch_time_s row must state {phrase!r}: {switch}")
+
+
 def test_operator_signatures_and_provenance_keys_are_documented() -> None:
     defs = _schema()["$defs"]
     text = _doc()

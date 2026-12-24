@@ -17,7 +17,7 @@ import yaml
 from src.alpha_war.quarto_bool_spellings import reject_noncanonical_bool_spellings
 
 _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
-    r"\A---\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.DOTALL
+    r"\A---\r?\n((?:.*?\r?\n)??)(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
 _CODE_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _BLOCK_END_RE: Final[re.Pattern[str]] = re.compile(
@@ -166,7 +166,7 @@ def _load_block(content: str, *, block_index: int, line_offset: int) -> Any:
     except Exception as exc:
         reason = str(exc) if isinstance(exc, yaml.YAMLError) else f"{type(exc).__name__}: {exc}"
         raise _error(
-            f"frontmatter block {block_index} is not valid YAML: {reason}",
+            f"frontmatter is not valid YAML (block {block_index}): {reason}",
             block_index=block_index,
             line_offset=line_offset,
             parser_message=reason,
@@ -518,24 +518,38 @@ def _reject_duplicate_keys(block_text: str, *, block_index: int, line_offset: in
         node = yaml.compose(block_text)
     except (yaml.YAMLError, RecursionError) as exc:
         raise _error(
-            f"frontmatter block {block_index} is not valid YAML: {exc}",
+            f"frontmatter is not valid YAML (block {block_index}): {exc}",
             block_index=block_index,
             line_offset=line_offset,
             parser_message=str(exc),
         ) from exc
-    if not isinstance(node, yaml.MappingNode):
-        return
-    seen_keys: set[tuple[str, str]] = set()
-    for key_node, _value_node in node.value:
-        if not isinstance(key_node, yaml.ScalarNode):
+    # Walk every mapping: a nested last-wins merge is the same forged-record
+    # shape. ``visited`` stops alias cycles.
+    pending: list[yaml.Node] = [node] if node is not None else []
+    visited: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in visited:
             continue
-        identity = (key_node.tag, key_node.value)
-        if identity in seen_keys:
-            detail = f"frontmatter block {block_index} has duplicate key {key_node.value!r}"
-            raise _error(
-                detail, block_index=block_index, line_offset=line_offset, parser_message=detail
-            )
-        seen_keys.add(identity)
+        visited.add(id(current))
+        if isinstance(current, yaml.SequenceNode):
+            pending.extend(current.value)
+        elif isinstance(current, yaml.MappingNode):
+            seen_keys: set[tuple[str, str]] = set()
+            for key_node, value_node in current.value:
+                pending.extend((key_node, value_node))
+                if not isinstance(key_node, yaml.ScalarNode):
+                    continue
+                identity = (key_node.tag, key_node.value)
+                if identity in seen_keys:
+                    detail = f"frontmatter block {block_index} has duplicate key {key_node.value!r}"
+                    raise _error(
+                        detail,
+                        block_index=block_index,
+                        line_offset=line_offset,
+                        parser_message=detail,
+                    )
+                seen_keys.add(identity)
 
 
 def _parse_block(content: str, *, block_index: int, line_offset: int) -> dict[str, Any]:
