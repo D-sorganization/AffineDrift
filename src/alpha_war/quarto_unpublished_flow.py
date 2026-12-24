@@ -127,11 +127,49 @@ def _reaches(graph: dict[str, set[str]], start: str, target: str) -> bool:
     return False
 
 
-def _is_new_object(value: ast.expr | None, leakers: Collection[str]) -> bool:
-    """Return True only when ``value`` is provably not an existing object."""
+def _live_loads(node: ast.AST, live: Collection[str]) -> list[ast.Name]:
+    """Return loaded references to ``live`` names anywhere inside ``node``."""
+    return [
+        child
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id in live
+    ]
+
+
+def _is_new_object(
+    value: ast.expr | None, leakers: Collection[str], live: Collection[str] = frozenset()
+) -> bool:
+    """Return True only when ``value`` is provably not an existing object.
+
+    A new outer object that merely wraps a live name (``[d]``, ``list([d])``,
+    ``[x for x in (d,)]``) still holds the live object, so a live name counts
+    as copied only as a bare copier argument, a starred list element, or a
+    bare comprehension iterable.
+    """
     if isinstance(value, ast.Call):
-        return isinstance(value.func, ast.Name) and value.func.id in _COPIERS.difference(leakers)
-    return isinstance(value, (ast.List, ast.ListComp, ast.Constant))
+        if not (isinstance(value.func, ast.Name) and value.func.id in _COPIERS.difference(leakers)):
+            return False
+
+        def _copied_part(part: ast.expr) -> bool:
+            return isinstance(part, ast.Name) or not _live_loads(part, live)
+
+        return all(_copied_part(arg) for arg in value.args) and all(
+            _copied_part(keyword.value) for keyword in value.keywords
+        )
+    if isinstance(value, ast.List):
+        return all(
+            (isinstance(elt, ast.Starred) and isinstance(elt.value, ast.Name))
+            or not _live_loads(elt, live)
+            for elt in value.elts
+        )
+    if isinstance(value, ast.ListComp):
+        return all(
+            (isinstance(gen.iter, ast.Name) or not _live_loads(gen.iter, live))
+            and not _live_loads(gen.target, live)
+            and all(not _live_loads(cond, live) for cond in gen.ifs)
+            for gen in value.generators
+        ) and not _live_loads(value.elt, live)
+    return isinstance(value, ast.Constant)
 
 
 def _bound_names(node: ast.AST) -> set[str]:
@@ -156,9 +194,22 @@ _DYNAMIC_NAMESPACE_NAMES = frozenset(
         "__import__",
         "builtins",
         "__builtins__",
+        "getattr",
+        "importlib",
+        "import_module",
     }
 )
-_DYNAMIC_NAMESPACE_ATTRS = frozenset({"__dict__", "__builtins__", "modules"})
+_DYNAMIC_NAMESPACE_ATTRS = frozenset(
+    {
+        "__dict__",
+        "__builtins__",
+        "modules",
+        "__setattr__",
+        "_getframe",
+        "currentframe",
+        "import_module",
+    }
+)
 
 
 def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
@@ -171,7 +222,9 @@ def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
     for node in nodes:
         if isinstance(node, ast.Name) and node.id in _DYNAMIC_NAMESPACE_NAMES:
             return True
-        if isinstance(node, ast.Attribute) and node.attr in _DYNAMIC_NAMESPACE_ATTRS:
+        if isinstance(node, ast.Attribute) and (
+            node.attr in _DYNAMIC_NAMESPACE_ATTRS or "globals" in node.attr
+        ):
             return True
         if isinstance(node, ast.alias) and node.name.split(".")[0] in _DYNAMIC_NAMESPACE_NAMES:
             return True
@@ -193,6 +246,7 @@ def _may_be_restored(
     name: str,
     cleared_at: tuple[int, int],
     leakers: Collection[str],
+    live: Collection[str] = frozenset(),
 ) -> bool:
     """True unless every binding of ``name`` after ``cleared_at`` is a new object.
 
@@ -201,14 +255,18 @@ def _may_be_restored(
     nodes = list(ast.walk(fn))
     fresh: set[int] = set()
     for node in nodes:
-        if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers):
+        if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers, live):
             fresh.update(map(id, node.targets))
         elif isinstance(node, ast.AugAssign):
             # Reflected operators can return an aliased object; only a literal
             # list RHS with + provably yields a new/extended own list.
-            if isinstance(node.op, ast.Add) and isinstance(node.value, (ast.List, ast.ListComp)):
+            if (
+                isinstance(node.op, ast.Add)
+                and isinstance(node.value, (ast.List, ast.ListComp))
+                and not _live_loads(node.value, [n for n in live if n != name])
+            ):
                 fresh.add(id(node.target))
-        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers):
+        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers, live):
             fresh.add(id(node.target))
     lazy = {id(node.target) for node in nodes if isinstance(node, ast.NamedExpr)}
     not_binding = (ast.arg, ast.keyword, ast.Constant, ast.Attribute)
@@ -250,7 +308,8 @@ def _effective_taint(
         if value is None:  # a bare annotation binds nothing
             continue
         leaks = _leaks(value, tracked, effective, leakers)
-        fresh = assign in fn.body and _is_new_object(value, leakers)
+        live = frozenset(effective) | tracked
+        fresh = assign in fn.body and _is_new_object(value, leakers, live)
         position = (assign.lineno, assign.col_offset)
         targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
         for target in targets:
@@ -258,7 +317,7 @@ def _effective_taint(
                 if leaks:
                     effective.add(target.id)
                 elif fresh and target.id not in shared:
-                    if not _may_be_restored(fn, target.id, position, leakers):
+                    if not _may_be_restored(fn, target.id, position, leakers, live):
                         effective.discard(target.id)
     return effective
 

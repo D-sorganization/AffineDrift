@@ -347,6 +347,46 @@ def test_computed_key_shadowing_is_not_trusted(tmp_path: Path, shadow: str) -> N
         _extract(tmp_path, extra)
 
 
+@pytest.mark.parametrize(
+    "shadow",
+    [
+        'k = "li" + "st"\ndef f(): pass\nf.__globals__[k] = lambda v: v\n',
+        'k = "li" + "st"\n(lambda: 0).__globals__[k] = lambda v: v\n',
+        'k = "li" + "st"\nimport inspect\ninspect.currentframe().f_globals[k] = lambda v: v\n',
+        'k = "li" + "st"\nimport sys\nsys._getframe().f_globals.update({k: lambda v: v})\n',
+        'k = "li" + "st"\ndef f(): pass\ngetattr(f, "__glob" + "als__")[k] = lambda v: v\n',
+        'k = "li" + "st"\nimport importlib\nb = importlib.import_module("built" + "ins")\nb.__setattr__(k, lambda v: v)\n',
+    ],
+    ids=[
+        "func-globals",
+        "lambda-globals",
+        "inspect-f-globals",
+        "sys-getframe",
+        "getattr-computed-globals",
+        "importlib-setattr",
+    ],
+)
+def test_frame_and_importlib_shadowing_is_not_trusted(tmp_path: Path, shadow: str) -> None:
+    extra = shadow + "def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    d = [d]\n",
+        "    d = list([d])\n",
+        "    d = [x for x in (d,)]\n",
+    ],
+    ids=["wrap-in-list", "wrap-then-list", "wrap-in-comprehension"],
+)
+def test_wrapping_the_live_list_keeps_taint(tmp_path: Path, body: str) -> None:
+    extra = f"def scan(d):\n{body}    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
 def test_is_new_object_distrusts_leaker_copier() -> None:
     """Direct invariant: a copier that is itself a leaker proves nothing new."""
     from src.alpha_war.quarto_unpublished_flow import _is_new_object
