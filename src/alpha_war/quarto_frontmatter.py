@@ -22,6 +22,22 @@ _BLOCK_END_RE: Final[re.Pattern[str]] = re.compile(
     r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|(?:-{3,}|\*{3,}|_{3,})[ \t]*$)"
 )
 _COMMENT_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<!--")
+_RAW_OPEN_RE: Final[re.Pattern[str]] = re.compile(
+    r"^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE
+)
+# A ``---`` nested in a blockquote, list item or footnote (non-empty prefix).
+_NESTED_FENCE_RE: Final[re.Pattern[str]] = re.compile(
+    r"^((?=[ \t>\-*+:(\[0-9])[ \t>]*(?:(?:[-*+:]|\(?@?\w{0,9}[.)]|\[\^[^\]]*\]:)[ \t]+)?)"
+    r"(?<=[ \t>])---[ \t]*$"
+)
+_PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(
+    r"""^[ \t{]*["']?(?:draft|listing|status)["']?[ \t]*:""", re.MULTILINE
+)
+_UNPUBLISHED: Final[dict[str, Any]] = {
+    "draft": True,
+    "listing": False,
+    "status": "do-not-publish",
+}
 _BOOL_SINCE_KEYS: Final[frozenset[str]] = frozenset({"draft", "listing"})
 _MAX_NESTING_DEPTH: Final[int] = 32
 _BOM: Final[str] = "\ufeff"
@@ -294,6 +310,24 @@ def _classify_fence(fence: re.Match[str], lines: list[str], position: int) -> st
     return "open"
 
 
+def _fence_lines(lines: list[str]) -> set[int]:
+    """Return the positions inside raw HTML blocks, where no code fence opens.
+
+    Fence-looking lines inside ``<pre>`` and friends are literal text to Pandoc.
+    """
+    raw: set[int] = set()
+    for position, line in enumerate(lines):
+        opener = _RAW_OPEN_RE.match(line)
+        if opener is None or position in raw:
+            continue
+        closer = f"</{opener.group(1).lower()}>"
+        for end in range(position, len(lines)):
+            if closer in lines[end].lower():
+                raw.update(range(position, end + 1))
+                break
+    return raw
+
+
 def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     """Yield ``(content, line_offset)`` for each metadata block after the first.
 
@@ -311,11 +345,12 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     first_line = text.count("\n", 0, start) + 1
     code_fence = ""
     fence_position = 0
+    raw = _fence_lines(lines)
     boundary = True
     index = position = 0
     while position < len(lines):
         line = lines[position]
-        fence = _CODE_FENCE_RE.match(line)
+        fence = _CODE_FENCE_RE.match(line) if code_fence or position not in raw else None
         if code_fence:
             if _closes_code_fence(fence, code_fence):
                 code_fence = ""
@@ -370,6 +405,44 @@ def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> di
     return merged
 
 
+def _nested_blocks(text: str) -> Iterator[str]:
+    """Yield the dedented content of each container-nested ``---`` span."""
+    lines = [line.rstrip() for line in text.split("\n")]
+    for position, line in enumerate(lines):
+        opener = _NESTED_FENCE_RE.match(line)
+        if opener is None:
+            continue
+        width = len(opener.group(1))
+        content: list[str] = []
+        for following in lines[position + 1 :]:
+            inner = following[:width].lstrip(" \t>") + following[width:]
+            if inner in ("---", "..."):
+                yield "\n".join(content)
+                break
+            content.append(inner)
+
+
+def _reject_nested_flips(text: str) -> None:
+    """Refuse a nested ``---`` span that sets a publish flag to a published value.
+
+    Pandoc reads metadata inside blockquotes, list items and footnotes, which
+    ``_later_blocks`` does not model, so any such flip is rejected.
+    """
+    for content in _nested_blocks(text):
+        try:
+            data = yaml.safe_load(content)
+        except Exception as exc:  # PyYAML leaks builtin errors (see _load_block)
+            if _PUBLISH_KEY_RE.search(content):
+                raise ValueError("unreadable nested block sets draft, listing or status") from exc
+            continue
+        if not isinstance(data, dict) or not _UNPUBLISHED.keys() & data.keys():
+            continue
+        for key, wanted in _UNPUBLISHED.items():
+            if key in data and (type(data[key]) is not type(wanted) or data[key] != wanted):
+                raise ValueError(f"nested block sets {key!r} to {data[key]!r}")
+        _reject_noncanonical_bool_spellings(content, block_index=0, line_offset=1)
+
+
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     """Parse the top YAML frontmatter mapping, merging later blocks last-wins.
 
@@ -398,6 +471,7 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
 def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     """Verify ``draft: true``, ``listing: false``, and ``status: do-not-publish``."""
     flags = parse_frontmatter_flags(text)
+    _reject_nested_flips(text)
     for key, wanted in (("draft", True), ("listing", False)):
         if flags.get(key) is not wanted:
             raise ValueError(

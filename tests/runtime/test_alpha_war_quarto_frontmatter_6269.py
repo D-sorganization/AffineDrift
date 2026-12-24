@@ -317,3 +317,31 @@ def test_alias_fan_out_is_walked_once_per_node() -> None:
     lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 10)}]" for i in range(1, 12)]
     doc = "---\n" + "\n".join(lines) + "\n---\n"
     assert "a11" in parse_frontmatter_flags(doc)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\n<pre>\n```\n</pre>\n" + FLIP + "\n```\n",
+        "\n> ---\n> draft: false\n> ---\n",
+        "\n- item\n\n  ---\n  draft: false\n  ---\n",
+        "\n[^1]: a\n\n    ---\n    draft: false\n    ---\n",
+        '\n> ---\n> {"listing": true}\n> ---\n',
+        "\n> ---\n> status: published\n> ---\n",
+        "\n> ---\n> draft: false\n> draft: true\n> ---\n",
+        "\n> ---\n> draft: false\n> title: [unclosed\n> ---\n",
+    ],
+    ids=[
+        "fence-inside-raw-pre",
+        "blockquote",
+        "list-item",
+        "footnote",
+        "flow-mapping",
+        "status-flip",
+        "duplicate-key",
+        "malformed-flag-block",
+    ],
+)
+def test_nested_or_raw_block_cannot_hide_flag_flip(body: str) -> None:
+    with pytest.raises(ValueError, match="draft|listing|status|fence"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
