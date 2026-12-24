@@ -463,7 +463,8 @@ def _effective_taint(
     object back: no later unproven binding, and no ``nonlocal``/``global`` sharing.
     """
     effective = set(base_tainted)
-    holders: set[str] = set()
+    # ``*name`` marks a parameter that receives a container of the live list.
+    holders = {name[1:] for name in effective if name.startswith("*")}
     node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
     assigns = [
         child
@@ -538,6 +539,7 @@ def _taint_callee(
     tainted: dict[str, set[str]],
     tracked: frozenset[str],
     owner_taint: Collection[str],
+    holders: Collection[str],
     leakers: Collection[str],
 ) -> bool:
     """Bind leaking call-site arguments to the parameters of one callee definition."""
@@ -547,11 +549,15 @@ def _taint_callee(
     for index, arg in enumerate(call.args):
         if isinstance(arg, ast.Starred):
             # Unpacking hides positions: any later parameter may receive it.
-            hit = _spreads(arg.value, live, (), leakers)
+            hit = _spreads(arg.value, live, holders, leakers)
+            holds = isinstance(arg.value, ast.Name) and arg.value.id in holders
             params = signature[index:] if hit else []
         else:
             hit = _leaks(arg, tracked, owner_taint, leakers)
-            params = signature[index : index + 1] if hit else []
+            holds = (isinstance(arg, ast.Name) or not hit) and _spreads(arg, live, holders, leakers)
+            params = signature[index : index + 1] if hit or holds else []
+        if holds:
+            params += [f"*{param}" for param in params]
         if not tainted[fn.name].issuperset(params):
             tainted[fn.name].update(params)
             changed = True
@@ -560,8 +566,12 @@ def _taint_callee(
         name = keyword.arg
         if name is None or name not in bound:
             continue
-        if _leaks(keyword.value, tracked, owner_taint, leakers) and name not in tainted[fn.name]:
-            tainted[fn.name].add(name)
+        value = keyword.value
+        hit = _leaks(value, tracked, owner_taint, leakers)
+        holds = (isinstance(value, ast.Name) or not hit) and _spreads(value, live, holders, leakers)
+        marks = {name, f"*{name}"} if holds else {name} if hit else set()
+        if not tainted[fn.name].issuperset(marks):
+            tainted[fn.name].update(marks)
             changed = True
     return changed
 
@@ -583,10 +593,18 @@ def _taint_call_sites(
             if not isinstance(node, ast.Call):
                 continue
             # Every name in the callee expression: ``(a := f)(x)``, ``[f][0](x)``.
+            holders: set[str] = set()
+            if owner is not None and isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                # At the call, and at the end in case a loop rebinds after it.
+                end = ast.Pass(lineno=(scope.end_lineno or node.lineno) + 1, col_offset=0)
+                for point in (node, end):
+                    holders |= _effective_taint(scope, point, owner_taint, tracked, leakers)[1]
             names = {n.id for n in ast.walk(node.func) if isinstance(n, ast.Name)}
             for callee in names.union(*(aliases.get(n, set()) for n in names)):
                 for fn in defs.get(callee, ()):
-                    changed |= _taint_callee(fn, node, tainted, tracked, owner_taint, leakers)
+                    changed |= _taint_callee(
+                        fn, node, tainted, tracked, owner_taint, holders, leakers
+                    )
     return changed
 
 

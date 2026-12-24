@@ -558,3 +558,30 @@ def test_cycles_through_aliases_and_keywords_are_flagged(tmp_path: Path, helpers
 def test_copies_and_element_reads_stay_accepted(tmp_path: Path, returned: str) -> None:
     extra = f"def scan(d):\n    return {returned}\nscan(SITEMAP_CONTENT_DIRS)\n"
     assert _extract(tmp_path, extra) == ["pages"]
+
+
+_REBOUND_COPY = "def scan(d):\n    d = [*d]\n    return d\n"
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [
+        "def outer(x):\n    x = [x]\n    return scan(x)\n",
+        "def outer(x):\n    x = {0: x}\n    x = [*x.values()]\n    return scan(x)\n",
+        "def outer(x):\n    x = (x,)\n    return scan(d=x)\n",
+        "def outer(x):\n    x = [x]\n    y = scan(x)\n    return y\n",
+        "def outer(x):\n    w = [x]\n    return scan(w)\n",
+        "def outer(x):\n    return scan([x])\n",
+        "def mid(m):\n    return scan(m)\ndef outer(x):\n    x = [x]\n    return mid(x)\n",
+    ],
+    ids=["list", "dict-values", "keyword", "local-result", "new-name", "inline", "two-hop"],
+)
+def test_container_passed_across_a_call_keeps_taint(tmp_path: Path, caller: str) -> None:
+    extra = f"{_REBOUND_COPY}{caller}outer(SITEMAP_CONTENT_DIRS)[0].append('research')\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_direct_call_to_rebinding_helper_stays_accepted(tmp_path: Path) -> None:
+    extra = f"{_REBOUND_COPY}scan(SITEMAP_CONTENT_DIRS)\n"
+    assert _extract(tmp_path, extra) == ["pages"]
