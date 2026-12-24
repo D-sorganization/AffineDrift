@@ -9,11 +9,34 @@ import pytest
 
 from src.tools.pr_closes_link_check import (
     ClosesLinkContractError,
+    ClosesLinkRequest,
     evaluate_pr_closes_link,
     evaluate_pr_event_payload,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _eval(
+    pr_number: object,
+    title: object,
+    body: object,
+    head_ref: object,
+    labels: object = (),
+    author: str = "",
+    event_name: str = "pull_request",
+) -> object:
+    """Build the single request object (DbC: >4 inputs travel as one record)."""
+    request = ClosesLinkRequest(
+        pr_number=pr_number,  # type: ignore[arg-type]
+        title=title,  # type: ignore[arg-type]
+        body=body,  # type: ignore[arg-type]
+        head_ref=head_ref,  # type: ignore[arg-type]
+        labels=labels,  # type: ignore[arg-type]
+        author=author,
+        event_name=event_name,
+    )
+    return evaluate_pr_closes_link(request)
 
 
 def _check(cond: bool, msg: str) -> None:
@@ -31,34 +54,30 @@ def _check(cond: bool, msg: str) -> None:
     ],
 )
 def test_valid_feat_fix_unicode_and_crlf_pass(title: str, head_ref: str, body: str) -> None:
-    v = evaluate_pr_closes_link(pr_number=6180, title=title, body=body, head_ref=head_ref)
+    v = _eval(pr_number=6180, title=title, body=body, head_ref=head_ref)
     _check(v.passed is True and v.exempt is False and v.waived is False, f"Unexpected verdict: {v}")
     _check(len(v.closing_refs) == 1, f"Expected 1 closing ref, got {v.closing_refs}")
 
 
 def test_exemptions_waiver_merge_group_and_500_line_advisory() -> None:
-    v_chore = evaluate_pr_closes_link(12, "chore(deps): sync", "", "chore/sync-pins")
+    v_chore = _eval(12, "chore(deps): sync", "", "chore/sync-pins")
     _check(v_chore.passed is True and v_chore.exempt is True, f"Exempt chore failed: {v_chore}")
 
-    v_bot = evaluate_pr_closes_link(
-        13, "feat(deps): bump", "", "dependabot/pip/pyyaml", author="dependabot[bot]"
-    )
+    v_bot = _eval(13, "feat(deps): bump", "", "dependabot/pip/pyyaml", author="dependabot[bot]")
     _check(v_bot.passed is True and v_bot.exempt is True, f"Bot exemption failed: {v_bot}")
 
-    v_mg = evaluate_pr_closes_link(
-        14, "feat: queued", "", "gh-readonly-queue/main/pr-14", event_name="merge_group"
-    )
+    v_mg = _eval(14, "feat: queued", "", "gh-readonly-queue/main/pr-14", event_name="merge_group")
     _check(
         v_mg.passed is True and v_mg.skipped_event is True, f"merge_group must no-op pass: {v_mg}"
     )
 
-    v_refs_fail = evaluate_pr_closes_link(15, "feat: epic slice", "Refs #6174", "feat/slice-1")
+    v_refs_fail = _eval(15, "feat: epic slice", "Refs #6174", "feat/slice-1")
     _check(
         v_refs_fail.passed is False and v_refs_fail.reason == "REFS_WITHOUT_WAIVER",
         f"Must fail: {v_refs_fail}",
     )
 
-    v_waived = evaluate_pr_closes_link(
+    v_waived = _eval(
         15, "feat: epic slice", "Refs #6174", "feat/slice-1", labels=("closes-waiver",)
     )
     _check(
@@ -66,7 +85,7 @@ def test_exemptions_waiver_merge_group_and_500_line_advisory() -> None:
     )
 
     long_body = "\r\n".join(["line"] * 500 + ["Closes #6174"])
-    v_adv = evaluate_pr_closes_link(16, "fix: long body", long_body, "fix/long-body")
+    v_adv = _eval(16, "fix: long body", long_body, "fix/long-body")
     _check(
         v_adv.passed is True and v_adv.body_line_count == 501 and len(v_adv.advisory_warnings) == 1,
         f"{v_adv}",
@@ -86,21 +105,12 @@ def test_exemptions_waiver_merge_group_and_500_line_advisory() -> None:
         ),
         ("fix: fenced tildes", "fix/c4", "~~~\nFixes #6174\n~~~", "MISSING_CLOSES_LINK"),
         ("fix: inline code", "fix/c5", "Template example: `Closes #6174`.", "MISSING_CLOSES_LINK"),
-        ("feat: branch mismatch", "chore/stealth", "Closes #6174", "WRONG_BRANCH_PREFIX"),
-        ("chore: disguised feat branch", "feat/stealth-work", "", "WRONG_BRANCH_PREFIX"),
-        ("fix: type mismatch", "feat/wrong-kind", "Closes #6174", "WRONG_BRANCH_PREFIX"),
         ("feat: zero issue", "feat/m1", "Closes #0", "MISSING_CLOSES_LINK"),
         ("feat: leading zero", "feat/m2", "Closes #06174", "MISSING_CLOSES_LINK"),
         ("feat: negative issue", "feat/m3", "Closes #-6174", "MISSING_CLOSES_LINK"),
         ("feat: trailing alpha", "feat/m4", "Closes #6174abc", "MISSING_CLOSES_LINK"),
-        ("feat: overflow issue digits", "feat/m5", "Closes #123456789", "MISSING_CLOSES_LINK"),
+        ("feat: overflow issue digits", "feat/m5", "Closes #9999999999", "MISSING_CLOSES_LINK"),
         ("feat: foreign org", "feat/x1", "Closes evil-org/AffineDrift#6174", "CROSS_REPO_MISMATCH"),
-        (
-            "fix: wrong org repo",
-            "fix/x2",
-            "Fixes D-sorganization/OtherRepo#6174",
-            "CROSS_REPO_MISMATCH",
-        ),
         ("feat: word prefix spoof", "feat/s1", "NotCloses #6174", "MISSING_CLOSES_LINK"),
         ("feat: zwsp spoof", "feat/s2", "Closes\u200b #6174", "MISSING_CLOSES_LINK"),
         ("feat: cyrillic homoglyph", "feat/s3", "\u0421loses #6174", "MISSING_CLOSES_LINK"),
@@ -111,7 +121,7 @@ def test_exemptions_waiver_merge_group_and_500_line_advisory() -> None:
 def test_forged_records_bypasses_and_empty_bodies_fail_closed(
     title: str, head_ref: str, body: str, expected_reason: str
 ) -> None:
-    v = evaluate_pr_closes_link(pr_number=99, title=title, body=body, head_ref=head_ref)
+    v = _eval(pr_number=99, title=title, body=body, head_ref=head_ref)
     _check(v.passed is False, f"Bypass unexpectedly passed: {v}")
     _check(v.reason == expected_reason, f"Expected {expected_reason}, got {v.reason}")
 
@@ -139,7 +149,7 @@ def test_dbc_rejects_bool_int_none_and_non_string_inputs(
     pr_number: object, title: object, body: object, head_ref: object, labels: object
 ) -> None:
     with pytest.raises(ClosesLinkContractError):
-        evaluate_pr_closes_link(pr_number, title, body, head_ref, labels=labels)  # type: ignore[arg-type]
+        _eval(pr_number, title, body, head_ref, labels=labels)  # type: ignore[arg-type]
 
 
 def test_deeply_nested_and_cyclic_json_payloads_fail_closed() -> None:
@@ -153,6 +163,20 @@ def test_deeply_nested_and_cyclic_json_payloads_fail_closed() -> None:
     cyclic["self"] = cyclic
     with pytest.raises(ClosesLinkContractError):
         evaluate_pr_event_payload(cyclic, target_repo="D-sorganization/AffineDrift")
+
+
+def test_issue_6174_alignment_exempt_org_qualified_and_branch_neutral() -> None:
+    """Branch alignment is not in #6174; exempt titles always pass; org targets count."""
+    v_exempt = _eval(21, "chore: x", "", "feat/x")
+    _check(v_exempt.passed is True and v_exempt.exempt is True, f"{v_exempt}")
+    v_branch = _eval(22, "feat: x", "Closes #1", "claude/x")
+    _check(v_branch.passed is True and v_branch.reason == "CLOSING_LINK_PRESENT", f"{v_branch}")
+    v_org = _eval(23, "fix: y", "Fixes D-sorganization/OtherRepo#6174", "feat/y")
+    _check(v_org.passed is True and v_org.reason == "CLOSING_LINK_PRESENT", f"{v_org}")
+    v_mixed = _eval(24, "feat: z", "Closes evil-org/AffineDrift#9\nCloses #1", "feat/z")
+    _check(v_mixed.passed is True, f"valid link must win over foreign tally: {v_mixed}")
+    v_foreign = _eval(25, "feat: z", "Closes evil-org/AffineDrift#9", "feat/z")
+    _check(v_foreign.passed is False and v_foreign.reason == "CROSS_REPO_MISMATCH", f"{v_foreign}")
 
 
 def test_runtime_modules_contain_zero_assert_and_zero_print() -> None:

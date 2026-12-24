@@ -1,10 +1,15 @@
-"""DbC closes-link evaluator for feat/fix PRs (#6174, report-only rollout).
+"""DbC closes-link event adapter for feat/fix PRs (#6174, report-only rollout).
 
+This module adds only what the checker already on ``main`` lacks: bounded
+GitHub event-payload loading (size, depth, cycle and non-finite guards) and
+a single request record. The verdict itself is always recomputed by the
+one shared engine in ``scripts/check_closes_link.py`` (``evaluate_closes_link``
+plus its sanitizer), so the two surfaces can never drift: exempt titles
+always pass regardless of branch, branch alignment is not a rule, and
+same-repo or ``D-sorganization``-qualified targets count per #6174.
 Inputs are validated explicitly (never ``assert``): bool/int confusion,
 non-string fields, NUL bytes, oversize or cyclic payloads all raise
 :class:`ClosesLinkContractError` so callers fail closed with exit code 2.
-Markdown sanitization is delegated to the single parser in
-``scripts/check_closes_link.py`` so both checkers can never drift apart.
 """
 
 from __future__ import annotations
@@ -14,69 +19,71 @@ import json
 import math
 import re
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import cast
 
 MAX_PR_NUMBER = 9_999_999
+MAX_ISSUE_NUMBER = 2_147_483_647
 MAX_PAYLOAD_BYTES = 1_048_576
 MAX_DEPTH = 32
 MAX_LABELS = 100
 ADVISORY_LINE_LIMIT = 500
 DEFAULT_TARGET_REPO = "D-sorganization/AffineDrift"
-WAIVER_LABEL = "closes-waiver"
-_REQUIRED = frozenset({"feat", "fix"})
-_EXEMPT = frozenset(
-    {
-        "chore",
-        "docs",
-        "ci",
-        "meta",
-        "test",
-        "refactor",
-        "build",
-        "style",
-        "perf",
-        "revert",
-        "release",
-    }
-)
-_BOTS = frozenset({"dependabot", "renovate"})
-_TITLE_RE = re.compile(r"^\s*([A-Za-z]+)(?:\([^)\r\n]*\))?!?:")
-_HEAD_RE = re.compile(r"(feat|fix)/[a-z0-9][a-z0-9._-]*")
-_REPO_RE = re.compile(r"[^/\s]+/[^/\s#]+")
-_NUMBER_RE = re.compile(r"[1-9][0-9]{0,6}")
 _TARGET_PATTERN = r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9A-Za-z_]*"
 _CLOSING_RE = re.compile(
     rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+({_TARGET_PATTERN})", re.IGNORECASE
 )
-_REFS_RE = re.compile(rf"\b(?:refs?|references):?[ \t]+({_TARGET_PATTERN})", re.IGNORECASE)
+_REASON_MAP = {
+    "exempt_prefix": "EXEMPT_PREFIX",
+    "not_feat_or_fix": "NOT_ENFORCED",
+    "bot_author_exempt": "BOT_AUTHOR_EXEMPT",
+    "closing_link_present": "CLOSING_LINK_PRESENT",
+    "closes_waiver_label": "CLOSING_LINK_WAIVED",
+    "refs_only_without_waiver": "REFS_WITHOUT_WAIVER",
+    "missing_issue_link": "MISSING_CLOSES_LINK",
+    "merge_group_noop": "MERGE_GROUP_NOOP",
+}
 
 
 class ClosesLinkContractError(ValueError):
     """Fail-closed DbC violation (maps to CLI exit code 2)."""
 
 
-def _load_sanitizer() -> Callable[[str], str]:
-    """Return ``sanitize_markdown`` from the shared checker script."""
+def _load_shared_module() -> ModuleType:
+    """Load ``scripts/check_closes_link.py`` (the single verdict engine)."""
     try:
-        from scripts.check_closes_link import sanitize_markdown
+        from scripts import check_closes_link
 
-        return sanitize_markdown
+        return cast(ModuleType, check_closes_link)
     except ImportError:
         path = Path(__file__).resolve().parents[2] / "scripts" / "check_closes_link.py"
         spec = importlib.util.spec_from_file_location("check_closes_link_shared", path)
         if spec is None or spec.loader is None:
-            raise ClosesLinkContractError("shared sanitizer script is unavailable") from None
+            raise ClosesLinkContractError("shared checker script is unavailable") from None
         module: ModuleType = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
-        return cast("Callable[[str], str]", module.sanitize_markdown)
+        return module
 
 
-_sanitize_markdown: Callable[[str], str] = _load_sanitizer()
+_SHARED = _load_shared_module()
+
+
+@dataclass(frozen=True)
+class ClosesLinkRequest:
+    """One PR evaluation request; many inputs travel as a single record."""
+
+    pr_number: int
+    title: str
+    body: str
+    head_ref: str
+    labels: Sequence[str] = ()
+    author: str = ""
+    event_name: str = "pull_request"
+    target_repo: str = DEFAULT_TARGET_REPO
 
 
 @dataclass(frozen=True)
@@ -118,18 +125,16 @@ def _require_str(name: str, value: object, *, non_empty: bool) -> str:
 def _require_repo(value: object) -> str:
     """Return a validated ``<owner>/<repo>`` slug."""
     repo = _require_str("target_repo", value, non_empty=True)
-    if _REPO_RE.fullmatch(repo) is None:
+    if re.fullmatch(r"[^/\s]+/[^/\s#]+", repo) is None:
         raise ClosesLinkContractError("target_repo must match '<owner>/<repo>'")
     return repo
 
 
 def _require_labels(value: object) -> tuple[str, ...]:
     """Return the labels as a bounded tuple of NUL-free strings."""
-    if (
-        isinstance(value, (str, bytes))
-        or not isinstance(value, Sequence)
-        or len(value) > MAX_LABELS
-    ):
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise ClosesLinkContractError("labels must be a sequence of at most 100 items")
+    if len(value) > MAX_LABELS:
         raise ClosesLinkContractError("labels must be a sequence of at most 100 items")
     for item in value:
         if not isinstance(item, str) or "\x00" in item:
@@ -137,130 +142,85 @@ def _require_labels(value: object) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _prefix_gate(
-    title_prefix: str, head_ref: str, number: int, line_count: int, advisory: tuple[str, ...]
-) -> ClosesLinkVerdict | None:
-    """Return a terminal verdict for exempt/not-enforced/misaligned prefixes."""
-    head_prefix = head_ref.split("/", 1)[0].lower() if "/" in head_ref else ""
-    match = _HEAD_RE.fullmatch(head_ref)
-    aligned = match is not None and (not title_prefix or match.group(1) == title_prefix)
-    exempt = title_prefix in _EXEMPT and head_prefix in _EXEMPT
-    unenforced = title_prefix not in _REQUIRED and head_prefix not in _REQUIRED
-    if exempt:
-        return ClosesLinkVerdict(
-            number,
-            True,
-            "EXEMPT_PREFIX",
-            exempt=True,
-            body_line_count=line_count,
-            advisory_warnings=advisory,
-        )
-    if unenforced:
-        return ClosesLinkVerdict(
-            number, True, "NOT_ENFORCED", body_line_count=line_count, advisory_warnings=advisory
-        )
-    if not aligned:
-        return ClosesLinkVerdict(
-            number,
-            False,
-            "WRONG_BRANCH_PREFIX",
-            body_line_count=line_count,
-            advisory_warnings=advisory,
-        )
-    return None
+def _scan(text: str, repo: str) -> tuple[tuple[int, ...], tuple[str, ...]]:
+    """Split closing targets into valid refs and foreign-org mismatches.
 
-
-def _scan(
-    pattern: re.Pattern[str], text: str, repo: str
-) -> tuple[tuple[int, ...], tuple[str, ...]]:
-    """Split keyword targets into valid same-repo refs and cross-repo mismatches."""
+    Per #6174 a ``D-sorganization``-qualified target counts for any repo in
+    the org; only a foreign owner is a mismatch (a tally, never a veto when
+    a valid link is present -- the shared engine owns pass/fail).
+    """
+    org = repo.split("/", 1)[0].lower()
     closing: list[int] = []
     cross: list[str] = []
-    for found in pattern.finditer(text):
+    for found in _CLOSING_RE.finditer(text):
         token = found.group(1)
         owner_repo, _, digits = token.partition("#")
-        if owner_repo and owner_repo.lower() != repo.lower():
+        token_org = owner_repo.split("/", 1)[0].lower() if owner_repo else org
+        if owner_repo and token_org != org:
             cross.append(token)
-        elif _NUMBER_RE.fullmatch(digits) and int(digits) not in closing:
-            closing.append(int(digits))
+        elif digits.isdecimal() and 1 <= int(digits) <= MAX_ISSUE_NUMBER:
+            if int(digits) not in closing:
+                closing.append(int(digits))
     return tuple(closing), tuple(cross)
 
 
-def evaluate_pr_closes_link(
-    pr_number: int,
-    title: str,
-    body: str,
-    head_ref: str,
-    labels: Sequence[str] = (),
-    author: str = "",
-    event_name: str = "pull_request",
-    target_repo: str = DEFAULT_TARGET_REPO,
-) -> ClosesLinkVerdict:
-    """Evaluate the closes-link rule for one PR from explicit DbC inputs.
+def _shared_verdict(request: ClosesLinkRequest, labels: tuple[str, ...]) -> object:
+    """Recompute the verdict with the single engine on ``main``."""
+    try:
+        return _SHARED.evaluate_closes_link(
+            title=request.title,
+            body=request.body,
+            labels=labels,
+            author=request.author,
+            event_name=request.event_name,
+        )
+    except Exception as exc:  # shared contract errors fail closed as ours
+        raise ClosesLinkContractError(str(exc)) from exc
+
+
+def evaluate_pr_closes_link(request: ClosesLinkRequest) -> ClosesLinkVerdict:
+    """Evaluate the closes-link rule for one PR from a validated request.
 
     Raises :class:`ClosesLinkContractError` on any contract violation.
     ``merge_group`` short-circuits to a no-op pass before body fields are
-    required, so merge queues never stall on a missing PR body.
+    required, so merge queues never stall on a missing PR body. ``head_ref``
+    is contract-validated but never gates the verdict (#6174 has no branch
+    rule).
     """
-    number = _require_pr_number(pr_number)
-    if _require_str("event_name", event_name, non_empty=True) == "merge_group":
+    if not isinstance(request, ClosesLinkRequest):
+        raise ClosesLinkContractError("request must be a ClosesLinkRequest")
+    number = _require_pr_number(request.pr_number)
+    if _require_str("event_name", request.event_name, non_empty=True) == "merge_group":
         return ClosesLinkVerdict(number, True, "MERGE_GROUP_NOOP", skipped_event=True)
-    clean_title = _require_str("title", title, non_empty=True)
-    clean_body = _require_str("body", body, non_empty=False)
-    clean_head = _require_str("head_ref", head_ref, non_empty=True)
-    clean_author = _require_str("author", author, non_empty=False)
-    repo = _require_repo(target_repo)
-    label_tuple = _require_labels(labels)
-    normalized = clean_body.replace("\r\n", "\n").replace("\r", "\n")
+    _require_str("title", request.title, non_empty=True)
+    _require_str("body", request.body, non_empty=False)
+    _require_str("head_ref", request.head_ref, non_empty=True)
+    _require_str("author", request.author, non_empty=False)
+    repo = _require_repo(request.target_repo)
+    labels = _require_labels(request.labels)
+    normalized = request.body.replace("\r\n", "\n").replace("\r", "\n")
     line_count = len(normalized.splitlines())
     advisory = (
         ("body exceeds 500 lines (advisory only)",) if line_count > ADVISORY_LINE_LIMIT else ()
     )
-
-    def verdict(
-        passed: bool,
-        reason: str,
-        *,
-        exempt: bool = False,
-        waived: bool = False,
-        closing_refs: tuple[int, ...] = (),
-        cross_repo_mismatches: tuple[str, ...] = (),
-    ) -> ClosesLinkVerdict:
-        """Build a verdict carrying the shared line count and advisories."""
-        return ClosesLinkVerdict(
-            number,
-            passed,
-            reason,
-            exempt=exempt,
-            waived=waived,
-            closing_refs=closing_refs,
-            cross_repo_mismatches=cross_repo_mismatches,
-            body_line_count=line_count,
-            advisory_warnings=advisory,
-        )
-
-    bot = clean_author.strip().lower().removesuffix("[bot]")
-    if bot in _BOTS:
-        return verdict(True, "BOT_AUTHOR_EXEMPT", exempt=True)
-    prefix_match = _TITLE_RE.match(clean_title)
-    title_prefix = prefix_match.group(1).lower() if prefix_match else ""
-    gate = _prefix_gate(title_prefix, clean_head, number, line_count, advisory)
-    if gate is not None:
-        return gate
-    sanitized = _sanitize_markdown(normalized)
-    closing_refs, cross = _scan(_CLOSING_RE, sanitized, repo)
-    if cross:
-        return verdict(
-            False, "CROSS_REPO_MISMATCH", closing_refs=closing_refs, cross_repo_mismatches=cross
-        )
-    if closing_refs:
-        return verdict(True, "CLOSING_LINK_PRESENT", closing_refs=closing_refs)
-    if WAIVER_LABEL in label_tuple:
-        return verdict(True, "CLOSING_LINK_WAIVED", waived=True)
-    refs, _ = _scan(_REFS_RE, sanitized, repo)
-    if refs:
-        return verdict(False, "REFS_WITHOUT_WAIVER")
-    return verdict(False, "MISSING_CLOSES_LINK")
+    shared = _shared_verdict(request, labels)
+    passed = bool(shared.passed)  # type: ignore[attr-defined]
+    reason = _REASON_MAP.get(str(shared.reason), "MISSING_CLOSES_LINK")  # type: ignore[attr-defined]
+    sanitized = cast("str", _SHARED.sanitize_markdown(normalized))
+    closing_refs, cross = _scan(sanitized, repo)
+    if not passed and reason == "MISSING_CLOSES_LINK" and cross and not closing_refs:
+        reason = "CROSS_REPO_MISMATCH"
+    return ClosesLinkVerdict(
+        number,
+        passed,
+        reason,
+        exempt=reason in {"EXEMPT_PREFIX", "BOT_AUTHOR_EXEMPT"},
+        waived=reason == "CLOSING_LINK_WAIVED",
+        closing_refs=closing_refs,
+        cross_repo_mismatches=cross,
+        body_line_count=line_count,
+        advisory_warnings=advisory,
+    )
 
 
 def _reject_constant(value: str) -> object:
@@ -289,7 +249,7 @@ def _validate_structure(value: object, depth: int, ancestors: set[int]) -> None:
 
 
 def _payload_object(payload: object) -> Mapping[str, object]:
-    """Return the payload as a mapping, enforcing size/depth/cycle/constant caps."""
+    """Return the payload as a mapping, enforcing size/depth/cycle caps."""
     try:
         if isinstance(payload, (str, bytes, bytearray)):
             raw = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
@@ -308,6 +268,16 @@ def _payload_object(payload: object) -> Mapping[str, object]:
     return cast("Mapping[str, object]", parsed)
 
 
+def _request_labels(pr: Mapping[str, object]) -> tuple[object, ...]:
+    """Extract label names (objects with ``name`` or bare values) fail-closed."""
+    raw = pr.get("labels", ())
+    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+        return tuple(
+            item["name"] if isinstance(item, Mapping) and "name" in item else item for item in raw
+        )
+    return (raw,)
+
+
 def evaluate_pr_event_payload(
     payload: object,
     target_repo: str = DEFAULT_TARGET_REPO,
@@ -317,41 +287,33 @@ def evaluate_pr_event_payload(
 
     Caps payload size and nesting depth, rejects ``NaN``/``Infinity``
     constants and reference cycles, then delegates to
-    :func:`evaluate_pr_closes_link` with the extracted PR fields.
+    :func:`evaluate_pr_closes_link` with the extracted PR fields. Note the
+    1 MiB cap bounds serialized JSON input; an in-process mapping is
+    bounded by the depth/cycle guards instead.
     """
     repo = _require_repo(target_repo)
     event = _require_str("event_name", event_name, non_empty=True)
     obj = _payload_object(payload)
-    if isinstance(obj.get("event_name"), str) and cast(str, obj["event_name"]).strip():
-        event = cast(str, obj["event_name"])
+    embedded = obj.get("event_name")
+    if isinstance(embedded, str) and embedded.strip():
+        event = embedded
     pr = obj.get("pull_request")
     if event == "merge_group":
         number = _require_pr_number(pr.get("number", 1)) if isinstance(pr, Mapping) else 1
         return ClosesLinkVerdict(number, True, "MERGE_GROUP_NOOP", skipped_event=True)
     if not isinstance(pr, Mapping):
         raise ClosesLinkContractError("event payload must contain a pull_request object")
-    raw_labels = pr.get("labels", ())
-    if isinstance(raw_labels, Sequence) and not isinstance(raw_labels, (str, bytes)):
-        labels = tuple(
-            (
-                item["name"]
-                if isinstance(item, Mapping) and isinstance(item.get("name"), str)
-                else item
-            )
-            for item in raw_labels
-        )
-    else:
-        labels = (raw_labels,)
     head = pr.get("head")
     user = pr.get("user")
     body = pr.get("body")
-    return evaluate_pr_closes_link(
-        _require_pr_number(pr.get("number")),
-        cast(str, pr.get("title")),
-        "" if body is None else cast(str, body),
-        cast(str, head.get("ref") if isinstance(head, Mapping) else None),
-        labels=cast("tuple[str, ...]", labels),
+    request = ClosesLinkRequest(
+        pr_number=_require_pr_number(pr.get("number")),
+        title=cast(str, pr.get("title")),
+        body="" if body is None else cast(str, body),
+        head_ref=cast(str, head.get("ref") if isinstance(head, Mapping) else None),
+        labels=cast("tuple[str, ...]", _request_labels(pr)),
         author=cast(str, (user.get("login") if isinstance(user, Mapping) else None) or ""),
         event_name=event,
         target_repo=repo,
     )
+    return evaluate_pr_closes_link(request)
