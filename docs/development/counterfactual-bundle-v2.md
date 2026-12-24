@@ -37,8 +37,8 @@ claims muscle intent.
 | `control_hold` | `zero_order` | Declared, never inferred: every input and held reaction keeps its sample value across the interval starting there, which is what makes the impulse recompute exact. |
 | `operator_signatures` | object of `ztcf/1`, `zvcf/2`, `zvbl/1`, `zvcp/1` | The canonical operator versions the channels were computed with. |
 | `additive_stacking_allowed` | `false` | Rollout deltas never stack; the verifier also refuses any derived stacked channel. |
-| `switch_time_s` | number, at least 0 | Time at which the counterfactual branch switches away from the reference. |
-| `initial_preload_J` | number, at least 0 | Elastic energy stored in the shaft at the first sample. |
+| `switch_time_s` | number, at least 0 | Time from which the unilateral tip wall may act. The kernel fixes the wall at the tip's X position at the first sample at or after this time; before it the rollout is wall-free. `resolved_contact` then re-solves the wall reaction at every stage and restores the wall at each sample end; `frozen_reaction` holds the reaction solved at that sample, so the tip may drift through the wall. The input does not change here, and a switch at the last sample leaves the whole rollout wall-free. |
+| `initial_preload_J` | number, at least 0 | Elastic energy `E` stored in the shaft at the first sample, in joules. The kernel also uses it to set the preload angle `theta_p = sqrt(2E/k)`, so the two agree only when the shaft starts at angle 0 or `2 theta_p`; the teaching builder refuses settings where they disagree. |
 | `provenance` | object | `generator`, `generated_at` and `issue` (`#N`) always; `upstreamdrift_revision` (40-hex) and `command` only for UpstreamDrift bundles. |
 | `t` | number array, at least 2 samples | Strictly increasing sample times in seconds. |
 | `q` | number matrix | Generalised coordinates per sample. |
