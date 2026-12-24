@@ -6,7 +6,8 @@ function in Ch. 26, hinge label in Ch. 2/3/10/30), and NOTATION.md only declared
 the Ch. 6 / ADR-0062 ZVCF meaning. This module owns the declaration table
 (``render_h_declaration_section``) and scans the Quarto chapters plus the
 glossary for standalone $H$ math tokens: every occurrence must match a rule
-declared for its chapter, so a new or moved $H$ meaning fails closed.
+declared for its chapter. It blocks a new $H$ only where no declared cue is
+near; it cannot tell meanings apart inside a cue window.
 
 The NOTATION.md section itself is a measured deferral, not an ignored gap:
 NOTATION.md is pinned under signed claim-audit routes in
@@ -53,14 +54,14 @@ _SNIPPET_CHARS: Final[int] = 160
 #: it is excluded before classification so it never counts as a standalone H.
 #: Matched against the characters immediately preceding the glyph.
 CALLIGRAPHIC_BEFORE: Final[re.Pattern[str]] = re.compile(r"\\mathcal\s*\{?\s*$")
-#: The H section's cues are searched over this many source lines on each side of
-#: the occurrence, because the declaring prose often sits one line away.
+#: Cues are searched this many source lines each side of the occurrence.
 CUE_CONTEXT_LINES: Final[int] = 3
-#: A standalone $H$ glyph: not part of a command (Hubble, Heaviside spelled out),
-#: not the first letter of a word (H2O, HTML), and not a point-index subscript
-#: ($\bm f_H$, $\bm\tau_H$), which names a quantity at a point, not an $H$ symbol.
-#: $H$ with a subscript ($H_C$, $H_x$) IS a first-level use and must be declared.
-STANDALONE_H: Final[re.Pattern[str]] = re.compile(r"(?<![A-Za-z_{\\])H(?![A-Za-z0-9])")
+#: A standalone $H$ glyph: not part of a command (Hubble), not the first letter of
+#: a word (H2O, H_2O, HTML), and not a point-index subscript ($\bm f_H$,
+#: $\tau_{H}$). Braced forms ($\hat{H}$, $\mathbf{H}_c$) and $H_C$ are judged.
+STANDALONE_H: Final[re.Pattern[str]] = re.compile(r"(?<![A-Za-z_\\])H(?![A-Za-z0-9]|_\{?2\}?O)")
+#: A braced group that is exactly the point index: ``_{H}``, ``_{\text{H}}``.
+_BRACED_INDEX: Final[re.Pattern[str]] = re.compile(r"_\s*\{\s*(?:\\(?:text|mathrm)\s*\{\s*)?$")
 
 #: Per-chapter declared rules: (meaning_id, cue regexes). A rule legitimizes an
 #: occurrence when one of its cues matches the source lines around it. Chapters
@@ -109,7 +110,13 @@ _LOCAL_H_RULES: Final[dict[str, tuple[tuple[str, tuple[str, ...]], ...]]] = {
     "ch30b": (
         (
             "inverse-mass-operator",
-            (r"M\^\{?-1", r"inverse[- ]m(a|s)s", r"\bsymmetric\b", r"mass-matrix"),
+            (
+                r"M\^\{?-1",
+                r"inverse[- ]m(a|s)s",
+                r"\bsymmetric\b",
+                r"mass-matrix",
+                r"H_\{(11|21|22)\}",
+            ),
         ),
     ),
     "ch31": (("launch-window-curvature", (r"curvature", r"\\Sigma", r"tr\(", r"ellipse")),),
@@ -237,18 +244,14 @@ def _occurrences(text: str) -> Iterator[tuple[MathSpan, int]]:
     for span in extract_math_spans(text):
         for match in STANDALONE_H.finditer(span.content):
             before = span.content[max(0, match.start() - 12) : match.start()]
-            if CALLIGRAPHIC_BEFORE.search(before):
+            index = _BRACED_INDEX.search(before) and span.content[match.end() :].startswith("}")
+            if index or CALLIGRAPHIC_BEFORE.search(before):
                 continue
             yield span, match.start()
 
 
 def audit_h_spans(chapter_name: str, text: str) -> tuple[NotationFinding, ...]:
-    """Scan ``text`` for standalone H math tokens outside the chapter's rules.
-
-    Cue regexes are matched against the full source line of the occurrence: the
-    declaring words ("hinge", "unit step", "posture cost") live in the prose of
-    the line, outside the ``$\\dots$`` span itself.
-    """
+    """Report standalone H tokens with no chapter cue within ``CUE_CONTEXT_LINES``."""
     chapter = _chapter_key(chapter_name)
     rules = _LOCAL_H_RULES.get(chapter, ())
     compiled = [(meaning_id, tuple(re.compile(pat) for pat in pats)) for meaning_id, pats in rules]

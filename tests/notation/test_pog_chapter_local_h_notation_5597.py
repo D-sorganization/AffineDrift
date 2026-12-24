@@ -127,6 +127,32 @@ class TestScanRules:
         )
         assert audit_h_spans("ch29_joint_damping_friction.qmd", text) == ()
 
+    @pytest.mark.parametrize(
+        "math",
+        [
+            r"\frac{H}{2}=x",
+            r"\left\{H\right\}",
+            r"\mathbf{H}_c",
+            r"\mathbf H_c",
+            r"\hat{H}",
+            r"x_{i}^{H}",
+        ],
+    )
+    def test_braced_forms_are_judged(self, math: str) -> None:
+        findings = audit_h_spans("ch29_joint_damping_friction.qmd", f"$${math}$$\n")
+        assert [f.rule_id for f in findings] == ["pog-chapter-local-h-undeclared"]
+
+    @pytest.mark.parametrize(
+        "math", [r"\tau_{H}", r"f_{\text{H}}", r"\mathcal{H}_M", r"\mathrm{H_{2}O}"]
+    )
+    def test_braced_exclusions_stay_exempt(self, math: str) -> None:
+        assert audit_h_spans("ch29_joint_damping_friction.qmd", f"$${math}$$\n") == ()
+
+    def test_cue_window_does_not_discriminate_meanings(self) -> None:
+        """Documented limit: a declared cue nearby legitimizes any H in the chapter."""
+        text = "The launch window is an ellipse.\nHere $H_{new} = 7$.\n"
+        assert audit_h_spans("ch31_swing_plane_launch.qmd", text) == ()
+
     def test_unexpected_file_name_raises(self) -> None:
         with pytest.raises(NotationContractError, match="unexpected source file"):
             audit_h_spans("README.qmd", "$H$\n")
