@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, cast
@@ -79,7 +80,15 @@ def _integer(value: object, label: str) -> int:
 def _number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise BundleVerificationError(f"{label} must be a number")
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise BundleVerificationError(f"{label} must be a finite number") from error
+    if not math.isfinite(number):
+        # NaN compares False against every tolerance and an infinite tolerance
+        # absorbs every drift, so either would verify a result nothing backs.
+        raise BundleVerificationError(f"{label} must be a finite number")
+    return number
 
 
 def _contained_file(bundle_root: Path, relative_path: str) -> Path:
@@ -96,8 +105,13 @@ def _contained_file(bundle_root: Path, relative_path: str) -> Path:
 
 
 def _load_json_bytes(data: bytes, label: str) -> object:
+    """Parse strict JSON; the ``NaN``/``Infinity`` tokens Python tolerates are refused."""
+
+    def refuse_constant(token: str) -> object:
+        raise BundleVerificationError(f"{label} holds the non-finite JSON constant {token}")
+
     try:
-        return json.loads(data)
+        return json.loads(data, parse_constant=refuse_constant)
     except json.JSONDecodeError as error:
         raise BundleVerificationError(f"{label} is not valid JSON: {error}") from error
 
