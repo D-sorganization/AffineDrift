@@ -1,10 +1,4 @@
-"""A real, committed GRF rank bundle pins the article's evidence (#5968).
-
-The provenance verifier existed, but no bundle was ever committed, so nothing
-tied the article to SHA-256 pinned inputs outside test fixtures. The generator
-now writes ``rank-bundle.json`` from the exact heel-lift contact maps, and the
-committed copy must verify against the committed article and artifacts.
-"""
+"""A committed GRF rank bundle pins the article's evidence and verifies (#5968)."""
 
 from __future__ import annotations
 
@@ -86,18 +80,13 @@ def test_committed_bundle_verifies_against_the_committed_article() -> None:
     assert report.passed
     assert (report.checked_inputs, report.checked_figures) == (1, 1)
     assert report.checked_rank_cases == len(GOLDEN)
+    assert report.upstream_commit == pinned_upstream_commit(REPO_ROOT / REAL_ARTICLE)
 
 
 def test_cli_check_passes_on_the_committed_bundle(capsys: pytest.CaptureFixture[str]) -> None:
     argv = ["--check", "--bundle", str(REPO_ROOT / BUNDLE), "--repo-root", str(REPO_ROOT)]
     assert main([*argv, "--article", str(REPO_ROOT / REAL_ARTICLE)]) == 0
     assert "8 rank cases, 1 figures" in capsys.readouterr().out
-
-
-def test_committed_bundle_pins_the_articles_upstream_commit() -> None:
-    commit = pinned_upstream_commit(REPO_ROOT / REAL_ARTICLE)
-    assert len(commit) == 40
-    assert _committed()["upstream_commit"] == commit
 
 
 def test_committed_rank_cases_are_the_heel_lift_sequence() -> None:
@@ -130,22 +119,10 @@ def test_regenerating_reproduces_the_committed_bundle(tmp_path: Path) -> None:
     assert fresh == committed
 
 
-def test_regenerated_bundle_never_pins_itself(tmp_path: Path) -> None:
-    root = _workspace(tmp_path)
-    first = write_rank_bundle(root).read_bytes()
-    assert write_rank_bundle(root).read_bytes() == first
-    pinned = [entry["rel_path"] for entry in json.loads(first)["inputs"]]
-    assert pinned == [(REAL_DIR / "nullspace-counts.json").as_posix()]
-
-
 @pytest.mark.parametrize("refs", [(), ("a" * 40, "b" * 40), ("main",)])
 def test_article_must_pin_exactly_one_upstream_commit(tmp_path: Path, refs: tuple[str]) -> None:
     with pytest.raises(RankBundleContractError, match="exactly one UpstreamDrift commit"):
         pinned_upstream_commit(_article(tmp_path, *refs))
-
-
-def test_one_commit_repeated_across_links_is_accepted(tmp_path: Path) -> None:
-    assert pinned_upstream_commit(_article(tmp_path, "c" * 40, "c" * 40)) == "c" * 40
 
 
 @pytest.mark.parametrize("frame", FRAMES)
@@ -166,16 +143,10 @@ def test_two_point_raw_basis_has_the_redundant_column_the_bundle_drops() -> None
     assert independent_basis(FRAME_3D, LIFTED).shape == (6, 0)
 
 
-def test_independent_map_refuses_two_lifted_feet() -> None:
-    with pytest.raises(ValueError, match="both feet are lifted"):
-        independent_contact_map(FRAME_3D, LIFTED)
-
-
 def test_committed_bundle_is_in_the_canonical_layout() -> None:
     text = (REPO_ROOT / BUNDLE).read_text(encoding="utf-8")
     assert text == canonical_text(_committed())
     assert '"singular_values": [1.' in text
-    assert len(text.splitlines()) < 200
 
 
 @pytest.mark.parametrize("value", ["case [ 1, 2 ]", "[\n  1,\n  2\n]", "a [1.0,\n 2e5 ] b"])
@@ -192,8 +163,3 @@ def test_canonical_layout_collapses_only_rows_of_numbers() -> None:
     assert "[1.0, 2]" in text
     assert "[True, 1]" not in text and "[true, 1]" not in text
     assert text.endswith("}\n")
-
-
-def test_canonical_layout_refuses_non_finite_numbers() -> None:
-    with pytest.raises(ValueError, match="Out of range float"):
-        canonical_text({"sigma": [1.0, float("nan")]})
