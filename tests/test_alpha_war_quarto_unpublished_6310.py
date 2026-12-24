@@ -147,3 +147,21 @@ def test_forged_flags_cannot_bypass_guard() -> None:
     with pytest.raises(ValueError, match="quoted boolean"):
         validate_unpublished_frontmatter(_with("draft: 'true'"))
     assert "parse_frontmatter_flags" in guard_module.__all__
+
+
+@pytest.mark.parametrize(
+    ("flags", "match"),
+    [
+        ("<<: {draft: yes, listing: off}", "merge key"),
+        ("<<: {draft: 'true', listing: 'false'}", "merge key"),
+        ("draft: |-\n  true\nlisting: false", "draft.*block scalar"),
+        ("draft: >-\n  true\nlisting: false", "draft.*block scalar"),
+        ("draft: !!str true\nlisting: false", "draft.*tag"),
+    ],
+)
+def test_indirect_bool_spellings_rejected(flags: str, match: str) -> None:
+    text = GOOD.replace("draft: true\nlisting: false", flags)
+    with pytest.raises(ValueError, match=match):
+        parse_frontmatter_flags(text)
+    with pytest.raises(ValueError, match=match):
+        validate_unpublished_frontmatter(text)

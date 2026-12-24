@@ -124,14 +124,34 @@ def _sitemap_dir_exposes_draft(entry: str) -> bool:
 _BOOL_FLAGS: Final = ("draft", "listing")
 _CANONICAL_BOOL_SPELLINGS: Final = ("true", "false")
 _QUOTED_STYLES: Final = ("'", '"')
+_BOOL_TAG: Final = "tag:yaml.org,2002:bool"
+_MERGE_TAG: Final = "tag:yaml.org,2002:merge"
+
+
+def _reject_noncanonical_value(flag: str, value_node: yaml.Node) -> None:
+    """Raise ``ValueError`` unless ``value_node`` is a plain ``true``/``false``."""
+    if not isinstance(value_node, yaml.ScalarNode):
+        raise ValueError(f"{flag}: boolean must be unquoted true/false, got a list/mapping value")
+    spelling = value_node.value
+    if value_node.style in _QUOTED_STYLES:
+        raise ValueError(
+            f"{flag}: quoted boolean {spelling!r} is not accepted; " "use unquoted true/false"
+        )
+    if value_node.style is not None:
+        raise ValueError(f"{flag}: block scalar is not accepted; use unquoted true/false")
+    if spelling not in _CANONICAL_BOOL_SPELLINGS:
+        raise ValueError(f"{flag}: boolean {spelling!r} is not accepted; use unquoted true/false")
+    if value_node.tag != _BOOL_TAG:
+        raise ValueError(f"{flag}: non-bool tag is not accepted; use unquoted true/false")
 
 
 def _reject_noncanonical_bool_spellings(block_text: str) -> None:
     """Reject every ``draft``/``listing`` value not spelled ``true``/``false``.
 
     Raises:
-        ValueError: a flag is quoted, non-canonical, null, or a
-            list/mapping where a bool is expected. No spelling is exempt.
+        ValueError: a flag is quoted, a block scalar, explicitly tagged
+            as a non-bool, non-canonical, null, or a list/mapping; or the
+            mapping uses a ``<<`` merge key. No spelling is exempt.
     """
     try:
         node = yaml.compose(block_text)
@@ -144,22 +164,13 @@ def _reject_noncanonical_bool_spellings(block_text: str) -> None:
     if not isinstance(node, yaml.MappingNode):
         return
     for key_node, value_node in node.value:
+        if key_node.tag == _MERGE_TAG:
+            raise ValueError(
+                "frontmatter '<<' merge key is not accepted; write draft/listing directly"
+            )
         if not isinstance(key_node, yaml.ScalarNode) or key_node.value not in _BOOL_FLAGS:
             continue
-        flag = key_node.value
-        if not isinstance(value_node, yaml.ScalarNode):
-            raise ValueError(
-                f"{flag}: boolean must be unquoted true/false, got a list/mapping value"
-            )
-        spelling = value_node.value
-        if value_node.style in _QUOTED_STYLES:
-            raise ValueError(
-                f"{flag}: quoted boolean {spelling!r} is not accepted; " "use unquoted true/false"
-            )
-        if spelling not in _CANONICAL_BOOL_SPELLINGS:
-            raise ValueError(
-                f"{flag}: boolean {spelling!r} is not accepted; use unquoted true/false"
-            )
+        _reject_noncanonical_value(key_node.value, value_node)
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
@@ -168,7 +179,8 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     Rejected spellings: quoted 'true'/'false' (any case, incl.
     'True'/'False'), unquoted True/False/TRUE/mixed case, yes/no/on/off,
     1/0, '' (empty, quoted or bare), null/~, 'maybe' and other bare
-    words, .nan/.inf, and any list/mapping value. Every occurrence of a
+    words, .nan/.inf, any list/mapping value, block scalars (``|``/``>``),
+    explicit non-bool tags such as ``!!str``, and ``<<`` merge keys. Every occurrence of a
     ``draft``/``listing`` key is checked, including duplicates.
 
     Raises:
