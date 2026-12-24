@@ -19,6 +19,9 @@ from src.affine_control.shaft_flex_counterfactuals import (
     CONTACT_HOLD,
     PlanarShaftFlexPlant,
     normal_compliances,
+    recorded_energy,
+    replay_contact_step,
+    tip_position,
 )
 
 _Channels = Mapping[str, NDArray[np.float64]]
@@ -55,6 +58,7 @@ _GRAVITY_PARITY_TOL: Final[float] = 1e-12
 _POWER_RATE_TOL: Final[float] = 1e-11
 _MIN_DISSIPATION_W: Final[float] = -1e-14
 _WORK_ENERGY_TOL: Final[float] = 1e-9
+_REPLAY_STATE_TOL: Final[float] = 1e-9
 _LOSSLESS_DRIFT_TOL: Final[float] = 1e-11
 
 
@@ -265,6 +269,59 @@ def _recomputed_impulse_events(
     return 0.5 * (fields["contact_force_N"] * dt) ** 2 * normal_compliances(plant, fields["q"])
 
 
+def _verify_contact_events(
+    payload: Mapping[str, object],
+    fields: _Channels,
+    plant: PlanarShaftFlexPlant,
+    switch_index: int,
+    per_event: NDArray[np.float64],
+) -> float:
+    """Bind every recorded event to the state and energy records by replaying its step.
+
+    The force-history identity alone is self-attested, so each interval ending at
+    a recorded force is re-integrated from its recorded start state: the end
+    state, both end-point energies and the removed work must all match. Returns
+    the largest removed-work deviation in joules.
+    """
+    rows = np.flatnonzero(fields["contact_force_N"] > 0.0)
+    if not len(rows):
+        return 0.0
+    if payload["contact_convention"] != "resolved_contact":
+        raise EnergyConservationError("impulse events are only valid under resolved_contact")
+    if int(rows[0]) <= switch_index:
+        raise EnergyConservationError("impulse event recorded before the wall exists")
+    times, q, v = fields["t"], fields["q"], fields["v"]
+    wall_x = tip_position(plant, q[switch_index])
+    preload_J = float(np.asarray(payload["initial_preload_J"]))
+    worst = 0.0
+    for row in rows:
+        start = int(row) - 1
+        next_q, next_v, energy_J, removal_J = replay_contact_step(
+            plant,
+            q[start],
+            v[start],
+            fields["u_ref"][start],
+            preload_J,
+            wall_x,
+            float(times[row] - times[start]),
+        )
+        state_err = max(_peak(next_q - q[row]), _peak(next_v - v[row]))
+        if removal_J <= 0.0 or state_err > _REPLAY_STATE_TOL:
+            raise EnergyConservationError(f"impulse event at sample {row} does not replay")
+        start_J = recorded_energy(plant, q[start], v[start], preload_J)
+        energy_err = max(
+            abs(energy_J - float(fields["E_mech"][row])),
+            abs(start_J - float(fields["E_mech"][start])),
+        )
+        work_err = abs(float(per_event[row]) - removal_J)
+        if max(energy_err, work_err) > _WORK_ENERGY_TOL:
+            raise EnergyConservationError(
+                f"impulse event at sample {row} does not close: {max(energy_err, work_err)} J"
+            )
+        worst = max(worst, work_err)
+    return worst
+
+
 def _interval_weights(nodes: NDArray[np.float64], lo: float, hi: float) -> NDArray[np.float64]:
     """Return the exact quadrature weights integrating each Lagrange basis on [lo, hi]."""
     weights = np.empty(len(nodes), dtype=np.float64)
@@ -357,8 +414,8 @@ def _check_cumulative(
     With ``plant`` the balance is rebuilt from the fundamental records under the
     declared zero-order hold; the interval ending at a recorded impulse event
     carries a velocity discontinuity no node quadrature may cross, so that
-    interval is excluded and verified instead through the force-history
-    identity in :func:`_resolve_impulse_ledger`.
+    interval is excluded here and verified instead by the step replay in
+    :func:`_verify_contact_events`.
     """
     step_drift = np.diff(fields["E_mech"])
     if plant is None:
@@ -381,7 +438,7 @@ def _check_lossless_limit(payload: Mapping[str, object], fields: _Channels, drif
     """Enforce the lossless unforced limit of INV-5911-E2 when the bundle claims it."""
     if not _flag(payload, "lossless"):
         return
-    for name in ("u_ref", "P_diss", "P_ext"):
+    for name in ("u_ref", "P_diss", "P_ext", "contact_force_N", "W_impulse_J"):
         if _peak(fields[name]) != 0.0:
             raise EnergyConservationError(f"lossless bundle declares nonzero {name}")
     if drift > _LOSSLESS_DRIFT_TOL:
@@ -416,6 +473,9 @@ def verify_rollout_ledger_conservation(
     impulse_events, impulse_err = _resolve_impulse_ledger(fields, plant)
     switch_time = float(np.asarray(_require(payload, "switch_time_s")))
     switch_index = int(np.searchsorted(fields["t"], switch_time - _POWER_RATE_TOL))
+    if plant is not None and impulse_events is not None:
+        replay_err = _verify_contact_events(payload, fields, plant, switch_index, impulse_events)
+        impulse_err = max(impulse_err, replay_err)
     work_err, drift = _check_cumulative(fields, plant, switch_index, impulse_events)
     _check_lossless_limit(payload, fields, drift)
     return RolloutEnergyReport(

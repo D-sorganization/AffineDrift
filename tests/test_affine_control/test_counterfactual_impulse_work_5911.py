@@ -9,7 +9,6 @@ The tolerance stays 1e-9 J; loosening it is out of scope.
 
 from __future__ import annotations
 
-import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -30,6 +29,7 @@ from src.affine_control.counterfactual_teaching_bundle import (
 from src.affine_control.rollout_ledger_conservation import (
     EnergyConservationError,
     RolloutContractError,
+    cumulative_per_episode,
     verify_rollout_ledger_conservation,
 )
 from src.affine_control.shaft_flex_counterfactuals import (
@@ -190,43 +190,71 @@ def test_impulse_channel_is_cumulative_per_contact_episode(tmp_path: Path) -> No
         assert bool(np.all(np.diff(work[start:stop]) >= 0.0))
 
 
-def test_second_episode_resets_the_cumulative_work(tmp_path: Path) -> None:
-    """A synthetic two-episode record: the cumulative channel restarts per episode."""
-    bundle = _bundle(tmp_path, "frozen_reaction", 0.025, (0.0, 0.0), (-4.0, 1.0))
-    times = np.asarray(bundle["t"], dtype=np.float64)
-    q = np.asarray(bundle["q"], dtype=np.float64)
-    samples = len(times)
-    dtv = np.concatenate(([float(times[1] - times[0])], np.diff(times)))
-    jacobian = kernel._tip_jacobians(PLANT, q)
-    compliance = np.einsum(
-        "ni,nij,nj->n", jacobian, np.linalg.inv(kernel._mass_matrices(PLANT, q)), jacobian
-    )
-    force = np.zeros(samples)
-    force[40], force[90], force[91] = 5.0e3, 4.0e3, 3.0e3
-    form = 0.5 * (force * dtv) ** 2 * compliance
-    cumulative = np.zeros(samples)
-    running = 0.0
-    for row, value in enumerate(form):
-        running = running + float(value) if value > 0.0 else 0.0
-        cumulative[row] = running
-    energy = np.asarray(bundle["E_mech"], dtype=np.float64) - np.cumsum(form)
-    bundle.update(
-        {
-            "contact_force_N": force.tolist(),
-            "W_impulse_J": cumulative.tolist(),
-            "E_mech": energy.tolist(),
-            "lossless": False,
-        }
-    )
-    assert verify_rollout_ledger_conservation(bundle, plant=PLANT).ok is True
-    work = np.asarray(bundle["W_impulse_J"], dtype=np.float64)
-    assert work[90] < work[40] + 1e-12  # episode 2 restarted below episode 1's total
-    assert work[91] > work[90]
+def _forge_event(payload: Payload, row: int, force_N: float) -> None:
+    """Record a force at *row* with a self-consistent ``W_impulse_J`` history."""
+    times = np.asarray(payload["t"], dtype=np.float64)
+    q = np.asarray(payload["q"], dtype=np.float64)
+    force = np.asarray(payload["contact_force_N"], dtype=np.float64)
+    force[row] = force_N
+    dt = np.concatenate(([times[1] - times[0]], np.diff(times)))
+    work = 0.5 * (force * dt) ** 2 * kernel.normal_compliances(PLANT, q)
+    payload["contact_force_N"] = force.tolist()
+    payload["W_impulse_J"] = cumulative_per_episode(force, work).tolist()
 
-    no_reset = copy.deepcopy(bundle)
-    no_reset["W_impulse_J"] = np.cumsum(form).tolist()
-    with pytest.raises(EnergyConservationError, match="impulse"):
-        verify_rollout_ledger_conservation(no_reset, plant=PLANT)
+
+def test_second_episode_resets_the_cumulative_work() -> None:
+    """The cumulative channel restarts when a contact episode ends."""
+    force = np.asarray([0.0, 5.0, 0.0, 4.0, 3.0, 0.0])
+    work = np.asarray([0.0, 2.0, 0.0, 0.5, 0.25, 0.0])
+    assert cumulative_per_episode(force, work).tolist() == [0.0, 2.0, 0.0, 0.5, 0.75, 0.0]
+
+
+@pytest.mark.parametrize(
+    ("convention", "row", "pattern"),
+    [
+        ("frozen_reaction", 60, "resolved_contact"),
+        ("resolved_contact", 10, "before the wall"),
+        ("resolved_contact", 150, "does not replay|does not close"),
+    ],
+)
+def test_self_consistent_fake_event_is_rejected(
+    tmp_path: Path, convention: str, row: int, pattern: str
+) -> None:
+    """A matching force/work pair with no capture behind it does not verify."""
+    bundle = _bundle(tmp_path, convention, 0.0025, (2.0, -1.0), (-4.0, 1.0))
+    _forge_event(bundle, row, 5000.0)
+    with pytest.raises(EnergyConservationError, match=pattern):
+        verify_rollout_ledger_conservation(bundle, plant=PLANT)
+
+
+def test_self_consistent_rescaled_event_is_rejected(tmp_path: Path) -> None:
+    """Rescaling a real capture force and its work together does not verify."""
+    bundle = _impacting_bundle(tmp_path)
+    force = np.asarray(bundle["contact_force_N"], dtype=np.float64)
+    row = int(np.argmax(force))
+    _forge_event(bundle, row, float(force[row]) * 1.001)
+    with pytest.raises(EnergyConservationError, match="does not close"):
+        verify_rollout_ledger_conservation(bundle, plant=PLANT)
+
+
+def test_energy_jump_at_an_event_is_rejected(tmp_path: Path) -> None:
+    """``E_mech`` cannot shift across the interval the quadrature skips."""
+    bundle = _impacting_bundle(tmp_path)
+    row = int(np.argmax(np.asarray(bundle["contact_force_N"], dtype=np.float64)))
+    energy = np.asarray(bundle["E_mech"], dtype=np.float64)
+    energy[row:] += 0.1
+    bundle["E_mech"] = energy.tolist()
+    with pytest.raises(EnergyConservationError, match="does not close"):
+        verify_rollout_ledger_conservation(bundle, plant=PLANT)
+
+
+def test_lossless_bundle_refuses_a_recorded_event(tmp_path: Path) -> None:
+    """A lossless claim cannot carry an impulse capture."""
+    bundle = _bundle(tmp_path, "resolved_contact", 0.0025, (0.0, 0.0), (-4.0, 1.0))
+    assert float(np.max(np.asarray(bundle["contact_force_N"]))) > 0.0
+    bundle["lossless"] = True
+    with pytest.raises(EnergyConservationError, match="lossless bundle"):
+        verify_rollout_ledger_conservation(bundle, plant=PLANT)
 
 
 @pytest.mark.parametrize(

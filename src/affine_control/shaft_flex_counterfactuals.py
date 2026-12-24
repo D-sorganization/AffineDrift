@@ -281,6 +281,50 @@ def _contact_event(
     return state, force_N, removal_J
 
 
+def replay_contact_step(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u: Float64Array,
+    initial_preload_J: float,
+    wall_x: float,
+    step_s: float,
+) -> tuple[Float64Array, Float64Array, float, float]:
+    """Re-run one ``resolved_contact`` step from a recorded state.
+
+    Returns the next ``q`` and ``v``, the mechanical energy (J) of that state and
+    the energy removed by its capture event (0.0 when no event is recorded).
+    """
+    theta_preload = _preload_angle(plant, initial_preload_J)
+    advanced = _rk4_step(
+        plant,
+        0.0,
+        step_s,
+        np.concatenate((q, v)),
+        u,
+        theta_preload,
+        wall_x,
+        "resolved_contact",
+        None,
+    )
+    state, _, removal_J = _contact_event(plant, advanced, wall_x, theta_preload, step_s)
+    next_q, next_v = state[:_DOF], state[_DOF:]
+    energy_J = _mechanical_energy(plant, next_q, next_v, theta_preload)
+    return next_q, next_v, energy_J, removal_J
+
+
+def recorded_energy(
+    plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array, initial_preload_J: float
+) -> float:
+    """Return the mechanical energy (J) of one recorded state."""
+    return _mechanical_energy(plant, q, v, _preload_angle(plant, initial_preload_J))
+
+
+def tip_position(plant: PlanarShaftFlexPlant, q: Float64Array) -> float:
+    """Return the club-tip X coordinate for one configuration."""
+    return float(_tip_positions(plant, np.atleast_2d(q))[0])
+
+
 def _reaction(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
@@ -720,4 +764,7 @@ __all__ = [
     "compute_instantaneous_operators",
     "integrate_counterfactual_rollout",
     "normal_compliances",
+    "recorded_energy",
+    "replay_contact_step",
+    "tip_position",
 ]
