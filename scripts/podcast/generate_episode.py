@@ -8,6 +8,7 @@ from pathlib import Path
 
 from src.tools.podcast.allowlist import load_allowlist
 from src.tools.podcast.episode_script import load_script, render_review
+from src.tools.podcast.source_passages import bind_passages
 
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST = ROOT / "podcast" / "allowlist.yaml"
@@ -30,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     episode = load_script(args.script, load_allowlist(args.allowlist))
-    text = render_review(episode)
+    text = render_review(episode, bind_passages(episode, ROOT))
     output = args.output or REVIEWS / f"{episode.lesson_id}.md"
     if args.check:
         if not output.is_file() or output.read_text(encoding="utf-8") != text:

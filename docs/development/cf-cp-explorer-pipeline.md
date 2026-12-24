@@ -33,7 +33,9 @@ differs by stage, so read each `main` docstring rather than assuming:
 - **Ingest** and **payload projection** return 2 when no bundle or pin is staged
   yet (`BundleNotIngestedError`), and 1 for any other refusal.
 - **Claim gate** and **mount verifier** return 2 for a malformed contract or
-  unreadable input, and 1 when a well-formed input fails the gate.
+  unreadable input, and 1 when a well-formed input fails the gate. For the mount
+  verifier, an absent bundle or pin and a malformed pin return 2; a well-formed pin
+  that names a different bundle returns 1.
 
 ## What Each Stage Guarantees
 
@@ -54,15 +56,20 @@ differs by stage, so read each `main` docstring rather than assuming:
    the executable contract; it runs as a postcondition here and before
    serialisation, and `serialize_payload` emits strict JSON (no `NaN` or
    `Infinity`).
-4. **Mount verification.** `verify_explorer_bundle_mount` runs the claim gate
-   first, so the payload is never read for a refused bundle. It then checks the
+4. **Mount verification.** `verify_explorer_bundle_mount` first calls
+   `ingest_bundle` with the owner pin (`--pin-file`, default `DEFAULT_PIN_PATH`), so a
+   bundle without a matching approval is refused before the claims or the payload are
+   read; there is no option to skip the pin. It then runs the claim gate, so the
+   payload is never read for a refused bundle. Last, it checks the
    payload contract, string hygiene, provenance and each result against the
    gated bundle. The relative tolerance for that comparison is the `result_rtol`
    setting in `config/cf_cp_explorer_mount.json`, which records its own rationale.
 5. **Browser view model.** `assertExplorerPayload` applies the same contract as
    `assert_explorer_payload`: provenance, declared results, citations, units and
    arithmetic. `comparisonRows` then turns the payload into display rows; values
-   are formatted only with their declared unit.
+   are formatted only with their declared unit. Values show two decimals and relative
+   differences one; a nonzero number that this would round to zero is shown with two
+   significant digits instead (`0.0040 rad`), so only an exact zero reads as zero.
 6. **Browser DOM binding.** `mountExplorer` reads the embedded
    `script[type="application/json"]` payload. With no payload it shows the closed
    state; a payload that is not JSON, or that the view model rejects, shows the
@@ -74,8 +81,16 @@ These are facts about the current code, recorded so the article work does not
 assume more than exists:
 
 - **The browser cannot check approval.** `assertExplorerPayload` proves the document
-  agrees with itself, not that it came from the owner-pinned bundle. The claim gate
-  and the mount verifier remain the gate for that.
+  agrees with itself, not that it came from the owner-pinned bundle. Ingest, payload
+  projection and the mount verifier check the pin. The claim gate on its own does
+  not: it binds claims to a verified UpstreamDrift bundle, approved or not.
+- **The pin holds no digest.** It names the bundle identifier, protocol, repository
+  and commit (`PIN_FIELDS`), not the manifest SHA-256. The claim manifest carries that
+  digest, but nothing ties the digest to the owner's approval.
+- **No stage checks the scientific acceptance limits.** No stage computes or compares
+  a hub speed floor, a kappa floor, a CP angle tolerance, work closure or attrition.
+  For H2 claims only, the claim gate reads the bundle's own `passed` flag and `budget`
+  name from its perturbation qualification artifact; it does not recompute them.
 - **No page mounts the explorer yet.** No `.qmd` page carries the `#cfcp-app`
   markup, so stages 5 and 6 are exercised only by the Jest suites
   (`tests/cf-cp-explorer.test.js`, `tests/cf-cp-explorer-ui.test.js` and
