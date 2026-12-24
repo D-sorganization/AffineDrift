@@ -87,6 +87,7 @@ EXPECTED_MENU_ITEMS: dict[str, list[tuple[str, str]]] = {
         ("Videos", "resources/resources-videos.html"),
         ("Websites", "resources/resources-websites.html"),
         ("NotebookLM Notebooks", "resources/resources-notebooklm.html"),
+        ("Daily Podcast", "pages/podcast.html"),
         (
             "Markerless Mocap Camera Selection",
             "articles/markerless-mocap-camera-selection.html",

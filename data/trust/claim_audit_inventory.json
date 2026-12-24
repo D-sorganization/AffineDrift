@@ -12019,7 +12019,7 @@
         ],
         "evidence_sha256": {
           "_includes/generated/research-releases-summary.qmd": "c41fcc248e92c21b787aab23d1f0133d4fdaba9206610ed8cc39caf73e9b5c85",
-          "_quarto.yml": "29544accf5d8013d803107d8d5388a04d3969179449d6d4f224bbd9cbbc46386",
+          "_quarto.yml": "80e8a38a347d738246ea000f50629963e3051cf3c7f7e03f63cf8b3a4306c62d",
           "articles/_generated/proximal-distal-falsification-atlas.qmd": "4f85b6c8380a427f772edef51778e44b6bec88602ade29ede68910f7d6324669",
           "articles/proximal-distal-falsification-atlas.qmd": "baa39a33a49a8cb2c847123883507b3304cd043f7e379e028aabb90073092703",
           "articles/proximal_distal_energy_transfer/data/claim_adjudication_summary.json": "42580a084fb00818602eb5a6a1c615734e5091e4cb84be4b3baa0e414d97a62b",
@@ -12037,7 +12037,7 @@
           "reports/technical-review/atlas-validation.json": "b5cba10fc179a043bedfaf56a460f9b8766c8cf86915b51e397ef80c28c22efe",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
-          "resources/resources-datasets.qmd": "aa8cd9056a6e416620b78755946d0dfe046fbb92f4ac6da89a26630d0297ec9b",
+          "resources/resources-datasets.qmd": "afe978bc881537db491fd987faf6ecda81817f0aacfe1a9c96860b80b62f7f80",
           "schemas/proximal-distal-falsification-atlas-v1.schema.json": "eea2f419f0c4fee8a008b7a8f1c3d4d0d541c8f64eb4c2f4285bab9c5e57107d",
           "scripts/claim_audit_ids.py": "898911ada17ec72ddbb87232762eb9f71cf87af948241384690c4738418f709a",
           "scripts/generate_proximal_distal_falsification_atlas.py": "b90549a8330dba445b39ec83398dfd5f13e2e5fc8937ef4f50f322fd8bd18ca3",
@@ -12052,9 +12052,9 @@
           "tests/test_proximal_distal_falsification_atlas.py": "ef3d219f98621af4b2dfbd77595d6dda7ab19cfff8b4926dc8e976eef24a8d09",
           "tests/test_research_artifact_releases.py": "fc04524298c4df9b6f3f72631f79318d96f5a69732c18d120b5254582dacc431"
         },
-        "review_commit": "ab3570fd56befa2d98af0d9eca71c0b94b963fb6",
-        "reviewed_on": "2026-12-23",
-        "reviewer": "claude-opus-5-6 lane hitman-ad-3; bounded digest re-review for #6275: the only moved bytes are one row of resources/resources-datasets.qmd, the podcast-episode.schema.json digest (re-hashed against the schema file, 5a12ef2f0f8abacb2805f062a0c8cda429fcd08e64289971dd7b13c03d57fb6b) after the schema gained the episode series field; no page prose, claim, figure, data or citation content was changed or re-reviewed here; no new scientific scope",
+        "review_commit": "fd766091320007fd4f4f1058240ad1122ca2eaa1",
+        "reviewed_on": "2026-12-24",
+        "reviewer": "deepseek-v4.1-flash lane oll-impl-affinedrift-6275-12240242; bounded digest re-review for #6275 against origin/main fd766091320007fd4f4f1058240ad1122ca2eaa1: the only moved bytes are _quarto.yml, which gains one additive Resources-menu entry for the new pages/podcast.html route; no prose, claim, figure, data or citation content on this page was changed or re-reviewed here; no new scientific scope",
         "source_path": "articles/proximal-distal-falsification-atlas.qmd"
       },
       "route": "/articles/proximal-distal-falsification-atlas.html",
@@ -12997,7 +12997,7 @@
           "reports/shot-pattern-publication/technical-review.md"
         ],
         "evidence_sha256": {
-          "_quarto.yml": "29544accf5d8013d803107d8d5388a04d3969179449d6d4f224bbd9cbbc46386",
+          "_quarto.yml": "80e8a38a347d738246ea000f50629963e3051cf3c7f7e03f63cf8b3a4306c62d",
           "articles/shot-pattern-analysis.qmd": "7ee3772b39c2507af7240ce08bf177e7bfdea16a21a4d3f12e459f27fd0cc616",
           "articles/shot_pattern_analysis/asset_manifest.json": "5120628bdeb4f5bddefb9334e4afc38f48d1916e3a2f9cd7b6bb08646c3adb35",
           "articles/shot_pattern_analysis/data/exclusion_rates.md": "16c21cb8365740d16cdbde76c1746a103f9203400a85d8af68cf214003528d3d",
@@ -13013,9 +13013,9 @@
           "articles/shot_pattern_analysis/summary.png": "6a152790f7e81440dfde1e7dc3069e7355106596f94269820750d2ab9a3bc016",
           "reports/shot-pattern-publication/technical-review.md": "8514391be0adc83ad424be7f00bdfbfc29e2408cae47452e52d1240a3b9abe6c"
         },
-        "review_commit": "963bf3aab363f7f195c611e837d1f617ef039f96",
-        "reviewed_on": "2026-12-23",
-        "reviewer": "qwen3.8-flash lane qwen-ct-auto-12222242-1; bounded digest re-review for #6274 after merging main (#6267, #6288): the only moved bytes are this PR's podcast additions - _quarto.yml registers podcast/feed.xml as a project resource and resources/resources-datasets.qmd gains one podcast-episode.schema.json digest row (re-hashed against the schema file, 9b00fa176545320aaddb35a46fb98918bd465e1f8f6572167f93b686835fc8bd); no page prose, claim, figure, data or citation content was changed or re-reviewed here; no new scientific scope",
+        "review_commit": "fd766091320007fd4f4f1058240ad1122ca2eaa1",
+        "reviewed_on": "2026-12-24",
+        "reviewer": "deepseek-v4.1-flash lane oll-impl-affinedrift-6275-12240242; bounded digest re-review for #6275 against origin/main fd766091320007fd4f4f1058240ad1122ca2eaa1: the only moved bytes are _quarto.yml, which gains one additive Resources-menu entry for the new pages/podcast.html route; no prose, claim, figure, data or citation content on this page was changed or re-reviewed here; no new scientific scope",
         "source_path": "articles/shot-pattern-analysis.qmd"
       },
       "route": "/articles/shot-pattern-analysis.html",
@@ -23115,12 +23115,12 @@
           "scripts/generate_dataset_explorer_manifest.py": "0ddbba485a1c17c13520a9c756e00c3c08c8f2909c460f0322003f2fbe9253cc",
           "tests/dataset-explorer-ui.test.js": "40ec299e4900d13cb0403860ebcfcfb2e2a8dafc2d27ba346dc3a4213c7dfdec",
           "tests/dataset-explorer.test.js": "7c42b8ce1fb8aa66ecb465128c92e28393e6415c1cd9a66ee08ef6c5082a879c",
-          "tests/test_claim_audit_inventory.py": "c423ea160be0bb0fa5e4af177870cb610b5dd461e286faeefa3b191ee21c2358",
+          "tests/test_claim_audit_inventory.py": "216f58bfa07aaaebfb32e7d27938bd194a93aed2da49f760898b6e3aab6abf78",
           "tests/test_generate_dataset_explorer_manifest.py": "407f7a79cac75d55e24f01c90a47b7ceeeb4ef7125e0d8af5f7912d9398f9bb0"
         },
-        "review_commit": "3471f7d30245b688a62429726a3b2916442000d2",
-        "reviewed_on": "2026-09-30",
-        "reviewer": "codex-luna-affine4688-20260930; #4688 bounded source/evidence review: schema checks establish JSON structure only; population data is manufactured-synthetic, and ZTCF/proximal-distal records remain model-level with human/population validation unclaimed",
+        "review_commit": "4d0043520dbe9517a0c46fc6d965ade2548182cb",
+        "reviewed_on": "2026-12-24",
+        "reviewer": "grok-4.7 bounded digest re-review for #6275 against PR head 4d0043520dbe9517a0c46fc6d965ade2548182cb: the only moved bytes are tests/test_claim_audit_inventory.py, which excludes the newly published /pages/podcast.html route from the original deferred-route census and pins that route as reviewed; models/dataset-explorer.qmd prose, fixtures, schema badges and download digests were not changed or re-reviewed here; schema checks remain JSON structure only; no new scientific scope",
         "source_path": "models/dataset-explorer.qmd"
       },
       "route": "/models/dataset-explorer.html",
@@ -23913,7 +23913,7 @@
         ],
         "evidence_sha256": {
           "_includes/generated/research-readiness-library.qmd": "b58c86b19ed4b1ae4082b4fd5c3e31fe0483a7a3dbf7d8e41e70e751dd36ed90",
-          "_quarto.yml": "29544accf5d8013d803107d8d5388a04d3969179449d6d4f224bbd9cbbc46386",
+          "_quarto.yml": "80e8a38a347d738246ea000f50629963e3051cf3c7f7e03f63cf8b3a4306c62d",
           "data/research_protocols/data_dictionary.json": "a39b4ee56f9ecee321f2d2fe1612b351c201e1c813aaf258f99d6e087d4a1720",
           "data/research_protocols/library.json": "2cabef8265f2eab0c0c3d89faf5f2c673fe3dbd4133ffa2d8b262b0fce268c5f",
           "data/research_protocols/manufactured_dry_runs.json": "4f23dc9ac93900b364846adeefce69adb35543da0b911943ba9a13fe1edc5f5b",
@@ -23925,7 +23925,7 @@
           "reports/shot-pattern-publication/technical-review.md": "8514391be0adc83ad424be7f00bdfbfc29e2408cae47452e52d1240a3b9abe6c",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
-          "resources/resources-datasets.qmd": "aa8cd9056a6e416620b78755946d0dfe046fbb92f4ac6da89a26630d0297ec9b",
+          "resources/resources-datasets.qmd": "afe978bc881537db491fd987faf6ecda81817f0aacfe1a9c96860b80b62f7f80",
           "schemas/research-protocol-readiness-v1.schema.json": "5ebf0ba682340604e1244a0ed513570f6ee6245c42d9970fb714860552393736",
           "scripts/claim_audit_ids.py": "898911ada17ec72ddbb87232762eb9f71cf87af948241384690c4738418f709a",
           "scripts/generate_research_readiness_library.py": "9780bbada53a8b4a900b17f03fb9769009c69f3f39eb1d2d788ac1c57fd96247",
@@ -23949,9 +23949,9 @@
           "tests/test_research_readiness_lifecycle_red.py": "f4c2c0cfac221aff0c6053dae4f900e155c733c6a459bf7c7b12cf9002b86b8f",
           "tests/test_research_readiness_projection_red.py": "44f4c7d0547e301ac938f8dda41870cd4553961038daa8ef1511726e641d4df7"
         },
-        "review_commit": "ab3570fd56befa2d98af0d9eca71c0b94b963fb6",
-        "reviewed_on": "2026-12-23",
-        "reviewer": "claude-opus-5-6 lane hitman-ad-3; bounded digest re-review for #6275: the only moved bytes are one row of resources/resources-datasets.qmd, the podcast-episode.schema.json digest (re-hashed against the schema file, 5a12ef2f0f8abacb2805f062a0c8cda429fcd08e64289971dd7b13c03d57fb6b) after the schema gained the episode series field; no page prose, claim, figure, data or citation content was changed or re-reviewed here; no new scientific scope",
+        "review_commit": "fd766091320007fd4f4f1058240ad1122ca2eaa1",
+        "reviewed_on": "2026-12-24",
+        "reviewer": "deepseek-v4.1-flash lane oll-impl-affinedrift-6275-12240242; bounded digest re-review for #6275 against origin/main fd766091320007fd4f4f1058240ad1122ca2eaa1: the only moved bytes are _quarto.yml, which gains one additive Resources-menu entry for the new pages/podcast.html route; no prose, claim, figure, data or citation content on this page was changed or re-reviewed here; no new scientific scope",
         "source_path": "models/research-protocol-readiness.qmd"
       },
       "route": "/models/research-protocol-readiness.html",
@@ -25050,6 +25050,38 @@
         "source_path": "pages/parameters.qmd"
       },
       "route": "/pages/parameters.html",
+      "status": "reviewed"
+    },
+    {
+      "audit_id": "ad-route-38a68d9fe780",
+      "claim_ids": [],
+      "critique_ids": [],
+      "findings": [],
+      "review": {
+        "dimensions": [
+          "evidence",
+          "falsifiers",
+          "uncertainty",
+          "audience_framing"
+        ],
+        "evidence_paths": [
+          "pages/podcast.qmd",
+          "js/podcast-player.js",
+          "podcast/feed.xml",
+          "tests/podcast-player.test.js"
+        ],
+        "evidence_sha256": {
+          "js/podcast-player.js": "7ace9ef8727b8abae7316125eba81315e51d91a1052f339e666091c53a40e44a",
+          "pages/podcast.qmd": "24ee24784ed0d44e62972d53729aa98ec859a9acd88269da7133de55713c312c",
+          "podcast/feed.xml": "7ff44c701d4599cffb6abf39193197360ff04f5dc98fe4e55efc4c3907e189de",
+          "tests/podcast-player.test.js": "4eac2bec051dbc6b76f7c2f2eeb6a58b405f304234726f0b94a4f14d9319c95f"
+        },
+        "review_commit": "e34aa7de1a40e01e25ddf5bb0c1fce193e633bc1",
+        "reviewed_on": "2026-12-24",
+        "reviewer": "claude-lane-4240-ad6325-fix bounded re-review for #6275 against PR head e34aa7de1a40e01e25ddf5bb0c1fce193e633bc1: the page, module, feed and test were re-read; the only moved bytes are js/podcast-player.js, which drops a verbatim second declaration of renderEpisodes with no behavior change, and tests/podcast-player.test.js, which now refuses a repeated module-scope function; pages/podcast.qmd and podcast/feed.xml are unchanged, the page still states no scientific claim of its own and the feed still publishes no episode; no finding raised",
+        "source_path": "pages/podcast.qmd"
+      },
+      "route": "/pages/podcast.html",
       "status": "reviewed"
     },
     {
@@ -26211,13 +26243,13 @@
           "data/trust/proximal_distal_falsification_atlas.json": "ad70229b008e0ff99ce4deca1400bab19424b325fa8f66ebf796a105d72f1bec",
           "reports/technical-review/two-hand-wrench-publication-dependencies.json": "201d2a31861a2f11a1ccc0d837cdd5472061383af08bda4008be1dad229b5844",
           "reports/technical-review/two-hand-wrench-readiness-carry-forward.json": "3ee73d21a9234bdac507485e0369096bd165e662404d4f1e074baef615c9e638",
-          "resources/resources-datasets.qmd": "aa8cd9056a6e416620b78755946d0dfe046fbb92f4ac6da89a26630d0297ec9b",
+          "resources/resources-datasets.qmd": "afe978bc881537db491fd987faf6ecda81817f0aacfe1a9c96860b80b62f7f80",
           "scripts/claim_audit_ids.py": "898911ada17ec72ddbb87232762eb9f71cf87af948241384690c4738418f709a",
           "tests/test_claim_audit_followup_scope.py": "54b0866977437e52754422949716ea95ff6d671843723058c99fc57996613fa1"
         },
-        "review_commit": "ab3570fd56befa2d98af0d9eca71c0b94b963fb6",
+        "review_commit": "c33c9aefe8bfc58e14bb83d91be8681cbd3adb6b",
         "reviewed_on": "2026-12-23",
-        "reviewer": "claude-opus-5-6 lane hitman-ad-3; bounded digest re-review for #6275: the only moved bytes are one row of resources/resources-datasets.qmd, the podcast-episode.schema.json digest (re-hashed against the schema file, 5a12ef2f0f8abacb2805f062a0c8cda429fcd08e64289971dd7b13c03d57fb6b) after the schema gained the episode series field; no page prose, claim, figure, data or citation content was changed or re-reviewed here; no new scientific scope",
+        "reviewer": "claude-sonnet-5-6 lane hitman-rebase-1; bounded digest re-review for #6319: the only moved bytes are one row of resources/resources-datasets.qmd, the counterfactual_bundle_v2.schema.json digest (re-hashed against the schema file, 0ab787892bbed52ef471a7b76b187397b0f462849b45480bd4ad513ce8d26c2f) after the schema gained the control_hold, contact_force_N and W_impulse_J fields; no page prose, claim, figure, data or citation content was changed or re-reviewed here; no new scientific scope",
         "source_path": "resources/resources-datasets.qmd"
       },
       "route": "/resources/resources-datasets.html",

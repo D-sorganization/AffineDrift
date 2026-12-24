@@ -1,0 +1,66 @@
+---
+title: "Daily Podcast"
+description: "Listen to the AffineDrift Daily feed: one short, sourced lesson a day on golf mechanics, multibody dynamics and drift control."
+page-layout: full
+categories:
+- resources
+---
+
+```{=html}
+<section class="podcast-section">
+  <div class="ad-page-container">
+    <div class="page-section">
+      <h1 class="section-heading">AffineDrift Daily</h1>
+      <p class="page-subtitle">One short, sourced lesson a day, alternating AffineDrift articles with UpstreamDrift modeling deep dives.</p>
+    </div>
+
+    <p>
+      Every episode reads a reviewed two-host script built from a source-backed claim in an
+      allowlisted AffineDrift or UpstreamDrift article. Each one opens with a single learning
+      objective and closes with one recall question, so the audio is a study aid for the written
+      argument rather than a replacement for it. The list below is the published feed itself:
+      an episode appears here when, and only when, it has been reviewed and its audio is hosted.
+    </p>
+
+    <div class="podcast-player" id="podcast-player" data-feed="../podcast/feed.xml" aria-live="polite">
+      <p class="podcast-player-status" role="status">Loading the episode list…</p>
+    </div>
+
+    <noscript>
+      <p>
+        The player needs JavaScript. The episode list, show notes and audio links live in the
+        feed itself: <a href="../podcast/feed.xml">podcast/feed.xml</a>. Paste that address into a
+        podcast app (Apple Podcasts, Spotify, Overcast, or any other) to subscribe and listen there.
+      </p>
+    </noscript>
+
+    <h2>How to subscribe</h2>
+    <p>
+      Copy <a href="../podcast/feed.xml">the feed address</a> into the “Follow a Show by URL”
+      field of your podcast app; it polls the feed on its own schedule, so a new lesson reaches
+      you without revisiting this page. The audio is a reading of a reviewed script, not an
+      interview: a lesson is published only after its claim, its pronunciation cues and its
+      source links have been reviewed, so a mispronounced identifier is a build failure rather
+      than something a listener has to forgive.
+    </p>
+  </div>
+</section>
+<script src="../js/podcast-player.js"></script>
+<script>
+  (function () {
+    var player = document.getElementById('podcast-player');
+    if (!player || !window.AffineDriftPodcastPlayer) return;
+    window.AffineDriftPodcastPlayer.mount(document, {
+      feedUrl: player.getAttribute('data-feed'),
+      fetchImpl: function (url) { return window.fetch(url, { credentials: 'same-origin' }); },
+    });
+  })();
+</script>
+```
+
+## Related Articles
+
+- [Programs & Tools](tools.html) — The interactive tools the lessons draw on
+- [NotebookLM Notebooks](../resources/resources-notebooklm.html) — Where the modelling deep dives start
+- [The Physics of the Rolling Putt](../articles/putting-roll-models.html) — An article the first lessons are written from
+- [How to Read This Site](how-to-read.html) — What a lesson's evidence level does and does not claim

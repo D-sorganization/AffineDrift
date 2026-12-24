@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, cast
@@ -79,7 +80,15 @@ def _integer(value: object, label: str) -> int:
 def _number(value: object, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise BundleVerificationError(f"{label} must be a number")
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise BundleVerificationError(f"{label} must be a finite number") from error
+    if not math.isfinite(number):
+        # NaN compares False against every tolerance and an infinite tolerance
+        # absorbs every drift, so either would verify a result nothing backs.
+        raise BundleVerificationError(f"{label} must be a finite number")
+    return number
 
 
 def _contained_file(bundle_root: Path, relative_path: str) -> Path:
@@ -96,8 +105,13 @@ def _contained_file(bundle_root: Path, relative_path: str) -> Path:
 
 
 def _load_json_bytes(data: bytes, label: str) -> object:
+    """Parse strict JSON; the ``NaN``/``Infinity`` tokens Python tolerates are refused."""
+
+    def refuse_constant(token: str) -> object:
+        raise BundleVerificationError(f"{label} holds the non-finite JSON constant {token}")
+
     try:
-        return json.loads(data)
+        return json.loads(data, parse_constant=refuse_constant)
     except json.JSONDecodeError as error:
         raise BundleVerificationError(f"{label} is not valid JSON: {error}") from error
 
@@ -155,10 +169,14 @@ def _verify_completeness(bundle_root: Path, declared: set[str]) -> None:
 def _verify_declared_results(
     bundle_root: Path, manifest: dict[str, Any], declared: set[str]
 ) -> int:
-    checked = 0
+    names: set[str] = set()
     for item in _entries(manifest.get("declared_results"), "declared results"):
         entry = _mapping(item, "declared result")
         name = _text(entry.get("name"), "declared result name")
+        if name in names:
+            # Two facts under one name leave the choice to whichever consumer reads first.
+            raise BundleVerificationError(f"declared result '{name}' is repeated")
+        names.add(name)
         evidence_path = _text(entry.get("evidence_path"), f"evidence path for {name}")
         if evidence_path not in declared:
             raise BundleVerificationError(
@@ -180,8 +198,7 @@ def _verify_declared_results(
                 f"declared result '{name}' drifted: declared {value}, "
                 f"evidence {recorded}, tolerance {tolerance}"
             )
-        checked += 1
-    return checked
+    return len(names)
 
 
 def verify_bundle_dir(bundle_root: Path) -> BundleVerificationReport:
@@ -190,7 +207,10 @@ def verify_bundle_dir(bundle_root: Path) -> BundleVerificationReport:
     validate_against_schema(manifest, DEFAULT_SCHEMA_PATH)
     declared: set[str] = set()
     for item in _entries(manifest.get("artifacts"), "artifacts"):
-        declared.add(_verify_artifact(bundle_root, _mapping(item, "artifact entry")))
+        path = _verify_artifact(bundle_root, _mapping(item, "artifact entry"))
+        if path in declared:
+            raise BundleVerificationError(f"artifact path is repeated: {path}")
+        declared.add(path)
     _verify_completeness(bundle_root, declared)
     results_checked = _verify_declared_results(bundle_root, manifest, declared)
     return BundleVerificationReport(

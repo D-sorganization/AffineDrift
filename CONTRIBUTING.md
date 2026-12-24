@@ -734,17 +734,11 @@ AffineDrift/
    touch articles/my-new-article.qmd
    ```
 
-2. Add frontmatter:
-
-   ```yaml
-   ---
-   title: "My New Article"
-   author: "Your Name"
-   date: "2026-01-22"
-   description: "Brief description for SEO"
-   categories: [theory, applications]
-   ---
-   ```
+2. Add frontmatter. Copy the complete template under
+   [Quarto Markdown (.qmd)](#quarto-markdown-qmd): every file under `articles/`
+   is validated against `schemas/article-front-matter-v1.schema.json`, and a
+   block with only `title`, `author`, `date`, `description` and `categories`
+   fails it.
 
 3. Write content using Markdown and LaTeX
 

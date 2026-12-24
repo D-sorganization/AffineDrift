@@ -9,46 +9,35 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Final, Literal, cast
 
 import numpy as np
 from numpy.typing import NDArray
 
-Float64Array = NDArray[np.float64]
+from src.affine_control.shaft_flex_plant import (
+    _DOF,
+    STANDARD_GRAVITY_M_S2,
+    Float64Array,
+    PlanarShaftFlexPlant,
+    _coriolis_vectors,
+    _gravity_potentials,
+    _gravity_vectors,
+    _mass_matrices,
+    _mass_matrix,
+    _tip_jacobians,
+    _tip_jdot_v,
+    _tip_positions,
+)
+
 ControlLaw = Callable[[float, Float64Array, Float64Array], Float64Array]
 ContactConvention = Literal["frozen_reaction", "resolved_contact"]
 
-STANDARD_GRAVITY_M_S2: Final[float] = 9.80665
+CONTACT_HOLD: Final[str] = "zero_order"
+CONTACT_FORCE_FIELD: Final[str] = "contact_force_N"
+CONTACT_EVENT_WORK_FIELD: Final[str] = "contact_event_work_J"
 _CONTACT_CONVENTIONS: Final[tuple[str, str]] = ("frozen_reaction", "resolved_contact")
-_DOF: Final[int] = 2
 _TOL: Final[float] = 1e-12
-
-
-@dataclass(frozen=True)
-class PlanarShaftFlexPlant:
-    """Immutable hub/shaft/club plant in SI units; every field is validated.
-
-    ``d_shaft_Nm_s_per_rad`` is the viscoelastic shaft damping and
-    ``g_scalar_m_s2`` the gravity magnitude along -Z (0 is the zero-g limit).
-    """
-
-    m_hub_kg: float
-    l_hub_m: float
-    m_club_kg: float
-    l_club_m: float
-    k_shaft_Nm_per_rad: float
-    d_shaft_Nm_s_per_rad: float = 0.0
-    g_scalar_m_s2: float = STANDARD_GRAVITY_M_S2
-
-    def __post_init__(self) -> None:
-        """Enforce finiteness and physical signs (DbC class invariant)."""
-        for name in ("m_hub_kg", "l_hub_m", "m_club_kg", "l_club_m", "k_shaft_Nm_per_rad"):
-            if not math.isfinite(value := float(getattr(self, name))) or value <= 0.0:
-                raise ValueError(f"{name} must be finite and strictly positive")
-        for name in ("d_shaft_Nm_s_per_rad", "g_scalar_m_s2"):
-            if not math.isfinite(value := float(getattr(self, name))) or value < 0.0:
-                raise ValueError(f"{name} must be finite and non-negative")
+_EVENT_ENERGY_TOL_J: Final[float] = 1e-12
 
 
 def _finite_vector(name: str, value: object) -> Float64Array:
@@ -66,55 +55,6 @@ def _preload_angle(plant: PlanarShaftFlexPlant, initial_preload_J: float) -> flo
     if not math.isfinite(initial_preload_J) or initial_preload_J < 0.0:
         raise ValueError("initial_preload_J must be finite and non-negative")
     return math.sqrt(2.0 * initial_preload_J / plant.k_shaft_Nm_per_rad)
-
-
-def _mass_matrices(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
-    """Return the (samples, 2, 2) symmetric positive-definite mass matrices."""
-    cosine = np.cos(q[:, 1])
-    r1, r2 = 0.5 * plant.l_hub_m, 0.5 * plant.l_club_m
-    i1 = plant.m_hub_kg * plant.l_hub_m**2 / 12.0
-    i2 = plant.m_club_kg * plant.l_club_m**2 / 12.0
-    m1, m2, l1 = plant.m_hub_kg, plant.m_club_kg, plant.l_hub_m
-    mass = np.empty((len(q), _DOF, _DOF), dtype=np.float64)
-    mass[:, 0, 0] = m1 * r1 * r1 + i1 + m2 * (l1 * l1 + r2 * r2 + 2.0 * l1 * r2 * cosine) + i2
-    mass[:, 0, 1] = mass[:, 1, 0] = m2 * (r2 * r2 + l1 * r2 * cosine) + i2
-    mass[:, 1, 1] = m2 * r2 * r2 + i2
-    return mass
-
-
-def _mass_matrix(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
-    """Return the symmetric positive-definite ``M(q)`` for one configuration."""
-    matrix: Float64Array = _mass_matrices(plant, np.atleast_2d(q))[0]
-    return matrix
-
-
-def _coriolis_vectors(
-    plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array
-) -> Float64Array:
-    """Return ``C(q, v) v`` rows from the skew-symmetric Christoffel factorization."""
-    coupling = plant.m_club_kg * plant.l_hub_m * 0.5 * plant.l_club_m * np.sin(q[:, 1])
-    return np.column_stack(
-        (-coupling * (2.0 * v[:, 0] * v[:, 1] + v[:, 1] ** 2), coupling * v[:, 0] ** 2)
-    )
-
-
-def _gravity_vectors(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
-    """Return ``g(q) = dV_gravity/dq`` rows for gravity along -Z."""
-    r1, r2, l1 = 0.5 * plant.l_hub_m, 0.5 * plant.l_club_m, plant.l_hub_m
-    m1, m2, g = plant.m_hub_kg, plant.m_club_kg, plant.g_scalar_m_s2
-    cosine_1, cosine_12 = np.cos(q[:, 0]), np.cos(q[:, 0] + q[:, 1])
-    return np.column_stack(
-        ((m1 * r1 + m2 * l1) * g * cosine_1 + m2 * r2 * g * cosine_12, m2 * r2 * g * cosine_12)
-    )
-
-
-def _gravity_potentials(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
-    """Return ``V_gravity = g * sum(m_i * z_i)`` rows in joules."""
-    r1, r2, l1 = 0.5 * plant.l_hub_m, 0.5 * plant.l_club_m, plant.l_hub_m
-    height = plant.m_hub_kg * r1 * np.sin(q[:, 0]) + plant.m_club_kg * (
-        l1 * np.sin(q[:, 0]) + r2 * np.sin(q[:, 0] + q[:, 1])
-    )
-    return plant.g_scalar_m_s2 * height
 
 
 def _shaft_bias(
@@ -148,33 +88,16 @@ def _free_acceleration(
     return np.linalg.solve(_mass_matrix(plant, q), forcing)
 
 
-def _tip_positions(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
-    """Return the club-tip X coordinate ``x_tip(q)`` for each row."""
-    return plant.l_hub_m * np.cos(q[:, 0]) + plant.l_club_m * np.cos(q[:, 0] + q[:, 1])
+def normal_compliances(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
+    """Return the per-row tip normal compliance ``J(q) M(q)^-1 J(q)^T``.
 
-
-def _tip_jacobians(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
-    """Return the ``d x_tip / d q`` rows for the club-tip X coordinate."""
-    sine_1, sine_12 = np.sin(q[:, 0]), np.sin(q[:, 0] + q[:, 1])
-    return np.column_stack(
-        (-plant.l_hub_m * sine_1 - plant.l_club_m * sine_12, -plant.l_club_m * sine_12)
-    )
-
-
-def _tip_jdot_v_rows(plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array) -> Float64Array:
-    """Return ``(dJ/dt) v = v^T H(q) v`` for each row of the tip X coordinate."""
-    cosine_1, cosine_12 = np.cos(q[:, 0]), np.cos(q[:, 0] + q[:, 1])
-    h11 = -plant.l_hub_m * cosine_1 - plant.l_club_m * cosine_12
-    h12 = -plant.l_club_m * cosine_12
-    return cast(
-        "Float64Array",
-        h11 * v[:, 0] ** 2 + 2.0 * h12 * v[:, 0] * v[:, 1] + h12 * v[:, 1] ** 2,
-    )
-
-
-def _tip_jdot_v(plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array) -> float:
-    """Return ``(dJ/dt) v`` for one state."""
-    return float(_tip_jdot_v_rows(plant, np.atleast_2d(q), np.atleast_2d(v))[0])
+    This is the inverse effective mass of the wall constraint at each sampled
+    configuration; the bundle verifier rebuilds each recorded impulse event as
+    ``0.5 * (force_N * interval_s)^2 * compliance`` joules.
+    """
+    jacobian = _tip_jacobians(plant, q)
+    mass_inverse_jacobian = _solve_rows(_mass_matrices(plant, q), jacobian)
+    return cast("Float64Array", np.einsum("ni,ni->n", jacobian, mass_inverse_jacobian))
 
 
 def _contact_multiplier(
@@ -188,8 +111,9 @@ def _contact_multiplier(
     """Solve the unilateral multiplier ``lambda >= 0`` for ``x_tip(q) <= wall_x``.
 
     Only the acceleration level ``J qddot + Jdot v = 0`` is enforced here; the
-    position and velocity levels are restored by :func:`_project_contact`, so
-    the reaction stays workless.
+    position and velocity levels are restored by :func:`_contact_event`, whose
+    velocity kill is recorded in the impulse ledger, so the held reaction stays
+    workless at the recorded samples.
     """
     gap = float(_tip_positions(plant, np.atleast_2d(q))[0]) - wall_x
     if gap < -_TOL:
@@ -203,29 +127,109 @@ def _contact_multiplier(
     return max((numerator + _tip_jdot_v(plant, q, v)) / denominator, 0.0)
 
 
-def _project_contact(
-    plant: PlanarShaftFlexPlant, state: Float64Array, wall_x: float
-) -> Float64Array:
-    """Restore ``x_tip <= wall_x`` by mass-consistent position/velocity projection.
+def _mechanical_energy(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    theta_preload: float,
+) -> float:
+    """Return the scalar mechanical energy (kinetic + gravitational + elastic)."""
+    mass = _mass_matrix(plant, q)
+    return (
+        0.5 * float(v @ mass @ v)
+        + float(_gravity_potentials(plant, np.atleast_2d(q))[0])
+        + 0.5 * plant.k_shaft_Nm_per_rad * (float(q[1]) - theta_preload) ** 2
+    )
 
-    Only incoming normal velocity is removed, so the impulse never adds energy.
+
+def _contact_event(
+    plant: PlanarShaftFlexPlant,
+    state: Float64Array,
+    wall_x: float,
+    theta_preload: float,
+    interval_s: float,
+) -> tuple[Float64Array, float, float]:
+    """Restore ``x_tip <= wall_x`` and record the discrete capture impulse.
+
+    Applies the same mass-consistent position/velocity projection as before
+    (only incoming normal velocity is killed) and returns the corrected state
+    plus, when the projection was a kill whose removal dominates any
+    position-snap exchange, the energy-equivalent mean normal force over
+    ``interval_s`` and the mechanical energy removed. A position-only
+    correction, or a sub-tolerance exchange, applies the projection and
+    records no impulse: sustained pressing is governed by the stage
+    multiplier, whose held reaction is workless at the recorded samples. The
+    recorded force uses the wall compliance at the corrected configuration,
+    which is exactly what the bundle verifier rebuilds; any ledger whose
+    unrecorded exchange breaks the 1e-9 J closure is rejected by the verifier
+    rather than by the kernel.
     """
     q, v = state[:_DOF], state[_DOF:]
     gap = float(_tip_positions(plant, np.atleast_2d(q))[0]) - wall_x
     if gap <= 0.0:
-        return state
+        return state, 0.0, 0.0
     jacobian = _tip_jacobians(plant, np.atleast_2d(q))[0]
     mass_inverse_jacobian = np.linalg.solve(_mass_matrix(plant, q), jacobian)
     denominator = float(jacobian @ mass_inverse_jacobian)
     if denominator <= _TOL:
-        return state
+        return state, 0.0, 0.0
     corrected_q = q - mass_inverse_jacobian * (gap / denominator)
     normal_velocity = float(jacobian @ v)
     if normal_velocity <= 0.0:
-        return np.concatenate((corrected_q, v))
-    return np.concatenate(
-        (corrected_q, v - mass_inverse_jacobian * (normal_velocity / denominator))
+        return np.concatenate((corrected_q, v)), 0.0, 0.0
+    before_J = _mechanical_energy(plant, q, v, theta_preload)
+    corrected_v = v - mass_inverse_jacobian * (normal_velocity / denominator)
+    removal_J = before_J - _mechanical_energy(plant, corrected_q, corrected_v, theta_preload)
+    state = np.concatenate((corrected_q, corrected_v))
+    if removal_J <= _EVENT_ENERGY_TOL_J:
+        return state, 0.0, 0.0
+    compliance = normal_compliances(plant, np.atleast_2d(corrected_q))[0]
+    force_N = float(np.sqrt(2.0 * removal_J / compliance)) / interval_s
+    return state, force_N, removal_J
+
+
+def replay_contact_step(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u: Float64Array,
+    initial_preload_J: float,
+    wall_x: float,
+    step_s: float,
+) -> tuple[Float64Array, Float64Array, float, float]:
+    """Re-run one ``resolved_contact`` step from a recorded state.
+
+    Returns the next ``q`` and ``v``, the mechanical energy (J) of that state and
+    the energy removed by its capture event (0.0 when no event is recorded).
+    """
+    theta_preload = _preload_angle(plant, initial_preload_J)
+    advanced = _rk4_step(
+        plant,
+        0.0,
+        step_s,
+        np.concatenate((q, v)),
+        u,
+        theta_preload,
+        wall_x,
+        "resolved_contact",
+        None,
     )
+    state, _, removal_J = _contact_event(plant, advanced, wall_x, theta_preload, step_s)
+    next_q, next_v = state[:_DOF], state[_DOF:]
+    energy_J = _mechanical_energy(plant, next_q, next_v, theta_preload)
+    return next_q, next_v, energy_J, removal_J
+
+
+def recorded_energy(
+    plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array, initial_preload_J: float
+) -> float:
+    """Return the mechanical energy (J) of one recorded state."""
+    return _mechanical_energy(plant, q, v, _preload_angle(plant, initial_preload_J))
+
+
+def tip_position(plant: PlanarShaftFlexPlant, q: Float64Array) -> float:
+    """Return the club-tip X coordinate for one configuration."""
+    return float(_tip_positions(plant, np.atleast_2d(q))[0])
 
 
 def _reaction(
@@ -309,6 +313,8 @@ def _integrate_states(
     Float64Array,
     Float64Array,
     NDArray[np.bool_],
+    Float64Array,
+    Float64Array,
 ]:
     """Run the fixed-step RK4 loop and return the sampled state channels.
 
@@ -317,6 +323,12 @@ def _integrate_states(
     strictly positive. Operators evaluated there use the constrained branch.
     ``frozen_reaction`` samples are never active because the held multiplier is
     independent of the control; their reaction is carried by the free split.
+
+    Under ``resolved_contact`` the stage multiplier governs sustained pressing
+    (workless at the recorded samples) and each end-of-step projection records
+    its velocity kill as ``contact_force_N`` (energy-equivalent mean normal
+    force) and ``contact_event_work_J`` (mechanical energy removed); both are
+    identically zero for ``frozen_reaction``.
     """
     steps = max(int(round((stop - start) / dt)), 1)
     step = (stop - start) / steps
@@ -325,23 +337,28 @@ def _integrate_states(
     v, u = np.empty_like(q), np.empty_like(q)
     multipliers = np.zeros(steps + 1, dtype=np.float64)
     active = np.zeros(steps + 1, dtype=np.bool_)
+    forces = np.zeros(steps + 1, dtype=np.float64)
+    event_work = np.zeros(steps + 1, dtype=np.float64)
     q[0], v[0] = q0, v0
     wall_x: float | None = None
     frozen: float | None = None
+    resolved = contact_convention == "resolved_contact"
     for index in range(steps):
         time = float(times[index])
         control = _finite_vector("tau_fn output", np.asarray(tau_fn(time, q[index], v[index])))
         u[index] = control
         if wall_x is None and time >= switch_time_s - _TOL:
             wall_x = float(_tip_positions(plant, np.atleast_2d(q[index]))[0])
-        if wall_x is not None and contact_convention == "frozen_reaction" and frozen is None:
+        if wall_x is not None and not resolved and frozen is None:
             frozen = _contact_multiplier(plant, q[index], v[index], control, theta_preload, wall_x)
         state = np.concatenate((q[index], v[index]))
         advanced = _rk4_step(
             plant, time, step, state, control, theta_preload, wall_x, contact_convention, frozen
         )
-        if wall_x is not None and contact_convention == "resolved_contact":
-            advanced = _project_contact(plant, advanced, wall_x)
+        if wall_x is not None and resolved:
+            advanced, forces[index + 1], event_work[index + 1] = _contact_event(
+                plant, advanced, wall_x, theta_preload, step
+            )
         q[index + 1], v[index + 1] = advanced[:_DOF], advanced[_DOF:]
         _, multipliers[index] = _reaction(
             plant, q[index], v[index], control, theta_preload, wall_x, contact_convention, frozen
@@ -353,7 +370,7 @@ def _integrate_states(
         )
     u[-1], multipliers[-1] = u[-2], multipliers[-2]
     active[-1] = active[-2]
-    return times, q, v, u, multipliers, active
+    return times, q, v, u, multipliers, active, forces, event_work
 
 
 def _solve_rows(mass: Float64Array, rhs: Float64Array) -> Float64Array:
@@ -485,6 +502,8 @@ def _assemble_outputs(
     u: Float64Array,
     multipliers: Float64Array,
     active: NDArray[np.bool_],
+    forces: Float64Array,
+    event_work: Float64Array,
     theta_preload: float,
     contact_convention: ContactConvention,
 ) -> dict[str, object]:
@@ -544,8 +563,13 @@ def _assemble_outputs(
         "u_rollout": u.tolist(),
         "x_ref_0": initial,
         "x_rollout_0": list(initial),
+        CONTACT_FORCE_FIELD: forces.tolist(),
+        CONTACT_EVENT_WORK_FIELD: event_work.tolist(),
         "lossless": bool(
-            not np.any(u) and plant.d_shaft_Nm_s_per_rad == 0.0 and not np.any(channels["p_ext"])
+            not np.any(u)
+            and plant.d_shaft_Nm_s_per_rad == 0.0
+            and not np.any(channels["p_ext"])
+            and not np.any(forces)
         ),
     }
 
@@ -598,15 +622,19 @@ def integrate_counterfactual_rollout(
     """Integrate one RK4 counterfactual rollout into bundle-shaped channels.
 
     Contact is the unilateral wall ``x_tip(q) <= x_tip(q(switch))``, fixed at the
-    first sample at or after ``switch_time_s``. ``resolved_contact`` re-solves the
-    multiplier each stage and projects the state back onto the wall;
-    ``frozen_reaction`` holds the switch-time multiplier, so the constraint drifts.
-    Returns ``shaft_flex_trajectory``, ``rollout_ledger`` and the v2 bundle channels
-    (``t``, ``q``, ``v``, ``a_total``, ``a_zv_full``, ``ledger_components``,
-    ``E_mech``, ``E_dot``, ``P_joint``, ``P_diss``, ``P_ext``, ``u_ref``,
-    ``u_rollout``, ``x_ref_0``, ``x_rollout_0``, ``lossless``). Raises ``ValueError``
-    when a precondition on the state, time grid, preload, switch time or contact
-    convention is violated.
+    first sample at or after ``switch_time_s``. ``resolved_contact`` solves the
+    multiplier each stage and restores the wall at the sample end; every
+    recorded velocity kill returns as ``contact_force_N`` (energy-equivalent
+    mean force) and ``contact_event_work_J`` (energy removed).
+    ``frozen_reaction`` holds the switch-time multiplier, so the constraint
+    drifts and both channels are zero. Returns ``shaft_flex_trajectory``,
+    ``rollout_ledger`` and the v2
+    bundle channels (``t``, ``q``, ``v``, ``a_total``, ``a_zv_full``,
+    ``ledger_components``, ``E_mech``, ``E_dot``, ``P_joint``, ``P_diss``,
+    ``P_ext``, ``u_ref``, ``u_rollout``, ``x_ref_0``, ``x_rollout_0``,
+    ``contact_force_N``, ``contact_event_work_J``, ``lossless``). Raises
+    ``ValueError`` when a precondition on the state, time grid, preload, switch
+    time or contact convention is violated.
     """
     start, stop = float(t_span[0]), float(t_span[1])
     if not (math.isfinite(start) and math.isfinite(stop) and stop > start):
@@ -634,9 +662,16 @@ def integrate_counterfactual_rollout(
 
 
 __all__ = [
+    "CONTACT_EVENT_WORK_FIELD",
+    "CONTACT_FORCE_FIELD",
+    "CONTACT_HOLD",
     "STANDARD_GRAVITY_M_S2",
     "ContactConvention",
     "PlanarShaftFlexPlant",
     "compute_instantaneous_operators",
     "integrate_counterfactual_rollout",
+    "normal_compliances",
+    "recorded_energy",
+    "replay_contact_step",
+    "tip_position",
 ]

@@ -46,6 +46,8 @@ class DecouplingReport:
 class ContactCount:
     """Rank account for one foot contact model in one spatial frame.
 
+    ``model`` is the lead foot's contact model and ``trail_model`` the trail
+    foot's; they are equal for the symmetric rows of @tbl-grf-foot-models.
     ``balance_rank`` is the rank of the stacked contact map and ``nullity``
     is the lower-loop family it leaves unknown.
     """
@@ -56,6 +58,7 @@ class ContactCount:
     trail_components: int
     balance_rank: int
     nullity: int
+    trail_model: str | None = None
 
 
 @dataclass(frozen=True)
