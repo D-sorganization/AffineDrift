@@ -117,7 +117,29 @@ function assertExplorerPayload(payload) {
   }
 }
 
-/** Format a declared value with its declared unit; the unit is never guessed. */
+/** Significant digits shown when fixed decimals would round a nonzero value to zero. */
+const TINY_SIGNIFICANT_DIGITS = 2;
+
+/** Render a finite number so that only an exact zero reads as zero.
+ * Fixed decimals are kept unless they round a nonzero value to zero; that value is
+ * shown with TINY_SIGNIFICANT_DIGITS significant digits instead (0.0040, 1.0e-9).
+ * The sign always agrees with the value, and zero (including -0) is unsigned.
+ */
+function nonzeroText(value, decimals) {
+  const fixed = value.toFixed(decimals);
+  const hidesValue = value !== 0 && Number(fixed) === 0;
+  return hidesValue ? value.toPrecision(TINY_SIGNIFICANT_DIGITS) : fixed;
+}
+
+/** Prefix '+' to the text of a positive number; negative text carries its own '-'. */
+function withSign(value, text) {
+  return value > 0 ? `+${text}` : text;
+}
+
+/** Format a declared value with its declared unit; the unit is never guessed.
+ * Two decimals, or two significant digits where those would show a nonzero value
+ * as zero (see nonzeroText).
+ */
 function formatValue(value, unit) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new Error('value must be finite');
@@ -125,7 +147,7 @@ function formatValue(value, unit) {
   if (typeof unit !== 'string' || unit.length === 0) {
     throw new Error('unit must be non-empty');
   }
-  return `${value.toFixed(2)} ${unit}`;
+  return `${nonzeroText(value, 2)} ${unit}`;
 }
 
 /** Turn payload comparisons into display rows for the article table and explorer. */
@@ -137,10 +159,10 @@ function comparisonRows(payload) {
       metric: row.metric,
       cfLabel: `CF ${formatValue(row.cf.value, row.unit)}`,
       cpLabel: `CP ${formatValue(row.cp.value, row.unit)}`,
-      differenceLabel: `${row.difference > 0 ? '+' : ''}${formatValue(row.difference, row.unit)}`,
+      differenceLabel: withSign(row.difference, formatValue(row.difference, row.unit)),
       relativeLabel:
         typeof relative === 'number'
-          ? `${relative > 0 ? '+' : ''}${(relative * 100).toFixed(1)}%`
+          ? `${withSign(relative, nonzeroText(relative * 100, 1))}%`
           : 'n/a',
     };
   });

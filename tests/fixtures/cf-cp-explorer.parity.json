@@ -5,19 +5,21 @@
         "cf_release_angle": 12.5,
         "cf_smash": 1.45,
         "cf_spin": 2400.0,
+        "cf_wrist_offset": 0.0031,
         "cp_release_angle": 11.0,
         "cp_smash": 1.48,
         "cp_spin": 0.0,
+        "cp_wrist_offset": 0.0042,
         "margin": 0.5
       }
     },
     "manifest": {
       "artifacts": [
         {
-          "byte_size": 138,
+          "byte_size": 192,
           "kind": "result",
           "path": "results/evidence.json",
-          "sha256": "6a4c8a89623ac93d69afbbc604311b63e688a1abd27d01ce30bad02bac87eca8"
+          "sha256": "e5fdac83d019d39dc46bf09082265d10bf37db66db8adcd22343ac6bdc90c1b1"
         }
       ],
       "bundle_id": "cf-cp-parity-fixture",
@@ -69,6 +71,22 @@
           "name": "cp_spin",
           "unit": "rpm",
           "value": 0.0
+        },
+        {
+          "absolute_tolerance": 0.0001,
+          "evidence_key": "cf_wrist_offset",
+          "evidence_path": "results/evidence.json",
+          "name": "cf_wrist_offset",
+          "unit": "rad",
+          "value": 0.0031
+        },
+        {
+          "absolute_tolerance": 0.0001,
+          "evidence_key": "cp_wrist_offset",
+          "evidence_path": "results/evidence.json",
+          "name": "cp_wrist_offset",
+          "unit": "rad",
+          "value": 0.0042
         },
         {
           "absolute_tolerance": 0.02,
@@ -148,6 +166,22 @@
         "metric": "spin",
         "relative_difference": null,
         "unit": "rpm"
+      },
+      {
+        "cf": {
+          "absolute_tolerance": 0.0001,
+          "name": "cf_wrist_offset",
+          "value": 0.0031
+        },
+        "cp": {
+          "absolute_tolerance": 0.0001,
+          "name": "cp_wrist_offset",
+          "value": 0.0042
+        },
+        "difference": -0.0010999999999999998,
+        "metric": "wrist_offset",
+        "relative_difference": -0.26190476190476186,
+        "unit": "rad"
       }
     ],
     "protocol_id": "morad-release-regime",
@@ -171,6 +205,12 @@
         "value": 2400.0
       },
       {
+        "absolute_tolerance": 0.0001,
+        "name": "cf_wrist_offset",
+        "unit": "rad",
+        "value": 0.0031
+      },
+      {
         "absolute_tolerance": 0.05,
         "name": "cp_release_angle",
         "unit": "deg",
@@ -187,6 +227,12 @@
         "name": "cp_spin",
         "unit": "rpm",
         "value": 0.0
+      },
+      {
+        "absolute_tolerance": 0.0001,
+        "name": "cp_wrist_offset",
+        "unit": "rad",
+        "value": 0.0042
       },
       {
         "absolute_tolerance": 0.02,
@@ -222,6 +268,13 @@
       "differenceLabel": "+2400.00 rpm",
       "metric": "spin",
       "relativeLabel": "n/a"
+    },
+    {
+      "cfLabel": "CF 0.0031 rad",
+      "cpLabel": "CP 0.0042 rad",
+      "differenceLabel": "-0.0011 rad",
+      "metric": "wrist_offset",
+      "relativeLabel": "-26.2%"
     }
   ],
   "schema": "affinedrift/cf-cp-explorer-parity/v1",

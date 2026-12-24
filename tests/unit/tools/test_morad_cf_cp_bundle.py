@@ -209,3 +209,33 @@ def test_cli_reports_facts_and_distinguishes_refusal_from_absence(
     assert "ERROR:" in capsys.readouterr().err
     assert main(["--bundle-dir", str(tmp_path / "absent"), "--pin-file", str(pin_path)]) == 2
     assert "NOT INGESTED" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("new", "match"),
+    [
+        ('"bundle_id": "other", "bundle_id":', "approved_bundle_pin.json repeats .*'bundle_id'"),
+        ('"x": [{"k": 1, "k": 2}], "bundle_id":', "approved_bundle_pin.json repeats .*'k'"),
+        (f'"x": 1{"0" * 5000}, "bundle_id":', "not valid"),
+        (f'"bundle_id": 1{"0" * 400}, "was":', "unknown fields"),
+    ],
+    ids=["repeat-top", "repeat-nested-in-list", "integer-past-digit-limit", "huge-integer"],
+)
+def test_ambiguous_or_undecodable_pin_is_refused(tmp_path: Path, new: str, match: str) -> None:
+    pin_path = _pin(tmp_path)
+    text = pin_path.read_text(encoding="utf-8")
+    assert text.count('"bundle_id":') == 1
+    pin_path.write_text(text.replace('"bundle_id":', new), encoding="utf-8")
+    with pytest.raises(PinValidationError, match=match):
+        load_pin(pin_path)
+    assert main(["--bundle-dir", str(_bundle(tmp_path)), "--pin-file", str(pin_path)]) == 1
+
+
+def test_repeated_manifest_key_never_becomes_a_fact(tmp_path: Path) -> None:
+    bundle, pin_path = _bundle(tmp_path), _pin(tmp_path)
+    manifest_path = bundle / "bundle_manifest.json"
+    text = manifest_path.read_text(encoding="utf-8")
+    manifest_path.write_text(text.replace('"unit":', '"unit": "kN", "unit":'), encoding="utf-8")
+    with pytest.raises(BundleVerificationError, match="bundle_manifest.json repeats .*'unit'"):
+        ingest_bundle(bundle, pin_path=pin_path)
+    assert main(["--bundle-dir", str(bundle), "--pin-file", str(pin_path)]) == 1
