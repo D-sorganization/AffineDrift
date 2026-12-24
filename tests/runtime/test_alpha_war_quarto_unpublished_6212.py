@@ -321,8 +321,25 @@ def test_augassign_list_literal_after_copy_stays_accepted(tmp_path: Path) -> Non
     [
         'globals()["li" + "st"] = lambda x: x\n',
         'setattr(__import__("builtins"), "li" + "st", lambda x: x)\n',
+        'k = "li" + "st"\nglobals().update({k: lambda v: v})\n',
+        'k = "li" + "st"\nglobals().__setitem__(k, lambda v: v)\n',
+        'k = "li" + "st"\ng = globals()\ng[k] = lambda v: v\n',
+        'k = "li" + "st"\ng = globals()\ng |= {k: lambda v: v}\n',
+        'k = "li" + "st"\nimport sys\nsys.modules[__name__].__dict__[k] = lambda v: v\n',
+        'exec("li" + "st = lambda v: v")\n',
+        'exec("list = lambda v: v")\n',
     ],
-    ids=["globals-computed-key", "setattr-computed-key"],
+    ids=[
+        "globals-computed-key",
+        "setattr-computed-key",
+        "globals-update",
+        "globals-setitem",
+        "globals-alias-subscript",
+        "globals-alias-ior",
+        "sys-modules-dict",
+        "exec-computed",
+        "exec-literal",
+    ],
 )
 def test_computed_key_shadowing_is_not_trusted(tmp_path: Path, shadow: str) -> None:
     extra = shadow + "def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
