@@ -125,6 +125,21 @@ def test_forged_or_digested_bundle_never_yields_facts_even_with_a_matching_pin(
         ingest_bundle(bundle, pin_path=_pin(tmp_path))
 
 
+@pytest.mark.parametrize("token", ["NaN", "Infinity"])
+def test_non_finite_declared_result_never_becomes_a_fact(tmp_path: Path, token: str) -> None:
+    """#5915: a NaN value or an infinite tolerance compares equal to any evidence."""
+    bundle = _bundle(tmp_path)
+    manifest_path = bundle / "bundle_manifest.json"
+    field = '"value": 12.5' if token == "NaN" else '"absolute_tolerance": 1e-09'
+    text = manifest_path.read_text(encoding="utf-8")
+    assert text.count(field) == 1
+    manifest_path.write_text(
+        text.replace(field, f"{field.split(':')[0]}: {token}"), encoding="utf-8"
+    )
+    with pytest.raises(BundleVerificationError, match="non-finite"):
+        ingest_bundle(bundle, pin_path=_pin(tmp_path))
+
+
 @pytest.mark.parametrize(
     "mutation",
     [
