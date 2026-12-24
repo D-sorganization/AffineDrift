@@ -502,3 +502,59 @@ def test_mutation_that_hides_live_list_keeps_taint(tmp_path: Path, body: str) ->
     )
     with pytest.raises(ValueError, match="must not escape"):
         _extract(tmp_path, extra)
+
+
+_PURE_BYPASSES = {
+    "named-container": "def scan(d):\n    w = [d]\n    return w\n",
+    "star-of-holder": "def scan(d):\n    w = [d]\n    return [*w]\n",
+    "bool-or": "def scan(d):\n    return d or []\n",
+    "if-exp": "def scan(d):\n    return d if True else []\n",
+    "walrus": "def scan(d):\n    return (e := d)\n",
+    "subscript": "def scan(d):\n    return [d][0]\n",
+    "dict-comp": "def scan(d):\n    return {0: x for x in (d,)}\n",
+    "comp-over-iter": "def scan(d):\n    return [x for x in iter([d])]\n",
+}
+
+
+@pytest.mark.parametrize("helper", _PURE_BYPASSES.values(), ids=_PURE_BYPASSES.keys())
+def test_expression_wrapped_returns_are_flagged(tmp_path: Path, helper: str) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, f"{helper}scan(SITEMAP_CONTENT_DIRS)\n")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "alias, _ = scan, 0\nalias(SITEMAP_CONTENT_DIRS)\n",
+        "(a := scan)(SITEMAP_CONTENT_DIRS)\n",
+        "[scan][0](SITEMAP_CONTENT_DIRS)\n",
+        "a = lambda d: scan(d)\na(SITEMAP_CONTENT_DIRS)\n",
+        "scan(SITEMAP_CONTENT_DIRS, *[])\n",
+        "scan(*[SITEMAP_CONTENT_DIRS])\n",
+    ],
+    ids=["tuple-alias", "walrus-call", "subscript-call", "lambda", "trailing-star", "star"],
+)
+def test_indirect_call_shapes_are_flagged(tmp_path: Path, call: str) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, f"def scan(d):\n    return d\n{call}")
+
+
+@pytest.mark.parametrize(
+    "helpers",
+    [
+        "def a(x):\n    return b_alias(x)\ndef b(y):\n    return a(y)\nb_alias = b\n",
+        "def a(x):\n    return b(y=x)\ndef b(y):\n    return a(x=y)\n",
+    ],
+    ids=["alias-cycle", "keyword-cycle"],
+)
+def test_cycles_through_aliases_and_keywords_are_flagged(tmp_path: Path, helpers: str) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, f"{helpers}a(SITEMAP_CONTENT_DIRS)\n")
+
+
+@pytest.mark.parametrize(
+    "returned", ["list(d)", "[*d]", "d[0]", "len(d)", "d.copy()", "sorted(d or [])"]
+)
+def test_copies_and_element_reads_stay_accepted(tmp_path: Path, returned: str) -> None:
+    extra = f"def scan(d):\n    return {returned}\nscan(SITEMAP_CONTENT_DIRS)\n"
+    assert _extract(tmp_path, extra) == ["pages"]

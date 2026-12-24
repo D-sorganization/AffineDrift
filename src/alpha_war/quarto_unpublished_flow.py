@@ -17,6 +17,10 @@ __all__ = ["GuardTooDeepError", "find_self_returning_helpers", "reject_uncopied_
 _DEFAULT_MAX_DEPTH: Final = 200
 _MAX_DEPTH_LIMIT: Final = 10_000
 _COPIERS: Final = frozenset({"list", "sorted", "tuple", "set"})
+# Builtins whose result still hands out whatever their argument contains.
+_PASSTHROUGH: Final = _COPIERS | {"iter", "next", "reversed"}
+_DISPLAYS: Final = (ast.List, ast.Tuple, ast.Set)
+_COMPREHENSIONS: Final = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
 
 
 class GuardTooDeepError(ValueError):
@@ -62,30 +66,50 @@ def _function_defs(tree: ast.AST) -> dict[str, list[ast.FunctionDef | ast.AsyncF
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             defs.setdefault(node.name, []).append(node)
+        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Lambda):
+            if not (node.value.args.posonlyargs or node.value.args.args):
+                continue  # nothing can be bound; the oracle answers these directly
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    defs.setdefault(target.id, []).append(_lambda_def(target.id, node.value))
     return defs
+
+
+def _lambda_def(name: str, value: ast.Lambda) -> ast.FunctionDef:
+    """Return ``name = lambda ...`` as an equivalent one-return function."""
+    returned = ast.copy_location(ast.Return(value=value.body), value.body)
+    fn = ast.FunctionDef(
+        name=name, args=value.args, body=[returned], decorator_list=[], type_params=[]
+    )
+    ast.copy_location(fn, value)
+    return fn
+
+
+def _name_links(node: ast.AST) -> list[tuple[str, str]]:
+    """Return ``(alias, source)`` pairs bound by one assignment-like node."""
+    if isinstance(node, ast.Assign):
+        pairs = [(target, node.value) for target in node.targets]
+    elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+        pairs = [(node.target, node.value)]
+    else:
+        return []
+    links: list[tuple[str, str]] = []
+    while pairs:
+        target, value = pairs.pop()
+        if isinstance(target, ast.Name) and isinstance(value, ast.Name):
+            links.append((target.id, value.id))
+        elif isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)):
+            pairs.extend(zip(target.elts, value.elts, strict=False))
+    return links
 
 
 def _callable_aliases(
     tree: ast.AST, defs: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
 ) -> dict[str, set[str]]:
-    """Map simple ``alias = func`` assignments to the function names they target."""
+    """Map simple ``alias = func`` bindings to the function names they target."""
     aliases: dict[str, set[str]] = {}
     changed = True
-    links: list[tuple[str, str]] = []
-    for node in ast.walk(tree):
-        targets: list[str] = []
-        source_name: str | None = None
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
-            targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
-            source_name = node.value.id
-        elif (
-            isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and isinstance(node.value, ast.Name)
-        ):
-            targets, source_name = [node.target.id], node.value.id
-        if source_name is not None:
-            links.extend((target, source_name) for target in targets)
+    links = [link for node in ast.walk(tree) for link in _name_links(node)]
     while changed:
         changed = False
         for alias, source in links:
@@ -98,6 +122,7 @@ def _callable_aliases(
 
 def _call_graph(
     defs: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]],
+    aliases: dict[str, set[str]],
 ) -> dict[str, set[str]]:
     """Return name-to-callee edges for every defined helper."""
     graph: dict[str, set[str]] = {}
@@ -109,7 +134,7 @@ def _call_graph(
                 for node in ast.walk(fn)
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
             )
-        graph[name] = callees
+        graph[name] = callees.union(*(aliases.get(callee, set()) for callee in callees))
     return graph
 
 
@@ -329,20 +354,116 @@ def _may_be_restored(
     )
 
 
+def _spreads(
+    expr: ast.expr, live: Collection[str], holders: Collection[str], leakers: Collection[str]
+) -> bool:
+    """True when copying or iterating ``expr`` can hand out a live object.
+
+    A shallow copy of the live list itself is safe; a copy of a container that
+    holds it (``holders``) still contains it.
+    """
+    if isinstance(expr, ast.Name):
+        return expr.id in holders
+    parts: list[ast.expr] = []
+    if isinstance(expr, ast.BoolOp):
+        parts = expr.values
+    elif isinstance(expr, ast.IfExp):
+        parts = [expr.body, expr.orelse]
+    elif isinstance(expr, ast.NamedExpr):
+        parts = [expr.value]
+    if parts:
+        return any(_spreads(part, live, holders, leakers) for part in parts)
+    return _exposes(expr, live, holders, leakers)
+
+
+def _comprehension_exposes(
+    expr: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp,
+    live: Collection[str],
+    holders: Collection[str],
+    leakers: Collection[str],
+) -> bool:
+    """True when a comprehension's produced elements can include a live object."""
+    targets = {
+        n.id for gen in expr.generators for n in ast.walk(gen.target) if isinstance(n, ast.Name)
+    }
+    yields_live = any(_spreads(gen.iter, live, holders, leakers) for gen in expr.generators)
+    inner = frozenset(live) | targets if yields_live else frozenset(live) - targets
+    outer = frozenset(holders) - targets
+    produced = [expr.key, expr.value] if isinstance(expr, ast.DictComp) else [expr.elt]
+    return any(_exposes(part, inner, outer, leakers) for part in produced)
+
+
+def _exposes(
+    expr: ast.expr, live: Collection[str], holders: Collection[str], leakers: Collection[str]
+) -> bool:
+    """True when ``expr`` can evaluate to a live object or a container of one."""
+
+    def _any(parts: list[ast.expr]) -> bool:
+        """True when any of ``parts`` exposes a live object."""
+        return any(_exposes(part, live, holders, leakers) for part in parts)
+
+    if isinstance(expr, ast.Name):
+        return expr.id in live or expr.id in holders
+    if isinstance(expr, (ast.Starred, ast.Subscript)):
+        return _spreads(expr.value, live, holders, leakers)
+    if isinstance(expr, ast.Dict):
+        unpacked = [v for k, v in zip(expr.keys, expr.values, strict=True) if k is None]
+        paired = [v for k, v in zip(expr.keys, expr.values, strict=True) if k is not None]
+        return _any([k for k in expr.keys if k is not None] + paired) or any(
+            _spreads(value, live, holders, leakers) for value in unpacked
+        )
+    if isinstance(expr, ast.Lambda):
+        params = {a.arg for a in ast.walk(expr.args) if isinstance(a, ast.arg)}
+        return _exposes(expr.body, frozenset(live) - params, holders, leakers)
+    if isinstance(expr, _COMPREHENSIONS):
+        return _comprehension_exposes(expr, live, holders, leakers)
+    if isinstance(expr, ast.Call):
+        return _call_exposes(expr, live, holders, leakers)
+    return _any(_value_parts(expr))
+
+
+def _value_parts(expr: ast.expr) -> list[ast.expr]:
+    """Return the sub-expressions ``expr`` can evaluate to or directly contain."""
+    if isinstance(expr, _DISPLAYS):
+        return expr.elts
+    if isinstance(expr, ast.BoolOp):
+        return expr.values
+    if isinstance(expr, ast.IfExp):
+        return [expr.body, expr.orelse]
+    if isinstance(expr, (ast.NamedExpr, ast.Await)):
+        return [expr.value]
+    return []
+
+
+def _call_exposes(
+    call: ast.Call, live: Collection[str], holders: Collection[str], leakers: Collection[str]
+) -> bool:
+    """True when a call's result can be a live object or a container of one."""
+    if isinstance(call.func, ast.Attribute):
+        return _spreads(call.func.value, live, holders, leakers)
+    if not isinstance(call.func, ast.Name):
+        return False
+    return call.func.id in leakers or (
+        call.func.id in _PASSTHROUGH
+        and any(_spreads(arg, live, holders, leakers) for arg in call.args)
+    )
+
+
 def _effective_taint(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     node: ast.AST,
     base_tainted: Collection[str],
     tracked: frozenset[str],
     leakers: Collection[str],
-) -> set[str]:
-    """Taint at ``node`` after honouring rebindings that precede it in ``fn``.
+) -> tuple[set[str], set[str]]:
+    """Taint and holder names at ``node`` after honouring rebindings that precede it in ``fn``.
 
     Any earlier binding may add taint; only an unconditional rebind to a new object
     in the function's own body clears it, and only when nothing can put an older
     object back: no later unproven binding, and no ``nonlocal``/``global`` sharing.
     """
     effective = set(base_tainted)
+    holders: set[str] = set()
     node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
     assigns = [
         child
@@ -356,8 +477,9 @@ def _effective_taint(
         value = assign.value
         if value is None:  # a bare annotation binds nothing
             continue
-        leaks = _leaks(value, tracked, effective, leakers)
         live = frozenset(effective) | tracked
+        leaks = _exposes(value, live, holders, leakers)
+        holds = _spreads(value, live, holders, leakers)
         unexposed = assign in fn.body and not _live_object_exposed(fn, live)
         position = (assign.lineno, assign.col_offset)
         targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
@@ -365,10 +487,13 @@ def _effective_taint(
             if isinstance(target, ast.Name):
                 if leaks:
                     effective.add(target.id)
+                    if holds:
+                        holders.add(target.id)
                 elif unexposed and target.id not in shared and _is_new_object(value, target.id):
                     if not _may_be_restored(fn, target.id, position, live):
                         effective.discard(target.id)
-    return effective
+                        holders.discard(target.id)
+    return effective, holders
 
 
 def _returns_leaking_call(
@@ -378,15 +503,17 @@ def _returns_leaking_call(
     tainted: dict[str, set[str]],
     tracked: frozenset[str],
     graph: dict[str, set[str]],
+    aliases: dict[str, set[str]],
 ) -> bool:
     """Return True for a return that cycles a tainted argument through known helpers."""
     if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)):
         return False
-    callee = value.func.id
-    if callee not in graph or not (callee == name or _reaches(graph, callee, name)):
+    callees = {value.func.id} | aliases.get(value.func.id, set())
+    if not any(c in graph and (c == name or _reaches(graph, c, name)) for c in callees):
         return False
-    owner_taint = _effective_taint(fn, value, tainted[name], tracked, frozenset())
-    return any(_leaks(arg, tracked, owner_taint, frozenset()) for arg in value.args)
+    owner_taint, _ = _effective_taint(fn, value, tainted[name], tracked, frozenset())
+    args = [*value.args, *(keyword.value for keyword in value.keywords)]
+    return any(_leaks(arg, tracked, owner_taint, frozenset()) for arg in args)
 
 
 def _positional_parameters(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
@@ -416,9 +543,17 @@ def _taint_callee(
     """Bind leaking call-site arguments to the parameters of one callee definition."""
     changed = False
     signature = _positional_parameters(fn)
-    for arg, param in zip(call.args, signature, strict=False):
-        if _leaks(arg, tracked, owner_taint, leakers) and param not in tainted[fn.name]:
-            tainted[fn.name].add(param)
+    live = frozenset(owner_taint) | tracked
+    for index, arg in enumerate(call.args):
+        if isinstance(arg, ast.Starred):
+            # Unpacking hides positions: any later parameter may receive it.
+            hit = _spreads(arg.value, live, (), leakers)
+            params = signature[index:] if hit else []
+        else:
+            hit = _leaks(arg, tracked, owner_taint, leakers)
+            params = signature[index : index + 1] if hit else []
+        if not tainted[fn.name].issuperset(params):
+            tainted[fn.name].update(params)
             changed = True
     bound = set(signature) | {a.arg for a in fn.args.kwonlyargs}
     for keyword in call.keywords:
@@ -445,59 +580,14 @@ def _taint_call_sites(
         empty: set[str] = set()
         owner_taint: Collection[str] = empty if owner is None else tainted.get(owner, empty)
         for node in ast.walk(scope):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+            if not isinstance(node, ast.Call):
                 continue
-            if any(isinstance(arg, ast.Starred) for arg in node.args):
-                continue
-            callee_names = {node.func.id} | aliases.get(node.func.id, set())
-            for callee in callee_names:
+            # Every name in the callee expression: ``(a := f)(x)``, ``[f][0](x)``.
+            names = {n.id for n in ast.walk(node.func) if isinstance(n, ast.Name)}
+            for callee in names.union(*(aliases.get(n, set()) for n in names)):
                 for fn in defs.get(callee, ()):
                     changed |= _taint_callee(fn, node, tainted, tracked, owner_taint, leakers)
     return changed
-
-
-def _element_holds_live(expr: ast.expr, live: Collection[str]) -> bool:
-    """True when ``expr`` as a container element keeps a live object reachable.
-
-    A starred live name spreads its elements, so it does not hold the live
-    object itself; a bare live name as an element does.
-    """
-    if isinstance(expr, ast.Starred):
-        return isinstance(expr.value, (ast.List, ast.Tuple, ast.Set)) and any(
-            _element_holds_live(elt, live) for elt in expr.value.elts
-        )
-    if isinstance(expr, ast.Name):
-        return expr.id in live
-    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
-        return any(_element_holds_live(elt, live) for elt in expr.elts)
-    if isinstance(expr, ast.Dict):
-        parts = [key for key in expr.keys if key is not None] + list(expr.values)
-        return any(_element_holds_live(part, live) for part in parts)
-    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id in _COPIERS:
-        # A shallow copy of the live object itself is safe; copying a
-        # container that holds it still contains it.
-        return any(
-            not (isinstance(arg, ast.Name) and arg.id in live) and _element_holds_live(arg, live)
-            for arg in expr.args
-        )
-    if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
-        targets = {
-            n.id for gen in expr.generators for n in ast.walk(gen.target) if isinstance(n, ast.Name)
-        }
-        iterated = any(
-            isinstance(gen.iter, (ast.List, ast.Tuple, ast.Set, ast.Dict))
-            and _element_holds_live(gen.iter, live)
-            for gen in expr.generators
-        )
-        return iterated or _element_holds_live(expr.elt, frozenset(live) - targets)
-    if isinstance(expr, ast.DictComp):
-        targets = {
-            n.id for gen in expr.generators for n in ast.walk(gen.target) if isinstance(n, ast.Name)
-        }
-        return _element_holds_live(expr.key, frozenset(live) - targets) or _element_holds_live(
-            expr.value, frozenset(live) - targets
-        )
-    return False
 
 
 def _collect_leakers(
@@ -519,29 +609,10 @@ def _collect_leakers(
                 value = node.value
                 if value is None:
                     continue
-                effective = _effective_taint(fn, node, tainted[name], tracked, leakers)
+                effective, holders = _effective_taint(fn, node, tainted[name], tracked, leakers)
                 live = frozenset(effective) | tracked
-                container_return = isinstance(
-                    value,
-                    (
-                        ast.List,
-                        ast.Tuple,
-                        ast.Set,
-                        ast.Dict,
-                        ast.ListComp,
-                        ast.SetComp,
-                        ast.DictComp,
-                        ast.GeneratorExp,
-                    ),
-                ) or (
-                    isinstance(value, ast.Call)
-                    and isinstance(value.func, ast.Name)
-                    and value.func.id in _COPIERS.difference(leakers)
-                )
-                leaks = (
-                    _leaks(value, tracked, effective, leakers)
-                    or _returns_leaking_call(value, name, fn, tainted, tracked, graph)
-                    or (container_return and _element_holds_live(value, live))
+                leaks = _exposes(value, live, holders, leakers) or _returns_leaking_call(
+                    value, name, fn, tainted, tracked, graph, aliases
                 )
                 if not leaks:
                     continue
@@ -560,7 +631,7 @@ def _collect_leak_sites(
     _ast_depth(tree, max_depth)
     defs = _function_defs(tree)
     aliases = _callable_aliases(tree, defs)
-    graph = _call_graph(defs)
+    graph = _call_graph(defs, aliases)
     tainted: dict[str, set[str]] = {name: set() for name in defs}
     leakers = _shadowed_copiers(tree)
     leak_site: dict[str, ast.AST] = {}
