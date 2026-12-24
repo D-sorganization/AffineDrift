@@ -303,11 +303,14 @@ def test_zero_vertical_force_leaves_the_centre_of_pressure_undefined() -> None:
 def test_cli_prints_the_nullspace_table(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
+    bundle = tmp_path / "rank-bundle.json"
     monkeypatch.setattr("scripts.grf_observability.__main__.write_artifacts", lambda: tmp_path)
+    monkeypatch.setattr("scripts.grf_observability.__main__.write_rank_bundle", lambda: bundle)
     from scripts.grf_observability.__main__ import main
 
     assert main() == 0
     printed = capsys.readouterr().out
+    assert printed.splitlines()[-1] == str(bundle)
     assert "dual_plate" in printed
     assert "nullity=0" in printed
     assert str(tmp_path) in printed

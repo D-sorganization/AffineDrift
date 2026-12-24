@@ -14,6 +14,8 @@ Article: @tbl-grf-foot-models, @tbl-grf-heel-lift and @sec-counts in
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import sympy as sp
 
 from scripts.grf_observability.constants import (
@@ -86,13 +88,30 @@ def stacked_contact_map(
     Precondition: the feet occupy distinct, non-collinear positions, so the
     rank is the generic one of @tbl-grf-foot-models.
     """
-    checked = require_frame(frame)
-    models = dict(zip(FEET, _foot_models(model, trail_model), strict=True))
-    blocks = [
-        transport(lever_arm(foot_point(foot), origin), checked) * contact_basis(checked, kind)
-        for foot, kind in models.items()
-    ]
-    return sp.Matrix.hstack(*blocks)
+    return _stack(require_frame(frame), _foot_models(model, trail_model), origin, contact_basis)
+
+
+def independent_basis(frame: str, model: str) -> sp.Matrix:
+    """Linearly independent columns of ``contact_basis``: one per load component.
+
+    Two contact points carry six force parameters in space but only five
+    independent wrench components, so the raw basis has one redundant column.
+    """
+    basis = contact_basis(frame, model)
+    return sp.Matrix.hstack(sp.zeros(basis.rows, 0), *basis.columnspace())
+
+
+def independent_contact_map(
+    frame: str,
+    model: str,
+    origin: Point = NEWTON_EULER_ORIGIN,
+    trail_model: str | None = None,
+) -> sp.Matrix:
+    """``stacked_contact_map`` with ``c_1 + c_2`` columns, so its nullity is the count.
+
+    Postcondition: columns minus rank equals ``contact_account(...).nullity``.
+    """
+    return _stack(require_frame(frame), _foot_models(model, trail_model), origin, independent_basis)
 
 
 def contact_account(frame: str, model: str, trail_model: str | None = None) -> ContactCount:
@@ -149,6 +168,19 @@ def _foot_models(model: str, trail_model: str | None) -> tuple[str, str]:
     if lead == LIFTED and trail == LIFTED:
         raise ValueError("at least one foot must be in contact; both feet are lifted")
     return lead, trail
+
+
+def _stack(
+    frame: str,
+    models: tuple[str, str],
+    origin: Point,
+    basis: Callable[[str, str], sp.Matrix],
+) -> sp.Matrix:
+    blocks = [
+        transport(lever_arm(foot_point(foot), origin), frame) * basis(frame, kind)
+        for foot, kind in zip(FEET, models, strict=True)
+    ]
+    return sp.Matrix.hstack(*blocks)
 
 
 def _two_point_basis(frame: str) -> sp.Matrix:
