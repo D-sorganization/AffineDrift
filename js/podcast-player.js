@@ -187,18 +187,6 @@
     return episodes.length;
   }
 
-  function renderEpisodes(doc, container, episodes) {
-    if (!container || typeof container.replaceChildren !== 'function') {
-      refuse('expected a container element');
-    }
-    if (!Array.isArray(episodes)) refuse('expected the parsed episodes as an array');
-    episodes.forEach(assertEpisode);
-    const list = element(doc, 'ul', 'podcast-episode-list');
-    episodes.forEach((episode) => list.appendChild(renderEpisode(doc, episode)));
-    container.replaceChildren(list);
-    return episodes.length;
-  }
-
   function mount(doc, options) {
     const settings = options || {};
     const container = settings.container || (doc && doc.getElementById('podcast-player'));

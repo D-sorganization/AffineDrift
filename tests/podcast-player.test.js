@@ -11,6 +11,7 @@ const player = require("../js/podcast-player");
 
 const ROOT = path.join(__dirname, "..");
 const PAGE = path.join(ROOT, "pages", "podcast.qmd");
+const MODULE = path.join(ROOT, "js", "podcast-player.js");
 const GUID = "urn:affinedrift:podcast:ep001-upstreamdrift-putting-core";
 const TITLE = "One Shared Putting Core";
 const URL = "https://audio.affinedrift.com/podcast/ep001.mp3";
@@ -233,5 +234,29 @@ describe("mount", () => {
       player.mount(document, { feedUrl: "feed.xml", fetchImpl, container }),
     ).resolves.toBe(0);
     expect(container.textContent).toMatch(/no episodes/i);
+  });
+});
+
+/** Map each module-scope function (at most one indent, inside the UMD factory) to its lines. */
+function moduleFunctionLines(source) {
+  const sites = new Map();
+  source.split("\n").forEach((text, index) => {
+    const match = /^(?: {2})?(?:async )?function\s*\*?\s*([\w$]+)\s*\(/.exec(text);
+    if (match) sites.set(match[1], [...(sites.get(match[1]) || []), index + 1]);
+  });
+  return sites;
+}
+
+describe("module source", () => {
+  // Hoisting silently keeps the last copy, so an edit to an earlier one changes nothing.
+  test("declares each module-scope function exactly once", () => {
+    const sites = moduleFunctionLines(fs.readFileSync(MODULE, "utf8"));
+    expect([...sites.keys()]).toEqual(
+      expect.arrayContaining(["episodesFromFeed", "renderEpisodes", "mount"]),
+    );
+    const duplicates = [...sites]
+      .filter(([, lines]) => lines.length > 1)
+      .map(([name, lines]) => `${name} declared at lines ${lines.join(", ")}`);
+    expect(duplicates).toEqual([]);
   });
 });
