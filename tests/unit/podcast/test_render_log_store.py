@@ -295,6 +295,30 @@ def test_failed_save_keeps_the_previous_record_and_cleans_up(
     assert not list(tmp_path.glob(f".{path.name}.*.tmp"))
 
 
+def test_save_fsyncs_the_complete_body_before_publishing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = _log(tmp_path)
+    target = tmp_path / "log.json"
+    events: list[tuple[str, int]] = []
+    real_fsync, real_replace = os.fsync, os.replace
+
+    def recording_fsync(descriptor: int) -> None:
+        events.append(("fsync", os.fstat(descriptor).st_size))
+        real_fsync(descriptor)
+
+    def recording_replace(source: Any, destination: Any) -> None:
+        events.append(("replace", Path(source).stat().st_size))
+        real_replace(source, destination)
+
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    monkeypatch.setattr(os, "replace", recording_replace)
+    save_render_log(target, log)
+
+    size = target.stat().st_size
+    assert events == [("fsync", size), ("replace", size)]
+
+
 def test_concurrent_writers_never_show_a_reader_a_partial_file(tmp_path: Path) -> None:
     path = tmp_path / "ep002.json"
     short = _padded(_log(tmp_path), 40)

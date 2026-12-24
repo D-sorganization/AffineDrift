@@ -119,7 +119,8 @@ def save_render_log(path: Path, log: RenderLog) -> None:
     """Write ``log`` to ``path`` atomically, validating it fully before anything is written.
 
     The body goes to a sibling temp file that is renamed over ``path``, so a concurrent
-    reader sees the previous record whole or the new record whole, never a half file.
+    reader sees the previous record whole or the new record whole, never a half file. It is
+    fsynced before the rename, so a host crash cannot leave the new name on unwritten data.
     """
     text = render_log_to_json(log)
     try:
@@ -133,6 +134,8 @@ def save_render_log(path: Path, log: RenderLog) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temp_path, path)
     except OSError as error:
         raise RenderError(f"cannot write render log {path}: {error}") from error
