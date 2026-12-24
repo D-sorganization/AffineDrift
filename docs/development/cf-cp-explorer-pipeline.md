@@ -37,11 +37,11 @@ differs by stage, so read each `main` docstring rather than assuming:
   verifier, an absent bundle or pin and a malformed pin return 2; a well-formed pin
   that names a different bundle returns 1.
 
-The bundle verifier, ingest and the claim gate decode every JSON document with
-`parse_strict_json` in `scripts/verify_reproducibility_bundle.py`, which refuses a
-key repeated at any depth, naming the key and the file, instead of keeping one of
-the values; an integer too large for a float64 is refused wherever a stage needs a
-number.
+The bundle verifier, ingest, the claim gate and the mount verifier decode every
+JSON document with `parse_strict_json` in
+`scripts/verify_reproducibility_bundle.py`, which refuses a key repeated at any
+depth, naming the key and the file, instead of keeping one of the values; an
+integer too large for a float64 is refused wherever a stage needs a number.
 
 ## What Each Stage Guarantees
 
