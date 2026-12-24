@@ -7,10 +7,12 @@ internals of the retired second interpreter. Frontmatter depth is left to #6269.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+from src.alpha_war import quarto_unpublished as guard
 from src.alpha_war.quarto_unpublished import (
     DEFAULT_V1_DRAFT_REL,
     UnpublishedRenderReport,
@@ -204,3 +206,50 @@ def test_contract_refuses_when_there_is_nothing_to_check(tmp_path: Path) -> None
     (repo / "research" / "alpha-war" / "references.bib").unlink()
     with pytest.raises(FileNotFoundError, match="bibliography"):
         _report(repo)
+
+
+@pytest.mark.parametrize(
+    ("mechanism", "stub", "render", "sitemap", "flag"),
+    [
+        ("_oracle_render_includes", lambda *_: False, ("*.md",), "", "site_render_excluded"),
+        (
+            "sitemap_content_dirs",
+            lambda *_, **__: ["pages"],
+            ("*.qmd",),
+            'SITEMAP_CONTENT_DIRS += ["research"]\n',
+            "sitemap_excluded",
+        ),
+        (
+            "_sitemap_dir_exposes_draft",
+            lambda _: False,
+            ("*.qmd",),
+            'SITEMAP_CONTENT_DIRS += ["Research."]\n',
+            "sitemap_excluded",
+        ),
+    ],
+)
+def test_exposed_verdict_is_lost_when_its_mechanism_is_broken(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mechanism: str,
+    stub: Callable[..., object],
+    render: tuple[str, ...],
+    sitemap: str,
+    flag: str,
+) -> None:
+    """Automated discrimination: these pins fail if the guard stops doing its work."""
+    repo = _repo(tmp_path, render=render, sitemap=_BASE_SITEMAP + sitemap)
+    assert getattr(_report(repo), flag) is False
+    monkeypatch.setattr(guard, mechanism, stub)
+    assert getattr(_report(repo), flag) is True
+
+
+def test_live_list_refusal_is_lost_without_the_taint_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    leak = "def scan(d):\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    repo = _repo(tmp_path, sitemap=_BASE_SITEMAP + leak)
+    with pytest.raises(ValueError, match="must not escape"):
+        _report(repo)
+    monkeypatch.setattr(guard, "reject_uncopied_parameter_returns", lambda *_: None)
+    assert _report(repo).sitemap_excluded is True
