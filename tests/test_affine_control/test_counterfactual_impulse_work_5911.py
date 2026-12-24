@@ -74,7 +74,7 @@ def _bundle(
 
 
 def _impacting_bundle(tmp_path: Path) -> Payload:
-    """Wall capture with joint torque: the 2026-12-20 acceptance trajectory."""
+    """Wall capture with joint torque, started from the committed settings' ``q0_rad``."""
     return _bundle(tmp_path, "resolved_contact", 0.0025, (2.0, -1.0), (-4.0, 1.0))
 
 
@@ -109,7 +109,9 @@ def test_capture_bundle_declares_channels(tmp_path: Path) -> None:
     assert bundle["control_hold"] == "zero_order"
     assert float(np.max(np.asarray(bundle["contact_force_N"], dtype=np.float64))) > 1.0e3
     work = np.asarray(bundle["W_impulse_J"], dtype=np.float64)
-    assert float(np.max(work)) == pytest.approx(0.4272, abs=2e-4)
+    # 0.5 v_n^2 / (J M^-1 J^T) at the wall: 0.4301 J from the settings' zero shaft angle
+    # (the direct kernel test above starts at 0.02 rad and removes 0.4272 J).
+    assert float(np.max(work)) == pytest.approx(0.4301, abs=2e-4)
     validate_counterfactual_bundle(bundle)
 
 

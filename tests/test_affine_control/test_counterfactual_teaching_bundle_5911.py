@@ -26,6 +26,9 @@ from src.affine_control.rollout_ledger_conservation import (
     verify_rollout_ledger_conservation,
 )
 
+# Pinned literal of the existing ledger-parity preload tolerance: loosening it must fail here.
+_PRELOAD_TOL_J = 1e-12
+
 
 def _raw_settings() -> dict[str, object]:
     raw: object = json.loads(TEACHING_BUNDLE_SETTINGS_PATH.read_text(encoding="utf-8"))
@@ -167,6 +170,66 @@ def test_builder_surfaces_kernel_precondition_errors(tmp_path: Path) -> None:
     settings = load_teaching_bundle_settings(_write(tmp_path, late))
     with pytest.raises(ValueError, match="switch_time_s"):
         build_teaching_bundle(settings)
+
+
+def _preload_angle(preload_J: float) -> float:
+    """``theta_p = sqrt(2 E / k)`` for the committed plant, independent of the kernel."""
+    plant = load_teaching_bundle_settings().plant
+    return math.sqrt(2.0 * preload_J / plant.k_shaft_Nm_per_rad)
+
+
+def _first_sample_elastic_J(bundle: dict[str, object]) -> float:
+    """Recompute ``k (q_shaft(0) - theta_p)^2 / 2`` from the published bundle."""
+    q_rows, preload = bundle["q"], bundle["initial_preload_J"]
+    assert isinstance(q_rows, list) and isinstance(preload, float)
+    stiffness = load_teaching_bundle_settings().plant.k_shaft_Nm_per_rad
+    return 0.5 * stiffness * (float(q_rows[0][1]) - _preload_angle(preload)) ** 2
+
+
+def _build_with(tmp_path: Path, preload_J: float, shaft_rad: float) -> dict[str, object]:
+    """Build from the committed settings with one preload and shaft start angle."""
+    raw = {**_raw_settings(), "initial_preload_J": preload_J, "q0_rad": [0.3, shaft_rad]}
+    return build_teaching_bundle(load_teaching_bundle_settings(_write(tmp_path, raw)))
+
+
+def test_declared_preload_is_the_first_sample_elastic_energy() -> None:
+    """The shipped bundle publishes the preload of the trajectory it carries."""
+    bundle = build_teaching_bundle(load_teaching_bundle_settings())
+    assert _first_sample_elastic_J(bundle) == pytest.approx(
+        bundle["initial_preload_J"], rel=0.0, abs=_PRELOAD_TOL_J
+    )
+
+
+def test_shipped_bundle_starts_at_zero_shaft_angle_with_its_preload() -> None:
+    """Exact pin: 0.9 J stored at the first sample, shaft joint at zero."""
+    bundle = build_teaching_bundle(load_teaching_bundle_settings())
+    q_rows = bundle["q"]
+    assert isinstance(q_rows, list)
+    assert q_rows[0][1] == 0.0
+    assert _first_sample_elastic_J(bundle) == pytest.approx(0.9, rel=0.0, abs=_PRELOAD_TOL_J)
+
+
+def test_builder_refuses_a_preload_the_trajectory_does_not_store(tmp_path: Path) -> None:
+    """The settings shipped before the fix declare 0.9 J but store 0.63006 J."""
+    with pytest.raises(TeachingBundleSettingsError) as caught:
+        _build_with(tmp_path, 0.9, 0.02)
+    message = str(caught.value)
+    assert "0.9 J" in message
+    assert "0.63006123" in message
+    assert "0.02 rad" in message
+
+
+def test_second_root_of_the_preload_identity_is_accepted(tmp_path: Path) -> None:
+    """``q_shaft(0) = 2 theta_p`` stores the same energy, so the identity holds."""
+    bundle = _build_with(tmp_path, 0.9, 2.0 * _preload_angle(0.9))
+    assert _first_sample_elastic_J(bundle) == pytest.approx(0.9, rel=0.0, abs=_PRELOAD_TOL_J)
+
+
+def test_zero_preload_needs_a_zero_shaft_angle(tmp_path: Path) -> None:
+    """An unloaded shaft starts at zero angle; any deflection stores energy."""
+    assert _first_sample_elastic_J(_build_with(tmp_path, 0.0, 0.0)) == 0.0
+    with pytest.raises(TeachingBundleSettingsError, match="0.024"):
+        _build_with(tmp_path, 0.0, 0.02)
 
 
 def test_cli_writes_the_gated_bundle(tmp_path: Path) -> None:
