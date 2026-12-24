@@ -1,0 +1,18 @@
+"""Independent re-integration of the ch31 'drag-only' column (C_L = 0, quadratic drag, flat ground)."""
+import numpy as np
+from scipy.integrate import solve_ivp
+MPH, YD, g = 0.44704, 0.9144, 9.81
+def carry(theta_deg, cd, rho=1.2, m=0.04593, R=0.02135, v0=140*MPH):
+    k = 0.5*rho*cd*np.pi*R**2/m
+    def f(t, s):
+        vx, vz = s[2], s[3]; v = np.hypot(vx, vz)
+        return [vx, vz, -k*v*vx, -g - k*v*vz]
+    hit = lambda t, s: s[1]; hit.terminal = True; hit.direction = -1
+    th = np.radians(theta_deg)
+    sol = solve_ivp(f, [0, 30], [0, 1e-12, v0*np.cos(th), v0*np.sin(th)], events=hit, rtol=1e-10, atol=1e-12)
+    return sol.y_events[0][0][0]/YD
+for label, kw in [("declared C_D=0.15 rho=1.2 R=0.02135", dict(cd=0.15)),
+                  ("declared but R=0.021335 (canonical)", dict(cd=0.15, R=0.021335)),
+                  ("fit C_D=0.165 rho=1.2 R=0.02135", dict(cd=0.165))]:
+    print(f"{label:38s}", "  ".join(f"{a:>4}deg {carry(a, **kw):7.2f} yd" for a in (13, 14, 14.5, 16)))
+print("vacuum check 14 deg:", round((140*MPH)**2*np.sin(np.radians(28))/g/YD, 2), "yd")

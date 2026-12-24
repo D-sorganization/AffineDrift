@@ -1,11 +1,15 @@
-"""Physics of Golf Ch. 19/23 use NOTATION.md's constraint operators (#5597 pog-c F2 d/e).
+"""Physics of Golf Ch. 19/22/23 use NOTATION.md's constraint operators (#5597 pog-c F2 d/e).
 
 Chapter 23 wrote the constraint Jacobian as ``A``, the constraint inverse inertia
 as ``K`` and the projected inverse inertia as ``W``; Chapter 19 called that same
 projected inverse inertia ``K``. NOTATION.md ("Constrained Acceleration and
 Projectors") fixes ``J_c``, ``K_c = J_c M^{-1} J_c^T`` and
 ``\\mathcal H_M = \\Pi_M M^{-1}`` instead, and reserves ``W`` for a weight/metric.
-Web (Quarto) and print (LaTeX) sources are checked together.
+Chapter 23 also wrote the quaternion coordinate-rate map as ``E``, which the rest
+of the book writes and declares as ``N(q)``. Chapter 22 then reused the same
+reserved ``W`` for its two-coordinate universal-joint rate map, so both editions
+declare that map as the task Jacobian ``J_\\omega(\\alpha)``. Web (Quarto) and
+print (LaTeX) sources are checked together.
 """
 
 from __future__ import annotations
@@ -19,7 +23,8 @@ POG = Path(__file__).resolve().parents[1] / "articles" / "The_Physics_of_Golf"
 CH23_CANONICAL = (
     r"J_c(q)v=0",
     r"\operatorname{rank}J_c(q)",
-    r"J_c=D\phi\,E",
+    r"\dot q=N(q)v",
+    r"J_c=D\phi\,N",
     r"\ker J_c(q)",
     r"[J_c^T\ J^T]^T",
     r"M\dot v+h=Bu+J_c^T\lambda,\qquad J_c\dot v+\dot J_c v=0.",
@@ -32,6 +37,8 @@ CH23_RETIRED = (
     r"A(q)v=0",
     r"\operatorname{rank}A(q)",
     r"A=D\phi",
+    r"\dot q=E(q)v",
+    r"J_c=D\phi\,E",
     r"\ker A(q)",
     r"[A^T\ J^T]^T",
     r"Bu+A^T\lambda",
@@ -51,6 +58,20 @@ CH19_RETIRED = (
     r"$KQ_{\rm aero}$",
     r"$KB$",
     r"f_a+KB u",
+)
+CH22_CANONICAL = (
+    r"\omega=J_\omega(\alpha)\dot q",
+    r"J_\omega(\alpha)=\begin{bmatrix}1&0\\0&\cos\alpha\\0&\sin\alpha\end{bmatrix}",
+    r"J_\omega(\alpha)^T J_\omega(\alpha)=I_2",
+    r"Q=J_\omega^T m",
+    "is the universal-joint rate map from the two coordinates to the angular "
+    "velocity; it is a task Jacobian, not the DCR weighting",
+)
+CH22_RETIRED = (
+    r"\omega=W(\alpha)\dot q",
+    r"W(\alpha)=\begin{bmatrix}1&0\\0&\cos\alpha\\0&\sin\alpha\end{bmatrix}",
+    r"W(\alpha)^T W(\alpha)=I_2",
+    r"Q=W^T m",
 )
 
 
@@ -81,3 +102,9 @@ def test_ch23_constraint_jacobian_and_operators_follow_notation(path: Path) -> N
 def test_ch19_projected_inverse_inertia_is_h_m(path: Path) -> None:
     """Chapter 19's ``K`` is the same operator Chapter 23 now writes ``\\mathcal H_M``."""
     _assert_symbols(path, CH19_CANONICAL, CH19_RETIRED)
+
+
+@pytest.mark.parametrize("path", _both("ch22_anatomy_joint_modeling"), ids=lambda p: p.suffix)
+def test_ch22_universal_joint_rate_map_is_not_the_reserved_w(path: Path) -> None:
+    """Chapter 22's rate map is a declared task Jacobian, not the reserved ``W``."""
+    _assert_symbols(path, CH22_CANONICAL, CH22_RETIRED)

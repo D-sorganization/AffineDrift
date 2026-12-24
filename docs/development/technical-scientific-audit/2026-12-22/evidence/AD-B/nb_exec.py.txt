@@ -1,0 +1,38 @@
+import json, sys, io, contextlib
+from pathlib import Path
+import numpy as np
+d = Path("<checkouts>/AffineDrift/notebooks/geometry_of_motion")
+def run(name):
+    nb = json.loads((d / name).read_text())
+    ns = {"__name__": "__main__"}
+    print("#" * 10, name)
+    for i, c in enumerate(nb["cells"]):
+        if c["cell_type"] != "code": continue
+        src = "".join(c["source"])
+        try:
+            exec(compile(src, f"{name}[{i}]", "exec"), ns)
+        except Exception as e:
+            print(f"  cell {i} RAISED {type(e).__name__}: {e}")
+    return ns
+ns = run("vol1_ch3_superposition_in_control_affine_systems.ipynb")
+# independent computation of the true finite-horizon superposition residual for the notebook's own plant and torques
+from src.affine_control.dynamics import double_pendulum_mass_matrix, planar_double_pendulum_trajectory
+m1, m2, l1, l2 = ns["m1"], ns["m2"], ns["l1"], ns["l2"]
+M = lambda q: double_pendulum_mass_matrix(q, m1=m1, m2=m2, l1=l1, l2=l2)
+V0 = lambda q: np.zeros(2)
+q0 = ns["q_sample"]; qd0 = np.array([2.0, -1.5])
+def end(u, T, steps=400):
+    t, q, qd = planar_double_pendulum_trajectory(M, V0, q0, qd0, u, T, steps)[-1]
+    return q, qd
+print("\nINDEPENDENT: true residual |q(u1+u2)-q(u1)-q(u2)+q(0)| vs notebook's printed 'error' 18.5 dt^3 + 110 dt^4")
+prev = None
+for dt in (0.005, 0.01, 0.02, 0.04, 0.06):
+    u1, u2 = ns["u1"], ns["u2"]
+    r = [end(u, dt) for u in (u1 + u2, u1, u2, np.zeros(2))]
+    eq = np.linalg.norm(r[0][0] - r[1][0] - r[2][0] + r[3][0]); ev = np.linalg.norm(r[0][1] - r[1][1] - r[2][1] + r[3][1])
+    fake = 18.5 * dt**3 + 110 * dt**4
+    slope = "" if prev is None else f" pos-slope={np.log(eq/prev[1])/np.log(dt/prev[0]):.2f} vel-slope={np.log(ev/prev[2])/np.log(dt/prev[0]):.2f}"
+    print(f"  dt={dt*1e3:5.1f} ms  true_pos={eq:.3e} rad  true_vel={ev:.3e} rad/s  notebook_formula={fake:.3e}  ratio formula/true_pos={fake/eq:9.1f}{slope}")
+    prev = (dt, eq, ev)
+ns = run("vol1_ch7_counterfactual_analysis.ipynb")
+ns = run("vol2_ch5_underactuation_and_passive_dynamics.ipynb")

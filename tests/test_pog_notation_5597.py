@@ -156,6 +156,24 @@ def test_ch29_null_basis_is_distinct_from_coordinate_rate_map(path: Path) -> Non
 @pytest.mark.parametrize(
     "path",
     [
+        POG / "quarto" / "ch24_motor_control_brain.qmd",
+        POG / "chapters" / "ch24_motor_control_brain.tex",
+    ],
+)
+def test_ch24_td_error_uses_ch25_convention(path: Path) -> None:
+    """pog-d F5: ch24 TD error matches ch25 (delta_t, R_{t+1}, chi_t, episodic gamma)."""
+    text = path.read_text(encoding="utf-8")
+    assert r"\delta_t=R_{t+1}+\gamma V(\chi_{t+1})-V(\chi_t)" in text
+    assert r"0\leq\gamma\leq1" in text
+    assert r"\delta_k=r_k+\gamma V(s_{k+1})-V(s_k)" not in text
+    assert r"0\leq\gamma<1" not in text
+    assert "requires a complete episode with terminal value zero" in text
+    assert "Temporal-difference reward prediction error" in NOTATION.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
         POG / "quarto" / "ch29_joint_damping_friction.qmd",
         POG / "chapters" / "ch29_joint_damping_friction.tex",
     ],

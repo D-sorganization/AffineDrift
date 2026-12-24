@@ -27,6 +27,16 @@ $$\dot{R} = [\omega]_\times R, \qquad \dot{R} = R [\omega_{\mathrm{local}}]_\tim
 
 As demonstrated in `motion_measurement_fixtures.py`, reading Euler angle differences directly as angular velocity components introduces substantial errors (>0.1 rad/s on smooth synthetic paths), amplifying dramatically as the middle angle approaches gimbal lock. Robust differentiation calculates $\omega$ from finite orientation differences: $\omega \approx \mathrm{rotvec}(R_{k+1} R_{k-1}^T) / (2 \Delta t)$.
 
+Golf biomechanics separates five distinct angular velocity calculation methods [@baek2026, pp. iv–v, 115]:
+
+1. **Resultant magnitude (`R`)**: Euclidean norm $\|\omega\|$ of the 3D angular velocity vector.
+2. **Functional swing plane normal (`FSP`)**: Scalar projection of $\omega$ onto the normal to the functional swing plane.
+3. **Line angular velocity (`LINE`)**: Time derivative of the on-plane angle of each segment's primary anatomical line vector projected onto the FSP (after Han et al., 2019): the hip-joint-centre line for the pelvis, C7→SN for the thorax, and the shoulder-joint-centre line for the left shoulder girdle (§4.2.6.3, p. 104).
+4. **Orientation angle derivative (`OA`)**: Time derivative $\dot{\theta}_i$ of a primary Euler/Cardan orientation angle.
+5. **Axial rotation component (`AR`)**: Scalar projection of $\omega$ onto the segment's longitudinal axis.
+
+Crucially, `OA` exceeding `R` is a **mathematical property** of non-orthogonal Euler-axis kinematics rather than a biomechanical measurement error: $\omega = E(\theta)\dot{\theta}$, where the Euler-axis matrix $E(\theta)$ has non-orthogonal columns (e.g., the first and third axes of a $ZXZ$ sequence are not generally perpendicular). When angular-velocity contributions about those non-orthogonal axes partially cancel in the vector sum, a single angle rate $|\dot{\theta}_3|$ can exceed $\|\omega\|$. As an empirical illustration, Baek (2026 [-@baek2026], Table 4.1, p. 115; §4.4.1, p. 122) observed `OA` peak speeds exceeding `R` by **+20.3%** in the thorax ($792$ vs. $658^\circ/\mathrm{s}$) and **+16.2%** in the left shoulder girdle ($914$ vs. $787^\circ/\mathrm{s}$).
+
 ![Figure F6: Helical axis direction error versus finite-difference step size.](figures/f6_helical_axis_error.svg){#fig-f6}
 
 ![Figure F7: Angular velocity Poisson kinematics versus naive Euler differences.](figures/f7_angular_velocity_differences.svg){#fig-f7}
@@ -68,6 +78,15 @@ When the torso flexes or bends laterally, 2D line projections introduce substant
 ## 2.5 Kinematic Sequence
 
 The kinematic sequence evaluates proximal-to-distal velocity transfer across pelvis, thorax, lead arm, and club head [@chu2010]. Metrics include peak timing sequence and speed gain (the ratio or difference of successive peak segment angular velocities). Comparing trajectories across swings requires event-relative time normalisation across landmarks (Address, Top of Backswing, Impact, Finish).
+
+Empirical findings demonstrate that both orientation-sequence and angular-velocity-method choices strongly alter apparent trunk sequencing:
+
+- **Rotation-sequence cross-talk (Study 1)**: In 55 male touring professionals, Baek et al. (2025 [-@baek2025]; Baek 2026 [-@baek2026], Tables 3.1–3.2, pp. 78–79) found that the conventional RBSB ($ZXY$) thorax sequence exhibited substantial inter-angle cross-talk (bi-angle ICCs $0.569$–$0.844$), deflating apparent axial-rotation range ($120^\circ \pm 8^\circ$ vs. $139^\circ \pm 13^\circ$) and inflating combined angle range ($224^\circ \pm 16^\circ$ vs. $180^\circ \pm 23^\circ$) relative to primary-axis LDLR ($ZXZ$; bi-angle ICCs $-0.270$ to $0.063$).
+- **Method-dependent trunk timing and sequence spread (Study 2)**: Across the five methods (`R`, `FSP`, `LINE`, `OA`, `AR`) in 43 male touring professionals (Baek 2026 [-@baek2026], Tables 4.1–4.3, pp. 115–120):
+  - *Strict proximal-to-distal sequence prevalence* ranged from **11.6% (`LINE`) to 48.8% (`AR`)** (i.e., 12%–49%, fewer than half of golfers under every method; Table 4.3, p. 120).
+  - *Pelvis peak-timing spread* spanned **approximately 26 ms** across methods ($58.2\%$ to $68.3\%$ of downswing duration; Table 4.1, p. 115; §4.4.2, p. 123).
+  - *Inseparable thorax and left shoulder girdle peaks*: mean peaks clustered within $58\%$–$75\%$ of the downswing and thorax vs. left shoulder girdle peak timings did not differ significantly under any method ($p \ge .712$; §4.3.2, p. 119).
+  - *`AR` axis-choice dependence*: the longitudinal axial-rotation component (`AR`) used in commercial systems yielded the highest apparent strict-sequence rate (`48.8%`), indicating that reported trunk sequences can depend on projection-axis choice rather than true mechanical separation (§4.4.3, p. 125). `FSP` agreed most closely with `R` in both magnitude and timing and is recommended for kinematic sequence analysis in golf (Abstract, p. v). AffineDrift's qualification: that recommendation does not make `FSP` a validated ground truth.
 
 ## Registry Mapping (UD#14421)
 
@@ -117,10 +136,10 @@ Every metric below carries a formal 7-field convention specification.
 
 ### Convention Card 4: Kinematic sequence & speed gain
 - **Frame**: Segment local frames (pelvis, thorax, lead arm, club) and laboratory global frame.
-- **Axes**: Segment principal functional axes (longitudinal for torso segments, swing plane normal for club).
-- **Sequence**: Component-wise angular velocity extraction via Poisson formula or rigid cluster tracking.
+- **Axes**: Segment principal functional axes (longitudinal for torso segments, functional swing plane normal, or global reference).
+- **Sequence**: Component-wise angular velocity extraction via Poisson formula or rigid cluster tracking; **must explicitly report the projection axis or orientation-angle convention alongside all kinematic sequence metrics** (e.g., `R`, `FSP`, `LINE`, `OA` with Euler sequence such as LDLR $ZXZ$ vs. RBSB $ZXY$, or `AR`; see Baek et al. 2025 [-@baek2025]; Baek 2026 [-@baek2026]).
 - **Sign**: Positive in the downswing direction (counter-clockwise toward target).
-- **Velocity component**: Segment-local axial component or total 3D resultant speed $\|\omega\|$.
+- **Velocity component**: Must specify whether reporting 3D resultant speed $\|\omega\|$ (`R`), functional-swing-plane normal (`FSP`), segmental line velocity (`LINE`), orientation-angle rate (`OA`), or segment-local axial component (`AR`).
 - **Events**: Peak pelvis velocity ($t_{\mathrm{pelvis}}$), peak thorax velocity ($t_{\mathrm{thorax}}$), peak arm velocity ($t_{\mathrm{arm}}$), Impact (IMP).
 - **Units**: Degrees per second ($^\circ/\mathrm{s}$) for peak velocities; dimensionless ratio or difference ($^\circ/\mathrm{s}$) for speed gain.
 

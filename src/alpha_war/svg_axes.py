@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from xml.sax.saxutils import escape
 
 TICK_TARGET = 5
+MAX_TICK_DECIMALS = 12
 
 
 @dataclass(frozen=True)
@@ -32,11 +34,14 @@ class AxisMap:
         return self.y_bot - (value - self.y_min) / span * (self.y_bot - self.y_top)
 
 
-def svg_header(width: int, height: int) -> str:
-    """Opening SVG element."""
+def svg_header(width: int, height: int, alt_text: str) -> str:
+    """Opening SVG element, with ``alt_text`` as the image's accessible name."""
+    if not alt_text.strip():
+        raise ValueError("alt text must not be blank")
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}" role="img">'
+        f'viewBox="0 0 {width} {height}" role="img">\n'
+        f"<title>{escape(alt_text)}</title>"
     )
 
 
@@ -54,7 +59,11 @@ def _nice_step(span: float) -> float:
 
 
 def _tick_values(low: float, high: float) -> tuple[float, list[float]]:
-    """Return the tick step and the values that fall inside the range."""
+    """Return the tick step and the values that fall inside the range.
+
+    A range endpoint gets its own tick only when the step's label precision states
+    it exactly; a rounded label such as ``-231`` at -231.07 would misreport the axis.
+    """
     step = _nice_step(high - low)
     start = math.ceil((low / step) - 1e-9) * step
     values: list[float] = []
@@ -65,18 +74,25 @@ def _tick_values(low: float, high: float) -> tuple[float, list[float]]:
     for endpoint in (low, high, 0.0):
         inside = low - 1e-9 <= endpoint <= high + 1e-9
         missing = not any(abs(value - endpoint) <= 1e-6 for value in values)
-        if inside and missing:
+        exact = abs(float(_format_tick(endpoint, step)) - endpoint) <= 1e-9
+        if inside and missing and exact:
             values.append(endpoint)
     return step, values
 
 
+def _step_decimals(step: float) -> int:
+    """Fewest decimal places that write the tick step without rounding it."""
+    for decimals in range(MAX_TICK_DECIMALS):
+        if math.isclose(round(step, decimals), step, rel_tol=1e-9):
+            return decimals
+    return MAX_TICK_DECIMALS
+
+
 def _format_tick(value: float, step: float) -> str:
-    """Format one tick label from its value and step."""
+    """Format one tick label at the precision its step requires."""
     if abs(value) < 1e-9:
         return "0"
-    if step >= 1.0:
-        return f"{value:.0f}"
-    return f"{value:.2f}"
+    return f"{value:.{_step_decimals(step)}f}"
 
 
 def axis_ticks(axis: AxisMap) -> list[str]:
@@ -125,3 +141,12 @@ def band(axis: AxisMap, xs: list[float], ys: list[float], half: list[float]) -> 
     upper = [value + width for value, width in zip(ys, half, strict=True)]
     lower_y = [value - width for value, width in zip(reversed(ys), reversed(half), strict=True)]
     return f"{points(axis, xs, upper)} {points(axis, list(reversed(xs)), lower_y)}"
+
+
+def y_axis_label(axis: AxisMap, x: int, text: str) -> str:
+    """Rotated vertical-axis label centered on the panel at pixel column ``x``."""
+    y = (axis.y_top + axis.y_bot) // 2
+    return (
+        f'<text x="{x}" y="{y}" font-size="11" text-anchor="middle" '
+        f'transform="rotate(-90 {x},{y})">{escape(text)}</text>'
+    )

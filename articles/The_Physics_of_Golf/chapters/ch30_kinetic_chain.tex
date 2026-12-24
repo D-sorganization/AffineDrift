@@ -12,14 +12,14 @@ A segment is a body with a defined mass, center of mass, and inertia. A joint is
 
 For a segment, the angular velocity vector describes rotation relative to a declared frame. A joint rate describes relative motion between adjacent segments. Neither is clubhead linear speed. The relation between clubhead velocity and generalized velocity is a Jacobian relation, $\mathbf v_C=J_C(q)\dot q$, including base translation when the base moves. Changing posture changes this map. Comparing a pelvic rate in degrees per second with clubhead speed in miles per hour does not establish amplification without geometry and a unit conversion.
 
-Three-dimensional orientation also requires care. Euler-angle derivatives generally are not the Cartesian components of angular velocity. If $\boldsymbol\omega=E(\theta)\dot\theta$, a physical moment $\boldsymbol\tau$ has generalized force $E^T\boldsymbol\tau$, so that power is preserved. Angular-speed magnitude, a selected angular-velocity component, and the derivative of a projected turn angle can have different peak times.
+Three-dimensional orientation also requires care. Euler-angle derivatives generally are not the Cartesian components of angular velocity. If $\boldsymbol\omega=E(\theta)\dot\theta$, a physical moment $\boldsymbol\tau$ has generalized force $E^T\boldsymbol\tau$, so that power is preserved. Because $E(\theta)$ is generally non-orthogonal, a single orientation-angle derivative $\dot\theta_i$ is not an orthogonal projection of $\boldsymbol\omega$ and need not be bounded by the resultant speed $\|\boldsymbol\omega\|$: empirically, in 43 male touring professionals during the downswing, differentiating the primary orientation angle (OA) inflated peak angular velocity above the resultant magnitude (R) by $+20.3\%$ in the thorax ($792$ vs.\ $658^{\circ}/\mathrm{s}$) and $+16.2\%$ in the left shoulder girdle ($914$ vs.\ $787^{\circ}/\mathrm{s}$) \citep{baek2026}. Angular-speed magnitude, a selected angular-velocity component, and the derivative of a projected turn angle can also have different peak times.
 
 \subsection{A Sequence Is a Measurement Result}
 Define downswing onset, the instant immediately before ball contact, the measured quantity, its sign convention, smoothing, and the method for finding peaks. If $t_0$ and $t_I$ are those events, normalized time is $s=(t-t_0)/(t_I-t_0)$. A peak at a percentage of downswing time is meaningful only under that event definition. Finite sampling and filtering create timing uncertainty; a broad plateau should not be represented as a precisely ordered instant.
 
 Peak segment speed and peak acceleration are distinct events. For a smooth signed velocity, an interior velocity extremum has zero acceleration; an acceleration extremum concerns its derivative. Nothing makes the peak speed of one segment equivalent to the peak acceleration of its neighbor. A speed magnitude introduces another distinction: $d\|\boldsymbol\omega\|/dt=\boldsymbol\omega\cdot\dot{\boldsymbol\omega}/\|\boldsymbol\omega\|$ away from zero speed.
 
-Vena and colleagues' five-subject study, using instantaneous screw-axis angular velocities, reported support for a proximal-to-distal kinematic sequence in two subjects, rather than a universal order \citep{vena2011kinematic}. That result does not say sequencing is useless. It says a proposed invariant sequence must survive explicit measurement choices and between-player variation. We therefore do not assign universal pelvic, thoracic, arm, or wrist peak percentages here. Ball contact also changes the dynamics: pre-impact club speed should not be inferred from a peak several milliseconds into a collision or follow-through.
+Vena and colleagues' five-subject study, using instantaneous screw-axis angular velocities, reported support for a proximal-to-distal kinematic sequence in two subjects, rather than a universal order \citep{vena2011kinematic}. Similarly, across 43 male touring professionals evaluated with five angular-velocity calculation methods (R, functional-swing-plane normal FSP, segmental line angular velocity LINE, OA, and longitudinal axial rotation AR), thorax and left shoulder-girdle peak timings were not statistically separable under any method ($p \ge .712$), and strict proximal-to-distal ordering depended strongly on calculation method, ranging from $12\%$ (LINE, $5/43$) to $49\%$ (AR, $21/43$) \citep{baek2026}. That result does not say sequencing is useless. It says a proposed invariant sequence must survive explicit measurement choices and between-player variation. We therefore do not assign universal pelvic, thoracic, arm, or wrist peak percentages here. Ball contact also changes the dynamics: pre-impact club speed should not be inferred from a peak several milliseconds into a collision or follow-through.
 
 Published magnitudes for sanity checks include: peak driver clubhead speed $110.4\pm4.8\ \mathrm{mph}$ in skilled males \citep{han2019}; pelvis axial rotation dynamics \citep{Takagi2021pelvis}; X-factor definitions \citep{Cheetham2001}; proximal-to-distal sequencing in $2/5$ subjects \citep{vena2011kinematic}. These bound orders of magnitude only after matching frames and event definitions.
 
@@ -27,7 +27,7 @@ Published magnitudes for sanity checks include: peak driver clubhead speed $110.
 \subsection{Start at Each Segment's Center of Mass}
 For a rigid segment of mass $m$, central inertia tensor $I_G$, and center $G$, Newton--Euler equations are
 \begin{equation}
-m\mathbf a_G=\sum_k\mathbf F_k+m\mathbf g,\qquad
+m\mathbf a_G=\sum_k\mathbf F_k+m\mathbf g_0,\qquad
 \left.\frac{d\mathbf H_G}{dt}\right|_{\rm inertial}=\sum_k\bigl[(\mathbf r_k-\mathbf r_G)\times\mathbf F_k+\boldsymbol\tau_k\bigr].
 \end{equation}
 In body-fixed principal coordinates the left angular term is $I_G\dot{\boldsymbol\omega}+\boldsymbol\omega\times(I_G\boldsymbol\omega)$. All vector components must be represented consistently. A scalar $I\ddot\theta=\tau$ is a special fixed-axis equation, not the general balance about a moving anatomical joint. Forces at both proximal and distal boundaries contribute moments about the center of mass.
@@ -35,7 +35,7 @@ In body-fixed principal coordinates the left angular term is $I_G\dot{\boldsymbo
 The corresponding kinetic energy and rate are
 \begin{equation}
 T=\tfrac12m\|\mathbf v_G\|^2+\tfrac12\boldsymbol\omega^TI_G\boldsymbol\omega,\qquad
-\dot T=\sum_k(\mathbf F_k\cdot\mathbf v_k+\boldsymbol\tau_k\cdot\boldsymbol\omega)+m\mathbf g\cdot\mathbf v_G.
+\dot T=\sum_k(\mathbf F_k\cdot\mathbf v_k+\boldsymbol\tau_k\cdot\boldsymbol\omega)+m\mathbf g_0\cdot\mathbf v_G.
 \end{equation}
 Here $\mathbf v_k$ is the material-point velocity at the application point. A force can supply power to a translating segment even if the joint has no relative translation. Moving the point at which a wrench is represented changes its moment and the associated velocity together; the total wrench power stays the same. This is why a club calculation must retain grip force power.
 
@@ -133,18 +133,18 @@ Even when $\boldsymbol\tau_H=0$, a translating grip can do work through $\mathbf
 \subsection{Derive the Unactuated Equation}
 Use an inertial vertical plane with horizontal $x$ and upward $y$. The rigid club's center is $\mathbf r_G=\mathbf r_H+\ell\mathbf e$, where $\mathbf e=(\cos\theta,\sin\theta)$ points from grip to center and $\mathbf e_\perp=(-\sin\theta,\cos\theta)$. Let $m$ be mass, $I_G$ central inertia, and $I_H=I_G+m\ell^2$. Eliminating the grip force between translation and rotation gives
 \begin{equation}
-I_H\ddot\theta=\tau_H+m\ell(\mathbf g-\mathbf a_H)\cdot\mathbf e_\perp.
+I_H\ddot\theta=\tau_H+m\ell(\mathbf g_0-\mathbf a_H)\cdot\mathbf e_\perp.
 \end{equation}
-To see the origin of the forcing, substitute $\mathbf a_G=\mathbf a_H+\ell\ddot\theta\mathbf e_\perp-\ell\dot\theta^2\mathbf e$ into $m\mathbf a_G=\mathbf F_H+m\mathbf g$, then take moments about $G$. The radial $\dot\theta^2$ term has no moment about the grip; the acceleration of the grip has a tangential projection that does. Omitting $\mathbf a_H$ changes the problem after ``release.''
+To see the origin of the forcing, substitute $\mathbf a_G=\mathbf a_H+\ell\ddot\theta\mathbf e_\perp-\ell\dot\theta^2\mathbf e$ into $m\mathbf a_G=\mathbf F_H+m\mathbf g_0$, then take moments about $G$. The radial $\dot\theta^2$ term has no moment about the grip; the acceleration of the grip has a tangential projection that does. Omitting $\mathbf a_H$ changes the problem after ``release.''
 
 For an illustrative instantaneous state, set $m=0.2$ kg, $\ell=1$ m, $I_G=0.02$ kg m$^2$, $\theta=0$, $\dot\theta=2$ rad/s, $\mathbf v_H=(0,-3)$ m/s, $\mathbf a_H=(0,-20)$ m/s$^2$, and $\tau_H=0$. Then $I_H=0.22$ kg m$^2$ and $\ddot\theta\approx9.2636$ rad/s$^2$. The grip force is approximately $(-0.8,-0.18527)$ N and supplies $0.55582$ W. Directly differentiating $T_c+U_{g,c}$ gives the same rate. Angular acceleration is present with no applied grip couple because the grip trajectory is still imposed and its force still acts.
 
-Changing only grip acceleration to free fall, $\mathbf a_H=\mathbf g$, gives zero angular acceleration. A stationary grip instead gives $\ddot\theta\approx-8.9182$ rad/s$^2$ at the same horizontal orientation. These are three different boundary conditions, not three explanations of the same swing. Centrifugal or Coriolis terms in other coordinates reorganize the dynamics; they do not introduce an additional energy source.
+Changing only grip acceleration to free fall, $\mathbf a_H=\mathbf g_0$, gives zero angular acceleration. A stationary grip instead gives $\ddot\theta\approx-8.9182$ rad/s$^2$ at the same horizontal orientation. These are three different boundary conditions, not three explanations of the same swing. Centrifugal or Coriolis terms in other coordinates reorganize the dynamics; they do not introduce an additional energy source.
 
 \subsection{Holding, Releasing, and Feasibility}
 Suppose an idealized holding condition imposes $\theta=\theta_a(t)+\phi_0$. The required grip couple is
 \begin{equation}
-\tau_{\rm hold}=I_H\ddot\theta_a-m\ell(\mathbf g-\mathbf a_H)\cdot\mathbf e_\perp.
+\tau_{\rm hold}=I_H\ddot\theta_a-m\ell(\mathbf g_0-\mathbf a_H)\cdot\mathbf e_\perp.
 \end{equation}
 A bound $|\tau_{\rm hold}|\le\tau_{\max}$ checks whether this imposed trajectory is feasible in the toy model. It does not assert that a human wrist locks perfectly until its torque limit is reached. A controller could change its command earlier; anatomical joints need not behave as binary latches. For a smooth release without an impulse, initialize the released motion with the angle and angular velocity immediately before release and continue the specified grip trajectory. If a constraint change produces an impulse, its momentum and energy effects require a separate event model.
 

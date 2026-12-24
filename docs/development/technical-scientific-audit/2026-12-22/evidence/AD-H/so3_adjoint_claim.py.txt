@@ -1,0 +1,40 @@
+"""AD-H: test the Part-1 claim  A_s = R_k A_b R_k^T  for a linearised one-step map on SO(3)."""
+import importlib.util, numpy as np
+spec = importlib.util.spec_from_file_location("so3", "<checkouts>/AffineDrift/src/tools/so3_tangent_transform.py")
+so3 = importlib.util.module_from_spec(spec); spec.loader.exec_module(so3)
+rng = np.random.default_rng(0)
+def rand_rot():
+    a = rng.normal(size=3); a /= np.linalg.norm(a)
+    return so3.so3_expm(a * rng.uniform(0.2, 2.4), 1.0)
+
+# (1) What the cited test differentiates: it does not depend on the attitude at all.
+w = np.array([0.8, -0.5, 0.6]); dt = so3.ADJOINT_FD_DT
+R1, R2 = rand_rot(), rand_rot()
+Ab1 = so3.omega_evolution_jacobian_body(R1, w, dt, eps=so3.ADJOINT_FD_EPS)
+Ab2 = so3.omega_evolution_jacobian_body(R2, w, dt, eps=so3.ADJOINT_FD_EPS)
+print("(1) |A_b(R1)-A_b(R2)| =", np.linalg.norm(Ab1 - Ab2), " |A_b - I| =", np.linalg.norm(Ab1 - np.eye(3)))
+
+# (2) Linearised one-step ATTITUDE map of one physical flow: R_{k+1} = R_k exp(hat(w_b) h), w_b fixed.
+def one_step_jacobians(Rk, wb, h, eps=1e-6):
+    Rk1 = Rk @ so3.so3_expm(wb, h)
+    Ab = np.zeros((3, 3)); As = np.zeros((3, 3))
+    for i in range(3):
+        e = np.eye(3)[i]
+        outs_b, outs_s = [], []
+        for s in (1.0, -1.0):
+            pb = Rk @ so3.so3_expm(e, s * eps) @ so3.so3_expm(wb, h)        # body (right) perturbation at k
+            outs_b.append(so3.so3_log(Rk1.T @ pb))                           # body perturbation at k+1
+            ps = so3.so3_expm(e, s * eps) @ Rk @ so3.so3_expm(wb, h)        # spatial (left) perturbation at k
+            outs_s.append(so3.so3_log(ps @ Rk1.T))                           # spatial perturbation at k+1
+        Ab[:, i] = (outs_b[0] - outs_b[1]) / (2 * eps); As[:, i] = (outs_s[0] - outs_s[1]) / (2 * eps)
+    return Rk1, Ab, As
+for h in (0.004, 0.05, 0.5):
+    worst_claim = worst_fix = 0.0
+    for _ in range(48):
+        Rk = rand_rot(); wb = rng.normal(size=3)
+        Rk1, Ab, As = one_step_jacobians(Rk, wb, h)
+        worst_claim = max(worst_claim, np.linalg.norm(As - Rk @ Ab @ Rk.T))
+        worst_fix = max(worst_fix, np.linalg.norm(As - Rk1 @ Ab @ Rk.T))
+    print(f"(2) h={h:5.3f}  max|A_s - R_k A_b R_k^T| = {worst_claim:.3e}   max|A_s - R_k+1 A_b R_k^T| = {worst_fix:.3e}")
+Rk = rand_rot(); wb = np.array([0.8, -0.5, 0.6]); Rk1, Ab, As = one_step_jacobians(Rk, wb, 0.5)
+print("(2) analytic check h=0.5: |A_b - exp(-hat(w)h)| =", np.linalg.norm(Ab - so3.so3_expm(wb, 0.5).T), " |A_s - I| =", np.linalg.norm(As - np.eye(3)))

@@ -66,6 +66,12 @@
           "pattern": "(?<![A-Za-z_\\\\])(?:\\$mg\\$|>mg<|<mg\\$)",
           "rule": "inline scalar weight written with bare g",
           "fix": "m g_0 for scalar weight; bare g is reserved for g(q)"
+        },
+        {
+          "pattern": "\\(0,\\s*-g\\)",
+          "rule": "gravitational acceleration vector written with bare scalar g",
+          "fix": "(0,-g_0) for the gravitational acceleration vector; bare g is reserved for g(q)",
+          "paths": ["articles/The_Physics_of_Golf/*"]
         }
       ]
     },
@@ -185,7 +191,15 @@
       "meaning": "Declared frozen parameters, contact mode, and impedance.",
       "source_anchor": "/pages/notation.html#drift-and-control",
       "notation_heading": "drift-and-control",
-      "notation_witness": "declared frozen parameters"
+      "notation_witness": "declared frozen parameters",
+      "forbidden_roles": ["passive-load"],
+      "forbidden_patterns": [
+        {
+          "pattern": "Bu\\+p(?![A-Za-z_])|\\+h-p(?![A-Za-z_])",
+          "rule": "passive generalized load written as the parameter set p",
+          "fix": "Q_{\\mathrm{p}} for passive or other constitutive loads; p is the declared parameter set per NOTATION.md"
+        }
+      ]
     },
     {
       "id": "com-distance-r",
@@ -228,6 +242,24 @@
       "notation_heading": "pog-multibody-symbols",
       "notation_witness": "Velocity-bias (Christoffel) vector or component",
       "forbidden_roles": ["com-distance"]
+    },
+    {
+      "id": "td-error-delta-t",
+      "symbol": "delta_t",
+      "tex": "\\delta_t",
+      "shape": "scalar",
+      "meaning": "Temporal-difference reward prediction error R_{t+1} + gamma V(chi_{t+1}) - V(chi_t).",
+      "frame": "state",
+      "source_anchor": "/pages/notation.html#motor-control-delay-and-activation-ch-2427",
+      "notation_witness": "Temporal-difference reward prediction error",
+      "forbidden_roles": ["superseded-td-index-form"],
+      "forbidden_patterns": [
+        {
+          "pattern": "\\\\delta_k=r_k\\+\\\\gamma V\\(s_\\{k\\+1\\}\\)-V\\(s_k\\),\\\\qquad 0\\\\leq\\\\gamma<1",
+          "rule": "temporal-difference error uses the superseded k-index form",
+          "fix": "\\delta_t=R_{t+1}+\\gamma V(\\chi_{t+1})-V(\\chi_t) with 0\\leq\\gamma\\leq1 and a complete-episode or discounting assumption for \\gamma=1 per NOTATION.md"
+        }
+      ]
     }
   ]
 }

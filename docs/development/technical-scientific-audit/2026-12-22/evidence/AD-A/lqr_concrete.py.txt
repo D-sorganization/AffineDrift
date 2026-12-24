@@ -1,0 +1,15 @@
+"""AD-A: find a small round-number (A, B) that shipped discrete_lqr rejects although scipy solves it."""
+import numpy as np, scipy.linalg as sl
+from src.affine_control.lqr import discrete_lqr
+rng = np.random.default_rng(3); found = 0
+for t in range(60):
+    A = np.round(rng.uniform(-1.2, 1.2, (2, 2)), 1); B = np.round(rng.uniform(-1, 1, (2, 1)), 1)
+    if abs(np.linalg.det(np.hstack([B, A @ B]))) < 0.05: continue
+    for s in (1.0, 1e3):
+        try: discrete_lqr(A, B, s * np.eye(2), s * np.eye(1)); ok = True
+        except ValueError as e: ok = False; m = str(e)[:52]
+        if not ok:
+            S = sl.solve_discrete_are(A, B, s * np.eye(2), s * np.eye(1)); K = np.linalg.solve(s*np.eye(1) + B.T @ S @ B, B.T @ S @ A)
+            found += 1
+            print("A=%s B=%s Q=%gI R=%gI: %s | scipy K=%s max|S|=%.4g" % (A.tolist(), B.ravel().tolist(), s, s, m, K.ravel(), S.max()))
+    if found >= 4: break

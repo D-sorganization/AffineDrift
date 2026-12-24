@@ -194,12 +194,13 @@ description: "Companion bibliography for the AffineDrift article on superpositio
   references_out_ids: []
 
 - id: pinocchio_lib
-  title: "Pinocchio: An efficient and rigid multi-body dynamics library"
+  title: "The Pinocchio C++ library: A fast and flexible implementation of rigid body dynamics algorithms and their analytical derivatives"
   authors:
     - "Justin Carpentier"
     - "et al."
   year: 2019
-  venue: "IEEE ICRA"
+  doi: "10.1109/sii.2019.8700380"
+  venue: "2019 IEEE/SICE International Symposium on System Integration (SII)"
   scholar_link: "https://scholar.google.com/scholar?q=Pinocchio+efficient+rigid+multi-body+dynamics+library"
   clusters: ["software", "simulation"]
   concepts: ["c++", "rigid body algorithms", "spatial algebra"]

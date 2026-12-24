@@ -1,12 +1,10 @@
-"""Call-graph return tracking for the Alpha War unpublished render guard (#5370).
+"""Call-graph return tracking for the Alpha War unpublished guard (#6293).
 
-Split out of ``src/alpha_war/quarto_unpublished.py`` to keep that module inside
-the 750-line budget (issue #6212). The parent's alias checks track bindings only;
-a helper called with the live ``SITEMAP_CONTENT_DIRS`` list that ``return``s its
-own parameter is invisible to them, so the guard could report an exclusive sitemap
-while the script publishes ``research/`` at runtime. This module propagates taint
-from call sites into parameters and rejects functions that hand the live list
-back uncopied.
+The shared oracle reports what ``SITEMAP_CONTENT_DIRS`` holds at import time; it
+does not say whether a helper hands the live list to other code that could
+mutate it later. This module adds that stricter rule: it propagates taint from
+call sites into parameters and rejects functions that ``return`` or ``yield``
+the live list uncopied.
 """
 
 from __future__ import annotations

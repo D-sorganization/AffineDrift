@@ -76,7 +76,6 @@ description: "Companion bibliography for the AffineDrift article on nonlinear co
       "passive dynamics",
     ]
   related_ids: ["tedrake2023underactuated", "bullo2004geometric"]
-  references_out_ids: ["block2007control"]
 
 - id: bullo2004geometric
   title: "Geometric Control of Mechanical Systems"

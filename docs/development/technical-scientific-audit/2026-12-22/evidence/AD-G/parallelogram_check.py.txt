@@ -1,0 +1,21 @@
+import sys, re
+from pathlib import Path
+import numpy as np
+sys.path.insert(0, "<checkouts>/AffineDrift")
+from src.affine_control.core_theory_simulations import superposition_instantaneous_vectors
+from scripts.core_theory_figures.superposition import build_superposition_decomposition
+np.set_printoptions(precision=4, suppress=True)
+v = superposition_instantaneous_vectors()
+a0, d1, d2, c = v.baseline, v.delta_u1, v.delta_u2, v.combined
+print("a0 =", a0, " du1 =", d1, " du2 =", d2, " combined =", c)
+xlim = (min(0, a0[0], c[0]) - 0.3, max(a0[0] + d1[0] + d2[0], c[0]) + 0.4)
+ylim = (min(0, a0[1], c[1]) - 0.5, max(a0[1] + d1[1] + d2[1], c[1]) + 0.4)
+print("xlim =", np.round(xlim, 4), " ylim =", np.round(ylim, 4))
+for name, tip in (("a0+du1", a0 + d1), ("a0+du2", a0 + d2), ("a0", a0), ("combined", c)):
+    inside = xlim[0] <= tip[0] <= xlim[1] and ylim[0] <= tip[1] <= ylim[1]
+    print(f"tip {name:9s} = {np.round(tip,4)}  inside axes: {inside}")
+out = Path("regen_fig_superposition_decomposition.svg"); build_superposition_decomposition(out)
+for label, path in (("regenerated", out), ("committed", Path("<checkouts>/AffineDrift/articles/figures/core_theory/fig_superposition_decomposition.svg"))):
+    svg = path.read_text()
+    counts = {k: len(re.findall(col, svg, flags=re.I)) for k, col in (("gray drift", "5c6773"), ("blue du1", "17608a"), ("orange du2", "a34716"), ("green total", "2a7f62"))}
+    print(label, counts, "| text nodes:", len(re.findall(r"<text", svg)))

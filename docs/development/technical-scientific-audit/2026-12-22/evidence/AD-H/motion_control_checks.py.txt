@@ -1,0 +1,35 @@
+"""AD-H: executed spot checks for articles/motion-control/Control_Is_Motion_Complete.tex."""
+import numpy as np, sympy as sp
+from scipy.linalg import expm, solve_continuous_are
+from scipy.integrate import solve_ivp
+# (a) controllability determinants, tex:543-552
+K = np.array([[2., -1.], [-1., 1.]]); A = np.block([[np.zeros((2, 2)), np.eye(2)], [-K, np.zeros((2, 2))]])
+g = np.array([0, 0, 1., 0]); x0 = np.array([1., 0, 0, 0])
+C = np.column_stack([np.linalg.matrix_power(A, k) @ g for k in range(4)])
+D = np.column_stack([np.linalg.matrix_power(A, k) @ x0 for k in range(1, 5)])
+print("(a) det[g,Ag,A2g,A3g] =", round(np.linalg.det(C), 12), " det[Ax,..,A4x] =", round(np.linalg.det(D), 12))
+# (b) exponential-map differential on SO(3), tex:1369-1375: which trivialization is the minus-sign formula?
+hat = lambda a: np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+vee = lambda S: np.array([S[2, 1], S[0, 2], S[1, 0]])
+def J_minus(a):
+    al = np.linalg.norm(a); H = hat(a)
+    return np.eye(3) - (1 - np.cos(al)) / al**2 * H + (al - np.sin(al)) / al**3 * H @ H
+a = np.array([0.7, -1.1, 0.4]); eta = np.array([0.3, 0.2, -0.5]); eps = 1e-6
+R = expm(hat(a)); dR = (expm(hat(a + eps * eta)) - expm(hat(a - eps * eta))) / (2 * eps)
+right_triv = vee(dR @ R.T)      # (dR R^-1)^vee : right-trivialized (spatial), per Volume 0 ch07 eq. rnea_dexp_trivialization
+left_triv = vee(R.T @ dR)       # (R^-1 dR)^vee : left-trivialized (body)
+print("(b) |J_minus eta - (R^-1 dR)^vee| =", np.linalg.norm(J_minus(a) @ eta - left_triv), "  |J_minus eta - (dR R^-1)^vee| =", np.linalg.norm(J_minus(a) @ eta - right_triv))
+print("    |J_minus(a)^T eta - (dR R^-1)^vee| =", np.linalg.norm(J_minus(a).T @ eta - right_triv))
+al = np.linalg.norm(a); print("    det J =", np.linalg.det(J_minus(a)), " formula (2 sin(al/2)/al)^2 =", (2 * np.sin(al / 2) / al) ** 2, " at pi:", 4 / np.pi**2)
+# (c) a few numeric claims verified by execution
+print("(c) 0.7^10 =", 0.7**10, " 0.95^10 =", 0.95**10)
+Phi = lambda t: expm(np.array([[-1., 4.], [0., -1.]]) * t)  # placeholder not from text; skip if not matching
+# Riccati closed form S(t)=tanh(1-t+atanh(1/4)) for  -S' = 1 - S^2, S(1)=1/4  (scalar, xdot=u, cost x^2+u^2 convention)
+t = sp.symbols("t"); S = sp.tanh(1 - t + sp.atanh(sp.Rational(1, 4)))
+print("    Riccati residual -S' - (1 - S^2) =", sp.simplify(-sp.diff(S, t) - (1 - S**2)), " S(1) =", S.subs(t, 1))
+# minimum-jerk cost 720 D^2/T^5 and cubic rest-to-rest 6 D^2/T^3 (integral of squared jerk / squared acceleration... as stated)
+s, Dm, T = sp.symbols("s D T", positive=True)
+mj = Dm * (10 * (s / T) ** 3 - 15 * (s / T) ** 4 + 6 * (s / T) ** 5)
+print("    int jerk^2 (min-jerk) =", sp.simplify(sp.integrate(sp.diff(mj, s, 3) ** 2, (s, 0, T))))
+cub = Dm * (3 * (s / T) ** 2 - 2 * (s / T) ** 3)
+print("    1/2 int acc^2 (cubic) =", sp.simplify(sp.integrate(sp.diff(cub, s, 2) ** 2, (s, 0, T)) / 2))

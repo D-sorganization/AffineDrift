@@ -160,18 +160,6 @@ description: "Companion bibliography for Part 2 of the AffineDrift theory series
   related_ids: ["tedrake2023underactuated", "bullo2004geometric"]
   references_out_ids: []
 
-- id: vaughan1982biomechanics
-  title: "The biomechanics of the golf swing"
-  authors:
-    - "Christopher L. Vaughan"
-  year: 1982
-  venue: "Science of Golf"
-  scholar_link: "https://scholar.google.com/scholar?q=The+biomechanics+of+the+golf+swing+Vaughan"
-  clusters: ["golf biomechanics"]
-  concepts: ["kinematics", "kinetics", "optimization"]
-  related_ids: ["nesbit2005three", "cochran1968search"]
-  references_out_ids: []
-
 - id: nijmeijer1990nonlinear
   title: "Nonlinear Dynamical Control Systems"
   authors:
@@ -244,9 +232,8 @@ _Target: Understand why we separate active and passive forces._
 
 1.  **McGeer (1990)** - _Passive Dynamic Walking_. The classic proof that "dumb" physics can look like "smart" control.
 2.  **Collins et al. (2005)** - _Efficient bipedal robots..._. Demonstrates passive dynamics in physical robots.
-3.  **Vaughan (1982)** - _Biomechanics of the golf swing_. Early biomechanical context for golf.
-4.  **Todorov & Jordan (2002)** - _Optimal feedback control..._. Introduces the "minimum intervention" principle (only control what matters, let drift handle the rest).
-5.  **Pearl (2009)** - _Causality_ (Introductory chapters). The logic of "Intervention" ($do(u=0)$) which is the basis for the ZTCF.
+3.  **Todorov & Jordan (2002)** - _Optimal feedback control..._. Introduces the "minimum intervention" principle (only control what matters, let drift handle the rest).
+4.  **Pearl (2009)** - _Causality_ (Introductory chapters). The logic of "Intervention" ($do(u=0)$) which is the basis for the ZTCF.
 
 #### Path 2: Deep Technical (Geometric & Control Theory)
 

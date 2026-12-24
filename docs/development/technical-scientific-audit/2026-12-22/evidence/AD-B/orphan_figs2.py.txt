@@ -1,0 +1,20 @@
+from pathlib import Path
+root = Path("<checkouts>/AffineDrift")
+exts = {".py", ".m", ".js", ".mjs", ".ts", ".ipynb", ".sh", ".R", ".jl", ".tex", ".tikz", ".mmd", ".yml", ".yaml", ".lua"}
+skip = {"node_modules", "_site", ".git", "__pycache__"}
+src = []
+for p in root.rglob("*"):
+    if p.is_file() and p.suffix in exts and not (skip & set(p.parts)):
+        try: src.append((p, p.read_text(errors="ignore")))
+        except Exception: pass
+qmd = {p: p.read_text(errors="ignore") for p in root.rglob("*.qmd") if not (skip & set(p.parts))}
+for d in ("articles/figures", "articles/The_Physics_of_Golf/figures", "articles/The_Geometry_of_Motion/figures", "articles/tangent-hyperplanes-series/figures"):
+    rows = []
+    for f in sorted((root / d).iterdir()):
+        if f.suffix.lower() not in (".png", ".svg", ".jpg", ".webp"): continue
+        if not any(f.name in t for t in qmd.values()): continue
+        hits = [p.relative_to(root).as_posix() for p, t in src if f.stem in t and p.suffix != ".tex"]
+        hits = [h for h in hits if not h.startswith("tests/")]
+        if not hits: rows.append(f.name)
+    n_emb = sum(1 for f in (root / d).iterdir() if f.suffix.lower() in (".png", ".svg", ".jpg", ".webp") and any(f.name in t for t in qmd.values()))
+    print(f"{d}: embedded={n_emb} no-generator={len(rows)} -> {rows}")

@@ -1,0 +1,69 @@
+name: PR Body Lint
+
+# Report-only closes-link check (#6174): feat:/fix: PRs should carry a
+# Closes/Refs issue link. merge_group runs are a no-op success (the check
+# evaluates the PR body only). Flipping to required is a separate
+# owner-gated step after the baseline is measured. Runs on
+# pull_request (GitHub blocks pull_request_target on public repos, #6287) with
+# a read-only token, and checks out only the default-branch script: the event's
+# base.sha is frozen on older PRs and can predate the script (#6292).
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-body-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  closes-link:
+    name: Closes-link (report-only)
+    timeout-minutes: 5
+    runs-on: >-
+      ${{ github.event.pull_request &&
+      github.event.pull_request.head.repo.full_name != github.repository &&
+      'ubuntu-latest' || vars.RUNNER_TARGET == 'local' && 'd-sorg-fleet' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'merge_group'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            scripts/check_closes_link.py
+          sparse-checkout-cone-mode: false
+
+      - name: Merge-group runs are unaffected
+        if: github.event_name == 'merge_group'
+        run: echo "merge_group closes-link check is a no-op."
+
+      - name: Check closes-link (report-only)
+        if: github.event_name != 'merge_group'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -eo pipefail
+          CHECKER=scripts/check_closes_link.py
+          if [ ! -f "$CHECKER" ]; then
+            echo "::error title=Closes-Link Oracle Unavailable::$CHECKER is missing from the default-branch checkout; this is not a PR body violation."
+            exit 1
+          fi
+          ARGS=(--title="$PR_TITLE" --body="$PR_BODY" --author="$PR_AUTHOR"
+                --event-name="${{ github.event_name }}" --report-only)
+          IFS=',' read -ra LABEL_LIST <<< "$PR_LABELS"
+          for label in "${LABEL_LIST[@]}"; do
+            [ -n "$label" ] && ARGS+=(--label="$label")
+          done
+          python3 "$CHECKER" "${ARGS[@]}"

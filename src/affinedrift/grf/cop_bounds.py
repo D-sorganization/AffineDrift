@@ -107,6 +107,10 @@ def _holds_bool(value: object, _seen: frozenset[int] = frozenset()) -> bool:
         raw = np.asarray(value)
     except (TypeError, ValueError):
         return False
+    if raw.dtype.kind == "O" and raw.ndim == 0:
+        # A non-iterable opaque scalar (None, object()) wraps itself; it is not
+        # a bool (checked above), and following the wrap would recurse forever.
+        return False
     return _array_holds_bool(raw, _seen)
 
 

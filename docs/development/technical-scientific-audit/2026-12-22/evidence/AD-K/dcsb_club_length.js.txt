@@ -1,0 +1,35 @@
+// Reproduce: the "Club length" slider (l2) of the drift-control sandbox does not enter the dynamics.
+const DCS = require('<checkouts>/AffineDrift/js/drift-control-sandbox.js');
+const {q0, qd0, horizon, steps} = DCS.DEFAULTS;
+function run(l2, m2) {
+  // exactly what js/drift-control-sandbox-ui.js::compute does
+  const params = DCS.makeParams({...DCS.DEFAULTS.params, l1: 0.75, l2, m1: 7, m2});
+  const torque = DCS.generalizedTorque(-20, 0);
+  const driven = DCS.simulate(params, q0, qd0, torque, horizon, steps);
+  const last = driven[driven.length - 1];
+  return {params, q: last.q, qd: last.qd, drift: last.driftQdd, input: last.inputQdd,
+          M: DCS.massMatrix(q0, params)};
+}
+for (const l2 of [0.8, 1.1, 1.3]) {
+  const r = run(l2, 0.32);
+  console.log(`l2=${l2} l_c2=${r.params.l_c2} I_c2=${r.params.I_c2} COM beyond tip? ${r.params.l_c2 > l2}`);
+  console.log('   q(T)=', r.q.map(v=>v.toFixed(12)).join(','), ' qd(T)=', r.qd.map(v=>v.toFixed(10)).join(','));
+  console.log('   M(q0)=', JSON.stringify(r.M));
+}
+// what a geometrically consistent club would give: scale COM and inertia with length
+function consistent(l2) {
+  const s = l2 / 1.1;
+  const params = DCS.makeParams({...DCS.DEFAULTS.params, l2, l_c2: 0.84 * s, I_c2: 0.043 * s * s});
+  const driven = DCS.simulate(params, q0, qd0, DCS.generalizedTorque(-20, 0), horizon, steps);
+  const last = driven[driven.length - 1];
+  return last;
+}
+for (const l2 of [0.8, 1.1, 1.3]) {
+  const c = consistent(l2);
+  console.log(`scaled club l2=${l2}: q(T)=${c.q.map(v=>v.toFixed(6))} qd(T)=${c.qd.map(v=>v.toFixed(4))}`);
+}
+// club mass slider: I_c2 stays 0.043 while m2 goes 0.2 -> 1.5
+for (const m2 of [0.2, 0.32, 1.5]) {
+  const r = run(1.1, m2);
+  console.log(`m2=${m2}: radius of gyration about COM = sqrt(I_c2/m2) = ${Math.sqrt(r.params.I_c2/m2).toFixed(4)} m`);
+}

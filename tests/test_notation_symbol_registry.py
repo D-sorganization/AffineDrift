@@ -199,4 +199,7 @@ def test_committed_registry_ships_the_gate_rules() -> None:
         r"(?<![A-Za-z_\\])c_[1-9i]\^2",
         r"f\(x\)\s*\+\s*B\(x\)\s*u",
         r"(?<![A-Za-z_\\{])N\s*=\s*[(0-9]|\\log_\{10\}\s*N(?![A-Za-z_])",
+        r"\\delta_k=r_k\+\\gamma V\(s_\{k\+1\}\)-V\(s_k\),\\qquad 0\\leq\\gamma<1",
+        r"Bu\+p(?![A-Za-z_])|\+h-p(?![A-Za-z_])",
+        r"\(0,\s*-g\)",
     }

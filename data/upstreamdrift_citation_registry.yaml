@@ -1,0 +1,21 @@
+upstream_repo: D-sorganization/UpstreamDrift
+upstream_sha: d7c7d07add0d7407a5a3376d5fe4a97aee9112a0
+symbols:
+  g_0:
+    equation_id: EQ-GRAV-01
+    value: 9.80665
+    unit: m/s^2
+    tol: 1.0e-9
+    source_anchor: D-sorganization/UpstreamDrift@d7c7d07add0d7407a5a3376d5fe4a97aee9112a0/src/shared/python/core/physics_constants.py#L52
+  zvcf_closure_max:
+    equation_id: EQ-ZVCF-02
+    value: 1.3e-13
+    unit: m/s^2
+    tol: 1.0e-15
+    provenance: >-
+      Carried verbatim from the #6204 registry seed with no recorded source. No
+      zvcf_closure_max symbol is defined in this repository or in UpstreamDrift at the
+      pinned commit, so the value has no traceable definition and is unverified. The only
+      traceable ZVCF closure bound here is closure_atol = 1e-12 in
+      src/affine_control/ztcf_zvcf_order_parity_5122.py, which does not match this entry;
+      replace this note with a source_anchor once a definition is located.

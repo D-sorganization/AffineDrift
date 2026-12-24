@@ -29,8 +29,9 @@
 
   function compute() {
     const values = Object.fromEntries(SLIDERS.map(name => [name, readSlider(name)]));
-    const params = DCS.makeParams({...DCS.DEFAULTS.params,
-      l1: values.l1, l2: values.l2, m1: values.m1, m2: values.m2});
+    const params = DCS.sandboxParams(values);
+    byId('dcsb-lc2-value').textContent = format(params.l_c2);
+    byId('dcsb-ic2-value').textContent = format(params.I_c2);
     const {q0, qd0, horizon, steps} = DCS.DEFAULTS;
     const torque = DCS.generalizedTorque(values.shoulder, values.wrist);
     const driven = DCS.simulate(params, q0, qd0, torque, horizon, steps);

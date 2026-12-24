@@ -1,0 +1,39 @@
+"""Show that the mandated digest refresh re-binds a 'reviewed' record to changed evidence
+without touching reviewer/commit/date, and that validate_digest_map then passes.
+Runs entirely in a temp directory; imports repo code read-only."""
+import sys, tempfile, pathlib, copy
+sys.path.insert(0, "<checkouts>/AffineDrift")
+from scripts import claim_audit_evidence as cae
+# jsonschema is absent from the shared venv, so the module cannot be imported whole;
+# exec the *verbatim* source of _refresh_digest_map from the repo file instead.
+import ast
+from typing import cast
+from pathlib import Path
+_src = open("<checkouts>/AffineDrift/scripts/regenerate_claim_audit_evidence.py").read()
+_fn = next(n for n in ast.parse(_src).body if isinstance(n, ast.FunctionDef) and n.name == "_refresh_digest_map")
+class EvidenceRegenerationError(Exception): pass
+_ns = {"evidence_digests": cae.evidence_digests, "ReviewEvidenceError": cae.ReviewEvidenceError,
+       "EvidenceRegenerationError": EvidenceRegenerationError, "cast": cast, "Path": Path}
+exec(ast.get_source_segment(_src, _fn), _ns)
+_refresh_digest_map = _ns["_refresh_digest_map"]
+tmp = pathlib.Path(tempfile.mkdtemp(prefix="adl_"))
+(tmp / "tests").mkdir()
+ev = tmp / "tests" / "test_claim.py"
+ev.write_text("def test_claim():\n    assert 2 + 2 == 4\n")
+holder = {"review_status": "reviewed", "reviewer": "protected review", "reviewed_on": "2026-08-28",
+          "review_commit": "524c28926f364631ed06b15be9c6fdf440acce64",
+          "evidence_paths": ["tests/test_claim.py"]}
+_refresh_digest_map(tmp, holder, "demo")
+before = copy.deepcopy(holder)
+# the reviewed evidence is gutted: the test now asserts nothing true
+ev.write_text("def test_claim():\n    assert 2 + 2 == 5  # would FAIL if anyone ran it\n")
+changed = _refresh_digest_map(tmp, holder, "demo")
+print("digest refreshed:", bool(changed), "| digest changed:", before["evidence_sha256"] != holder["evidence_sha256"])
+print("review fields untouched:", all(before[k] == holder[k] for k in ("review_status", "reviewer", "reviewed_on", "review_commit")))
+try:
+    errs = cae.validate_digest_map(tmp, holder["evidence_paths"], holder["evidence_sha256"], label="demo")
+    print("validate_digest_map returned without raising (validated paths:", errs, ") -> gate green for a failing test nobody executed")
+except TypeError as e:
+    print("signature differs:", e)
+except Exception as e:
+    print("validate_digest_map raised:", type(e).__name__, e)

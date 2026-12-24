@@ -1,0 +1,24 @@
+"""AD-J: does UpstreamDrift's default rigid-body impact leave club angular velocity unchanged?"""
+import numpy as np
+
+from src.shared.python.physics.impact_model.models import RigidBodyImpactModel
+from src.shared.python.physics.impact_model.types import ImpactParameters, PreImpactState
+
+n = np.array([np.cos(np.radians(10.5)), 0.0, np.sin(np.radians(10.5))])
+for offset in (np.array([0.0, 0.0]), np.array([0.02, 0.0])):
+    pre = PreImpactState(
+        clubhead_velocity=np.array([45.0, 0.0, 0.0]),
+        clubhead_angular_velocity=np.zeros(3),
+        clubhead_orientation=n,
+        ball_position=np.zeros(3),
+        ball_velocity=np.zeros(3),
+        ball_angular_velocity=np.zeros(3),
+        impact_offset=offset,
+    )
+    post = RigidBodyImpactModel().solve(pre, ImpactParameters())
+    print(
+        "offset[m]", offset,
+        "club_omega_pre", pre.clubhead_angular_velocity,
+        "club_omega_post[rad/s]", np.round(post.clubhead_angular_velocity, 3),
+        "|d omega|", round(float(np.linalg.norm(post.clubhead_angular_velocity)), 3),
+    )

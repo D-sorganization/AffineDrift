@@ -6,7 +6,10 @@ const PAYLOAD = {
   bundle_id: 'cf-cp-test',
   protocol_id: 'morad-release-regime',
   source: {repository: 'D-sorganization/UpstreamDrift', commit: 'a'.repeat(40)},
-  results: [],
+  results: [
+    {name: 'cf_release_angle', value: 12.5, absolute_tolerance: 0, unit: 'deg'},
+    {name: 'cp_release_angle', value: 11, absolute_tolerance: 0, unit: 'deg'},
+  ],
   comparisons: [
     {
       metric: 'release_angle',
@@ -84,7 +87,7 @@ test('renders one row per paired comparison with the shared view-model labels', 
 });
 
 test('reports an unpaired bundle honestly instead of inventing rows', () => {
-  const unpaired = {...PAYLOAD, comparisons: []};
+  const unpaired = {...PAYLOAD, results: [PAYLOAD.results[0]], comparisons: []};
   document.getElementById('cfcp-payload').textContent = JSON.stringify(unpaired);
 
   UI.mountExplorer(document);
@@ -105,6 +108,21 @@ test('fails closed on a payload that is not the explorer schema', () => {
   expect(rows()).toHaveLength(0);
 });
 
+test('fails closed on a row that contradicts its declared results', () => {
+  const contradictory = {
+    ...PAYLOAD,
+    comparisons: [{...PAYLOAD.comparisons[0], difference: 9}],
+  };
+  document.getElementById('cfcp-payload').textContent = JSON.stringify(contradictory);
+
+  UI.mountExplorer(document);
+
+  expect(status().dataset.state).toBe('error');
+  expect(status().textContent).toMatch(/difference for release_angle contradicts/);
+  expect(rows()).toHaveLength(0);
+  expect(document.getElementById('cfcp-provenance').textContent).toBe('');
+});
+
 test('fails closed on malformed JSON', () => {
   document.getElementById('cfcp-payload').textContent = '{not json';
 
@@ -115,11 +133,9 @@ test('fails closed on malformed JSON', () => {
 });
 
 test('renders metric names as text, never as markup', () => {
-  const hostile = {
-    ...PAYLOAD,
-    comparisons: [{...PAYLOAD.comparisons[0], metric: '<img src=x onerror="boom()">'}],
-  };
-  document.getElementById('cfcp-payload').textContent = JSON.stringify(hostile);
+  const hostile = JSON.stringify(PAYLOAD)
+    .replaceAll('release_angle', '<img src=x onerror=\\"boom()\\">');
+  document.getElementById('cfcp-payload').textContent = hostile;
 
   UI.mountExplorer(document);
 

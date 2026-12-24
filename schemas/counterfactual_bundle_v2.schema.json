@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d-sorganization.github.io/AffineDrift/schemas/counterfactual_bundle_v2.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "bundle_id",
+    "source",
+    "contact_convention",
+    "zvcf_definition",
+    "time_s",
+    "switch_time_s",
+    "initial_preload_J",
+    "ledger_components",
+    "summary",
+    "payload_sha256"
+  ],
+  "$defs": {
+    "series": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 50000,
+      "items": { "type": "number" }
+    }
+  },
+  "properties": {
+    "schema_version": { "const": "counterfactual-bundle/v2" },
+    "bundle_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$" },
+    "source": { "enum": ["teaching", "upstreamdrift"] },
+    "contact_convention": { "enum": ["frozen_reaction", "resolved_contact"] },
+    "zvcf_definition": { "const": "control_only_v2" },
+    "time_s": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 50000,
+      "items": { "type": "number" }
+    },
+    "switch_time_s": { "type": "number" },
+    "initial_preload_J": { "type": "number", "minimum": 0 },
+    "ledger_components": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coriolis_centrifugal",
+        "shaft_flex",
+        "gravity",
+        "contact",
+        "zvcf_control",
+        "total"
+      ],
+      "properties": {
+        "coriolis_centrifugal": { "$ref": "#/$defs/series" },
+        "shaft_flex": { "$ref": "#/$defs/series" },
+        "gravity": { "$ref": "#/$defs/series" },
+        "contact": { "$ref": "#/$defs/series" },
+        "zvcf_control": { "$ref": "#/$defs/series" },
+        "total": { "$ref": "#/$defs/series" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frame_count",
+        "closure_tolerance",
+        "max_closure_residual",
+        "verdict"
+      ],
+      "properties": {
+        "frame_count": { "type": "integer", "minimum": 2 },
+        "closure_tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1e-6
+        },
+        "max_closure_residual": { "type": "number", "minimum": 0 },
+        "verdict": { "enum": ["PASS", "FAIL"] }
+      }
+    },
+    "payload_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

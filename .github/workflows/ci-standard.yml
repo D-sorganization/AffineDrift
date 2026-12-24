@@ -370,6 +370,18 @@ jobs:
         run: python3 scripts/check_dry_adoption.py
       - name: Verify Bibliography Quality
         run: python3 scripts/check_bibliography_quality.py
+      - name: Verify Bibliography Sources Declare the Published Authors
+        # The public page is data/bibliography.json, and AD-L-04 (#6253) found
+        # co-author lists that existed only there: the sources said "et al."
+        # while the published record carried full names, two of them invented.
+        # The quality gate above reads the published file alone, so it cannot
+        # see that divergence; this compares the two on shared ids.
+        run: python3 scripts/generate_bibliography_data.py --check-authors
+      - name: Verify Bibliography Sources Declare the Published Citations
+        # The same divergence on the citation fields: three shared records named
+        # a different work in the sources than the one the site publishes (#6261).
+        # Offline; correctness against CrossRef stays check_bibliography_metadata.py.
+        run: python3 scripts/generate_bibliography_data.py --check-citations
       - name: Verify A Citation Key Means One Paper
         # The site renders against several .bib files at once, so a key defined
         # differently in two of them resolves to whichever is listed first --
@@ -507,7 +519,14 @@ jobs:
         run: python -m pytest --override-ini addopts= tests/ -m content_lint --timeout=120
       - name: Audit Python Dependencies
         timeout-minutes: 5
-        run: pip install pip-audit && pip-audit -r requirements.txt --progress-spinner=off
+        # Blocking: any advisory not carried by config/pip-audit-exceptions.json fails
+        # this step. Each carried entry is one advisory with a rationale and an expiry
+        # date, and an expired entry fails the step too, so a tolerance cannot outlive
+        # its reason (#6239).
+        run: |
+          pip install pip-audit
+          EXCEPTIONS=$(python3 scripts/pip_audit_exceptions.py --emit-ignore-args)
+          pip-audit -r requirements.txt --progress-spinner=off $EXCEPTIONS
       - name: Critical Module Coverage Gate
         run: python3 scripts/check_critical_module_coverage.py
       - name: Build Wheel and Run Smoke Test
