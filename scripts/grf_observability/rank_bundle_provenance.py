@@ -32,8 +32,11 @@ _SVG_FORBIDDEN = (
 )
 _PANEL_ID_RE = re.compile(r"\bth_[0-9a-f]{12}\b")
 _NOTATION_LINK_RE = re.compile(r"\]\([^)\s]*NOTATION\.md")
+# Every URL form that names a revision: the web views and the raw-content host.
 _UD_URL_RE = re.compile(
-    r"(https?)://github\.com/D-sorganization/UpstreamDrift/(?:blob|tree|raw)/([^/\s)]+)"
+    r"(https?)://(?:github\.com/D-sorganization/UpstreamDrift/"
+    r"(?:blob|tree|raw|blame|commits?)/|raw\.githubusercontent\.com/D-sorganization/UpstreamDrift/)"
+    r"([^/\s)#?]+)"
 )
 _FIGURE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+\.svg)")
 _BAD_KINDS = {"b": "bool", "c": "complex"}
