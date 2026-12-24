@@ -533,6 +533,29 @@ def _leaks(
     )
 
 
+def _direct_names(scope: ast.AST, tracked: frozenset[str]) -> frozenset[str]:
+    """Return the names that can only be the live list itself inside ``scope``.
+
+    That is a tracked name or a parameter the scope never binds again in any
+    form. Any other argument may be a container of the list.
+    """
+    if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return tracked
+    args = scope.args
+    own = [*args.posonlyargs, *args.args, args.vararg, *args.kwonlyargs, args.kwarg]
+    signature = {id(arg) for arg in own if arg is not None}
+    rebound = {
+        name
+        for node in ast.walk(scope)
+        if node is not scope and id(node) not in signature
+        for name in _bound_names(node)
+    }
+    # ``*args``/``**kwargs`` are containers from the start.
+    return (
+        tracked | frozenset(_positional_parameters(scope)) | {a.arg for a in args.kwonlyargs}
+    ) - (rebound)
+
+
 def _taint_callee(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     call: ast.Call,
@@ -541,6 +564,7 @@ def _taint_callee(
     owner_taint: Collection[str],
     holders: Collection[str],
     leakers: Collection[str],
+    direct: Collection[str],
 ) -> bool:
     """Bind leaking call-site arguments to the parameters of one callee definition."""
     changed = False
@@ -550,12 +574,13 @@ def _taint_callee(
         if isinstance(arg, ast.Starred):
             # Unpacking hides positions: any later parameter may receive it.
             hit = _spreads(arg.value, live, holders, leakers)
-            holds = isinstance(arg.value, ast.Name) and arg.value.id in holders
+            holds = hit
             params = signature[index:] if hit else []
         else:
             hit = _leaks(arg, tracked, owner_taint, leakers)
-            holds = (isinstance(arg, ast.Name) or not hit) and _spreads(arg, live, holders, leakers)
-            params = signature[index : index + 1] if hit or holds else []
+            spread = hit or _spreads(arg, live, holders, leakers)
+            holds = spread and not (isinstance(arg, ast.Name) and arg.id in direct - set(holders))
+            params = signature[index : index + 1] if spread else []
         if holds:
             params += [f"*{param}" for param in params]
         if not tainted[fn.name].issuperset(params):
@@ -568,8 +593,9 @@ def _taint_callee(
             continue
         value = keyword.value
         hit = _leaks(value, tracked, owner_taint, leakers)
-        holds = (isinstance(value, ast.Name) or not hit) and _spreads(value, live, holders, leakers)
-        marks = {name, f"*{name}"} if holds else {name} if hit else set()
+        spread = hit or _spreads(value, live, holders, leakers)
+        holds = spread and not (isinstance(value, ast.Name) and value.id in direct - set(holders))
+        marks = {name, f"*{name}"} if holds else {name} if spread else set()
         if not tainted[fn.name].issuperset(marks):
             tainted[fn.name].update(marks)
             changed = True
@@ -589,6 +615,7 @@ def _taint_call_sites(
     for owner, scope in scopes:
         empty: set[str] = set()
         owner_taint: Collection[str] = empty if owner is None else tainted.get(owner, empty)
+        direct = _direct_names(scope, tracked)
         for node in ast.walk(scope):
             if not isinstance(node, ast.Call):
                 continue
@@ -603,7 +630,7 @@ def _taint_call_sites(
             for callee in names.union(*(aliases.get(n, set()) for n in names)):
                 for fn in defs.get(callee, ()):
                     changed |= _taint_callee(
-                        fn, node, tainted, tracked, owner_taint, holders, leakers
+                        fn, node, tainted, tracked, owner_taint, holders, leakers, direct
                     )
     return changed
 

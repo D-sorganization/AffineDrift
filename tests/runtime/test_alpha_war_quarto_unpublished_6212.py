@@ -573,8 +573,32 @@ _REBOUND_COPY = "def scan(d):\n    d = [*d]\n    return d\n"
         "def outer(x):\n    w = [x]\n    return scan(w)\n",
         "def outer(x):\n    return scan([x])\n",
         "def mid(m):\n    return scan(m)\ndef outer(x):\n    x = [x]\n    return mid(x)\n",
+        "def outer(x):\n    for x in [[x]]: pass\n    return scan(x)\n",
+        "def outer(x):\n    (x := [x])\n    return scan(x)\n",
+        "def outer(x):\n    x, _ = [x], 0\n    return scan(x)\n",
+        "def outer(x):\n    [x := [x] for _ in (0,)]\n    return scan(x)\n",
+        "def outer(x):\n    match [x]:\n        case x: pass\n    return scan(x)\n",
+        "import contextlib\ndef outer(x):\n    with contextlib.nullcontext([x]) as x: pass\n    return scan(x)\n",
+        "def outer(x):\n    y = []\n    y += [x]\n    x = y\n    return scan(x)\n",
+        "def outer(x):\n    y = []\n    y.append(x)\n    x = y\n    return scan(x)\n",
     ],
-    ids=["list", "dict-values", "keyword", "local-result", "new-name", "inline", "two-hop"],
+    ids=[
+        "list",
+        "dict-values",
+        "keyword",
+        "local-result",
+        "new-name",
+        "inline",
+        "two-hop",
+        "for-target",
+        "walrus-stmt",
+        "tuple-target",
+        "comp-walrus",
+        "match-capture",
+        "with-as",
+        "augassign-fill",
+        "append-fill",
+    ],
 )
 def test_container_passed_across_a_call_keeps_taint(tmp_path: Path, caller: str) -> None:
     extra = f"{_REBOUND_COPY}{caller}outer(SITEMAP_CONTENT_DIRS)[0].append('research')\n"
@@ -584,4 +608,9 @@ def test_container_passed_across_a_call_keeps_taint(tmp_path: Path, caller: str)
 
 def test_direct_call_to_rebinding_helper_stays_accepted(tmp_path: Path) -> None:
     extra = f"{_REBOUND_COPY}scan(SITEMAP_CONTENT_DIRS)\n"
+    assert _extract(tmp_path, extra) == ["pages"]
+
+
+def test_plain_pass_through_to_rebinding_helper_stays_accepted(tmp_path: Path) -> None:
+    extra = f"{_REBOUND_COPY}def outer(x):\n    return scan(x)\nouter(SITEMAP_CONTENT_DIRS)\n"
     assert _extract(tmp_path, extra) == ["pages"]
