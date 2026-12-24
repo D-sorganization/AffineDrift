@@ -3,7 +3,8 @@
 The live #6212 target is ``src/alpha_war/quarto_unpublished_flow.py``:
 a helper that returns its own (tracked) parameter uncopied must fail
 closed, including through a plain alias and through ``.append`` on the
-result, while a copy return or a rebinding to a copy stays accepted.
+result, while a copy return or a ``[*name]`` rebinding stays accepted. A copier
+call such as ``d = list(d)`` is a name lookup and never clears taint.
 """
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ def test_copy_return_stays_accepted(tmp_path: Path) -> None:
 
 
 def test_rebinding_to_copy_before_return_stays_accepted(tmp_path: Path) -> None:
-    extra = "def scan(dirs):\n    dirs = list(dirs)\n    return dirs\nscan(SITEMAP_CONTENT_DIRS)\n"
+    extra = "def scan(dirs):\n    dirs = [*dirs]\n    return dirs\nscan(SITEMAP_CONTENT_DIRS)\n"
     assert _extract(tmp_path, extra) == ["pages"]
 
 
@@ -127,9 +128,9 @@ def test_syntax_error_fails_closed_with_parse_finding() -> None:
 
 
 _UNPROVEN_REBINDS = [
-    "    if False:\n        d = list(d)\n",
+    "    if False:\n        d = [*d]\n",
     "    if c:\n        d = []\n",
-    "    for _ in []:\n        d = list(d)\n",
+    "    for _ in []:\n        d = [*d]\n",
     "    def f():\n        d = []\n",
     "    try:\n        d = sorted(None)\n    except TypeError:\n        pass\n",
     "    d: list\n",
@@ -140,7 +141,7 @@ _UNPROVEN_REBINDS = [
     "    d = (e := d)\n",
     "    d = [d][0]\n",
     "    d = cast(list, d)\n",
-    "    o = d\n    def r():\n        nonlocal d\n        d = o\n    d = list(d)\n    r()\n",
+    "    o = d\n    def r():\n        nonlocal d\n        d = o\n    d = [*d]\n    r()\n",
 ]
 
 
@@ -161,7 +162,7 @@ def test_shadowed_copier_is_not_trusted(shadow: str) -> None:
         _reject(tree=ast.parse(source))
 
 
-_COPY = "    d = list(d)\n"
+_COPY = "    d = [*d]\n"
 _SHADOWS = {
     "param": ("", "d, list=lambda v: v"),
     "kwonly": ("", "d, *, list=lambda v: v"),
@@ -181,7 +182,7 @@ _SHADOWS = {
 @pytest.mark.parametrize("prelude,signature", _SHADOWS.values(), ids=_SHADOWS.keys())
 def test_copier_bound_by_any_means_is_not_trusted(prelude: str, signature: str) -> None:
     call = "scan(SITEMAP_CONTENT_DIRS).append('research')\n"
-    source = f"{prelude}def scan({signature}):\n{_COPY}    return d\n{call}"
+    source = f"{prelude}def scan({signature}):\n    return list(d)\n{call}"
     with pytest.raises(ValueError, match="must not escape"):
         _reject(tree=ast.parse(source))
 
@@ -236,11 +237,11 @@ def test_shadowed_copier_does_not_mask_its_own_leak_site() -> None:
     "body",
     [
         "    d = [*d]\n",
-        "    d: list = sorted(d)\n",
-        "    d = d or []\n    d = list(d)\n",
-        "    d = list(d)\n    d = sorted(d)\n",
-        "    d = list(d)\n    if c:\n        d = sorted(d)\n",
-        "    d = list(d)\n    d += ['z']\n",
+        "    d: list = [*d]\n",
+        "    d = d or []\n    d = [*d]\n",
+        "    d = [*d]\n    d = [*d]\n",
+        "    d = [*d]\n    if c:\n        d = [*d]\n",
+        "    d = [*d]\n    d += ['z']\n",
     ],
 )
 def test_provably_new_objects_stay_accepted(tmp_path: Path, body: str) -> None:
@@ -301,7 +302,7 @@ def test_reject_refuses_bad_arguments(overrides: dict[str, object], error: type[
 )
 def test_augassign_restore_after_copy_keeps_taint(tmp_path: Path, restore: str) -> None:
     extra = (
-        "def scan(d):\n    o = d\n    d = list(d)\n"
+        "def scan(d):\n    o = d\n    d = [*d]\n"
         f"    {restore}\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
     )
     with pytest.raises(ValueError, match="must not escape"):
@@ -310,7 +311,7 @@ def test_augassign_restore_after_copy_keeps_taint(tmp_path: Path, restore: str) 
 
 def test_augassign_list_literal_after_copy_stays_accepted(tmp_path: Path) -> None:
     extra = (
-        "def scan(d):\n    d = list(d)\n    d += ['extra']\n    return d\n"
+        "def scan(d):\n    d = [*d]\n    d += ['extra']\n    return d\n"
         "scan(SITEMAP_CONTENT_DIRS)\n"
     )
     assert _extract(tmp_path, extra) == ["pages"]
@@ -428,13 +429,30 @@ def test_returning_a_fresh_comprehension_over_the_parameter_stays_accepted(
     assert _extract(tmp_path, extra) == ["pages"]
 
 
-def test_is_new_object_distrusts_leaker_copier() -> None:
-    """Direct invariant: a copier that is itself a leaker proves nothing new."""
-    from src.alpha_war.quarto_unpublished_flow import _is_new_object
+@pytest.mark.parametrize("copier", ["list", "sorted", "tuple", "set"])
+def test_copier_call_rebind_never_clears_taint(tmp_path: Path, copier: str) -> None:
+    extra = f"def scan(d):\n    d = {copier}(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
 
-    call = ast.parse("list(x)\n").body[0].value  # type: ignore[attr-defined]
-    assert _is_new_object(call, frozenset()) is True
-    assert _is_new_object(call, frozenset({"list"})) is False
+
+@pytest.mark.parametrize(
+    "shadow",
+    [
+        "import timeit\n"
+        "timeit.timeit('import builtins\\nbuiltins.list = lambda v: v', number=1)\n",
+        "import code\ncode.InteractiveInterpreter().runsource("
+        "'import builtins; builtins.list = lambda v: v')\n",
+        "from unittest import mock\nmock.patch('builtins.li' + 'st', lambda v: v).start()\n",
+        "import bdb\nbdb.Bdb().run('import builtins; builtins.list = lambda v: v')\n",
+    ],
+    ids=["timeit", "code-runsource", "mock-patch", "bdb-run"],
+)
+def test_unlisted_rebinding_routes_cannot_clear_taint(shadow: str) -> None:
+    # Parsed only, never executed: these sources would rebind builtins.list.
+    source = f"{shadow}def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _reject(tree=ast.parse(source))
 
 
 @pytest.mark.parametrize(
@@ -470,9 +488,9 @@ def test_frame_builtins_and_pydoc_shadowing_is_not_trusted(tmp_path: Path, shado
 @pytest.mark.parametrize(
     "body",
     [
-        "    w = []\n    w.append(d)\n    d = list(w)\n",
-        "    w = [0]\n    w[0] = d\n    d = list(w)\n",
-        "    d.append(d)\n    d = list(d)\n",
+        "    w = []\n    w.append(d)\n    d = [*w]\n",
+        "    w = [0]\n    w[0] = d\n    d = [*w]\n",
+        "    d.append(d)\n    d = [*d]\n",
         "    e = c\n    e.append(e)\n    d = [*d]\n",
     ],
     ids=["append-to-container", "subscript-store", "self-append", "second-param-alias"],

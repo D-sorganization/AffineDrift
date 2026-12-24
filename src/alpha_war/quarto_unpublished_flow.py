@@ -136,29 +136,20 @@ def _live_loads(node: ast.AST, live: Collection[str]) -> list[ast.Name]:
     ]
 
 
-def _is_new_object(
-    value: ast.expr | None, leakers: Collection[str], source: str | None = None
-) -> bool:
+def _is_new_object(value: ast.expr | None, source: str | None = None) -> bool:
     """Return True only when ``value`` is provably not an existing object.
 
-    This is an allowlist: a literal, a list of literals and starred names, or a
-    trusted copier over at most one bare name. When ``source`` is given, that is
-    the only name which may be copied, since any other may be a container that
-    was filled with the live list.
+    This is an allowlist of syntax no source can rebind: a literal, or a list of
+    literals and starred names. A copier call such as ``list(d)`` is a name
+    lookup, which arbitrary code can redirect, so it never clears taint. When
+    ``source`` is given, that is the only name which may be copied, since any
+    other may be a container that was filled with the live list.
     """
 
     def _is_source(part: ast.expr) -> bool:
         """True when ``part`` is a bare name that may be copied."""
         return isinstance(part, ast.Name) and source in (None, part.id)
 
-    if isinstance(value, ast.Call):
-        return (
-            isinstance(value.func, ast.Name)
-            and value.func.id in _COPIERS.difference(leakers)
-            and not value.keywords
-            and len(value.args) <= 1
-            and all(_is_source(arg) for arg in value.args)
-        )
     if isinstance(value, ast.List):
         return all(
             isinstance(elt, ast.Constant)
@@ -168,9 +159,7 @@ def _is_new_object(
     return isinstance(value, ast.Constant)
 
 
-def _live_object_exposed(
-    fn: ast.FunctionDef | ast.AsyncFunctionDef, live: Collection[str], leakers: Collection[str]
-) -> bool:
+def _live_object_exposed(fn: ast.FunctionDef | ast.AsyncFunctionDef, live: Collection[str]) -> bool:
     """True when ``fn`` uses a live name other than to return or self-rebind it.
 
     Any other load (``w.append(d)``, ``w[0] = d``, ``d.append(d)``, ``o = d``)
@@ -190,9 +179,9 @@ def _live_object_exposed(
             if isinstance(rhs, ast.BoolOp) and isinstance(rhs.op, ast.Or):
                 # ``d = d or []`` rebinds the same object or a new one.
                 first, *rest = rhs.values
-                if all(_is_new_object(part, leakers, target.id) for part in rest):
+                if all(_is_new_object(part, target.id) for part in rest):
                     rhs = first
-            elif _is_new_object(rhs, leakers, target.id):
+            elif _is_new_object(rhs, target.id):
                 allowed.update(map(id, ast.walk(rhs)))
                 continue
             if isinstance(rhs, ast.Name) and rhs.id == target.id:
@@ -306,7 +295,6 @@ def _may_be_restored(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     name: str,
     cleared_at: tuple[int, int],
-    leakers: Collection[str],
     live: Collection[str] = frozenset(),
 ) -> bool:
     """True unless every binding of ``name`` after ``cleared_at`` is a new object.
@@ -316,7 +304,7 @@ def _may_be_restored(
     nodes = list(ast.walk(fn))
     fresh: set[int] = set()
     for node in nodes:
-        if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers, name):
+        if isinstance(node, ast.Assign) and _is_new_object(node.value, name):
             fresh.update(map(id, node.targets))
         elif isinstance(node, ast.AugAssign):
             # Reflected operators can return an aliased object; only a literal
@@ -327,7 +315,7 @@ def _may_be_restored(
                 and not _live_loads(node.value, [n for n in live if n != name])
             ):
                 fresh.add(id(node.target))
-        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers, name):
+        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, name):
             fresh.add(id(node.target))
     lazy = {id(node.target) for node in nodes if isinstance(node, ast.NamedExpr)}
     not_binding = (ast.arg, ast.keyword, ast.Constant, ast.Attribute)
@@ -370,19 +358,15 @@ def _effective_taint(
             continue
         leaks = _leaks(value, tracked, effective, leakers)
         live = frozenset(effective) | tracked
-        unexposed = assign in fn.body and not _live_object_exposed(fn, live, leakers)
+        unexposed = assign in fn.body and not _live_object_exposed(fn, live)
         position = (assign.lineno, assign.col_offset)
         targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
         for target in targets:
             if isinstance(target, ast.Name):
                 if leaks:
                     effective.add(target.id)
-                elif (
-                    unexposed
-                    and target.id not in shared
-                    and _is_new_object(value, leakers, target.id)
-                ):
-                    if not _may_be_restored(fn, target.id, position, leakers, live):
+                elif unexposed and target.id not in shared and _is_new_object(value, target.id):
+                    if not _may_be_restored(fn, target.id, position, live):
                         effective.discard(target.id)
     return effective
 
@@ -600,7 +584,7 @@ def reject_uncopied_parameter_returns(
 
     Taint flows from call sites into parameters, through known leakers, to fixpoint.
     A ``return``/``yield`` of a tainted name marks a leaker (as do its aliases);
-    read-only helpers, copy returns and rebinding to a copy stay accepted.
+    read-only helpers, copy returns and rebinding to a ``[*name]`` copy stay accepted.
 
     Raises:
         TypeError: ``tree`` is not a module, ``tracked``/``sitemap_name`` or
