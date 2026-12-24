@@ -50,7 +50,7 @@ claims muscle intent.
 | `E_dot` | number array | Rate of change of `E_mech`; must equal `P_joint - P_diss + P_ext`. |
 | `P_joint` | number array | Power delivered by the joint inputs. |
 | `P_diss` | number array | Dissipated power; never negative (passivity). |
-| `P_ext` | number array | Power from external loads. |
+| `P_ext` | number array | Power from external loads. Under `frozen_reaction` it is exactly the power of the held wall reaction, and zero before the switch. |
 | `u_ref` | number matrix | Reference input history. |
 | `u_rollout` | number matrix | Rollout input history; must equal `u_ref` exactly (matched input). |
 | `x_ref_0` | number array | Reference initial state. |
@@ -107,7 +107,7 @@ of the following:
 | --- | --- | --- |
 | REQ-5911-E1/E2 | Required fields present, shapes consistent, values finite and real | `RolloutContractError` |
 | INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity | `EnergyConservationError` |
-| INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; zero drift when `lossless` | `EnergyConservationError` |
+| INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; with a `plant`, the `frozen_reaction` multiplier is rebuilt from the recorded state at the switch, charged as exact work, and must reproduce `P_ext` within 1e-11 W; zero drift when `lossless` | `EnergyConservationError` |
 | INV-5911-E4 | `W_impulse_J` rebuilt within 1e-9 J from the recorded `contact_force_N` history, and each event step replayed with the kernel integrator from its recorded start state so state, `E_mech` and removed work must match; the replayed interval is excluded from the quadrature balance (needs the `plant` argument; a recorded force without one is refused) | `EnergyConservationError` |
 | INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
 
