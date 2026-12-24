@@ -34,6 +34,7 @@ claims muscle intent.
 | `schema_version` | `affinedrift.counterfactual-bundle/v2` | Payload identity; any other value is refused. |
 | `source_kind` | `teaching` or `upstreamdrift` | Teaching bundles come from `src/affine_control`; UpstreamDrift bundles must carry `upstreamdrift_revision` and `command` in `provenance`, and teaching bundles must not. |
 | `contact_convention` | `frozen_reaction` or `resolved_contact` | How a wall or grip reaction is treated: held fixed and independent of control, or re-solved with the constraint at every sample. |
+| `control_hold` | `zero_order` | Declared, never inferred: every input and held reaction keeps its sample value across the interval starting there, which is what makes the impulse recompute exact. |
 | `operator_signatures` | object of `ztcf/1`, `zvcf/2`, `zvbl/1`, `zvcp/1` | The canonical operator versions the channels were computed with. |
 | `additive_stacking_allowed` | `false` | Rollout deltas never stack; the verifier also refuses any derived stacked channel. |
 | `switch_time_s` | number, at least 0 | Time at which the counterfactual branch switches away from the reference. |
@@ -54,7 +55,9 @@ claims muscle intent.
 | `u_rollout` | number matrix | Rollout input history; must equal `u_ref` exactly (matched input). |
 | `x_ref_0` | number array | Reference initial state. |
 | `x_rollout_0` | number array | Rollout initial state; must equal `x_ref_0` exactly. |
-| `lossless` | boolean | When `true`, `u_ref`, `P_diss` and `P_ext` must be zero and `E_mech` must not drift. |
+| `contact_force_N` | number array, never negative | Recorded wall reaction history: for `resolved_contact` the energy-equivalent mean force of each discrete contact event over the interval ending at that sample; identically zero for `frozen_reaction`, whose held reaction stays in `P_ext`. |
+| `W_impulse_J` | number array, never negative | Cumulative impulse work per contact episode (joules); the verifier rebuilds it from `contact_force_N` and rejects a forged record, and the work-energy balance charges it to the constraint. |
+| `lossless` | boolean | When `true`, `u_ref`, `P_diss`, `P_ext`, `contact_force_N` and `W_impulse_J` must be zero and `E_mech` must not drift. |
 <!-- cfb-v2-fields:end -->
 
 ## Pipeline Stages
@@ -63,6 +66,7 @@ claims muscle intent.
 | Stage | File | Entry point | Fails closed with |
 | --- | --- | --- | --- |
 | Shaft-flex kernel | `src/affine_control/shaft_flex_counterfactuals.py` | `integrate_counterfactual_rollout` | — |
+| Plant and rigid-body terms | `src/affine_control/shaft_flex_plant.py` | `PlanarShaftFlexPlant` | — |
 | Teaching bundle builder | `src/affine_control/counterfactual_teaching_bundle.py` | `build_teaching_bundle` | `TeachingBundleSettingsError` |
 | Teaching bundle CLI | `scripts/generate_counterfactual_teaching_bundle.py` | `main` | — |
 | Schema gate | `src/affine_control/counterfactual_bundle_v2.py` | `validate_counterfactual_bundle` | `CounterfactualBundleSchemaError` |
@@ -98,7 +102,8 @@ of the following:
 | --- | --- | --- |
 | REQ-5911-E1/E2 | Required fields present, shapes consistent, values finite and real | `RolloutContractError` |
 | INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity | `EnergyConservationError` |
-| INV-5911-E2 | Cumulative work-energy balance; zero drift when `lossless` | `EnergyConservationError` |
+| INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; zero drift when `lossless` | `EnergyConservationError` |
+| INV-5911-E4 | `W_impulse_J` rebuilt within 1e-9 J from the recorded `contact_force_N` history, and each event step replayed with the kernel integrator from its recorded start state so state, `E_mech` and removed work must match; the replayed interval is excluded from the quadrature balance (needs the `plant` argument; a recorded force without one is refused) | `EnergyConservationError` |
 | INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
 
 ## Not Yet Delivered

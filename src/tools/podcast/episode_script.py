@@ -14,6 +14,7 @@ freshness-check a review document the way it checks ``podcast/feed.xml``.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -69,11 +70,37 @@ def _needs_cue(token: str) -> bool:
     return any(char.isdigit() for char in token) and any(char.isalpha() for char in token)
 
 
-def _whole(written: str) -> re.Pattern[str]:
+def whole_token_pattern(written: str) -> re.Pattern[str]:
     """Match ``written`` only where it is not glued to a neighbouring letter or digit."""
     head = r"(?<![A-Za-z0-9])" if written[0].isalnum() else ""
     tail = r"(?![A-Za-z0-9])" if written[-1].isalnum() else ""
     return re.compile(head + re.escape(written) + tail)
+
+
+def apply_cues(text: str, cues: Iterable[tuple[str, str]]) -> str:
+    """Return ``text`` with each ``(written, replacement)`` cue applied in a single pass.
+
+    Longer written forms claim their places first and claims never overlap. Every form is
+    matched against the original ``text``, so a replacement is literal and is never itself
+    rewritten. The script gate and the render both use this, so they cannot disagree about
+    which cue applies where.
+    """
+    claimed: list[tuple[int, int, str]] = []
+    for written, replacement in sorted(cues, key=lambda cue: len(cue[0]), reverse=True):
+        pattern = whole_token_pattern(written)
+        match = pattern.search(text)
+        while match:
+            start, end = match.span()
+            free = all(end <= left or right <= start for left, right, _ in claimed)
+            if free:
+                claimed.append((start, end, replacement))
+            match = pattern.search(text, end if free else start + 1)
+    pieces: list[str] = []
+    position = 0
+    for start, end, replacement in sorted(claimed):
+        pieces += (text[position:start], replacement)
+        position = end
+    return "".join(pieces) + text[position:]
 
 
 def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
@@ -84,10 +111,10 @@ def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
         # Identifiers are cued whole; a hyphenated word ("GPS-based") is judged by its parts.
         parts = [token] if "/" in token or "_" in token else token.split("-")
         hard.update(part for part in parts if _needs_cue(part))
-    missing = {item for item in hard if not any(_whole(item).search(key) for key in written)}
-    residual = text
-    for key in sorted(written, key=len, reverse=True):
-        residual = _whole(key).sub(" ", residual)
+    missing = {
+        item for item in hard if not any(whole_token_pattern(item).search(key) for key in written)
+    }
+    residual = apply_cues(text, [(key, " ") for key in written])
     return missing | set(SYMBOL.findall(residual))
 
 
@@ -199,7 +226,11 @@ class EpisodeScript:
                 f"{self.lesson_id}: uncued equations, units or identifiers: {missing}"
             )
         dead = sorted(
-            {w for w, _ in self.cues if not any(_whole(w).search(t.text) for t in self.turns)}
+            {
+                w
+                for w, _ in self.cues
+                if not any(whole_token_pattern(w).search(t.text) for t in self.turns)
+            }
         )
         if dead:
             raise ScriptError(f"{self.lesson_id}: cues never spoken in any turn: {dead}")

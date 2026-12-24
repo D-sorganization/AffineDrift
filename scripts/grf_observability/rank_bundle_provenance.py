@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,8 +32,11 @@ _SVG_FORBIDDEN = (
 )
 _PANEL_ID_RE = re.compile(r"\bth_[0-9a-f]{12}\b")
 _NOTATION_LINK_RE = re.compile(r"\]\([^)\s]*NOTATION\.md")
+# Every URL form that names a revision: the web views and the raw-content host.
 _UD_URL_RE = re.compile(
-    r"(https?)://github\.com/D-sorganization/UpstreamDrift/(?:blob|tree|raw)/([^/\s)]+)"
+    r"(https?)://(?:github\.com/D-sorganization/UpstreamDrift/"
+    r"(?:blob|tree|raw|blame|commits?)/|raw\.githubusercontent\.com/D-sorganization/UpstreamDrift/)"
+    r"([^/\s)#?]+)"
 )
 _FIGURE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+\.svg)")
 _BAD_KINDS = {"b": "bool", "c": "complex"}
@@ -234,6 +237,52 @@ def _load_json(path: Path, what: str) -> dict[str, object]:
     return payload
 
 
+def _is_number_row(value: object) -> bool:
+    numbers = (int, float)
+    return isinstance(value, list) and all(
+        isinstance(item, numbers) and not isinstance(item, bool) for item in value
+    )
+
+
+def _render(value: object, depth: int) -> str:
+    """Render the value tree; a list of numbers (or an empty container) stays on one line."""
+    if not isinstance(value, Mapping | list) or not value or _is_number_row(value):
+        return json.dumps(value, allow_nan=False)
+    pad, close = "  " * (depth + 1), "  " * depth
+    if isinstance(value, dict):
+        body = [
+            f"{pad}{json.dumps(key)}: {_render(value[key], depth + 1)}" for key in sorted(value)
+        ]
+        return "{\n" + ",\n".join(body) + f"\n{close}}}"
+    body = [pad + _render(item, depth + 1) for item in value]
+    return "[\n" + ",\n".join(body) + f"\n{close}]"
+
+
+def canonical_text(bundle: Mapping[str, object]) -> str:
+    """Sorted, two-space-indented JSON with each row of numbers kept on one line.
+
+    The layout is decided on the value tree, never on serialized text, so a
+    string that merely looks like a number row is written verbatim.
+    Postcondition: ``json.loads`` of the result equals ``bundle``.
+    """
+    return _render(bundle, 0) + "\n"
+
+
+def pinned_upstream_commit(article: Path) -> str:
+    """The single 40-hex UpstreamDrift commit every link in ``article`` pins.
+
+    Precondition: the article links UpstreamDrift at exactly one commit, so a
+    bundle built from it cannot name a revision the prose does not cite.
+    """
+    text = article.read_text(encoding="utf-8")
+    refs: set[str] = {ref for _, ref in _UD_URL_RE.findall(text)}
+    if len(refs) != 1 or not _COMMIT_RE.fullmatch(min(refs)):
+        raise RankBundleContractError(
+            f"{article.name} must pin exactly one UpstreamDrift commit, found {sorted(refs)}"
+        )
+    return min(refs)
+
+
 def build_rank_reproducibility_bundle(
     nullspace_json: Path,
     rank_cases: Sequence[RankCaseSpec],
@@ -259,7 +308,7 @@ def build_rank_reproducibility_bundle(
         "rank_cases": [_case_record(case) for case in rank_cases],
         "figures": _figure_entries(figures_dir, repo_root),
     }
-    text = json.dumps(bundle, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    text = canonical_text(bundle)
     out_path.write_text(text, encoding="utf-8")
     written: dict[str, object] = json.loads(text)
     return written
@@ -297,15 +346,22 @@ def _verify_rank_case(record: dict[str, object]) -> None:
         raise ProvenanceError(f"{name}: singular values drifted beyond {SIGMA_TOLERANCE}")
 
 
-def _verify_article(article: Path, root: Path, figure_rels: set[str]) -> None:
+def _verify_article(article: Path, root: Path, figure_rels: set[str], commit: str) -> None:
     text = article.read_text(encoding="utf-8")
     if _PANEL_ID_RE.search(text):
         raise ProvenanceError(f"{article.name}: internal panel ID in public prose")
     if _NOTATION_LINK_RE.search(text):
         raise ProvenanceError(f"{article.name}: raw NOTATION.md link")
-    for scheme, ref in _UD_URL_RE.findall(text):
+    links = _UD_URL_RE.findall(text)
+    if not links:
+        raise ProvenanceError(f"{article.name}: cites no UpstreamDrift commit to pin")
+    for scheme, ref in links:
         if scheme != "https" or not _COMMIT_RE.fullmatch(ref):
             raise ProvenanceError(f"{article.name}: unpinned UpstreamDrift URL (ref {ref!r})")
+        if ref != commit:
+            raise ProvenanceError(
+                f"{article.name}: cited commit {ref} differs from the bundle's upstream_commit"
+            )
     pinned = {(root / rel).resolve() for rel in figure_rels}
     for target in _FIGURE_REF_RE.findall(text):
         if (article.parent / target).resolve() not in pinned:
@@ -331,7 +387,7 @@ def verify_rank_bundle_provenance(
         raise ProvenanceError("bundle rank_cases must be a non-empty list")
     for record in cases:
         _verify_rank_case(record)
-    _verify_article(article, repo_root, figures)
+    _verify_article(article, repo_root, figures, commit)
     counts = (len(inputs), len(figures), len(cases))
     return ProvenanceReport(True, BUNDLE_SCHEMA_VERSION, commit, *counts)
 
