@@ -215,3 +215,22 @@ def test_persistent_rate_limit_is_reported_as_unreachable_not_missing() -> None:
     assert len(findings) == 1
     assert "unreachable" in findings[0]
     assert "missing remote path" not in findings[0]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", [429, 503])
+def test_default_fetch_does_not_nest_retries(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    """A persistent throttle costs one request per attempt, not attempts squared."""
+    calls: list[str] = []
+
+    def throttled(url: str, timeout: float) -> None:
+        calls.append(url)
+        raise urllib.error.HTTPError(url, status, "error", Message(), None)
+
+    monkeypatch.setattr("urllib.request.urlopen", throttled)
+    monkeypatch.setattr("time.sleep", lambda _delay: None)
+
+    findings = bridge.verify_remote_paths(_single_bridge_document(), retry_delay=0.0)
+
+    assert len(calls) == bridge.REMOTE_FETCH_ATTEMPTS
+    assert len(findings) == 1 and "unreachable" in findings[0]

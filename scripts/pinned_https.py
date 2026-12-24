@@ -12,6 +12,7 @@ against raw.githubusercontent.com does not report a pinned path as missing.
 
 from __future__ import annotations
 
+import math
 import re
 import time
 import urllib.error
@@ -42,6 +43,8 @@ def _retry_delay(error: urllib.error.HTTPError, attempt: int, base_delay: float)
         seconds = float(header) if header is not None else base_delay * attempt
     except (TypeError, ValueError):
         seconds = base_delay * attempt
+    if not math.isfinite(seconds):
+        seconds = base_delay * attempt
     return max(0.0, min(seconds, MAX_RETRY_DELAY_S))
 
 
@@ -61,7 +64,13 @@ def read_pinned_https(
     rate-limited or server-side answer never clears. A ``404`` is raised immediately.
     Raises ``ValueError`` before any request when the preconditions do not hold.
     """
-    if attempts < 1 or retry_delay < 0.0:
+    if (
+        isinstance(attempts, bool)
+        or attempts < 1
+        or isinstance(retry_delay, bool)
+        or not math.isfinite(retry_delay)
+        or retry_delay < 0.0
+    ):
         raise ValueError(f"invalid retry budget: attempts={attempts}, retry_delay={retry_delay}")
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.netloc != host:

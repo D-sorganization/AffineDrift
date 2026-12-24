@@ -185,7 +185,17 @@ def test_a_not_found_response_is_never_retried(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("kwargs", [{"attempts": 0}, {"retry_delay": -1.0}])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"attempts": 0},
+        {"attempts": True},
+        {"retry_delay": -1.0},
+        {"retry_delay": False},
+        {"retry_delay": float("nan")},
+        {"retry_delay": float("inf")},
+    ],
+)
 def test_an_impossible_retry_budget_is_refused_before_a_request(
     kwargs: dict[str, float], opened: list[str]
 ) -> None:
@@ -193,3 +203,15 @@ def test_an_impossible_retry_budget_is_refused_before_a_request(
         read_pinned_https(URL, host=GITHUB_RAW_HOST, **kwargs)  # type: ignore[arg-type]
 
     assert opened == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("retry_after", ["nan", "inf", "-inf"])
+def test_a_non_finite_retry_after_falls_back_to_the_base_delay(
+    monkeypatch: pytest.MonkeyPatch, sleeps: list[float], retry_after: str
+) -> None:
+    """A non-finite header must not turn the retry into a zero-delay loop."""
+    _sequence_urlopen(monkeypatch, [_http_error(URL, 429, retry_after=retry_after)])
+
+    assert read_pinned_https(URL, host=GITHUB_RAW_HOST) == b"body"
+    assert sleeps == [pinned_https.DEFAULT_RETRY_DELAY_S]

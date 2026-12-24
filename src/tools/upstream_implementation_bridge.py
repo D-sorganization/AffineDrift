@@ -14,7 +14,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
+from scripts.pinned_https import (
+    GITHUB_RAW_HOST,
+    RETRYABLE_STATUS,
+    read_pinned_https,
+    require_commit_sha,
+)
 
 SCHEMA = "affinedrift/upstream-implementation-links/v1"
 INCLUDE_DIR = "articles/_includes/upstream-implementation"
@@ -138,14 +143,12 @@ FetchPath = Callable[[str, str], None]
 # Bounded retry for transient transport failures on the remote existence check.
 REMOTE_FETCH_ATTEMPTS = 3
 REMOTE_RETRY_DELAY_S = 2.0
-# A throttled or unavailable host is transient; a 404 is a real absence.
-TRANSIENT_HTTP_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
 
 
 def _is_transient(error: BaseException) -> bool:
     """True for a connection reset, a timeout or a throttled host, however wrapped."""
     if isinstance(error, urllib.error.HTTPError):
-        return error.code in TRANSIENT_HTTP_STATUS
+        return error.code in RETRYABLE_STATUS
     if isinstance(error, urllib.error.URLError) and isinstance(error.reason, BaseException):
         return _is_transient(error.reason)
     return isinstance(error, (ConnectionError, TimeoutError))
@@ -173,7 +176,8 @@ def _default_fetch_path(commit: str, path: str) -> None:
     require_commit_sha(commit)
     normalized = path.lstrip("/")
     url = f"https://{GITHUB_RAW_HOST}/D-sorganization/UpstreamDrift/{commit}/{normalized}"
-    read_pinned_https(url, host=GITHUB_RAW_HOST)
+    # _fetch_with_retry owns the retry budget; a second layer would multiply the requests.
+    read_pinned_https(url, host=GITHUB_RAW_HOST, attempts=1)
 
 
 def verify_remote_paths(
