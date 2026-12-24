@@ -4,7 +4,7 @@
 
 This report records route-level audit state. Claim text and critique adjudication remain authoritative in the #4019 claim registry and #4020 critique ledger.
 
-- Reviewed: 301
+- Reviewed: 302
 - Deferred: 0
 - Exempt: 3
 
@@ -273,6 +273,7 @@ This report records route-level audit state. Claim text and critique adjudicatio
 | `/pages/notation.html` | `pages/notation.qmd` | 4 |
 | `/pages/overview.html` | `pages/overview.qmd` | 3 |
 | `/pages/parameters.html` | `pages/parameters.qmd` | 2 |
+| `/pages/podcast.html` | `pages/podcast.qmd` | 4 |
 | `/pages/privacy-policy.html` | `pages/privacy-policy.qmd` | 1 |
 | `/pages/scope-and-limits.html` | `pages/scope-and-limits.qmd` | 2 |
 | `/pages/start-here.html` | `pages/start-here.qmd` | 6 |
@@ -581,6 +582,7 @@ This report records route-level audit state. Claim text and critique adjudicatio
 | `ad-route-4c6de352603b` | `/pages/notation.html` | Reviewed | — | None | None | 2 |
 | `ad-route-36ae7b392279` | `/pages/overview.html` | Reviewed | — | None | None | 2 |
 | `ad-route-dad0b4221d85` | `/pages/parameters.html` | Reviewed | — | None | None | 0 |
+| `ad-route-38a68d9fe780` | `/pages/podcast.html` | Reviewed | — | None | None | 0 |
 | `ad-route-223cd7be3af2` | `/pages/privacy-policy.html` | Reviewed | — | None | None | 1 |
 | `ad-route-4aed8d5f88e6` | `/pages/scope-and-limits.html` | Reviewed | — | None | None | 0 |
 | `ad-route-48284a9d1eff` | `/pages/start-here.html` | Reviewed | — | None | None | 0 |
