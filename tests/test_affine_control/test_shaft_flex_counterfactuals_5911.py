@@ -43,6 +43,7 @@ _CHANNELS = (
     "u_rollout",
     "x_ref_0",
     "x_rollout_0",
+    "contact_force_N",
     "lossless",
 )
 
@@ -330,6 +331,7 @@ def test_rollout_payload_passes_the_v2_schema_and_ledger_verifier() -> None:
         "schema_version": "affinedrift.counterfactual-bundle/v2",
         "source_kind": "teaching",
         "contact_convention": "resolved_contact",
+        "control_hold": "zero_order",
         "operator_signatures": dict(CANONICAL_OPERATOR_SIGNATURES),
         "additive_stacking_allowed": False,
         "switch_time_s": 0.30,
@@ -339,12 +341,14 @@ def test_rollout_payload_passes_the_v2_schema_and_ledger_verifier() -> None:
             "generated_at": "2026-12-14T00:00:00Z",
             "issue": "#5911",
         },
+        "W_impulse_J": np.zeros(len(np.asarray(rollout["t"]))).tolist(),
         **{name: rollout[name] for name in _CHANNELS},
     }
     validate_counterfactual_bundle(payload)
-    report = verify_rollout_ledger_conservation(payload)
+    report = verify_rollout_ledger_conservation(payload, plant=_plant())
     assert report.ok is True
     assert report.max_u_diff == 0.0
+    assert report.max_impulse_work_err_J <= 1e-9
 
 
 @pytest.mark.parametrize(
