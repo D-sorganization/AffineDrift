@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from src.tools.podcast.allowlist import SourceAllowlist
-from src.tools.podcast.episode_script import load_script
+from src.tools.podcast.episode_script import Claim, EpisodeScript, ScriptError, Turn, load_script
 from src.tools.podcast.tts_render import (
     RenderError,
     SynthesisOutcome,
@@ -232,3 +232,73 @@ def test_aborted_render_reports_segments_already_paid_for(tmp_path: Path) -> Non
     with pytest.raises(RenderError, match="exhausted") as caught:
         render_episode(_script(tmp_path), FailsOnThirdCall(), voices=VOICES, max_retries=0)
     assert [segment.cost_usd for segment in caught.value.completed] == [0.25, 0.25]
+
+
+@pytest.mark.parametrize("failure", [RuntimeError, ConnectionError, TimeoutError])
+def test_provider_abort_reports_segments_already_paid_for(
+    tmp_path: Path, failure: type[Exception]
+) -> None:
+    original = failure("provider aborted")
+
+    class AbortsOnThirdCall(FakeSynth):
+        def synthesize(self, **request: Any) -> Any:
+            if len(self.calls) >= 2:
+                self.calls.append(("aborted", "", ""))
+                raise original
+            self.outcome = SynthesisOutcome(b"mp3", cost_usd=0.25 * (len(self.calls) + 1))
+            return super().synthesize(**request)
+
+    synth = AbortsOnThirdCall()
+    with pytest.raises(RenderError, match="turn 3") as caught:
+        render_episode(_script(tmp_path), synth, voices=VOICES, max_retries=2)
+    assert caught.value.__cause__ is original
+    assert [(s.index, s.speaker, s.cost_usd) for s in caught.value.completed] == [
+        (1, "host_a", 0.25),
+        (2, "host_b", 0.5),
+    ]
+    assert len(synth.calls) == 3  # a non-transient failure is never retried
+
+
+def _cued_script(cues: tuple[tuple[str, str], ...], text: str) -> EpisodeScript:
+    return EpisodeScript(
+        lesson_id="ep003-overlap",
+        title="Overlap",
+        learning_objective="Hear overlapping cues.",
+        recall_question="Which cue wins?",
+        cues=cues,
+        claims=(Claim("c1", "Drift is modelled.", DRIFT),),
+        turns=(Turn("host_a", text, ("c1",)), Turn("host_b", "Understood.")),
+    )
+
+
+@pytest.mark.parametrize(
+    ("cues", "text", "expected"),
+    [
+        (
+            (("my ZTCF", "my zee"), ("ZTCF = drift", "zee equals drift")),
+            "Say my ZTCF = drift now, then my ZTCF.",
+            "Say my zee equals drift now, then my zee.",
+        ),
+        # The longest cue claims the first "=", so "= =" must still find its later match.
+        (
+            (("ZTCF =", "zee equals"), ("= =", "equals twice")),
+            "Say ZTCF = = = now.",
+            "Say zee equals equals twice now.",
+        ),
+    ],
+)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_overlapping_cues_render_what_the_gate_accepted(
+    cues: tuple[tuple[str, str], ...], text: str, expected: str, reverse: bool
+) -> None:
+    script = _cued_script(cues[::-1] if reverse else cues, text)
+    log = render_episode(script, FakeSynth(), voices=VOICES).log
+    assert log.segments[0].spoken_text == expected
+    assert verify_render_log(script, log, voices=VOICES) is None
+
+
+def test_gate_refuses_a_symbol_only_a_cascading_cue_would_cover() -> None:
+    # Removing "%%" first would leave "x = y"; the render never sees that text.
+    cues = (("x = y", "x equals y"), ("%% long cue", "percents"))
+    with pytest.raises(ScriptError, match="uncued"):
+        _cued_script(cues, "First x = y, then x%% long cue= y.")

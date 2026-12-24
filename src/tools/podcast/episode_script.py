@@ -14,6 +14,7 @@ freshness-check a review document the way it checks ``podcast/feed.xml``.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -76,6 +77,32 @@ def whole_token_pattern(written: str) -> re.Pattern[str]:
     return re.compile(head + re.escape(written) + tail)
 
 
+def apply_cues(text: str, cues: Iterable[tuple[str, str]]) -> str:
+    """Return ``text`` with each ``(written, replacement)`` cue applied in a single pass.
+
+    Longer written forms claim their places first and claims never overlap. Every form is
+    matched against the original ``text``, so a replacement is literal and is never itself
+    rewritten. The script gate and the render both use this, so they cannot disagree about
+    which cue applies where.
+    """
+    claimed: list[tuple[int, int, str]] = []
+    for written, replacement in sorted(cues, key=lambda cue: len(cue[0]), reverse=True):
+        pattern = whole_token_pattern(written)
+        match = pattern.search(text)
+        while match:
+            start, end = match.span()
+            free = all(end <= left or right <= start for left, right, _ in claimed)
+            if free:
+                claimed.append((start, end, replacement))
+            match = pattern.search(text, end if free else start + 1)
+    pieces: list[str] = []
+    position = 0
+    for start, end, replacement in sorted(claimed):
+        pieces += (text[position:start], replacement)
+        position = end
+    return "".join(pieces) + text[position:]
+
+
 def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
     """Return the hard-to-speak tokens and symbols in ``text`` that no cue covers."""
     written = [key for key, _ in cues]
@@ -87,9 +114,7 @@ def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
     missing = {
         item for item in hard if not any(whole_token_pattern(item).search(key) for key in written)
     }
-    residual = text
-    for key in sorted(written, key=len, reverse=True):
-        residual = whole_token_pattern(key).sub(" ", residual)
+    residual = apply_cues(text, [(key, " ") for key in written])
     return missing | set(SYMBOL.findall(residual))
 
 

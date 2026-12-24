@@ -15,12 +15,11 @@ lives here; a concrete Gemini/multi-speaker provider binds the same protocol els
 from __future__ import annotations
 
 import math
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from src.tools.podcast.episode_script import HOSTS, EpisodeScript, whole_token_pattern
+from src.tools.podcast.episode_script import HOSTS, EpisodeScript, apply_cues
 
 MAX_RETRIES_LIMIT = 5
 COST_REL_TOLERANCE = 1e-9
@@ -121,17 +120,8 @@ def _valid_voices(voices: object) -> dict[str, str]:
 
 
 def _spoken_text(script: EpisodeScript, text: str) -> str:
-    """Apply pronunciation cues in one pass, so phrase cues beat their inner tokens.
-
-    One pass means a cue never rewrites another cue's spoken form, and the replacement
-    function keeps backslashes in a spoken form literal.
-    """
-    spoken_forms = dict(script.cues)
-    if not spoken_forms:
-        return text
-    longest_first = sorted(spoken_forms, key=len, reverse=True)
-    pattern = re.compile("|".join(whole_token_pattern(key).pattern for key in longest_first))
-    return pattern.sub(lambda match: spoken_forms[match.group()], text)
+    """Return ``text`` as spoken, applying cues exactly as the script gate does."""
+    return apply_cues(text, script.cues)
 
 
 def _check_outcome(outcome: object, where: str) -> SynthesisOutcome:
@@ -185,6 +175,13 @@ def render_episode(
         except RenderError as error:
             error.completed = tuple(segments)
             raise
+        except Exception as error:
+            # Quota, auth and network failures must not lose the record of paid turns.
+            aborted = RenderError(
+                f"turn {index} ({turn.speaker}): synthesizer failed with {type(error).__name__}"
+            )
+            aborted.completed = tuple(segments)
+            raise aborted from error
         attempts += used
         chunks.append(outcome.audio)
         segments.append(
