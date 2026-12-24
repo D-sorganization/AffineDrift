@@ -425,6 +425,12 @@ def _zero_order_increments(
     return joint - _interval_integrals(fields["t"], fields["P_diss"], kink_index) + external
 
 
+def _require_no_held_reaction(fields: _Channels) -> None:
+    """Enforce the plantless precondition: the held multiplier needs a plant to rebuild."""
+    if bool(fields["is_frozen_reaction"]) and _peak(fields["P_ext"]) > 0.0:
+        raise RolloutContractError("a plant is required to verify a held frozen reaction (P_ext)")
+
+
 def _resolve_impulse_ledger(
     fields: _Channels, plant: PlanarShaftFlexPlant | None
 ) -> tuple[NDArray[np.float64] | None, float]:
@@ -443,6 +449,7 @@ def _resolve_impulse_ledger(
             )
         if _peak(fields["W_impulse_J"]) > 0.0:
             raise EnergyConservationError("impulse work was declared without any contact force")
+        _require_no_held_reaction(fields)
         return None, 0.0
     per_event = _recomputed_impulse_events(fields, plant)
     identity_err = _peak(
@@ -541,8 +548,9 @@ def verify_rollout_ledger_conservation(
     With ``plant`` the cumulative balance is recomputed from the fundamental
     records under the declared zero-order hold and the impulse ledger is
     rebuilt from the recorded force history; without it the legacy node-power
-    trapezoid path runs and any recorded force or impulse work is rejected,
-    because neither can be verified independently from the payload alone.
+    trapezoid path runs and any recorded force, impulse work or nonzero
+    ``frozen_reaction`` ``P_ext`` is rejected, because none of them can be
+    verified independently from the payload alone.
 
     Args:
         payload: an ``affinedrift.counterfactual-bundle/v2`` rollout document.
