@@ -106,6 +106,8 @@ class MidspanProbeRecord:
 
 @dataclass(frozen=True)
 class _ProbeState:
+    """One named rollout state: start angles, rates, torques and declared preload."""
+
     q0_rad: tuple[float, float]
     v0_rad_s: tuple[float, float]
     tau_Nm: tuple[float, float]
