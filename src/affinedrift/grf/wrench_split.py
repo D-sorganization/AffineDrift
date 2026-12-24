@@ -17,17 +17,22 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from .cop_bounds import GRFContractError, VerticalGRFPositivityError
+from .cop_bounds import GRFContractError, VerticalGRFPositivityError, _holds_text
 
 __all__ = [
     "DEFAULT_CLOSURE_ATOL",
     "DEFAULT_MIN_TOTAL_FZ_N",
+    "MAX_CLOSURE_ATOL",
     "WrenchSplit",
     "check_wrench_split",
 ]
 
 DEFAULT_CLOSURE_ATOL = 1e-9
 DEFAULT_MIN_TOTAL_FZ_N = 1e-6
+# ``atol`` absorbs plate resolution and round-off, never an unclosed split: above
+# 1 (mixed N and N*m) the sum is no longer checked and the Fz fractions need not
+# add to one.
+MAX_CLOSURE_ATOL = 1.0
 _WRENCH_DIM = 6
 _FZ_INDEX = 2
 
@@ -58,6 +63,8 @@ def _wrench(value: object, name: str) -> NDArray[np.float64]:
     """Return ``value`` as a finite float64 6-vector, never from boolean data."""
     if _is_bool(value):
         raise GRFContractError(f"{name} must be numeric, not boolean")
+    if _holds_text(value):
+        raise GRFContractError(f"{name} must be numeric, not text")
     try:
         arr = np.array(value, dtype=np.float64, copy=True)
     except (TypeError, ValueError, OverflowError) as err:
@@ -69,14 +76,16 @@ def _wrench(value: object, name: str) -> NDArray[np.float64]:
     return arr
 
 
-def _scalar(value: object, name: str, *, positive: bool) -> float:
-    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``."""
+def _scalar(value: object, name: str, *, positive: bool, upper: float | None = None) -> float:
+    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``; ``<= upper``."""
     if _is_bool(value) or not isinstance(value, int | float | np.integer | np.floating):
         raise GRFContractError(f"{name} must be a real number, got {value!r}")
     number = float(value)
     if not math.isfinite(number) or number < 0.0 or (positive and number == 0.0):
         bound = "> 0" if positive else ">= 0"
         raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
+    if upper is not None and number > upper:
+        raise GRFContractError(f"{name} must be <= {upper}, got {value!r}")
     return number
 
 
@@ -91,12 +100,13 @@ def check_wrench_split(
     """Verify ``total == left + right`` and unilateral contact; return the split.
 
     Preconditions: three finite numeric 6-wrenches about the same point,
-    ``atol >= 0`` and ``min_fz_n > 0`` (bool rejected). Postconditions: the
-    residual norm of ``total - left - right`` is at most ``atol``; the total
+    ``0 <= atol <= MAX_CLOSURE_ATOL`` and ``min_fz_n > 0`` (bool and text
+    rejected). Postconditions: the residual norm of
+    ``total - left - right`` is at most ``atol``; the total
     vertical force is at least ``min_fz_n``; neither foot pulls (``Fz >= 0``);
     the two Fz fractions are non-negative and sum to one.
     """
-    tolerance = _scalar(atol, "atol", positive=False)
+    tolerance = _scalar(atol, "atol", positive=False, upper=MAX_CLOSURE_ATOL)
     min_fz = _scalar(min_fz_n, "min_fz_n", positive=True)
     w_total, w_left, w_right = (
         _wrench(total, "total"),
