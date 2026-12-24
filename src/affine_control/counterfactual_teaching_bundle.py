@@ -38,6 +38,8 @@ from src.affine_control.shaft_flex_counterfactuals import (
 __all__ = [
     "REPO_ROOT",
     "TEACHING_BUNDLE_SETTINGS_PATH",
+    "TEACHING_GENERATOR",
+    "TEACHING_SOURCE_KIND",
     "TeachingBundleSettings",
     "TeachingBundleSettingsError",
     "build_teaching_bundle",
@@ -50,6 +52,7 @@ TEACHING_BUNDLE_SETTINGS_PATH: Final[Path] = (
 )
 _GENERATOR: Final[str] = Path(__file__).resolve().relative_to(REPO_ROOT).as_posix()
 _SOURCE_KIND: Final[str] = "teaching"
+TEACHING_GENERATOR, TEACHING_SOURCE_KIND = _GENERATOR, _SOURCE_KIND
 _ISSUE_PATTERN: Final[re.Pattern[str]] = re.compile(r"^#[0-9]+$")
 _PLANT_KEYS: Final[frozenset[str]] = frozenset(
     field.name for field in PlanarShaftFlexPlant.__dataclass_fields__.values()

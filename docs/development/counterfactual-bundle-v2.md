@@ -72,6 +72,7 @@ claims muscle intent.
 | Schema gate | `src/affine_control/counterfactual_bundle_v2.py` | `validate_counterfactual_bundle` | `CounterfactualBundleSchemaError` |
 | Ledger conservation | `src/affine_control/rollout_ledger_conservation.py` | `verify_rollout_ledger_conservation` | `RolloutLedgerError` |
 | Ledger row parity | `src/affine_control/shaft_flex_ledger_parity.py` | `verify_ledger_rollout_parity` | `LedgerParityContractError` |
+| Ledger view projection | `src/affine_control/counterfactual_ledger_view.py` | `project_ledger_view` | `LedgerViewProjectionError` |
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
 | Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
 <!-- cfb-v2-stages:end -->
@@ -84,6 +85,10 @@ The stages work as follows:
 - **CLI:** `python -m scripts.generate_counterfactual_teaching_bundle --out bundle.json`
   writes a bundle only after both gates pass. It exits 1 on any contract failure.
 - **Ledger rows:** these follow `schemas/shaft_flex_ledger_row_v1.schema.json`.
+- **Ledger view projection:** `project_ledger_view` turns a teaching bundle that passed both
+  gates into the ledger-only input of `validateLedgerViewV2`. The Matched Rollout projection is
+  deliberately absent: a bundle carries no branch rollouts, and the plotted quantity, its unit
+  and the branch dynamics await an owner decision. `computeRolloutCursor` throws on this view.
 - **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.
   It throws on any contract deviation and labels every view
   "Model-conditioned · Matched-input u(t)".
