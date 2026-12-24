@@ -193,7 +193,10 @@ def test_duplicate_result_names_are_rejected(tmp_path: Path) -> None:
     )
     pin = _pin(tmp_path)
 
-    with pytest.raises(ExplorerPayloadError, match="duplicate"):
+    # Since #5915 the bundle verifier refuses the repeated name before the payload
+    # layer sees it; the payload layer's own duplicate check is pinned by the
+    # shared contract cases in tests/fixtures/cf-cp-explorer.contract.json.
+    with pytest.raises(BundleVerificationError, match="repeated"):
         build_explorer_payload(bundle, pin_path=pin)
 
 
