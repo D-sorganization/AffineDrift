@@ -350,4 +350,3 @@ _Target: Reproducing the results or building a simulator._
 2.  **Pinocchio Library** - (`pinocchio_lib`). Best open-source tool for the rigid backbone.
 3.  **Drake (Tedrake)** - (`drake_lib`). For trajectory optimization extensions.
 4.  **SciPy** - (`scipy_lib`). For ODE integration and signal processing.
-

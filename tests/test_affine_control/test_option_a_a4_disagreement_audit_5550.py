@@ -23,7 +23,11 @@ from src.affine_control.option_a_a4_disagreement_audit import (
 )
 
 SRC = Path(__file__).resolve().parents[2] / "src/affine_control/option_a_a4_disagreement_audit.py"
-arr = lambda x: np.array(x, dtype=np.float64)  # noqa: E731
+
+
+def arr(x: object) -> np.ndarray:
+    """Return ``x`` as a float64 array (test helper)."""
+    return np.array(x, dtype=np.float64)
 
 
 def test_clause1_fk_metres_jacobian_and_exact_remainder() -> None:

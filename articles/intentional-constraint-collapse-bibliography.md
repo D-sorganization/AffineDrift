@@ -192,7 +192,7 @@ bibliography:
   - "Justin Carpentier"
   - "et al."
     year: 2019
-  doi: "10.1109/sii.2019.8700380"
+    doi: "10.1109/sii.2019.8700380"
     venue: "2019 IEEE/SICE International Symposium on System Integration (SII)"
     scholar_link: "https://scholar.google.com/scholar?q=Pinocchio+efficient+rigid+multi-body+dynamics+library"
     clusters: ["software", "simulation"]
