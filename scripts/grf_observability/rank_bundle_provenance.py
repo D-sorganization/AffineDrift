@@ -297,15 +297,22 @@ def _verify_rank_case(record: dict[str, object]) -> None:
         raise ProvenanceError(f"{name}: singular values drifted beyond {SIGMA_TOLERANCE}")
 
 
-def _verify_article(article: Path, root: Path, figure_rels: set[str]) -> None:
+def _verify_article(article: Path, root: Path, figure_rels: set[str], commit: str) -> None:
     text = article.read_text(encoding="utf-8")
     if _PANEL_ID_RE.search(text):
         raise ProvenanceError(f"{article.name}: internal panel ID in public prose")
     if _NOTATION_LINK_RE.search(text):
         raise ProvenanceError(f"{article.name}: raw NOTATION.md link")
-    for scheme, ref in _UD_URL_RE.findall(text):
+    links = _UD_URL_RE.findall(text)
+    if not links:
+        raise ProvenanceError(f"{article.name}: cites no UpstreamDrift commit to pin")
+    for scheme, ref in links:
         if scheme != "https" or not _COMMIT_RE.fullmatch(ref):
             raise ProvenanceError(f"{article.name}: unpinned UpstreamDrift URL (ref {ref!r})")
+        if ref != commit:
+            raise ProvenanceError(
+                f"{article.name}: cited commit {ref} differs from the bundle's upstream_commit"
+            )
     pinned = {(root / rel).resolve() for rel in figure_rels}
     for target in _FIGURE_REF_RE.findall(text):
         if (article.parent / target).resolve() not in pinned:
@@ -331,7 +338,7 @@ def verify_rank_bundle_provenance(
         raise ProvenanceError("bundle rank_cases must be a non-empty list")
     for record in cases:
         _verify_rank_case(record)
-    _verify_article(article, repo_root, figures)
+    _verify_article(article, repo_root, figures, commit)
     counts = (len(inputs), len(figures), len(cases))
     return ProvenanceReport(True, BUNDLE_SCHEMA_VERSION, commit, *counts)
 

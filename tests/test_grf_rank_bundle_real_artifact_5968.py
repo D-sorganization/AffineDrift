@@ -30,7 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_DIR = Path("docs/development/grf-observability")
 REAL_COUNTS = REAL_DIR / "nullspace-counts.json"
 REAL_ARTICLE = Path("articles/grf-observability-and-loop-decoupling.qmd")
-UD_SHA = "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da"
+# The commit every UpstreamDrift link in the committed article pins.
+UD_SHA = "9d781853e5a6f5b8e9f3c52b31019e263e6059f9"
 EXPECTED = {
     "lead_plate_detected": 3,
     "lead_plate_total": 3,
