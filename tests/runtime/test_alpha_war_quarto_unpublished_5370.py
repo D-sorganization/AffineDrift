@@ -285,6 +285,28 @@ def test_later_block_noncanonical_listing_spelling_is_rejected() -> None:
         validate_unpublished_frontmatter(forged)
 
 
+@pytest.mark.parametrize(
+    ("later", "key"),
+    [
+        ("listing: ! false", "listing"),
+        ("listing: !!str false", "listing"),
+        ("listing: 'false'", "listing"),
+        ("draft: ! true", "draft"),
+    ],
+)
+def test_later_block_non_spec_specific_or_quoted_bool_is_rejected(later: str, key: str) -> None:
+    """A forged later block must meet the same strict bool spelling as the first.
+
+    PyYAML reads ``! false`` / ``!!str false`` / ``'false'`` in a way the
+    guard must not merge last-wins: Quarto reads them as strings, so a
+    later ``listing`` of that form would render truthy while the guard
+    reported ``listing: false``.
+    """
+    forged = GOOD_FRONTMATTER + f"\nBody text.\n\n---\n{later}\n---\n"
+    with pytest.raises(ValueError, match=key):
+        parse_frontmatter_flags(forged)
+
+
 def test_later_metadata_block_cannot_flip_unpublished_flags() -> None:
     """Quarto merges every metadata block last-wins, so a forged later block must fail.
 
