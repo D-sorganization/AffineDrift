@@ -38,7 +38,7 @@ VOICES = {"host_a": "voice-a", "host_b": "voice-b"}
 
 
 def _script(tmp_path: Path) -> Any:
-    raw = {
+    raw: dict[str, Any] = {
         "lesson_id": "ep002-shaft-rebound",
         "title": "When the Shaft Rebounds",
         "learning_objective": "Explain how a rebounding shaft changes the delivered loft.",
@@ -75,6 +75,8 @@ def _script(tmp_path: Path) -> Any:
             {"speaker": "host_b", "text": "So loft follows speed and rebound.", "claims": ["c2"]},
         ],
     }
+    for claim in raw["claims"]:
+        claim["passage"] = claim["text"]
     path = tmp_path / "ep002.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     return load_script(path, PUBLIC)
@@ -266,7 +268,7 @@ def _cued_script(cues: tuple[tuple[str, str], ...], text: str) -> EpisodeScript:
         learning_objective="Hear overlapping cues.",
         recall_question="Which cue wins?",
         cues=cues,
-        claims=(Claim("c1", "Drift is modelled.", DRIFT),),
+        claims=(Claim("c1", "Drift is modelled.", DRIFT, "Drift is modelled."),),
         turns=(Turn("host_a", text, ("c1",)), Turn("host_b", "Understood.")),
     )
 

@@ -3,13 +3,15 @@
 
 The claim gate (``verify_claim_evidence_gate``) proves that published claims are bound
 to a verified, upstream-pinned bundle. The explorer payload (#5917) is projected from
-that bundle's declared results. This verifier closes the seam between them: it runs
-the claim gate first, then refuses any payload whose provenance, declared numbers, or
-strings disagree with the gated bundle. It never writes to disk, and every contract is
-an explicit guard, so it behaves identically under ``python -O``.
+that bundle's declared results. This verifier closes the seam between them: it first
+requires the owner approval pin to name the bundle (``ingest_bundle``), then runs the
+claim gate, then refuses any payload whose provenance, declared numbers, or strings
+disagree with the gated bundle. It never writes to disk, and every contract is an
+explicit guard, so it behaves identically under ``python -O``.
 
-Exit status: 0 when the payload mounts on the gated bundle, 1 on a gate, provenance,
-drift, or hygiene failure, 2 on a malformed payload or unreadable input.
+Exit status: 0 when the payload mounts on the gated bundle, 1 on a pin mismatch or a
+gate, provenance, drift, or hygiene failure, 2 on an absent bundle or pin, a malformed
+pin or payload, or unreadable input.
 """
 
 from __future__ import annotations
@@ -27,6 +29,13 @@ from typing import Any, NoReturn, cast
 from scripts import verify_reproducibility_bundle as bundle_verifier
 from scripts.cf_cp import verify_claim_evidence_gate as claim_gate
 from src.tools.build_cf_cp_explorer_payload import ExplorerPayloadError, assert_explorer_payload
+from src.tools.morad_cf_cp_bundle import (
+    DEFAULT_PIN_PATH,
+    BundleNotIngestedError,
+    MoradIngestError,
+    PinValidationError,
+    ingest_bundle,
+)
 
 SETTINGS_PATH = Path(__file__).resolve().parents[2] / "config" / "cf_cp_explorer_mount.json"
 RESULT_ATOL = claim_gate.DEFAULT_ATOL
@@ -37,7 +46,7 @@ class ExplorerMountError(ValueError):
 
 
 class ExplorerMountContractError(ExplorerMountError):
-    """The explorer payload is malformed or unreadable (exit 2)."""
+    """The bundle or owner pin is absent, or the pin or payload is malformed (exit 2)."""
 
 
 def load_result_rtol(path: Path = SETTINGS_PATH) -> float:
@@ -57,7 +66,7 @@ RESULT_RTOL = load_result_rtol()
 
 
 class ExplorerMountGateError(ExplorerMountError):
-    """The claim-evidence gate refused the bundle or claims, so nothing may mount."""
+    """The owner pin or claim-evidence gate refused the bundle, so nothing may mount."""
 
 
 class ExplorerMountProvenanceError(ExplorerMountError):
@@ -169,6 +178,20 @@ def _verify_results(payload: dict[str, Any], manifest: dict[str, Any]) -> float:
     return drift
 
 
+def _require_owner_approval(bundle_dir: Path, pin_path: Path) -> None:
+    """Refuse any bundle the owner pin does not name; an absent pin is a refusal."""
+    if not isinstance(pin_path, Path):
+        raise ExplorerMountContractError(
+            f"owner pin path must be a Path, got {type(pin_path).__name__}"
+        )
+    try:
+        ingest_bundle(bundle_dir, pin_path=pin_path)
+    except (BundleNotIngestedError, PinValidationError) as error:
+        raise ExplorerMountContractError(f"owner pin gate: {error}") from error
+    except (MoradIngestError, bundle_verifier.BundleVerificationError) as error:
+        raise ExplorerMountGateError(f"owner pin gate refused the bundle: {error}") from error
+
+
 def _run_claim_gate(bundle_dir: Path, claims_path: Path) -> claim_gate.ClaimEvidenceGateReport:
     try:
         return claim_gate.verify_claim_evidence_gate(bundle_dir, claims_path)
@@ -177,15 +200,21 @@ def _run_claim_gate(bundle_dir: Path, claims_path: Path) -> claim_gate.ClaimEvid
 
 
 def verify_explorer_bundle_mount(
-    bundle_dir: Path, claims_path: Path, explorer_payload_path: Path
+    bundle_dir: Path,
+    claims_path: Path,
+    explorer_payload_path: Path,
+    *,
+    pin_path: Path = DEFAULT_PIN_PATH,
 ) -> ExplorerBundleMountReport:
-    """Verify that the explorer payload mounts on the claim-gated bundle.
+    """Verify that the explorer payload mounts on the approved, claim-gated bundle.
 
-    Pre: the claim gate passes on ``bundle_dir``/``claims_path`` (checked first, so the
-    payload is never read for a refused bundle). Post: returns a frozen report whose
+    Pre: the owner pin at ``pin_path`` names the bundle, then the claim gate passes on
+    ``bundle_dir``/``claims_path`` (checked in that order, so the claims are never read
+    for an unapproved bundle, nor the payload for a refused one). Post: returns a frozen report whose
     ``handoff_sha256`` is a canonical digest of the gate pins and the payload; raises a
     typed ``ExplorerMountError`` otherwise. Performs no filesystem writes.
     """
+    _require_owner_approval(bundle_dir, pin_path)
     report = _run_claim_gate(bundle_dir, claims_path)
     manifest = bundle_verifier.load_manifest(bundle_dir)
     payload = _load_payload(explorer_payload_path)
@@ -211,9 +240,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bundle-dir", type=Path, required=True)
     parser.add_argument("--claims", type=Path, required=True)
     parser.add_argument("--explorer-payload", type=Path, required=True)
+    parser.add_argument("--pin-file", type=Path, default=DEFAULT_PIN_PATH)
     args = parser.parse_args(argv)
     try:
-        report = verify_explorer_bundle_mount(args.bundle_dir, args.claims, args.explorer_payload)
+        report = verify_explorer_bundle_mount(
+            args.bundle_dir, args.claims, args.explorer_payload, pin_path=args.pin_file
+        )
     except (ExplorerMountContractError, OSError) as error:
         print(f"CONTRACT ERROR: {error}", file=sys.stderr)
         return 2
