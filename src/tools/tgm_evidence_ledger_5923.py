@@ -1,23 +1,57 @@
 """Immutable claim-to-citation evidence ledger and falsification verifier for #5923.
 
 Pure stdlib, offline, ``python -O`` safe (zero ``assert``, zero ``print``). Adverse
-rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1369-1379``.
+rulings are anchored on ``roberts2001contacttime`` at ``references/affine-drift.bib:1278-1288``.
+
+The guard is bounded on three axes a caller can inflate: nesting depth (``MAX_PAYLOAD_DEPTH``),
+traversal width (``MAX_PAYLOAD_NODES`` visited nodes) and copied bytes
+(``MAX_PAYLOAD_MATERIALIZED_BYTES``). An over-budget payload is refused with a typed
+``LedgerContractError`` subclass instead of materialised, so the walk can never become an
+unbounded ``MemoryError``. Copied leaves are memoised by identity, so one array referenced N
+times is materialised once and charged once.
+
+Each caller container is consumed as a single snapshot: ``inspect_nested_payload`` freezes and
+validates one payload in one pass, and ``build_evidence_ledger`` reads rows, row map and nested
+text-name collections exactly once, then builds from those snapshots. The snapshots are
+independent (separate calls, each with its own memo and budgets), so a lazily produced
+collection can never pass the guard and then be read differently, and a one-shot container is
+spent by the call rather than silently emptied. Consume the snapshot; never re-derive the payload.
+
+The snapshot keeps the caller's container kind: mappings become ``MappingProxyType``, sets
+``frozenset`` and ordered containers ``tuple``, so an unordered set can never satisfy a
+Sequence contract by being converted first. Exactly once is per identity: a container reached
+through several edges is enumerated once and its frozen twin shared, and the twin records the
+deepest container below it so every reuse is depth-checked. Caller-mutable leaves are never
+retained: ``bytearray``/``memoryview`` copy to ``bytes`` and ``array.array`` freezes to
+``tuple``, once per identity under the byte budget; any other leaf is retained by identity,
+and text-name collections are consumed under the same ``MAX_PAYLOAD_NODES`` bound as the walk.
+
+The memo is per root: each call starts a fresh freezer, so two roots never share frozen twins
+and no cross-root aliasing is provided. The payload is trusted in-process input: the guard
+bounds traversal nodes and copied bytes, not the size of leaves it never copies; it is no
+security boundary against malice, a thread or a module holding the original. Documented
+failures raise ``LedgerContractError``/``LedgerTypeError`` subclasses; protocol exceptions,
+concurrent mutation and ``KeyboardInterrupt`` propagate, out of scope.
 """
 
 from __future__ import annotations
 
+import array
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final
+from typing import Any, Final, TypeGuard, cast
 
 SCHEMA_VERSION: Final[str] = "affinedrift.tgm-evidence-ledger/v1"
 EXIT_OK: Final[int] = 0
 EXIT_AUDIT_FAILED: Final[int] = 1
 EXIT_CONTRACT_ERROR: Final[int] = 2
 MAX_PAYLOAD_DEPTH: Final[int] = 16
+MAX_PAYLOAD_NODES: Final[int] = 10_000
+MAX_PAYLOAD_MATERIALIZED_BYTES: Final[int] = 1 << 20
 PRIMARY_ACCESS_TIERS: Final[frozenset[str]] = frozenset({"full-text", "textbook"})
 VALID_ACCESS_TIERS: Final[frozenset[str]] = PRIMARY_ACCESS_TIERS | {"abstract-only", "secondary"}
 ADVERSE_VERDICTS: Final[frozenset[str]] = frozenset({"Contradicted", "Misapplied physics"})
@@ -35,6 +69,10 @@ PANEL_TOKEN: Final[re.Pattern[str]] = re.compile(r"th_[0-9a-f]{12}")
 OCR_MARKERS: Final[tuple[str, ...]] = ("OCR", "page scan", "scanned page", "scan dump")
 SAME_RPM_REF: Final[str] = "@sec-ch06-same-rpm"
 C01_06_DIM: Final[int] = 3
+_TEXT_TYPES: Final = (str, bytes, bytearray, memoryview)
+_LEAF_SEQUENCE_TYPES: Final[tuple[type[object], ...]] = (range, array.array)
+_EXHAUSTED: Final = object()
+type _PayloadContainer = Mapping[Any, Any] | AbstractSet[Any] | Sequence[Any]
 
 
 class LedgerTypeError(TypeError):
@@ -59,6 +97,10 @@ class DuplicateClaimIdError(LedgerContractError):
 
 class PayloadCycleOrDepthError(LedgerContractError):
     """Cyclic or over-deep payload."""
+
+
+class PayloadWidthBudgetError(LedgerContractError):
+    """Payload exceeded the documented traversal width or materialised-byte budget."""
 
 
 def _require_text(value: object, name: str) -> str:
@@ -103,9 +145,24 @@ def _require_sequence(value: object, name: str, item_kind: str) -> Sequence[obje
 
 
 def _require_names(value: object, name: str) -> tuple[str, ...]:
-    """Return a tuple of text items from a non-string ``Sequence``."""
+    """Return the text members of a non-string ``Sequence`` already frozen by the entry pass.
+
+    The caller's collection is never read again (``build_evidence_ledger`` snapshots it with
+    the rows). A non-text member raises ``LedgerTypeError``; consumption is bounded by
+    ``MAX_PAYLOAD_NODES`` members, so a leaf-only sequence the freezer does not walk cannot
+    make this unbounded.
+    """
     rows = _require_sequence(value, name, "str")
-    return tuple(_require_text(item, f"{name}[]") for item in rows)
+    names: list[str] = []
+    members = iter(rows)
+    for _ in range(MAX_PAYLOAD_NODES):
+        item = next(members, _EXHAUSTED)
+        if item is _EXHAUSTED:
+            return tuple(names)
+        names.append(_require_text(item, f"{name}[]"))
+    if next(members, _EXHAUSTED) is not _EXHAUSTED:
+        raise PayloadWidthBudgetError(f"{name} exceeds the {MAX_PAYLOAD_NODES}-member name budget")
+    return tuple(names)
 
 
 @dataclass(frozen=True)
@@ -178,32 +235,274 @@ class LedgerVerificationReport:
     exit_code: int
 
 
-def inspect_nested_payload(payload: object, *, max_depth: int = MAX_PAYLOAD_DEPTH) -> None:
-    """Iteratively reject cyclic or over-deep payloads without recursing."""
+def _is_container(value: object) -> TypeGuard[_PayloadContainer]:
+    """Shared container predicate: classify a payload node by ``collections.abc`` interface.
+
+    A concrete-type whitelist let custom ``Sequence``/``Set`` implementations escape the walk,
+    so membership is decided on the abstract interfaces (``Mapping``, non-text ``Sequence``,
+    ``Set``). Text, binary views and leaf-only sequences (``range``, ``array.array``) stay
+    scalar even though they are ``Sequence`` instances: they hold only primitive values, can
+    never carry a cycle, and materialising a large ``range`` with ``list()`` would raise
+    ``MemoryError``.
+    """
+    if isinstance(value, (_TEXT_TYPES, _LEAF_SEQUENCE_TYPES)):
+        return False
+    return isinstance(value, (Mapping, AbstractSet, Sequence))
+
+
+def _child_nodes(node: _PayloadContainer) -> Iterator[object]:
+    """Yield a container's direct children lazily, never materialising a wide view.
+
+    A mapping yields each key immediately followed by its own value from one ``items()``
+    enumeration, so the pairing is always read from the same view and can be rebuilt without
+    asking the caller container anything twice.
+    """
+    if isinstance(node, Mapping):
+        for key, value in node.items():
+            yield key
+            yield value
+        return
+    yield from node
+
+
+_FROZEN_MAPPING: Final[str] = "mapping"
+_FROZEN_SET: Final[str] = "set"
+_FROZEN_SEQUENCE: Final[str] = "sequence"
+
+
+def _container_kind(node: _PayloadContainer) -> str:
+    """Classify a container so its frozen twin keeps the caller's container kind.
+
+    A node that is both a ``Set`` and a ``Sequence`` freezes as a set: a set promises no order.
+    """
+    if isinstance(node, Mapping):
+        return _FROZEN_MAPPING
+    if isinstance(node, AbstractSet):
+        return _FROZEN_SET
+    return _FROZEN_SEQUENCE
+
+
+@dataclass
+class _FreezeFrame:
+    """One open container while its immutable twin is being built bottom-up."""
+
+    source: object
+    depth: int
+    kind: str
+    children: Iterator[object]
+    frozen: list[object]
+    descendant_depth: int = 0
+
+
+@dataclass(frozen=True)
+class _FrozenTwin:
+    """A completed immutable twin, returned when the same identity is reached again.
+
+    ``descendant_depth`` is the greatest number of container edges from the twin's root to
+    any container inside it, so a reuse at depth ``d`` checks ``d + descendant_depth``.
+    """
+
+    value: object
+    descendant_depth: int
+
+
+@dataclass(frozen=True)
+class _MemoEntry:
+    """A memoised twin plus its source, kept alive so the source ``id`` cannot be reused."""
+
+    source: object
+    twin: _FrozenTwin
+
+
+class _PayloadFreezer:
+    """Builds a payload snapshot in one pass under the depth, cycle and budget limits.
+
+    Exactly once is per identity, not per occurrence: each distinct container is enumerated
+    at most once per freeze, and one reachable through several edges is represented by one
+    shared twin. Every occurrence is still charged against the node budget, so a wide graph
+    cannot convert memo hits into unbounded work. Copied leaves share that memo and a separate
+    byte budget, so a repeated reference cannot re-materialise them. The depth verdict is
+    order-independent: a twin carries the deepest container below it, re-checked per reuse.
+    """
+
+    def __init__(self, max_depth: int, max_nodes: int, max_bytes: int) -> None:
+        """Record all budgets and start with an empty path, memo and counters."""
+        self._max_depth = max_depth
+        self._max_nodes = max_nodes
+        self._max_bytes = max_bytes
+        self._active_ids: set[int] = set()
+        self._memo: dict[int, _MemoEntry] = {}
+        self._visited = 0
+        self._materialized = 0
+
+    def freeze(self, payload: object) -> object:
+        """Return the immutable snapshot of ``payload``, reading every identity once."""
+        root = self._open(payload, 0)
+        if root is None:
+            return self._leaf(payload)
+        if isinstance(root, _FrozenTwin):
+            return root.value
+        stack: list[_FreezeFrame] = [root]
+        while True:
+            frame = stack[-1]
+            child = next(frame.children, _EXHAUSTED)
+            if child is _EXHAUSTED:
+                twin = self._close(stack.pop())
+                if not stack:
+                    return twin.value
+                self._adopt(stack[-1], twin)
+                continue
+            opened = self._open(child, frame.depth + 1)
+            if opened is None:
+                frame.frozen.append(self._leaf(child))
+            elif isinstance(opened, _FrozenTwin):
+                self._adopt(frame, opened)
+            else:
+                stack.append(opened)
+
+    @staticmethod
+    def _adopt(parent: _FreezeFrame, twin: _FrozenTwin) -> None:
+        """Append a frozen child and lift its deepest container into the parent's record."""
+        parent.frozen.append(twin.value)
+        parent.descendant_depth = max(parent.descendant_depth, 1 + twin.descendant_depth)
+
+    def _open(self, node: object, depth: int) -> _FreezeFrame | _FrozenTwin | None:
+        """Count one occurrence; return a frame, a memoised twin, or ``None`` for a leaf."""
+        if _is_container(node) and id(node) in self._active_ids:
+            raise PayloadCycleOrDepthError("payload contains a cyclic reference")
+        if self._visited == self._max_nodes:
+            raise PayloadWidthBudgetError(
+                f"payload exceeds the {self._max_nodes}-node width budget"
+            )
+        self._visited += 1
+        if not _is_container(node):
+            return None
+        if depth > self._max_depth:
+            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={self._max_depth}")
+        entry = self._memo.get(id(node))
+        if entry is not None:
+            twin = entry.twin
+            if depth + twin.descendant_depth > self._max_depth:
+                raise PayloadCycleOrDepthError(
+                    f"payload exceeds max_depth={self._max_depth} through a shared reference"
+                )
+            return twin
+        self._active_ids.add(id(node))
+        return _FreezeFrame(node, depth, _container_kind(node), _child_nodes(node), [])
+
+    def _leaf(self, node: object) -> object:
+        """Copy caller-mutable leaves once per identity under the byte budget.
+
+        Unknown objects are returned as-is; ``bytearray``/``memoryview`` become ``bytes`` and
+        ``array.array`` a ``tuple``, memoised so a repeated reference returns the first copy.
+        """
+        if not isinstance(node, (memoryview, bytearray, array.array)):
+            return node
+        entry = self._memo.get(id(node))
+        if entry is not None:
+            return entry.twin.value
+        size = node.nbytes if isinstance(node, memoryview) else len(node)
+        if isinstance(node, array.array):
+            size *= node.itemsize
+            if len(node) > self._max_nodes - self._visited:
+                raise PayloadWidthBudgetError("array leaf exceeds the width budget")
+        if size > self._max_bytes - self._materialized:
+            raise PayloadWidthBudgetError("copied leaf exceeds the byte budget")
+        self._materialized += size
+        frozen: object = tuple(node) if isinstance(node, array.array) else bytes(node)
+        self._memo[id(node)] = _MemoEntry(node, _FrozenTwin(frozen, 0))
+        return frozen
+
+    def _close(self, frame: _FreezeFrame) -> _FrozenTwin:
+        """Freeze a completed container, memoise it by identity, and release its active id."""
+        self._active_ids.discard(id(frame.source))
+        if frame.kind == _FROZEN_MAPPING:
+            frozen: object = self._freeze_mapping(frame.frozen)
+        elif frame.kind == _FROZEN_SET:
+            frozen = self._freeze_set(frame.frozen)
+        else:
+            frozen = tuple(frame.frozen)
+        twin = _FrozenTwin(frozen, frame.descendant_depth)
+        self._memo[id(frame.source)] = _MemoEntry(frame.source, twin)
+        return twin
+
+    @staticmethod
+    def _freeze_mapping(frozen: list[object]) -> Mapping[Any, Any]:
+        """Pair frozen keys with their values, refusing unhashable or colliding keys."""
+        keys = frozen[0::2]
+        try:
+            pairs = dict(zip(keys, frozen[1::2], strict=True))
+        except TypeError as exc:
+            raise LedgerTypeError("mapping key is not hashable after freezing") from exc
+        if len(pairs) != len(keys):
+            raise LedgerTypeError("mapping keys collide after freezing")
+        return MappingProxyType(pairs)
+
+    @staticmethod
+    def _freeze_set(frozen: list[object]) -> frozenset[object]:
+        """Freeze a set's members, refusing unhashable or colliding members after freezing."""
+        try:
+            members = frozenset(frozen)
+        except TypeError as exc:
+            raise LedgerTypeError("set member is not hashable after freezing") from exc
+        if len(members) != len(frozen):
+            raise LedgerTypeError("set members collide after freezing")
+        return members
+
+
+def inspect_nested_payload(
+    payload: object,
+    *,
+    max_depth: int = MAX_PAYLOAD_DEPTH,
+    max_nodes: int = MAX_PAYLOAD_NODES,
+    max_bytes: int = MAX_PAYLOAD_MATERIALIZED_BYTES,
+) -> object:
+    """Snapshot ``payload`` once, rejecting cyclic, over-deep or over-budget payloads.
+
+    Entry precondition: ``max_depth``, ``max_nodes`` and ``max_bytes`` are non-negative ``int``
+    values (``bool`` refused); anything else raises ``LedgerContractError``.
+
+    Snapshot guarantee: the payload is read **exactly once per identity**. Children are pulled
+    one at a time from live ``items()`` / ``__iter__`` views, nothing a caller reports as its
+    width is ever materialised, and no view is enumerated twice. A container reached through
+    several edges is enumerated once and its twin shared by every occurrence, which is still
+    charged against ``max_nodes``. The memo is per root: two roots never share twins and no
+    cross-root aliasing is provided. A container that can only be iterated once is safe to
+    pass here, but this call spends it: keep using the returned snapshot, not the live object.
+
+    Returns that snapshot: ``MappingProxyType`` for mappings, ``frozenset`` for sets and a
+    ``tuple`` for other containers, so kind is preserved and a set is never handed to a
+    Sequence contract as an ordered value. Text and ``range`` leaves are returned as-is;
+    ``range``/``array.array`` are counted as one node each and never walked. Caller-mutable
+    leaves are copied, not retained: ``bytearray``/``memoryview`` become immutable ``bytes``
+    and ``array.array`` a ``tuple``, so later mutation cannot change the snapshot for these
+    types. Any other leaf is retained by identity, so callers must not mutate it through their
+    own reference. ``max_nodes`` counts occurrences over containers and leaves, while copied
+    leaves are charged in bytes against ``max_bytes`` once per identity: a binary leaf over
+    the budget is refused before the copy and one array referenced N times is materialised
+    once. Consume the snapshot, not the payload.
+
+    Depth is validated per occurrence, not per first visit: a twin records the deepest
+    container below it and every reuse re-checks ``depth + that depth`` against ``max_depth``,
+    so the verdict cannot depend on which path reached a shared structure first. A repeated
+    container on the active path is refused as a cycle before depth or width is charged.
+    Depth beyond ``max_depth`` raises ``PayloadCycleOrDepthError``; more than ``max_nodes``
+    visited nodes, over containers *and* leaves, or more than ``max_bytes`` copied bytes,
+    raises ``PayloadWidthBudgetError``. Mapping keys that are unhashable or collide after
+    freezing, and set members that collide after freezing, raise ``LedgerTypeError``.
+
+    Trusted in-process input: the guard bounds traversal nodes and copied bytes (leaves it
+    does not copy are retained, not sized), and is no security boundary. Documented failures
+    raise ``LedgerContractError``/``LedgerTypeError``; protocol exceptions, concurrent
+    mutation and ``KeyboardInterrupt`` propagate, out of scope.
+    """
     if type(max_depth) is not int or max_depth < 0:
         raise LedgerContractError("max_depth must be a non-negative int")
-    containers = (Mapping, list, tuple, set, frozenset)
-    stack: list[tuple[object, int, bool]] = [(payload, 0, True)]
-    active_ids: set[int] = set()
-    while stack:
-        node, depth, entering = stack.pop()
-        if not isinstance(node, containers):
-            continue
-        if not entering:
-            active_ids.discard(id(node))
-            continue
-        if depth > max_depth:
-            raise PayloadCycleOrDepthError(f"payload exceeds max_depth={max_depth}")
-        if id(node) in active_ids:
-            raise PayloadCycleOrDepthError("payload contains a cyclic reference")
-        active_ids.add(id(node))
-        stack.append((node, depth, False))
-        kids: list[object] = (
-            [*node.keys(), *node.values()] if isinstance(node, Mapping) else list(node)
-        )
-        for child in kids:
-            if isinstance(child, containers):
-                stack.append((child, depth + 1, True))
+    if type(max_nodes) is not int or max_nodes < 0:
+        raise LedgerContractError("max_nodes must be a non-negative int")
+    if type(max_bytes) is not int or max_bytes < 0:
+        raise LedgerContractError("max_bytes must be a non-negative int")
+    return _PayloadFreezer(max_depth, max_nodes, max_bytes).freeze(payload)
 
 
 def parse_draft_frontmatter(frontmatter_text: str) -> Mapping[str, object]:
@@ -362,6 +661,20 @@ def verify_evidence_ledger(ledger: EvidenceLedger) -> LedgerVerificationReport:
     )
 
 
+def _snapshot_sequence(value: object, name: str, item_kind: str) -> tuple[object, ...]:
+    """Return the one immutable snapshot of a caller ``Sequence``, read exactly once."""
+    return cast(
+        tuple[object, ...], inspect_nested_payload(_require_sequence(value, name, item_kind))
+    )
+
+
+def _snapshot_mapping(value: object, name: str) -> Mapping[Any, Any]:
+    """Return the one immutable snapshot of a caller ``Mapping``, read exactly once."""
+    if not isinstance(value, Mapping):
+        raise LedgerTypeError(f"{name} must be a Mapping")
+    return cast(Mapping[Any, Any], inspect_nested_payload(value))
+
+
 def build_evidence_ledger(
     raw_claims: Sequence[Mapping[str, object]],
     raw_citations: Sequence[Mapping[str, object]],
@@ -369,15 +682,28 @@ def build_evidence_ledger(
     row_id_map: Mapping[str, str],
     frontmatter_text: str,
 ) -> EvidenceLedger:
-    """Freeze raw payloads into an immutable ledger; duplicate ids fail closed."""
+    """Freeze raw payloads into an immutable ledger; duplicate ids fail closed.
+
+    Entry precondition: ``frontmatter_text`` carries ``draft: true`` (``FrontmatterContractError``
+    otherwise), ``raw_claims``/``raw_citations`` are non-text ``Sequence``s and ``row_id_map`` is a
+    ``Mapping`` (``LedgerTypeError`` otherwise).
+
+    Snapshot guarantee: each caller container — rows, row map, and the nested text-name
+    collections such as ``citation_keys`` — is read exactly once, at entry, into the snapshot
+    ``inspect_nested_payload`` validates; the ledger is then built from those snapshots alone, so
+    a container cannot be validated against one view and consumed from another. The memo is
+    per root (each caller container is its own call with a fresh freezer), so two roots never
+    share frozen twins. A container that can only be iterated once (a stream or generator-backed
+    sequence) is accepted and consumed once, and is spent by this call: do not reuse it
+    afterwards, read the ledger instead. Over-wide, over-deep, cyclic or over-budget callers,
+    and any other documented contract failure, raise the
+    ``LedgerContractError``/``LedgerTypeError`` subclasses documented there; protocol
+    exceptions, concurrent mutation and process-level exceptions propagate.
+    """
     parse_draft_frontmatter(frontmatter_text)
-    if not isinstance(row_id_map, Mapping):
-        raise LedgerTypeError("row_id_map must be a Mapping")
-    claim_rows = _require_sequence(raw_claims, "raw_claims", "Mappings")
-    citation_rows = _require_sequence(raw_citations, "raw_citations", "Mappings")
-    inspect_nested_payload(list(claim_rows))
-    inspect_nested_payload(list(citation_rows))
-    inspect_nested_payload(dict(row_id_map))
+    claim_rows = _snapshot_sequence(raw_claims, "raw_claims", "Mappings")
+    citation_rows = _snapshot_sequence(raw_citations, "raw_citations", "Mappings")
+    row_map = _snapshot_mapping(row_id_map, "row_id_map")
     claims: dict[str, ClaimLedgerEntry] = {}
     for position, raw in enumerate(claim_rows):
         entry = _build_claim(raw, position)
@@ -392,7 +718,7 @@ def build_evidence_ledger(
         citations[source.bib_key] = source
     rows = {
         _require_text(key, "row_id_map key"): _require_text(value, "row_id_map value")
-        for key, value in row_id_map.items()
+        for key, value in row_map.items()
     }
     return EvidenceLedger(
         schema_version=SCHEMA_VERSION,
@@ -410,7 +736,11 @@ def evaluate_ledger_payload(
     row_id_map: Mapping[str, str],
     frontmatter_text: str,
 ) -> int:
-    """Return the deterministic CLI code: 0 pass, 1 audit violation, 2 contract error."""
+    """Return the deterministic CLI code: 0 pass, 1 audit violation, 2 contract error.
+
+    Exit 2 covers every ``LedgerContractError``/``LedgerTypeError`` branch of the builder,
+    including the cycle/depth guard and both payload budgets.
+    """
     try:
         ledger = build_evidence_ledger(
             raw_claims, raw_citations, row_id_map=row_id_map, frontmatter_text=frontmatter_text

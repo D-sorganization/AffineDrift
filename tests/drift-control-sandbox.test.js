@@ -31,6 +31,8 @@ describe('drift-control sandbox parity fixture', () => {
 
   const splitCases = fixture.cases.filter(c => c.id.startsWith('split-'));
   const presetCases = fixture.cases.filter(c => c.id.startsWith('preset-'));
+  const trajectoryCases = fixture.cases.filter(
+    c => c.id.startsWith('preset-') || c.id.startsWith('geometry-'));
 
   test.each(splitCases.map(c => [c.id, c]))('same-state split %s', (_id, c) => {
     const tolerance = c.tolerance || fixture.tolerance;
@@ -45,7 +47,7 @@ describe('drift-control sandbox parity fixture', () => {
     expectClose(tipInput, c.expected.tip_input, tolerance, 'tip_input');
   });
 
-  test.each(presetCases.map(c => [c.id, c]))('integrated trajectory %s', (_id, c) => {
+  test.each(trajectoryCases.map(c => [c.id, c]))('integrated trajectory %s', (_id, c) => {
     const tolerance = c.tolerance || fixture.tolerance;
     const i = c.inputs;
     const samples = DCS.simulate(
@@ -98,5 +100,35 @@ describe('drift-control sandbox contracts', () => {
     const p = DCS.makeParams(DCS.DEFAULTS.params);
     const numeric = DCS.christoffelCoriolis(q => DCS.massMatrix(q, p), [0.7, -0.4], [1.2, -2.1]);
     expectClose(numeric, DCS.coriolis([0.7, -0.4], [1.2, -2.1], p), {abs: 1e-8, rel: 1e-8}, 'C');
+  });
+
+  test('rejects a club centre of mass beyond its tip', () => {
+    expect(() => DCS.makeParams({m1: 7, m2: 0.32, l1: 0.75, l2: 0.8, l_c2: 0.84}))
+      .toThrow(/l_c2.*l2/);
+  });
+
+  test('sandboxParams keeps the club geometrically similar', () => {
+    const atDefaults = DCS.sandboxParams({l1: 0.75, l2: 1.1, m1: 7, m2: 0.32});
+    expect(atDefaults).toEqual(DCS.DEFAULTS.params);
+    const short = DCS.sandboxParams({l1: 0.75, l2: 0.8, m1: 7, m2: 0.32});
+    expect(short.l_c2).toBeCloseTo(0.84 * 0.8 / 1.1, 15);
+    expect(short.I_c2).toBeCloseTo(0.043 * (0.8 / 1.1) ** 2, 15);
+    const heavy = DCS.sandboxParams({l1: 0.75, l2: 1.1, m1: 7, m2: 1.5});
+    expect(heavy.I_c2 / heavy.m2).toBeCloseTo(0.043 / 0.32, 15);
+  });
+
+  test('club length changes the trajectory', () => {
+    const finalQ = l2 => {
+      const p = DCS.sandboxParams({l1: 0.75, l2, m1: 7, m2: 0.32});
+      const samples = DCS.simulate(
+        p, DCS.DEFAULTS.q0, DCS.DEFAULTS.qd0, DCS.generalizedTorque(-20, 0),
+        DCS.DEFAULTS.horizon, DCS.DEFAULTS.steps);
+      return samples[samples.length - 1].q;
+    };
+    const base = finalQ(1.1);
+    for (const l2 of [0.8, 1.3]) {
+      const q = finalQ(l2);
+      expect(Math.hypot(q[0] - base[0], q[1] - base[1])).toBeGreaterThan(0.1);
+    }
   });
 });

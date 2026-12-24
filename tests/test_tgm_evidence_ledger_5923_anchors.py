@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from src.tools.code_quality.pattern_checker import check_banned_patterns
 from src.tools.tgm_evidence_ledger_5923 import (
     EXIT_AUDIT_FAILED,
     EXIT_CONTRACT_ERROR,
@@ -35,10 +36,11 @@ VALID_FM = "---\ntitle: TGM Scientific Review\ndraft: true\n---\nBody.\n"
 ROBERTS_EXACT = {
     "bib_key": "roberts2001contacttime",
     "bib_path": "references/affine-drift.bib",
-    "line_start": 1369,
-    "line_end": 1379,
+    "line_start": 1278,
+    "line_end": 1288,
     "access_tier": "full-text",
 }
+BIB_LINE_COUNT = 1502
 
 
 def _claim(claim_id: str, **overrides: object) -> dict[str, object]:
@@ -102,10 +104,10 @@ def test_roberts_wrong_line_range_fails_closed() -> None:
 @pytest.mark.parametrize(
     ("start", "end"),
     [
-        (1370, 1379),  # misses @article{roberts2001contacttime, line
-        (1369, 1378),  # cuts off closing brace line
-        (1, 1417),  # whole-file cheat spanning multiple entries
-        (1369, 9999),  # exceeds file length
+        (1279, 1288),  # misses @article{roberts2001contacttime, line
+        (1278, 1287),  # cuts off closing brace line
+        (1, BIB_LINE_COUNT),  # whole-file cheat spanning multiple entries
+        (1278, 9999),  # exceeds file length
     ],
 )
 def test_bib_boundary_and_range_cheats_fail_closed(start: int, end: int) -> None:
@@ -352,6 +354,87 @@ def test_render_glob_hit_outside_trusted_root_fails_closed(tmp_path: Path) -> No
         load_repo_anchor_registry(root)
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "/etc/*.qmd",
+        "//share/pub/*.qmd",
+        "C:\\papers\\*.qmd",
+        "C:/papers/*.qmd",
+        "\\\\server\\share\\*.qmd",
+        "!/etc/drafts/*.qmd",
+    ],
+)
+def test_absolute_render_glob_fails_closed_without_pathlib_leak(
+    tmp_path: Path, pattern: str
+) -> None:
+    """An un-honourable render glob raises the contract error, never a raw pathlib leak."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "_quarto.yml").write_text(f'project:\n  render:\n    - "{pattern}"\n', encoding="utf-8")
+    with pytest.raises(AnchorVerificationError) as exc_info:
+        load_repo_anchor_registry(root)
+    assert isinstance(exc_info.value, LedgerContractError)
+    assert "must be relative to the repository root" in str(exc_info.value)
+
+
+def test_relative_glob_matching_nothing_is_not_refused(tmp_path: Path) -> None:
+    """Only un-parseable patterns fail closed; a relative glob with zero hits stays valid."""
+    (tmp_path / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "missing/**/*.qmd"\n', encoding="utf-8"
+    )
+    assert load_repo_anchor_registry(tmp_path).section_labels == frozenset()
+
+
+@pytest.mark.parametrize("pattern", ["!", "**x", ".", "**.qmd", "\\abs\\*.qmd"])
+def test_malformed_render_glob_fails_closed_without_pathlib_leak(
+    tmp_path: Path, pattern: str
+) -> None:
+    """A glob ``Path.glob`` cannot honour raises the contract error, never a pathlib leak."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "_quarto.yml").write_text(f'project:\n  render:\n    - "{pattern}"\n', encoding="utf-8")
+    with pytest.raises(AnchorVerificationError) as exc_info:
+        load_repo_anchor_registry(root)
+    assert isinstance(exc_info.value, LedgerContractError)
+
+
+def test_backslash_rooted_paths_share_one_relative_guard(tmp_path: Path) -> None:
+    """One shared relative-path check refuses a ``\\``-rooted glob and bib path alike."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "refs").mkdir()
+    (root / "refs" / "q.bib").write_text("@article{k,\n}\n", encoding="utf-8")
+    (root / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "\\refs\\*.qmd"\n', encoding="utf-8"
+    )
+    with pytest.raises(AnchorVerificationError) as glob_exc:
+        load_repo_anchor_registry(root)
+    source = CitationSource(
+        bib_key="k",
+        bib_path="\\refs\\q.bib",
+        line_start=1,
+        line_end=2,
+        access_tier="full-text",
+    )
+    with pytest.raises(AnchorVerificationError) as bib_exc:
+        verify_citation_anchor(source, root)
+    assert "must be relative to the repository root" in str(glob_exc.value)
+    assert "must be relative to the repository root" in str(bib_exc.value)
+
+
+def test_dot_path_component_glob_is_still_honoured(tmp_path: Path) -> None:
+    """A ``.`` component mid-pattern parses, so only a terminating ``.`` is refused."""
+    (tmp_path / "_quarto.yml").write_text(
+        'project:\n  render:\n    - "./articles/*.qmd"\n    - "articles/./*.qmd"\n',
+        encoding="utf-8",
+    )
+    articles = tmp_path / "articles"
+    articles.mkdir()
+    (articles / "keep.qmd").write_text("# Keep {#sec-dot-kept}\n", encoding="utf-8")
+    assert load_repo_anchor_registry(tmp_path).section_labels == frozenset({"@sec-dot-kept"})
+
+
 def test_symlinked_glob_hit_escaping_trusted_root_fails_closed(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -385,6 +468,12 @@ def test_section_ids_only_in_raw_text_are_not_anchors(tmp_path: Path) -> None:
     )
     registry = load_repo_anchor_registry(tmp_path)
     assert registry.section_labels == frozenset({"@sec-real", "@sec-after"})
+
+
+def test_module_source_passes_repo_banned_pattern_gate() -> None:
+    """The module must stay clean for the banned-pattern gate the CI quality step runs."""
+    lines = SRC_FILE.read_text(encoding="utf-8").splitlines()
+    assert check_banned_patterns(lines, SRC_FILE) == []
 
 
 def test_ast_hygiene_zero_bare_assert_and_zero_print() -> None:

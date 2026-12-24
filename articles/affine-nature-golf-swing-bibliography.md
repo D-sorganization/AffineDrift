@@ -201,18 +201,6 @@ description: "Companion bibliography for the AffineDrift article on the affine c
   related_ids: ["khalil2002nonlinear"]
   references_out_ids: ["khalil2002nonlinear"]
 
-- id: sharp2009influence
-  title: "The influence of the kick point on the performance of a golf club"
-  authors:
-    - "K. N. Sharp"
-  year: 2009
-  venue: "Sports Engineering"
-  scholar_link: "https://scholar.google.com/scholar?q=The+influence+of+the+kick+point+on+the+performance+of+a+golf+club+Sharp"
-  clusters: ["golf equipment", "shaft dynamics"]
-  concepts: ["kick point", "shaft deflection", "launch conditions"]
-  related_ids: ["penner2003physics"]
-  references_out_ids: []
-
 - id: olson2024twohand
   title: "Two Hand Golf Swing Model"
   authors:
@@ -276,12 +264,13 @@ description: "Companion bibliography for the AffineDrift article on the affine c
   references_out_ids: []
 
 - id: pinocchio_lib
-  title: "Pinocchio: An efficient and rigid multi-body dynamics library"
+  title: "The Pinocchio C++ library: A fast and flexible implementation of rigid body dynamics algorithms and their analytical derivatives"
   authors:
     - "Justin Carpentier"
     - "et al."
   year: 2019
-  venue: "IEEE ICRA"
+  doi: "10.1109/sii.2019.8700380"
+  venue: "2019 IEEE/SICE International Symposium on System Integration (SII)"
   scholar_link: "https://scholar.google.com/scholar?q=Pinocchio+efficient+rigid+multi-body+dynamics+library"
   clusters: ["software", "simulation"]
   concepts: ["c++", "rigid body algorithms", "spatial algebra"]
@@ -361,4 +350,4 @@ _Target: Reproducing the results or building a simulator._
 2.  **Pinocchio Library** - (`pinocchio_lib`). Best open-source tool for the rigid backbone.
 3.  **Drake (Tedrake)** - (`drake_lib`). For trajectory optimization extensions.
 4.  **SciPy** - (`scipy_lib`). For ODE integration and signal processing.
-5.  **Sharp (2009)** - _Influence of kick point_ (`sharp2009influence`). Data/parameters for shaft modeling.
+

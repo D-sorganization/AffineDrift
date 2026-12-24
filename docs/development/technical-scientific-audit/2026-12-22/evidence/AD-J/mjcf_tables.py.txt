@@ -1,0 +1,20 @@
+"""AD-J: do the vendored MJCF snapshots and the UpstreamDrift symbols (HEAD == declared pin source) give the same table content?"""
+import importlib, json, pathlib, difflib
+import mujoco, numpy as np
+AD = pathlib.Path("<checkouts>/AffineDrift")
+man = json.loads((AD / "data/upstreamdrift_golf_models/manifest.json").read_text())
+for m in man["mujoco_models"]:
+    snap = (AD / m["snapshot_path"]).read_text()
+    head = getattr(importlib.import_module(m["upstream_path"][:-3].replace("/", ".")), m["upstream_symbol"])
+    ms, mh = mujoco.MjModel.from_xml_string(snap), mujoco.MjModel.from_xml_string(head)
+    names = lambda mm, t, n: [mujoco.mj_id2name(mm, t, i) for i in range(n)]
+    same_j = names(ms, mujoco.mjtObj.mjOBJ_JOINT, ms.njnt) == names(mh, mujoco.mjtObj.mjOBJ_JOINT, mh.njnt)
+    same_rng = ms.jnt_range.shape == mh.jnt_range.shape and np.allclose(ms.jnt_range, mh.jnt_range)
+    same_ctrl = ms.actuator_ctrlrange.shape == mh.actuator_ctrlrange.shape and np.allclose(ms.actuator_ctrlrange, mh.actuator_ctrlrange)
+    same_axis = np.allclose(ms.jnt_axis, mh.jnt_axis) if ms.njnt == mh.njnt else False
+    d = [l for l in difflib.unified_diff(snap.strip().splitlines(), head.strip().splitlines(), lineterm="", n=0) if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+    print(m["id"], "| joint names equal:", same_j, "| jnt_range equal:", same_rng, "| jnt_axis equal:", same_axis,
+          "| ctrlrange equal:", same_ctrl, "| opt.timestep snap/pin", ms.opt.timestep, mh.opt.timestep,
+          "| opt.gravity z snap/pin", ms.opt.gravity[2], mh.opt.gravity[2], "| differing text lines:", len(d))
+    for l in d[:4]:
+        print("     ", l.strip()[:150])

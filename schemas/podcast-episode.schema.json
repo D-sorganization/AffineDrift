@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affinedrift.com/schemas/podcast-episode.schema.json",
+  "title": "AffineDrift podcast episode manifest",
+  "description": "One entry per permanent lesson. Only approved entries render into podcast/feed.xml (issue #6274).",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "lesson_id",
+      "guid",
+      "title",
+      "description",
+      "published",
+      "source_rev",
+      "recipe_version",
+      "series",
+      "learning_objective",
+      "recall_question",
+      "sources",
+      "show_notes_links",
+      "review_status"
+    ],
+    "properties": {
+      "lesson_id": {
+        "type": "string",
+        "pattern": "^ep[0-9]{3}-[a-z0-9-]+$"
+      },
+      "guid": {
+        "type": "string",
+        "pattern": "^urn:affinedrift:podcast:ep[0-9]{3}-[a-z0-9-]+$"
+      },
+      "title": { "type": "string", "minLength": 1 },
+      "description": { "type": "string", "minLength": 1 },
+      "published": { "type": "string", "format": "date" },
+      "source_rev": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      },
+      "recipe_version": { "type": "string", "minLength": 1 },
+      "series": { "enum": ["affinedrift", "upstreamdrift"] },
+      "learning_objective": { "type": "string", "minLength": 1 },
+      "recall_question": { "type": "string", "minLength": 1 },
+      "sources": {
+        "type": "array",
+        "minItems": 1,
+        "items": { "type": "string", "minLength": 1 }
+      },
+      "show_notes_links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "url"],
+          "properties": {
+            "title": { "type": "string", "minLength": 1 },
+            "url": { "type": "string", "minLength": 1 }
+          }
+        }
+      },
+      "review_status": { "enum": ["draft", "approved"] },
+      "audio_url": { "type": ["string", "null"] },
+      "audio_bytes": { "type": ["integer", "null"], "minimum": 0 },
+      "duration_seconds": { "type": ["integer", "null"], "minimum": 0 }
+    },
+    "if": {
+      "properties": { "review_status": { "const": "approved" } },
+      "required": ["review_status"]
+    },
+    "then": {
+      "required": ["audio_url", "audio_bytes", "duration_seconds"],
+      "properties": {
+        "audio_url": { "type": "string", "minLength": 1 },
+        "audio_bytes": { "type": "integer", "minimum": 1 },
+        "duration_seconds": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

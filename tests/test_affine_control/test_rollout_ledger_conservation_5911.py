@@ -25,6 +25,7 @@ def _canonical_header(**overrides: object) -> dict[str, object]:
         "schema_version": "affinedrift.counterfactual-bundle/v2",
         "source_kind": "teaching",
         "contact_convention": "frozen_reaction",
+        "control_hold": "zero_order",
         "switch_time_s": 0.125,
         "initial_preload_J": 0.5,
         "operator_signatures": dict(CANONICAL_OPERATOR_SIGNATURES),
@@ -79,6 +80,8 @@ def _build_lossless_shaft_flex_rollout(phi0: float = 0.1) -> dict[str, object]:
             "u_rollout": zeros_2,
             "x_ref_0": x0,
             "x_rollout_0": x0,
+            "contact_force_N": zeros_1,
+            "W_impulse_J": zeros_1,
             "lossless": True,
         }
     )
@@ -137,6 +140,8 @@ def _build_forced_damped_rollout() -> dict[str, object]:
             "u_rollout": u.copy(),
             "x_ref_0": np.concatenate([q[0], v[0]]),
             "x_rollout_0": np.concatenate([q[0], v[0]]),
+            "contact_force_N": p_ext.copy(),
+            "W_impulse_J": p_ext.copy(),
             "lossless": False,
         }
     )

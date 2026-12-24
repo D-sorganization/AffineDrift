@@ -1,0 +1,31 @@
+# Permanent lesson manifest. One entry per episode; never renumber a lesson_id or guid.
+# Only `review_status: approved` entries render into podcast/feed.xml, and an approved
+# entry must carry hosted audio (Phase 2 provisions Cloudflare R2 before that flips).
+# Approved entries need distinct `published` dates and must alternate `series`. The deployed
+# feed withholds an entry until its date (UTC).
+- lesson_id: ep001-upstreamdrift-putting-core
+  guid: urn:affinedrift:podcast:ep001-upstreamdrift-putting-core
+  title: One Shared Putting Core
+  description: >-
+    Why eleven private putting implementations collapsed into a single shared core,
+    and what the drift-control ratio says about the difference.
+  published: 2026-12-22
+  source_rev: e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9
+  recipe_version: r1
+  series: upstreamdrift
+  learning_objective: >-
+    Explain how one shared putting core replaces per-repository copies, and name the
+    invariant that keeps every copy in agreement.
+  recall_question: What does a single shared putting core replace, and how is agreement enforced?
+  sources:
+    - https://affinedrift.com/articles/putting-roll-models.html
+    - https://github.com/D-sorganization/UpstreamDrift/blob/e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9/README.md
+  show_notes_links:
+    - title: Putting roll models
+      url: https://affinedrift.com/articles/putting-roll-models.html
+    - title: UpstreamDrift repository overview
+      url: https://github.com/D-sorganization/UpstreamDrift/blob/e407c4b0fa7b02fb3654ab62e4bb1ae4abad74f9/README.md
+  review_status: draft
+  audio_url: null
+  audio_bytes: null
+  duration_seconds: null

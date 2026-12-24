@@ -18,7 +18,10 @@ Section labels are read from the raw ``.qmd`` source with a masking scan, not fr
 output: ``{#sec-...}`` ids inside fenced code blocks, inline code spans, or HTML comments are
 not anchors. Rendered-anchor verification is a named follow-up under #6209. The repository
 tree is trusted by source audit, not by runtime verification; the loader only rechecks that
-each ``_quarto.yml`` render-glob hit resolves inside that trusted root before reading it.
+each ``_quarto.yml`` render-glob hit resolves inside that trusted root before reading it, and
+refuses, through one shared relative-path check, any render glob or ``bib_path`` that is
+absolute on either path flavour, plus any render glob whose shape ``Path.glob`` cannot honour,
+instead of surfacing a raw pathlib error.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import MappingProxyType
 from typing import Final
 
@@ -134,6 +137,56 @@ def _parse_quarto_render_globs(quarto_text: str) -> list[str]:
             in_render = True
             render_indent = indent
     return globs
+
+
+def _require_relative_repo_path(raw_path: str, *, label: str) -> None:
+    """Require one repository-relative path, shared by the render-glob and bib-path guards.
+
+    Preconditions:
+        ``label`` names the configuration site or field the path came from, for the message.
+    Postconditions:
+        Returns ``None`` only for a non-empty, NUL-free path that is relative on POSIX *and*
+        on Windows, including a bare leading ``\\`` that ``PureWindowsPath.is_absolute``
+        accepts; anything else raises ``AnchorVerificationError``.
+    """
+    if not isinstance(raw_path, str) or not raw_path.strip() or "\x00" in raw_path:
+        raise AnchorVerificationError(f"{label} must be a non-empty NUL-free relative path")
+    if (
+        raw_path.startswith(("/", "\\"))
+        or PurePosixPath(raw_path).is_absolute()
+        or PureWindowsPath(raw_path).is_absolute()
+    ):
+        raise AnchorVerificationError(
+            f"{label} {raw_path!r} must be relative to the repository root"
+        )
+
+
+def _require_relative_glob(raw_glob: str, pattern: str) -> None:
+    """Require one render glob to be relative and shaped so ``Path.glob`` can parse it.
+
+    Preconditions:
+        ``raw_glob`` is the ``!``-stripped body of ``pattern`` from ``_quarto.yml``.
+    Postconditions:
+        Returns ``None`` only when ``_require_relative_repo_path`` accepts ``raw_glob`` and
+        ``Path.glob`` parses it into selectors: a ``**`` run inside a component (``**x``) and a
+        pattern whose last component is ``.`` raise ``AnchorVerificationError`` here instead of
+        pathlib's ``ValueError``/``IndexError``/``AttributeError``.
+    """
+    _require_relative_repo_path(raw_glob, label="render glob")
+    components = [component for component in raw_glob.split("/") if component]
+    star_component = next(
+        (component for component in components if "**" in component and component != "**"),
+        None,
+    )
+    if star_component is not None:
+        raise AnchorVerificationError(
+            f"render glob {pattern!r} must spell a recursive wildcard as a whole "
+            f"path component, not {star_component!r}"
+        )
+    if components and components[-1] == ".":
+        raise AnchorVerificationError(
+            f"render glob {pattern!r} must not end with a {'.'!r} path component"
+        )
 
 
 def _resolve_glob_hit(path: Path, repo_root: Path, pattern: str) -> Path:
@@ -268,8 +321,9 @@ def _mask_quarto_markup(text: str) -> str:
 def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
     """Scan Quarto render-target ``.qmd`` files and return ``@sec-...`` labels.
 
-    Each render-glob hit is resolved and rechecked inside ``repo_root`` before it is read;
-    the tree is trusted by source audit, not verified at runtime. Labels come from the raw
+    Each render-glob hit is resolved and rechecked inside ``repo_root`` before it is read, and
+    every glob is required to be relative and parseable by ``Path.glob`` before it is handed
+    over; the tree is trusted by source audit, not verified at runtime. Labels come from the raw
     source through ``_mask_quarto_markup`` (fences, inline code, and HTML comments are not
     anchors), not from rendered output; rendered-anchor verification is a follow-up (#6209).
     """
@@ -286,6 +340,7 @@ def _collect_quarto_section_labels(repo_root: Path) -> frozenset[str]:
     for pattern in globs:
         target = excluded if pattern.startswith("!") else included
         raw_glob = pattern[1:] if pattern.startswith("!") else pattern
+        _require_relative_glob(raw_glob, pattern)
         target.update(_resolve_glob_hit(path, root, pattern) for path in root.glob(raw_glob))
     labels: set[str] = set()
     for qmd_path in sorted(included - excluded):
@@ -332,14 +387,7 @@ def load_repo_anchor_registry(
 
 def _resolve_bib_path(raw_path: str, repo_root: Path) -> Path:
     """Resolve an in-repo relative ``.bib`` path safely, rejecting escapes and bad suffixes."""
-    if not isinstance(raw_path, str) or not raw_path.strip() or "\x00" in raw_path:
-        raise AnchorVerificationError("bib_path must be a non-empty NUL-free relative path")
-    if (
-        raw_path.startswith(("/", "\\"))
-        or Path(raw_path).is_absolute()
-        or PureWindowsPath(raw_path).is_absolute()
-    ):
-        raise AnchorVerificationError(f"bib_path {raw_path!r} must be relative to repo root")
+    _require_relative_repo_path(raw_path, label="bib_path")
     resolved_root = repo_root.resolve()
     candidate = (resolved_root / raw_path).resolve()
     if not candidate.is_relative_to(resolved_root):

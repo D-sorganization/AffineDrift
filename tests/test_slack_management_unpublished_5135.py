@@ -188,7 +188,7 @@ def test_sitemap_dirs_read_any_literal_spelling(tmp_path: Path, source: str) -> 
     """The ``SITEMAP_CONTENT_DIRS`` literal is read however it is spelled."""
     script = tmp_path / "generate_sitemap.py"
     script.write_text(source, encoding="utf-8")
-    assert sitemap_content_dirs(script) == [".", "research"]
+    assert sitemap_content_dirs(script, root=tmp_path) == [".", "research"]
 
 
 def test_missing_sitemap_constant_names_the_problem(tmp_path: Path) -> None:
@@ -196,7 +196,7 @@ def test_missing_sitemap_constant_names_the_problem(tmp_path: Path) -> None:
     script = tmp_path / "generate_sitemap.py"
     script.write_text("OTHER = []\n", encoding="utf-8")
     with pytest.raises(ValueError, match="SITEMAP_CONTENT_DIRS"):
-        sitemap_content_dirs(script)
+        sitemap_content_dirs(script, root=tmp_path)
 
 
 def test_missing_files_are_reported(tmp_path: Path) -> None:

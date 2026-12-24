@@ -158,6 +158,21 @@ jobs:
       - name: Generate RSS feed.xml
         run: python3 scripts/generate_feed.py --output _site/feed.xml
 
+      - name: Withhold future podcast episodes
+        # Quarto copies the committed feed, which lists the whole approved queue.
+        # Publish only the episodes dated today or earlier, in UTC (#6275).
+        run: |
+          python3 -m scripts.podcast.build_feed \
+            --as-of "$(date -u +%F)" \
+            --output _site/podcast/feed.xml
+
+      - name: Verify hosted podcast audio
+        # Never publish an episode whose MP3 is missing, unseekable, or a
+        # different size than the feed states (#6275). The step starts running
+        # once the podcast feed (#6274) is part of the rendered site.
+        if: hashFiles('_site/podcast/feed.xml') != ''
+        run: python3 -m src.tools.check_podcast_enclosures --feed _site/podcast/feed.xml
+
       - name: Post-generation Link Check
         run: python3 -m src.tools.check_links
 
@@ -260,7 +275,7 @@ jobs:
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: _site
 

@@ -1,0 +1,77 @@
+"""AD-A: SE(3)/SO(3) numerical checks for se3_contraction_step_jacobian_5186."""
+import math
+import numpy as np
+import mpmath as mp
+from scipy.spatial.transform import Rotation as Rot
+from src.affine_control import se3_contraction_step_jacobian_5186 as S
+from src.affine_control import so3_rotation_vector as RV
+
+rng = np.random.default_rng(0)
+print("== (a) _log_so3 near pi: round trip and comparison with scipy ==")
+for gap in (1e-3, 2e-5, 9e-6, 5e-6, 1e-6, 1e-8, 0.0):
+    worst_rt = worst_ax = 0.0
+    for _ in range(200):
+        axis = rng.normal(size=3); axis /= np.linalg.norm(axis)
+        theta = math.pi - gap
+        R = Rot.from_rotvec(theta * axis).as_matrix()
+        phi = S._log_so3(R)
+        rt = np.max(np.abs(S._exp_so3(phi) - R))
+        ref = Rot.from_matrix(R).as_rotvec()
+        # compare as rotations (sign ambiguity exactly at pi): relative rotation angle
+        rel = Rot.from_rotvec(phi) * Rot.from_rotvec(ref).inv()
+        worst_rt = max(worst_rt, rt); worst_ax = max(worst_ax, rel.magnitude())
+    print(f" pi-theta={gap:7.1e}: max |exp(log R)-R| = {worst_rt:.2e}; max rotation error vs scipy = {worst_ax:.2e} rad")
+print("   robust sibling so3_rotation_vector.rotmat_to_rotvec at pi-theta=5e-6:")
+names = [n for n in dir(RV) if "rotmat" in n or "rotvec" in n]
+print("   available:", names)
+worst = 0.0
+for _ in range(200):
+    axis = rng.normal(size=3); axis /= np.linalg.norm(axis)
+    R = Rot.from_rotvec((math.pi - 5e-6) * axis).as_matrix()
+    phi = RV.rotmat_to_rotvec(R)
+    worst = max(worst, (Rot.from_rotvec(phi) * Rot.from_matrix(R).inv()).magnitude())
+print("   max rotation error =", worst)
+
+print("== (b) _se3_q_left coefficient c2 just above the 1e-4 series switch ==")
+mp.mp.dps = 50
+def c2_code(theta):
+    t2 = theta * theta
+    return (t2 + 2.0 * math.cos(theta) - 2.0) / (2.0 * t2 * t2)
+def c3_code(theta):
+    t2 = theta * theta
+    return (2.0 * theta - 3.0 * math.sin(theta) + theta * math.cos(theta)) / (2.0 * t2 * t2 * theta)
+def c1_code(theta):
+    return (theta - math.sin(theta)) / (theta ** 3)
+for theta in (1.0001e-4, 2e-4, 5e-4, 1e-3, 3e-3, 1e-2, 1e-1):
+    t = mp.mpf(theta)
+    c1 = (t - mp.sin(t)) / t**3; c2 = (t**2 + 2 * mp.cos(t) - 2) / (2 * t**4); c3 = (2 * t - 3 * mp.sin(t) + t * mp.cos(t)) / (2 * t**5)
+    print(f" theta={theta:9.4e}: rel.err c1={float(abs(c1_code(theta)-c1)/c1):.1e}  c2={float(abs(c2_code(theta)-c2)/c2):.1e}  c3={float(abs(c3_code(theta)-c3)/c3):.1e}")
+print("== (c) effect on Q and on the reported step Jacobian ==")
+for theta in (0.99e-4, 1.0001e-4, 3e-4):
+    axis = np.array([0.3, -0.5, 0.8]); axis /= np.linalg.norm(axis)
+    phi = theta * axis; rho = np.array([0.7, -0.2, 0.4])
+    Q = S._se3_q_left(phi, rho)
+    # high-precision reference
+    def hat(v): return mp.matrix([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    sp_, sr_ = hat([mp.mpf(x) for x in phi]), hat([mp.mpf(x) for x in rho]); t = mp.mpf(theta)
+    c1 = (t - mp.sin(t)) / t**3; c2 = (t**2 + 2 * mp.cos(t) - 2) / (2 * t**4); c3 = (2 * t - 3 * mp.sin(t) + t * mp.cos(t)) / (2 * t**5)
+    Qref = 0.5 * sr_ + c1 * (sp_ * sr_ + sr_ * sp_ + sp_ * sr_ * sp_) + c2 * (sp_ * sp_ * sr_ + sr_ * sp_ * sp_ - 3 * sp_ * sr_ * sp_) + c3 * (sp_ * sr_ * sp_ * sp_ + sp_ * sp_ * sr_ * sp_)
+    err = max(abs(Q[i, j] - Qref[i, j]) for i in range(3) for j in range(3))
+    print(f" theta={theta:.4e}: max |Q - Q_mp| = {float(err):.2e}")
+
+print("== (d) step Jacobians vs central finite differences (generic state) ==")
+x0 = np.eye(4); x0[:3,:3] = Rot.from_rotvec([0.4,-0.7,0.2]).as_matrix(); x0[:3,3] = [0.3,-0.1,0.5]
+xi = np.array([1.2,-0.8,2.0, 0.5,1.5,-0.7]); dt = 0.05
+rep = S.se3_retraction_step_jacobians(x0, xi, dt_s=dt)
+fields = list(rep.__dataclass_fields__)
+print(" report fields:", fields)
+xn = np.asarray(getattr(rep, fields[0])); FX = np.asarray(getattr(rep, fields[1])); FXI = np.asarray(getattr(rep, fields[2]))
+def step(x, xi_): return x @ np.asarray(S.exp_se3(dt * xi_))
+h = 1e-6; fx_fd = np.zeros((6,6)); fxi_fd = np.zeros((6,6)); xinv = np.linalg.inv(xn)
+for j in range(6):
+    e = np.zeros(6); e[j] = h
+    xp = step(x0 @ np.asarray(S.exp_se3(e)), xi); xm = step(x0 @ np.asarray(S.exp_se3(-e)), xi)
+    fx_fd[:, j] = (np.asarray(S.log_se3(xinv @ xp)) - np.asarray(S.log_se3(xinv @ xm))) / (2*h)
+    up = step(x0, xi + e); um = step(x0, xi - e)
+    fxi_fd[:, j] = (np.asarray(S.log_se3(xinv @ up)) - np.asarray(S.log_se3(xinv @ um))) / (2*h)
+print(" max|F_X - FD| = %.2e ; max|F_xi - FD| = %.2e" % (np.max(np.abs(FX-fx_fd)), np.max(np.abs(FXI-fxi_fd))))

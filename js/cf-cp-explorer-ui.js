@@ -31,12 +31,10 @@ function readPayload(doc) {
   return text ? JSON.parse(text) : null;
 }
 
-/** Describe the verified bundle; fields are optional in the payload contract. */
+/** Describe the verified bundle; the payload contract requires every field used here. */
 function provenanceText(payload) {
-  const source = payload.source || {};
-  const identity = `${source.repository || 'unknown source'}@${source.commit || 'unknown commit'}`;
-  return `Bundle ${payload.bundle_id || 'unknown'} (${payload.protocol_id || 'unknown protocol'})`
-    + ` from ${identity}.`;
+  const {repository, commit} = payload.source;
+  return `Bundle ${payload.bundle_id} (${payload.protocol_id}) from ${repository}@${commit}.`;
 }
 
 function setStatus(doc, state, message) {
@@ -91,7 +89,7 @@ function renderPayload(doc, payload) {
   const rowCount = renderRows(doc, models);
   setProvenance(doc, provenanceText(payload));
   setStatus(doc, 'open', rowCount ? `${rowCount} paired CF/CP metric(s) shown.` : NO_PAIRS);
-  return Object.freeze({state: 'open', bundleId: payload.bundle_id || null, rowCount});
+  return Object.freeze({state: 'open', bundleId: payload.bundle_id, rowCount});
 }
 
 /** Register the controller used by the article and by OJS-style reactive cells. */

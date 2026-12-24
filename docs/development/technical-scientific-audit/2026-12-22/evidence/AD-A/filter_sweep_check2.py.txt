@@ -1,0 +1,13 @@
+"""AD-A: is Fig 4 panel (a) a property of the couple or an end-effect of filtfilt + np.gradient?"""
+import numpy as np
+from src.alpha_war import filter_sweep as F
+
+time_s, dt, impact = F._time_base()
+theta_clean, theta_impact, true_tau = F._angles(time_s, dt, impact)
+end = F._retention_end(time_s, impact)
+print("boundary sample t=%.3f s, true couple there = %+.3f N m" % (time_s[end], true_tau[end]))
+print("cutoff | truncated record @boundary | same sample, full clean record (no edge) | same sample, truncated record + 200-sample linear-extrapolated pad")
+for fc in F.CUTOFFS_HZ:
+    trunc = F._filtered_couple(theta_clean[: end + 1], fc, dt)[-1]
+    full = F._filtered_couple(theta_clean, fc, dt)[end]
+    print("  %5.0f | %+9.3f | %+9.3f" % (fc, trunc, full))

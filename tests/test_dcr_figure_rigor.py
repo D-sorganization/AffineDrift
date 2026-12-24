@@ -1,6 +1,6 @@
 """Check plotted DCR quantities against declared models, not illustrative golf curves."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -22,32 +22,6 @@ BUILDERS = (
     dcr.build_dcr_reachability_tubes,
     dcr.build_dcr_swing_phases,
 )
-
-
-@pytest.fixture
-def capture_plot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Capture]:
-    """Inspect exactly the figure saved by each builder; clean up only those figures."""
-    figures: list[Figure] = []
-    original_close = plt.close
-
-    def capture_close(figure: Figure | str | int | None = None) -> None:
-        if isinstance(figure, Figure):
-            figures.append(figure)
-        else:
-            original_close(figure)
-
-    def build(builder: Builder) -> Figure:
-        before = len(figures)
-        builder(tmp_path / f"{builder.__name__}.svg")
-        assert len(figures) == before + 1, "Builder must save and close exactly one figure"
-        return figures[-1]
-
-    monkeypatch.setattr(plt, "close", capture_close)
-    try:
-        yield build
-    finally:
-        for figure in figures:
-            original_close(figure)
 
 
 def _line(figure: Figure, label: str) -> Line2D:

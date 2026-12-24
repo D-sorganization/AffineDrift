@@ -1,12 +1,14 @@
 """Synthetic Butterworth sweep for the Alpha War Figure 4 panels.
 
 The clean record has no collision. The impact record subtracts an angular-velocity
-impulse at t = 0. Panel (a) keeps only samples at least 20 ms before contact.
+impulse at t = 0. Panel (a) reads one sample at least 20 ms before contact twice:
+with the record cut there, and with the later data kept. The gap is an end effect.
 Panel (b) filters the whole record, so the impulse can bleed backward.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +21,8 @@ INERTIA_KG_M2 = 0.045
 TRUNCATION_BEFORE_CONTACT_S = 0.020
 ORDER_PER_PASS = 2
 EFFECTIVE_ZERO_LAG_ORDER = 4
+# Two passes square the gain, so half power falls below the per-pass design cutoff.
+TWO_PASS_CUTOFF_RATIO = (math.sqrt(2.0) - 1.0) ** (1.0 / (2 * ORDER_PER_PASS))
 IMPACT_IMPULSE_RAD_S = 7.8
 READOUT_LEAD_SAMPLES = 5
 MIN_SERIES_SAMPLES = 16
@@ -62,6 +66,14 @@ def butterworth_coefficients(
         raise ValueError("cutoff must lie inside (0, Nyquist)")
     b_coeff, a_coeff = butter(ORDER_PER_PASS, cutoff_hz / nyquist, btype="low")
     return np.asarray(b_coeff, dtype=float), np.asarray(a_coeff, dtype=float)
+
+
+def effective_cutoff_hz(cutoff_hz: float, sample_rate_hz: float) -> float:
+    """Return the -3 dB frequency after both passes, including bilinear warping."""
+    if sample_rate_hz <= 0.0 or not 0.0 < cutoff_hz < 0.5 * sample_rate_hz:
+        raise ValueError("cutoff must lie inside (0, Nyquist)")
+    warped = math.tan(math.pi * cutoff_hz / sample_rate_hz)
+    return sample_rate_hz / math.pi * math.atan(TWO_PASS_CUTOFF_RATIO * warped)
 
 
 def butterworth_zero_lag(signal: FloatArray, cutoff_hz: float, sample_rate_hz: float) -> FloatArray:
@@ -118,12 +130,13 @@ def _retention_end(time_s: FloatArray, impact: int) -> int:
 def _filtered_couple(theta: FloatArray, cutoff_hz: float, dt: float) -> FloatArray:
     """Recover couple from a zero-lag-filtered angle."""
     filtered = butterworth_zero_lag(theta, cutoff_hz, SAMPLE_RATE_HZ)
-    alpha = np.gradient(np.gradient(filtered, dt), dt)
+    omega = np.gradient(filtered, dt, edge_order=2)
+    alpha = np.gradient(omega, dt, edge_order=2)
     return np.asarray(INERTIA_KG_M2 * alpha, dtype=float)
 
 
 def _cutoff_row(cutoff_hz: float, ctx: _SweepContext) -> dict[str, Any]:
-    """One cutoff: retained-boundary couple, full-record clean couple, and impact bleed."""
+    """One cutoff: boundary couple with and without later data, and impact bleed."""
     retained = slice(0, ctx.end + 1)
     tau_trunc = _filtered_couple(ctx.theta_clean[retained], cutoff_hz, ctx.dt)
     tau_trunc_hit = _filtered_couple(ctx.theta_impact[retained], cutoff_hz, ctx.dt)
@@ -136,7 +149,9 @@ def _cutoff_row(cutoff_hz: float, ctx: _SweepContext) -> dict[str, Any]:
     hit_lead = float(tau_hit[lead])
     return {
         "cutoff_hz": cutoff_hz,
+        "effective_cutoff_hz": effective_cutoff_hz(cutoff_hz, SAMPLE_RATE_HZ),
         "truncated_pre_contact_at_boundary_nm": float(tau_trunc[-1]),
+        "full_record_at_boundary_nm": float(tau_clean[ctx.end]),
         "truncated_pre_contact_5ms_before_boundary_nm": float(
             tau_trunc[-(READOUT_LEAD_SAMPLES + 1)]
         ),
@@ -151,7 +166,7 @@ def _cutoff_row(cutoff_hz: float, ctx: _SweepContext) -> dict[str, Any]:
 
 
 def run_butterworth_cutoff_sweep() -> dict[str, Any]:
-    """Sweep 4–100 Hz and separate pre-impact truncation from across-impact bleed."""
+    """Sweep 4–100 Hz and separate the record-end effect from across-impact bleed."""
     time_s, dt, impact = _time_base()
     theta_clean, theta_impact, true_tau = _angles(time_s, dt, impact)
     end = _retention_end(time_s, impact)
@@ -163,6 +178,7 @@ def run_butterworth_cutoff_sweep() -> dict[str, Any]:
         "phase_handling": PHASE_HANDLING,
         "truncation_before_contact_s": TRUNCATION_BEFORE_CONTACT_S,
         "retained_end_time_s": float(time_s[end]),
+        "true_couple_at_boundary_nm": float(true_tau[end]),
         "true_couple_at_impact_nm": float(true_tau[impact]),
         "rows": rows,
     }

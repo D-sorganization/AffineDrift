@@ -57,6 +57,7 @@ def _teaching_shaft_flex_bundle() -> Payload:
         "schema_version": "affinedrift.counterfactual-bundle/v2",
         "source_kind": "teaching",
         "contact_convention": "frozen_reaction",
+        "control_hold": "zero_order",
         "switch_time_s": 0.125,
         "initial_preload_J": 0.5 * k_s * phi0**2,
         "operator_signatures": dict(CANONICAL_OPERATOR_SIGNATURES),
@@ -86,6 +87,8 @@ def _teaching_shaft_flex_bundle() -> Payload:
         "u_rollout": zeros_2.tolist(),
         "x_ref_0": x0.tolist(),
         "x_rollout_0": x0.tolist(),
+        "contact_force_N": zeros_1.tolist(),
+        "W_impulse_J": zeros_1.tolist(),
         "lossless": True,
     }
 
@@ -103,6 +106,7 @@ def _upstream_shaft_gravity_bundle() -> Payload:
         {
             "source_kind": "upstreamdrift",
             "contact_convention": "resolved_contact",
+            "control_hold": "zero_order",
             "switch_time_s": 0.05,
             "initial_preload_J": 0.25,
             "provenance": {
@@ -132,6 +136,8 @@ def _upstream_shaft_gravity_bundle() -> Payload:
             "u_rollout": _rows(control, samples),
             "x_ref_0": [0.0] * 4,
             "x_rollout_0": [0.0] * 4,
+            "contact_force_N": zeros_1,
+            "W_impulse_J": zeros_1,
             "lossless": False,
         }
     )
@@ -151,6 +157,9 @@ def test_valid_shaft_bundles_satisfy_schema_and_ledger(
 
 _SCHEMA_MUTATIONS: tuple[tuple[str, Mutator], ...] = (
     ("source_kind", lambda p: p.update(source_kind="vendor")),
+    ("control_hold", lambda p: p.update(control_hold="first_order")),
+    ("contact_force_N", lambda p: p.update(contact_force_N=["a"] * len(p["t"]))),
+    ("W_impulse_J", lambda p: p.pop("W_impulse_J")),
     ("operator_signatures", lambda p: p["operator_signatures"].update(zvcf="zvcf/1")),
     ("additive_stacking_allowed", lambda p: p.update(additive_stacking_allowed=True)),
     ("switch_time_s", lambda p: p.update(switch_time_s=-1.0)),

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+import sys
+import tomllib
 from pathlib import Path
 
 import pytest
+from packaging.version import Version
 
 from scripts import build_core_theory_figures
 from scripts.core_theory_figure_provenance_data import pinned_figures
@@ -14,6 +17,8 @@ ISSUE_5590_PINNED_FIGURES = pinned_figures()
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIGURES_DIR = REPO_ROOT / "articles/figures/core_theory"
+REQUIREMENTS_PATH = REPO_ROOT / "requirements.txt"
+PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 
 
 def _figure_embed_pattern(fig_name: str) -> re.Pattern[str]:
@@ -88,6 +93,125 @@ def test_all_expected_figures_exist_and_within_budget() -> None:
 def test_build_core_theory_figures_check_passes() -> None:
     """The --check validation function must return True for the generated figures."""
     assert build_core_theory_figures.check_figures(FIGURES_DIR) is True
+
+
+def test_committed_figures_are_fresh() -> None:
+    """Every committed SVG must still match what its generator draws."""
+    assert build_core_theory_figures.check_figures_fresh(FIGURES_DIR) == []
+
+
+def _copy_figures(target: Path) -> Path:
+    """Copy the nine committed SVGs into ``target`` and return a hand-edited one."""
+    for fig_name in build_core_theory_figures.FIGURE_NAMES:
+        (target / fig_name).write_bytes((FIGURES_DIR / fig_name).read_bytes())
+    edited_path = target / "fig_superposition_breakdown_boundary.svg"
+    text = edited_path.read_text(encoding="utf-8")
+    edited, substitutions = re.subn(
+        r'(<path d="M )(\d+(?:\.\d+)?)',
+        lambda match: f"{match.group(1)}{float(match.group(2)) + 5.0}",
+        text,
+        count=1,
+    )
+    assert substitutions == 1 and edited != text
+    edited_path.write_text(edited, encoding="utf-8")
+    return edited_path
+
+
+def test_freshness_check_detects_a_hand_edited_svg(tmp_path: Path) -> None:
+    """Changing a committed path coordinate without changing the generator is stale."""
+    edited_path = _copy_figures(tmp_path)
+    errors = build_core_theory_figures.check_figures_fresh(tmp_path)
+    assert len(errors) == 1, errors
+    assert edited_path.name in errors[0]
+
+
+@pytest.mark.parametrize(
+    "pattern,replacement",
+    [
+        pytest.param(r"(<text\b[^>]*>)[^<]+(</text>)", r"\g<1>999\g<2>", id="text-content"),
+        pytest.param(r'(<use\b[^>]*? x=")[\d.]+', r"\g<1>40", id="marker-moved"),
+        pytest.param(r"<use\b[^>]*/>", "", id="marker-removed"),
+        pytest.param(r'(<path id="m[^>]*? d="M )[\d.-]+', r"\g<1>40", id="marker-shape"),
+        pytest.param(r'(<g id="legend_1">.*?<path d="M )[\d.]+', r"\g<1>40", id="legend-geometry"),
+    ],
+)
+def test_freshness_check_detects_edits_beyond_data_paths(
+    tmp_path: Path, pattern: str, replacement: str
+) -> None:
+    """Labels, markers and legends are part of the figure, so editing them is stale."""
+    name = "fig_ztcf_clubhead_speed_loss.svg"
+    text = (FIGURES_DIR / name).read_text(encoding="utf-8")
+    edited, substitutions = re.subn(pattern, replacement, text, count=1, flags=re.DOTALL)
+    assert substitutions == 1 and edited != text
+    canonical = build_core_theory_figures._canonical_svg
+    assert canonical(edited) != canonical(text)
+
+
+def test_check_mode_exits_nonzero_on_a_stale_figure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--check`` is a gate: stale content must exit non-zero, a clean tree zero."""
+    _copy_figures(tmp_path)
+    monkeypatch.setattr(
+        sys, "argv", ["build_core_theory_figures", "--check", "--output-dir", str(tmp_path)]
+    )
+    assert build_core_theory_figures.main() == 1
+
+
+def test_check_mode_exits_zero_on_a_clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys, "argv", ["build_core_theory_figures", "--check", "--output-dir", str(FIGURES_DIR)]
+    )
+    assert build_core_theory_figures.main() == 0
+
+
+def _requirement_pin(name: str) -> str:
+    """Return the exact version ``name`` is pinned to in requirements.txt."""
+    for line in REQUIREMENTS_PATH.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(rf"{re.escape(name)}\s*==\s*([^\s;#]+)", line.strip())
+        if match:
+            return str(match.group(1))
+    raise AssertionError(f"{name} is not exactly pinned in requirements.txt")
+
+
+def _pyproject_requirement(name: str) -> str:
+    """Return the dependency specifier ``name`` is declared with in pyproject.toml."""
+    project = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))["project"]
+    for entry in project["dependencies"]:
+        if re.match(rf"{re.escape(name)}\s*(?:[<>=!~]|$)", entry):
+            return entry
+    raise AssertionError(f"{name} is not declared in pyproject.toml")
+
+
+def test_supported_matplotlib_matches_the_requirements_pin() -> None:
+    """The gate's declared build is the one requirements.txt installs, so the two cannot drift."""
+    assert build_core_theory_figures.SUPPORTED_MATPLOTLIB == _requirement_pin("matplotlib")
+
+
+def test_pyproject_matplotlib_floor_admits_no_older_build_than_the_pin() -> None:
+    """A floor below the pinned build lets pip install a matplotlib the gate cannot compare."""
+    entry = _pyproject_requirement("matplotlib")
+    floors = [Version(value) for value in re.findall(r">=\s*([0-9][0-9A-Za-z.]*)", entry)]
+    assert floors, f"pyproject declares no lower bound for matplotlib: {entry}"
+    pinned = Version(_requirement_pin("matplotlib"))
+    assert min(floors) >= pinned, (
+        f"pyproject floor {min(floors)} admits matplotlib builds older than the pinned {pinned}; "
+        "the figure freshness gate is only reproducible at the pinned build"
+    )
+
+
+def test_freshness_check_explains_an_unsupported_matplotlib_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On another matplotlib the differences are attributed to the build before the figures."""
+    edited_path = _copy_figures(tmp_path)
+    monkeypatch.setattr(
+        build_core_theory_figures, "_matplotlib_version", lambda: "3.10.9", raising=False
+    )
+    errors = build_core_theory_figures.check_figures_fresh(tmp_path)
+    assert errors, "a hand-edited figure must still be reported on an unsupported build"
+    assert errors[0].startswith("Unsupported matplotlib 3.10.9"), errors
+    assert any(edited_path.name in error for error in errors[1:]), errors
 
 
 @pytest.mark.parametrize("article_rel_path,expected_figures", list(ARTICLE_FIGURE_MAP.items()))
@@ -196,3 +320,13 @@ def test_ztcf_path_title_is_teaching_model_not_a_false_schematic() -> None:
     assert title in svg
     assert title in source
     assert "Schematic: ZTCF" not in svg
+
+
+def test_canonical_svg_refuses_entity_declarations() -> None:
+    from defusedxml import EntitiesForbidden
+
+    from scripts.build_core_theory_figures import _canonical_svg
+
+    hostile = '<!DOCTYPE svg [<!ENTITY a "aa">]><svg>&a;</svg>'
+    with pytest.raises(EntitiesForbidden):
+        _canonical_svg(hostile)

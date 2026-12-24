@@ -6,7 +6,10 @@ const PAYLOAD = {
   bundle_id: 'cf-cp-test',
   protocol_id: 'morad-release-regime',
   source: {repository: 'D-sorganization/UpstreamDrift', commit: 'a'.repeat(40)},
-  results: [],
+  results: [
+    {name: 'cf_release_angle', value: 12.5, absolute_tolerance: 0, unit: 'deg'},
+    {name: 'cp_release_angle', value: 11, absolute_tolerance: 0, unit: 'deg'},
+  ],
   comparisons: [
     {
       metric: 'release_angle',
@@ -55,9 +58,14 @@ describe('comparisonRows', () => {
   });
 
   test('marks an unavailable relative difference', () => {
+    const [cf, cp] = PAYLOAD.results;
+    const [row] = PAYLOAD.comparisons;
     const payload = {
       ...PAYLOAD,
-      comparisons: [{...PAYLOAD.comparisons[0], relative_difference: null}],
+      results: [cf, {...cp, value: 0}],
+      comparisons: [
+        {...row, cp: {...row.cp, value: 0}, difference: 12.5, relative_difference: null},
+      ],
     };
     expect(EX.comparisonRows(payload)[0].relativeLabel).toBe('n/a');
   });

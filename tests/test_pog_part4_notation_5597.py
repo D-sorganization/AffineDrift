@@ -92,7 +92,10 @@ class TestPart4Rules:
 
     def test_committed_registry_scopes_the_count_rule_to_part4(self) -> None:
         scoped = [rule for rule in _committed_rules() if rule.paths]
-        assert [rule.paths for rule in scoped] == [(PART4_GLOB,)]
+        assert [rule.paths for rule in scoped] == [
+            ("articles/The_Physics_of_Golf/*",),  # Ch. 10 gravity vector (0,-g_0)
+            (PART4_GLOB,),
+        ]
 
 
 @pytest.mark.parametrize("path", CH26_SOURCES, ids=lambda p: p.suffix)

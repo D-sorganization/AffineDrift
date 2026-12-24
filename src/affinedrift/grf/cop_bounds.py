@@ -16,8 +16,13 @@ from numpy.typing import NDArray
 
 FloatArray = NDArray[np.float64]
 
+# ``tol_m`` is numerical slack for a CoP on the polygon edge, never a physical
+# relaxation: above 1 mm a tolerance could admit any CoP and switch the gate off.
+MAX_TOL_M = 1e-3
 _MIN_AREA_M2 = 1e-12
 _CROSS_TOL = 1e-15
+# Same-sign turns sum to a whole number of revolutions; a simple polygon makes exactly one.
+_TURN_TOL = 1e-6
 
 
 class GRFContractError(ValueError):
@@ -25,7 +30,7 @@ class GRFContractError(ValueError):
 
 
 class VerticalGRFPositivityError(GRFContractError):
-    """Raised when Fz is at or below the strictly positive minimum."""
+    """Raised when Fz is below the strictly positive minimum ``min_fz_n``."""
 
 
 class SupportPolygonBoundsError(GRFContractError):
@@ -114,15 +119,37 @@ def _holds_bool(value: object, _seen: frozenset[int] = frozenset()) -> bool:
     return _array_holds_bool(raw, _seen)
 
 
+def _holds_text(value: object) -> bool:
+    """True if ``value`` is, or numpy would read it as, str/bytes data.
+
+    ``np.array(["1", "2"], dtype=float64)`` parses the strings, and a
+    ``bytearray`` coerces through the buffer protocol to its byte values.
+    """
+    if isinstance(value, str | bytes | bytearray | memoryview):
+        return True
+    try:
+        raw = np.asarray(value)
+    except (TypeError, ValueError):
+        return False  # ragged or opaque: the float64 coercion reports it
+    if raw.dtype.kind in "SU":
+        return True
+    return raw.dtype.kind == "O" and any(
+        isinstance(item, str | bytes | bytearray) for item in raw.flat
+    )
+
+
 def _as_float64(
     value: object, name: str, exc: type[GRFContractError] = GRFContractError
 ) -> FloatArray:
     """Coerce ``value`` to a finite float64 array or raise ``exc``.
 
     Boolean data is rejected: numpy would read ``True`` as 1.0 metre or newton.
+    Text data is rejected: numpy would parse ``"100"`` as a measured 100.0.
     """
     if _holds_bool(value):
         raise exc(f"{name} must be numeric, not boolean")
+    if _holds_text(value):
+        raise exc(f"{name} must be numeric, not text")
     try:
         arr = np.array(value, dtype=np.float64, copy=True)
     except (TypeError, ValueError, OverflowError) as err:
@@ -132,11 +159,21 @@ def _as_float64(
     return arr
 
 
+def _real_scalar(name: str, value: object) -> float:
+    """Return ``value`` as a float, requiring a non-bool real scalar (no text)."""
+    if _holds_bool(value):
+        raise GRFContractError(f"{name} must be numeric, not boolean, got {value!r}")
+    if not isinstance(value, int | float | np.integer | np.floating):
+        raise GRFContractError(f"{name} must be a real number, got {value!r}")
+    try:
+        return float(value)
+    except OverflowError as err:
+        raise GRFContractError(f"{name} must be finite, got {value!r}") from err
+
+
 def _validate_positive(name: str, value: float) -> float:
     """Return ``value`` as a float, requiring it to be finite and > 0."""
-    if _holds_bool(value):
-        raise GRFContractError(f"{name} must be numeric, not boolean")
-    val = float(value)
+    val = _real_scalar(name, value)
     if not np.isfinite(val) or val <= 0.0:
         raise GRFContractError(f"{name} must be finite and > 0, got {value!r}")
     return val
@@ -165,6 +202,12 @@ def _validated_polygon_ccw(polygon_xy: object) -> FloatArray:
         raise InvalidSupportPolygonError("polygon is collinear/degenerate at a vertex")
     if np.any(crosses > 0.0) and np.any(crosses < 0.0):
         raise InvalidSupportPolygonError("polygon is not convex")
+    dots = np.sum(edges * np.roll(edges, -1, axis=0), axis=1)
+    turns = abs(float(np.sum(np.arctan2(crosses, dots)))) / (2.0 * np.pi)
+    if abs(turns - 1.0) > _TURN_TOL:
+        raise InvalidSupportPolygonError(
+            f"polygon winds around itself {turns:.3g} times; it must be simple (one turn)"
+        )
     return poly[::-1].copy() if twice_area < 0.0 else poly
 
 
@@ -210,12 +253,15 @@ def assert_cop_in_support_polygon(
     min_fz_n: float = 1e-6,
     tol_m: float = 1e-9,
 ) -> CoPCheckResult:
-    """Assert CoP(wrench) is inside polygon_xy within tol_m; return the check."""
-    if _holds_bool(tol_m):
-        raise GRFContractError(f"tol_m must be numeric, not boolean, got {tol_m!r}")
-    tol = float(tol_m)
+    """Assert CoP(wrench) is inside polygon_xy within tol_m; return the check.
+
+    ``tol_m`` is edge slack in ``[0, MAX_TOL_M]``; a larger value is refused.
+    """
+    tol = _real_scalar("tol_m", tol_m)
     if not np.isfinite(tol) or tol < 0.0:
         raise GRFContractError(f"tol_m must be finite and >= 0, got {tol_m!r}")
+    if tol > MAX_TOL_M:
+        raise GRFContractError(f"tol_m must be <= {MAX_TOL_M} m, got {tol_m!r}")
     cop = compute_cop(wrench, min_fz_n=min_fz_n)
     margin = signed_distance_to_convex_polygon(cop, polygon_xy)
     if margin < -tol:

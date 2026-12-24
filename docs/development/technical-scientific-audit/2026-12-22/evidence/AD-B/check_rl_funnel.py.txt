@@ -1,0 +1,16 @@
+import numpy as np, inspect
+from src.tools import rl_funnel_benchmark as rb
+from src.tools.rl_funnel_dynamics import double_pendulum_drift
+res = rb.run_comparison()
+for r in res: print(f"{r.name:30s} tracking_error={r.tracking_error:.5f} control_effort={r.control_effort:.3f}")
+x0p, t_ref, x_ref, x_target = rb._setup_comparison(0.1, (0.0, 0.5), 0.001, 42)
+print("setpoint target x_ref[:, -1] =", x_target.round(4), " drift at target f(x_target) =", double_pendulum_drift(0.0, x_target).round(3))
+# is the commanded (unclipped) effort what the plant received?
+for ctrl, name in ((rb.setpoint_lqr_controller(x_target), "Setpoint LQR"), (rb.trajectory_tracking_lqr(t_ref, x_ref), "TTCF")):
+    r = [q for q in res if q.name.startswith(name[:8])][0]
+    u = np.array([ctrl(t, r.trajectory[:, i]) for i, t in enumerate(r.t_grid)])
+    uc = np.clip(u, -50, 50)
+    print(f"{name}: max|u_cmd|={np.abs(u).max():.1f} N m; frac samples saturated={np.mean(np.any(np.abs(u)>50,axis=1)):.3f}; reported effort mean|u_cmd|^2={np.mean(np.sum(u**2,axis=1)):.2f} vs applied mean|clip(u)|^2={np.mean(np.sum(uc**2,axis=1)):.2f}")
+# control_limit argument ignored?
+a = rb.run_comparison(control_limit=1.0)
+print("control_limit=1.0 ->", [(r.name, round(r.tracking_error, 5)) for r in a][:2], "(identical to default => parameter ignored)")

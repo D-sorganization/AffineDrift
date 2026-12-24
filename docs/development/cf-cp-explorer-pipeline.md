@@ -59,8 +59,10 @@ differs by stage, so read each `main` docstring rather than assuming:
    payload contract, string hygiene, provenance and each result against the
    gated bundle. The relative tolerance for that comparison is the `result_rtol`
    setting in `config/cf_cp_explorer_mount.json`, which records its own rationale.
-5. **Browser view model.** `assertExplorerPayload` and `comparisonRows` turn the
-   payload into display rows; values are formatted only with their declared unit.
+5. **Browser view model.** `assertExplorerPayload` applies the same contract as
+   `assert_explorer_payload`: provenance, declared results, citations, units and
+   arithmetic. `comparisonRows` then turns the payload into display rows; values
+   are formatted only with their declared unit.
 6. **Browser DOM binding.** `mountExplorer` reads the embedded
    `script[type="application/json"]` payload. With no payload it shows the closed
    state; a payload that is not JSON, or that the view model rejects, shows the
@@ -71,11 +73,9 @@ differs by stage, so read each `main` docstring rather than assuming:
 These are facts about the current code, recorded so the article work does not
 assume more than exists:
 
-- **The browser check is weaker than the Python contract.** `assertExplorerPayload`
-  checks the schema id, that `results` and `comparisons` are arrays, and that each
-  comparison has `metric`, `cf` and `cp`. It does not re-check provenance, the
-  declared results or the arithmetic. Treat the Python contract and the mount
-  verifier as the gate, and the browser check as a guard against a wrong document.
+- **The browser cannot check approval.** `assertExplorerPayload` proves the document
+  agrees with itself, not that it came from the owner-pinned bundle. The claim gate
+  and the mount verifier remain the gate for that.
 - **No page mounts the explorer yet.** No `.qmd` page carries the `#cfcp-app`
   markup, so stages 5 and 6 are exercised only by the Jest suites
   (`tests/cf-cp-explorer.test.js`, `tests/cf-cp-explorer-ui.test.js` and
@@ -89,5 +89,9 @@ assume more than exists:
 - `tests/test_cf_cp_explorer_payload.py`, `tests/test_cf_cp_explorer_payload_contract.py`
   and `tests/test_cf_cp_explorer_parity.py` cover the payload projection and its
   Python/Jest parity.
+- `tests/test_cf_cp_explorer_browser_contract.py` puts the cases in
+  `tests/fixtures/cf-cp-explorer.contract.json` through both contracts;
+  `tests/cf-cp-explorer-parity.test.js` runs the same cases under Jest. Add a case
+  there when either contract changes.
 - `tests/test_cf_cp_claim_evidence_gate_5915.py` covers the claim gate.
 - `tests/test_cf_cp_explorer_mount_5915.py` covers mount verification.

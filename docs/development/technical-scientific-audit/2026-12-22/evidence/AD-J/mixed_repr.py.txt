@@ -1,0 +1,14 @@
+"""AD-J-05: JaxSim base-velocity representations, [linear; angular] order, adjoint per jaxsim/api/common.py 0.10.0."""
+import numpy as np
+from scipy.spatial.transform import Rotation
+sk = lambda p: np.array([[0,-p[2],p[1]],[p[2],0,-p[0]],[-p[1],p[0],0]])
+def Ad(R, p):
+    X = np.zeros((6, 6)); X[:3,:3] = R; X[3:,3:] = R; X[:3,3:] = sk(p) @ R; return X
+R = Rotation.from_euler("zyx", [90, 30, 0], degrees=True).as_matrix()
+p = np.array([1.0, 2.0, 0.5]); v_p = np.array([3.0, 0.0, 0.0]); w = np.array([0.0, 0.0, 10.0])  # world axes
+inertial = np.r_[v_p + np.cross(p, w), w]
+mixed = np.linalg.inv(Ad(np.eye(3), p)) @ inertial
+body = np.linalg.inv(Ad(R, p)) @ inertial
+print("inertial [v;w]", np.round(inertial, 6)); print("mixed    [v;w]", np.round(mixed, 6)); print("body     [v;w]", np.round(body, 6))
+print("mixed angular == world omega:", np.allclose(mixed[3:], w), "| == body omega (page's description):", np.allclose(mixed[3:], R.T @ w))
+print("inertial linear == base-point velocity:", np.allclose(inertial[:3], v_p))

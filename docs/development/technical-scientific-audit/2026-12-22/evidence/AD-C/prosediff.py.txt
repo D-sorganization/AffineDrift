@@ -1,0 +1,43 @@
+"""Word-level qmd<->tex diff after stripping markup, to expose non-propagated edits."""
+import re, sys, difflib
+DROP = set("""mathbf mathrm boldsymbol operatorname text textbf emph textit left right tfrac dfrac quad qquad begin end
+aligned equation align bmatrix pmatrix smallmatrix label ref eqref cite index section subsection subsubsection chapter
+item enumerate itemize description mathcal mathfrak mathbb bigl bigr Bigl Bigr big Big displaystyle nonumber
+texttt href url footnote par noindent medskip smallskip bigskip vspace hspace cdot times frac sqrt long inline math role
+group aria tabindex scroll horizontally calculation sec eq fig tbl thm def ex laymans princ subsec mathsf T top
+lstlisting python language caption includegraphics figure center centering width linewidth textwidth
+nobreak allowbreak mbox hbox thinspace enspace ldots dots cdots hat widehat bar tilde dot ddot vec
+""".split())
+def norm(text, kind):
+    if kind == "qmd":
+        text = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.S)
+        text = re.sub(r"\[\]\{#[^}]*\}", " ", text)
+        text = re.sub(r"\]\{\.long-inline-math[^}]*\}", " ", text)
+        text = re.sub(r"\{#[^}]*\}", " ", text)
+        text = re.sub(r"\{\{<[^>]*>\}\}", " ", text)
+        text = re.sub(r"<img[^>]*>", " ", text)
+        text = re.sub(r"^:::.*$", " ", text, flags=re.M)
+        text = re.sub(r"\[@[^\]]*\]", " CITE ", text)
+        text = re.sub(r"@(eq|sec|fig|thm|tbl)-[\w-]+", " XREF ", text)
+        text = re.sub(r"\[([^\]]*)\]\(#[^)]*\)", r" XREF ", text)
+        text = re.sub(r"\]\([^)]*\)", " ", text)
+    else:
+        text = re.sub(r"(?<!\\)%.*", "", text)
+        text = re.sub(r"\\cite[tp]?\*?(\[[^\]]*\])*\{[^}]*\}", " CITE ", text)
+        text = re.sub(r"\\(eq)?ref\{[^}]*\}", " XREF ", text)
+        text = re.sub(r"\\(label|index)\{[^}]*\}", " ", text)
+        text = re.sub(r"\\href\{[^}]*\}", " ", text)
+        text = text.replace("``", '"').replace("''", '"').replace("---", "—").replace("--", "–").replace("~", " ")
+    text = text.replace("–", " ").replace("—", " ")
+    toks = re.findall(r"[A-Za-z0-9]+", text)
+    return [t.lower() for t in toks if t not in DROP and t.lower() not in DROP]
+q = norm(open(sys.argv[1]).read(), "qmd"); t = norm(open(sys.argv[2]).read(), "tex")
+minlen = int(sys.argv[3]) if len(sys.argv) > 3 else 4
+sm = difflib.SequenceMatcher(None, q, t, autojunk=False)
+print(f"qmd tokens {len(q)}  tex tokens {len(t)}  ratio {sm.ratio():.4f}")
+for tag, i1, i2, j1, j2 in sm.get_opcodes():
+    if tag == "equal": continue
+    a, b = q[i1:i2], t[j1:j2]
+    if max(len(a), len(b)) < minlen: continue
+    ctx = " ".join(q[max(0, i1-8):i1])
+    print(f"\n[{tag}] ...{ctx} |\n   QMD: {' '.join(a)[:700]}\n   TEX: {' '.join(b)[:700]}")

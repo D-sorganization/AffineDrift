@@ -1,0 +1,22 @@
+"""AD-A: does docs/api-reference.md name real symbols, signatures and defaults?"""
+import importlib, inspect
+rows = [("src.affine_control","SwingOptimizer"),("src.affine_control","SwingOptimizationConfig"),
+ ("src.affine_control.ddp","DDPSolver"),("src.affine_control.ddp","adaptive_timestep_ddp_mock"),
+ ("src.affine_control.residuals","compute_residual"),("src.affine_control.residuals","ResidualMonitor"),
+ ("src.affine_control.swing_types","SwingState"),("src.affine_control.swing_types","TrajectoryResult"),
+ ("src.core.protocols","DynamicsProtocol"),("src.core.protocols","CostProtocol"),
+ ("src.core.contracts","require"),("src.core.contracts","check_positive"),("src.core.contracts","check_non_negative"),
+ ("src.core.optimizers.ilqr_solver","ILQRSolver"),("src.golf_simulation.ball_flight","BallFlightModel"),
+ ("src.golf_simulation.ball_flight","BallFlightState"),("src.golf_simulation.ball_flight","BallFlightTrajectory"),
+ ("src.golf_simulation.round_simulator","RoundSimulator"),
+ ("src.tangent_models.examples","DynamicalSystem"),("src.tangent_models.examples","DoublePendulum")]
+for m,n in rows:
+    try: ok = hasattr(importlib.import_module(m), n); why = "" if ok else "no such attribute"
+    except Exception as e: ok, why = False, f"{type(e).__name__}: {e}"
+    print(f"{'ok     ' if ok else 'MISSING'} {m}.{n} {why}")
+from src.affine_control.swing_types import SwingOptimizationConfig as C
+print("SwingOptimizationConfig", inspect.signature(C))
+try: C()
+except TypeError as e: print("C():", e)
+from src.core.optimizers.ilqr_solver import ILQRSolver
+print("ILQRSolver.optimize", inspect.signature(ILQRSolver.optimize)); print("ILQRSolver()", inspect.signature(ILQRSolver.__init__))

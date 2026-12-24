@@ -1,0 +1,39 @@
+import sys
+import numpy as np
+sys.path.insert(0, "<checkouts>/AffineDrift")
+from src.tools import modal_pendulum_foreshortening as p
+np.set_printoptions(precision=9, suppress=False)
+eta=0.03; nodes,w=p.quadrature_nodes(12)
+# (1) TH-01: modal column vs finite difference of body_point at the tip
+eps=1e-6
+fd=(p.body_point(p.LENGTH,eta+eps)-p.body_point(p.LENGTH,eta-eps))/(2*eps)
+print("tip d(body_point)/d(eta) FD:", fd, " _modal_column:", p._modal_column(p.LENGTH,eta))
+Mq=p.mass_from_quadrature(eta,0.3,nodes,w); Mm=p.mass(eta)
+print("mass (published, eta^2):\n", Mm, "\nmass (quadrature of placement):\n", Mq)
+print("difference:\n", Mq-Mm, " C*eta^4 =", p.omitted_quartic_pivot_coefficient()*eta**4)
+print("beta_B, beta_A:", p.CROSS_MASS_ETA2, p.MODAL_MASS_ETA2)
+# (2) TH-02: power balance of the reference implementation E = 1/2 v'Mv + U(full)
+def E(s):
+    v=s[2:]; return 0.5*v@p.mass(s[1])@v + p.potential(s[0],s[1])
+s=np.array([0.4,0.03,3.0,-0.7]); u=1.3
+a=p.acceleration(s,u); h=1e-6
+ds=np.concatenate([s[2:],a])
+dE=(E(s+h*ds)-E(s-h*ds))/(2*h)
+print("dE/dt (FD):", dE, " theta_dot*u - c*eta_dot^2:", s[2]*u-p.DAMPING*s[3]**2)
+# (3) sign of U_axial: full potential minus the article's non-axial part
+g=p.GRAVITY_M_S2
+for th in (0.0,0.4):
+    U_art=g*(p.P*(1-np.cos(th))+p.Q*eta*np.sin(th))+0.5*p.STIFFNESS*eta**2
+    U_full=p.potential(th,eta)+g*p.P   # shift so both vanish at theta=eta=0
+    kappa=p.DENSITY/6+2*p.HEAD_MASS/(3*p.LENGTH)
+    print(f"theta={th}: U_axial (code) = {U_full-U_art:.9e}  analytic +g*cos(th)*kappa*eta^2 = {g*np.cos(th)*kappa*eta**2:.9e}")
+# (4) article's displayed block equation (no U_axial gradient) vs the code gradient
+th=0.4
+grad_art=np.array([g*(p.P*np.sin(th)+p.Q*eta*np.cos(th)), g*p.Q*np.sin(th)+p.STIFFNESS*eta])
+print("gradient displayed in eq-pendulum_flex_block:", grad_art, " code gradient:", p.gradient(th,eta), " diff:", p.gradient(th,eta)-grad_art)
+print("analytic U_axial gradient:", np.array([-g*np.sin(th)*kappa*eta**2, 2*g*np.cos(th)*kappa*eta]))
+# energy residual of the displayed block with E=T+U(full)
+load=p.velocity_bias(*s)+np.array([g*(p.P*np.sin(s[0])+p.Q*s[1]*np.cos(s[0])), g*p.Q*np.sin(s[0])+p.STIFFNESS*s[1]]); load[1]+=p.DAMPING*s[3]
+a2=np.linalg.solve(p.mass(s[1]), np.array([u,0.0])-load); ds2=np.concatenate([s[2:],a2])
+dE2=(E(s+h*ds2)-E(s-h*ds2))/(2*h)
+print("displayed-block dE/dt:", dE2, " expected:", s[2]*u-p.DAMPING*s[3]**2, " residual:", dE2-(s[2]*u-p.DAMPING*s[3]**2))

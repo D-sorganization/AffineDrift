@@ -1,0 +1,37 @@
+"""Planar (top view) flat-face off-centre impact with Coulomb/no-slip tangential closure.
+x = face normal (toward target), y = heel-toe, z = up.  Head COM at origin.
+Contact point on a FLAT face at r = (d, b): d = COM depth behind face, b = heel-toe offset.
+Ball centre at r + R*x.  Unknown impulse on ball P = (Pn, Pt); head receives -P at r.
+Closure: Newton restitution e on the normal relative velocity, zero final tangential slip.
+"""
+import numpy as np
+M, Izz = 0.200, 4.5e-4
+m, R = 0.04593, 0.021335
+Ib = 0.4*m*R**2
+e, V = 0.83, 50.0
+def cross2(a, b): return a[0]*b[1]-a[1]*b[0]
+def solve(d, b):
+    r = np.array([d, b]); rb = np.array([-R, 0.0])   # contact relative to ball centre
+    n, t = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+    def rel_after(P):
+        vh = np.array([V, 0.0]) - P/M
+        wh = cross2(r, -P)/Izz
+        vb = P/m
+        wb = cross2(rb, P)/Ib
+        ch = vh + wh*np.array([-r[1], r[0]])
+        cb = vb + wb*np.array([-rb[1], rb[0]])
+        return cb - ch, wh, wb, vb
+    # linear in P: build 2x2 system
+    A = np.zeros((2, 2)); c0, *_ = rel_after(np.zeros(2))
+    for j in range(2):
+        E = np.zeros(2); E[j] = 1.0
+        cj, *_ = rel_after(E); A[:, j] = [(cj-c0) @ n, (cj-c0) @ t]
+    rhs = np.array([e*V - c0 @ n, 0.0 - c0 @ t])     # normal separation = e*approach ; tangential slip -> 0
+    P = np.linalg.solve(A, rhs)
+    rel, wh, wb, vb = rel_after(P)
+    return P, wh, wb, vb, abs(P[1]/P[0])
+for d, b in [(0.0, 0.02), (0.04, 0.02), (0.04, -0.02), (0.02, 0.02)]:
+    P, wh, wb, vb, mu_req = solve(d, b)
+    print(f"d={d:.3f} b={b:+.3f}: Pn={P[0]:.4f} Pt={P[1]:+.5f} N s, head yaw={wh:+8.2f} rad/s, "
+          f"ball spin about vertical={wb:+9.2f} rad/s = {wb*60/(2*np.pi):+8.1f} rpm, "
+          f"ball v=({vb[0]:.3f},{vb[1]:+.4f}) m/s, required mu={mu_req:.4f}")

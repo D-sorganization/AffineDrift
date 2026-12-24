@@ -23,9 +23,13 @@ from src.affine_control.rollout_ledger_conservation import (
     CANONICAL_OPERATOR_SIGNATURES,
     CONTACTS,
     SCHEMA_VERSION,
+    cumulative_per_episode,
     verify_rollout_ledger_conservation,
 )
 from src.affine_control.shaft_flex_counterfactuals import (
+    CONTACT_EVENT_WORK_FIELD,
+    CONTACT_FORCE_FIELD,
+    CONTACT_HOLD,
     ContactConvention,
     PlanarShaftFlexPlant,
     integrate_counterfactual_rollout,
@@ -189,10 +193,12 @@ def build_teaching_bundle(settings: TeachingBundleSettings) -> dict[str, object]
     )
     rollout.pop("shaft_flex_trajectory")
     rollout.pop("rollout_ledger")
+    event_work = rollout.pop(CONTACT_EVENT_WORK_FIELD)
     bundle: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
         "source_kind": _SOURCE_KIND,
         "contact_convention": settings.contact_convention,
+        "control_hold": CONTACT_HOLD,
         "operator_signatures": dict(CANONICAL_OPERATOR_SIGNATURES),
         "additive_stacking_allowed": False,
         "switch_time_s": settings.switch_time_s,
@@ -202,8 +208,12 @@ def build_teaching_bundle(settings: TeachingBundleSettings) -> dict[str, object]
             "generated_at": settings.generated_at,
             "issue": settings.issue,
         },
+        "W_impulse_J": cumulative_per_episode(
+            np.asarray(rollout[CONTACT_FORCE_FIELD], dtype=np.float64),
+            np.asarray(event_work, dtype=np.float64),
+        ).tolist(),
         **rollout,
     }
     validate_counterfactual_bundle(bundle)
-    verify_rollout_ledger_conservation(bundle)
+    verify_rollout_ledger_conservation(bundle, plant=settings.plant)
     return bundle

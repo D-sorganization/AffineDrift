@@ -1,0 +1,13 @@
+import json, datetime as dt
+pins = json.load(open("<checkouts>/AffineDrift/data/companion/pins.json"))
+print(type(pins), list(pins.keys()) if isinstance(pins, dict) else len(pins))
+items = pins["pins"] if isinstance(pins, dict) and "pins" in pins else pins
+today = dt.date(2026,12,21)
+from collections import Counter
+c = Counter()
+for p in items:
+    c[p.get("state")] += 1
+    due = p.get("review_due")
+    if due and dt.date.fromisoformat(due) < today:
+        print("OVERDUE", p.get("commit")[:12], p.get("state"), due, "days", (today-dt.date.fromisoformat(due)).days)
+print(c)

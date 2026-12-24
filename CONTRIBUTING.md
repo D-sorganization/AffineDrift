@@ -734,17 +734,11 @@ AffineDrift/
    touch articles/my-new-article.qmd
    ```
 
-2. Add frontmatter:
-
-   ```yaml
-   ---
-   title: "My New Article"
-   author: "Your Name"
-   date: "2026-01-22"
-   description: "Brief description for SEO"
-   categories: [theory, applications]
-   ---
-   ```
+2. Add frontmatter. Copy the complete template under
+   [Quarto Markdown (.qmd)](#quarto-markdown-qmd): every file under `articles/`
+   is validated against `schemas/article-front-matter-v1.schema.json`, and a
+   block with only `title`, `author`, `date`, `description` and `categories`
+   fails it.
 
 3. Write content using Markdown and LaTeX
 
@@ -834,6 +828,10 @@ python scripts/check-equations.py
 # Refresh claim-audit evidence digests after editing any file a trust ledger binds
 # (data/trust/*.json evidence_paths; supports path::test_function bindings, #4124)
 python -m scripts.regenerate_claim_audit_evidence   # add --check to verify only
+# In claim_audit_inventory.json only, a changed digest marks the route's review stale and
+# --check fails until the route is reviewed again: record reviewed_on and review_commit,
+# then remove review_state (#6243). site_trust_surface_audit.json digests are re-pinned
+# without a stale marker, so re-review those routes yourself.
 ```
 
 ### Developing New Tools
