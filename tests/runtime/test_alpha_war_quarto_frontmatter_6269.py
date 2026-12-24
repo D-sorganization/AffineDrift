@@ -237,7 +237,7 @@ def test_constructor_failures_raise_typed_error(
     ids=["rule-then-prose", "html-comment", "dots-close-first-block"],
 )
 def test_pandoc_accepted_shapes_parse(doc: str) -> None:
-    assert validate_unpublished_frontmatter(doc)["draft"] is True
+    assert parse_frontmatter_flags(doc)["draft"] is True
 
 
 FLIP = "\n---\ndraft: false\n---\n"
@@ -318,13 +318,13 @@ def test_pandoc_visible_block_behind_misclassified_span_raises(body: str) -> Non
 def test_tilde_fence_after_list_item_still_hides_later_block() -> None:
     """A ``~~~`` after a completed list item does open a code fence in Pandoc."""
     body = "- item\n~~~\n\n---\ndraft: false\n---\n~~~\n"
-    assert validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)["draft"] is True
+    assert parse_frontmatter_flags(GOOD_FRONTMATTER + body)["draft"] is True
 
 
 def test_backtick_fence_in_paragraph_still_hides_later_block() -> None:
     """Pandoc lets a backtick fence interrupt a paragraph (unlike ``~~~``)."""
     body = "text\n```\n\n---\ndraft: false\n---\n```\n"
-    assert validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)["draft"] is True
+    assert parse_frontmatter_flags(GOOD_FRONTMATTER + body)["draft"] is True
 
 
 def test_bad_yaml_reports_parse_failure_not_non_mapping() -> None:
@@ -371,4 +371,33 @@ def test_alias_fan_out_is_walked_once_per_node() -> None:
 )
 def test_nested_or_raw_block_cannot_hide_flag_flip(body: str) -> None:
     with pytest.raises(ValueError, match="draft|listing|status|fence"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "\nUse `<pre>` tags.\n\n```\n</pre>\n```\n",
+        "\nUse \\<!-- here.\n\n```\n-->\n```\n",
+        "\n$$ x\n\n```\n$$\n```\n",
+        "\n```\n$$\n```\n\n```\n$$\n```\n",
+        '\ntext <a title="<pre>">l</a>\n\n```\n</pre>\n```\n',
+    ],
+    ids=["pre-in-inline-code", "escaped-comment", "stray-math", "math-across-code", "attribute"],
+)
+def test_span_ending_inside_code_block_cannot_hide_flip(prefix: str) -> None:
+    with pytest.raises(ValueError, match="draft|fence"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + prefix + FLIP + "\n```\n")
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + prefix + FLIP)
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["\n<!--\n" + FLIP + "-->\n", "\n```\n" + FLIP + "```\n"],
+    ids=["html-comment", "code-fence"],
+)
+def test_guard_refuses_flip_even_when_hidden(body: str) -> None:
+    """The guard does not model what Pandoc hides; it fails closed."""
+    with pytest.raises(ValueError, match="draft"):
         validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)

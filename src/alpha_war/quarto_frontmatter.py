@@ -25,10 +25,6 @@ _COMMENT_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<!--")
 _RAW_OPEN_RE: Final[re.Pattern[str]] = re.compile(
     r"^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE
 )
-_RAW_OPEN_ANYWHERE_RE: Final[re.Pattern[str]] = re.compile(
-    r"<(pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE
-)
-_INLINE_CODE_RE: Final[re.Pattern[str]] = re.compile(r"`[^`]*`")
 _RAW_TAGS: Final[frozenset[str]] = frozenset({"pre", "script", "style", "textarea"})
 _HTML_BLOCK_TAGS: Final[frozenset[str]] = frozenset(
     {
@@ -105,10 +101,10 @@ _SPECIAL_BLOCK_CLOSERS: Final[tuple[tuple[str, str], ...]] = (
     ("<!--", "-->"),
     ("<![CDATA[", "]]>"),
 )
-# A ``---`` nested in a blockquote, list item or footnote (non-empty prefix).
-_NESTED_FENCE_RE: Final[re.Pattern[str]] = re.compile(
-    r"^((?=[ \t>\-*+:(\[0-9])[ \t>]*(?:(?:[-*+:]|\(?@?\w{0,9}[.)]|\[\^[^\]]*\]:)[ \t]+)?)"
-    r"(?<=[ \t>])---[ \t]*$"
+# Any ``---`` line, bare or nested in a blockquote, list item or footnote.
+_ANY_FENCE_RE: Final[re.Pattern[str]] = re.compile(
+    r"^((?:(?=[ \t>\-*+:(\[0-9])[ \t>]*(?:(?:[-*+:]|\(?@?\w{0,9}[.)]|\[\^[^\]]*\]:)[ \t]+)?"
+    r"(?<=[ \t>]))?)---[ \t]*$"
 )
 _PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(
     r"""^[ \t{]*["']?(?:draft|listing|status)["']?[ \t]*:""", re.MULTILINE
@@ -462,53 +458,6 @@ def _mark_html_blocks(lines: list[str], raw: set[int]) -> None:
             raw.update(range(position, end + 1))
 
 
-def _mark_span(raw: set[int], start: int, end: int) -> None:
-    """Mark lines ``start`` through ``end`` inclusive as raw span lines."""
-    raw.update(range(start, end + 1))
-
-
-def _mark_midline_raw_blocks(lines: list[str], raw: set[int]) -> None:
-    """Mark raw spans whose tag opens mid-line (e.g. ``text <pre>``)."""
-    for position, line in enumerate(lines):
-        if position in raw:
-            continue
-        opener = _RAW_OPEN_ANYWHERE_RE.search(line)
-        if opener is None:
-            continue
-        closer = f"</{opener.group(1).lower()}>"
-        for end in range(position, len(lines)):
-            if closer in lines[end].lower():
-                _mark_span(raw, position, end)
-                break
-
-
-def _mark_math_blocks(lines: list[str], raw: set[int]) -> None:
-    """Mark ``$$`` display-math spans, where no code fence opens."""
-    position = 0
-    while position < len(lines):
-        line = lines[position]
-        if not line.lstrip().startswith("$$") or line.count("$$") != 1:
-            position += 1
-            continue
-        for end in range(position + 1, len(lines)):
-            if "$$" in lines[end]:
-                _mark_span(raw, position, end)
-                position = end
-                break
-        position += 1
-
-
-def _mark_comment_spans(lines: list[str], raw: set[int]) -> None:
-    """Mark HTML comment spans opening mid-paragraph, where no fence opens."""
-    for position, line in enumerate(lines):
-        stripped = _INLINE_CODE_RE.sub("", line)
-        if "<!--" not in stripped or "-->" in stripped.split("<!--", 1)[1]:
-            continue
-        end = _comment_end(lines, position)
-        if end is not None:
-            _mark_span(raw, position, end)
-
-
 def _fence_lines(lines: list[str]) -> set[int]:
     """Return the positions inside raw HTML blocks, where no code fence opens.
 
@@ -524,9 +473,6 @@ def _fence_lines(lines: list[str]) -> set[int]:
             if closer in lines[end].lower():
                 raw.update(range(position, end + 1))
                 break
-    _mark_midline_raw_blocks(lines, raw)
-    _mark_math_blocks(lines, raw)
-    _mark_comment_spans(lines, raw)
     _mark_html_blocks(lines, raw)
     return raw
 
@@ -608,11 +554,11 @@ def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> di
     return merged
 
 
-def _nested_blocks(text: str) -> Iterator[str]:
-    """Yield the dedented content of each container-nested ``---`` span."""
+def _candidate_blocks(text: str) -> Iterator[str]:
+    """Yield the dedented content of every ``---`` span, bare or nested."""
     lines = [line.rstrip() for line in text.split("\n")]
     for position, line in enumerate(lines):
-        opener = _NESTED_FENCE_RE.match(line)
+        opener = _ANY_FENCE_RE.match(line)
         if opener is None:
             continue
         width = len(opener.group(1))
@@ -625,24 +571,25 @@ def _nested_blocks(text: str) -> Iterator[str]:
             content.append(inner)
 
 
-def _reject_nested_flips(text: str) -> None:
-    """Refuse a nested ``---`` span that sets a publish flag to a published value.
+def _reject_published_spans(text: str) -> None:
+    """Refuse any ``---`` span that sets a publish flag to a published value.
 
-    Pandoc reads metadata inside blockquotes, list items and footnotes, which
-    ``_later_blocks`` does not model, so any such flip is rejected.
+    Fences, comments and raw HTML are deliberately ignored: deciding which
+    spans Pandoc hides has repeatedly failed open, so a hidden-looking flip is
+    rejected too.
     """
-    for content in _nested_blocks(text):
+    for content in _candidate_blocks(text):
         try:
             data = yaml.safe_load(content)
         except Exception as exc:  # PyYAML leaks builtin errors (see _load_block)
             if _PUBLISH_KEY_RE.search(content):
-                raise ValueError("unreadable nested block sets draft, listing or status") from exc
+                raise ValueError("unreadable block sets draft, listing or status") from exc
             continue
         if not isinstance(data, dict) or not _UNPUBLISHED.keys() & data.keys():
             continue
         for key, wanted in _UNPUBLISHED.items():
             if key in data and (type(data[key]) is not type(wanted) or data[key] != wanted):
-                raise ValueError(f"nested block sets {key!r} to {data[key]!r}")
+                raise ValueError(f"body block sets {key!r} to {data[key]!r}")
         _reject_noncanonical_bool_spellings(content, block_index=0, line_offset=1)
 
 
@@ -674,7 +621,7 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
 def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
     """Verify ``draft: true``, ``listing: false``, and ``status: do-not-publish``."""
     flags = parse_frontmatter_flags(text)
-    _reject_nested_flips(text)
+    _reject_published_spans(text)
     for key, wanted in (("draft", True), ("listing", False)):
         if flags.get(key) is not wanted:
             raise ValueError(
