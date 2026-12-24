@@ -15,10 +15,12 @@ import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
-import yaml
-
+from src.alpha_war.quarto_frontmatter import (
+    QuartoFrontmatterError,
+    validate_unpublished_frontmatter,
+)
 from src.alpha_war.quarto_unpublished_flow import reject_uncopied_parameter_returns
 from src.tools.quarto_render_scope import (
     render_includes as _oracle_render_includes,
@@ -31,6 +33,7 @@ from src.tools.quarto_render_scope import (
 __all__ = [
     "DEFAULT_V0_DRAFT_REL",
     "DEFAULT_V1_DRAFT_REL",
+    "QuartoFrontmatterError",
     "UnpublishedRenderReport",
     "check_unpublished_render_contract",
     "extract_quarto_render_patterns",
@@ -42,9 +45,6 @@ __all__ = [
 DEFAULT_V0_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v0.md")
 DEFAULT_V1_DRAFT_REL: Final[Path] = Path("research/alpha-war/draft/alpha-war-v1.md")
 _SITEMAP_NAME: Final = "SITEMAP_CONTENT_DIRS"
-_FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
-    r"\A---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL
-)
 _DISPLAY_MATH_RE: Final[re.Pattern[str]] = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 _CALLOUT_RE: Final[re.Pattern[str]] = re.compile(r"^:::\s*\{\.callout-[a-z]+\}", re.MULTILINE)
 _TABLE_RE: Final[re.Pattern[str]] = re.compile(r"^\|.+\|\n\|[\s:-]+\|", re.MULTILINE)
@@ -118,34 +118,6 @@ def _sitemap_dir_exposes_draft(entry: str) -> bool:
         return entry != "."
     joined = "/".join(parts)
     return parts[0] == "research" or "alpha-war" in joined
-
-
-def validate_unpublished_frontmatter(text: str) -> dict[str, Any]:
-    """Verify ``draft: true``, ``listing: false``, ``status: do-not-publish``.
-
-    Only real YAML booleans pass (``draft: 1`` / ``draft: 'true'`` fail).
-    """
-    if not isinstance(text, str):
-        raise TypeError(f"text must be a str, got {type(text).__name__}")
-    match = _FRONTMATTER_RE.match(text)
-    if match is None:
-        raise ValueError("missing YAML frontmatter block")
-    try:
-        data = yaml.safe_load(match.group(1))
-    except yaml.YAMLError as exc:
-        raise ValueError(f"frontmatter is not valid YAML: {exc}") from exc
-    if not isinstance(data, dict):
-        raise ValueError("frontmatter must be a YAML mapping")
-    for key, wanted in (("draft", True), ("listing", False)):
-        if data.get(key) is not wanted:
-            raise ValueError(
-                f"frontmatter {key!r} must be {str(wanted).lower()!r}, got {data.get(key)!r}"
-            )
-    if data.get("status") != "do-not-publish":
-        raise ValueError(
-            f"frontmatter 'status' must be 'do-not-publish', got {data.get('status')!r}"
-        )
-    return dict(data)
 
 
 def check_unpublished_render_contract(
