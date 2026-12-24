@@ -69,7 +69,7 @@ def _needs_cue(token: str) -> bool:
     return any(char.isdigit() for char in token) and any(char.isalpha() for char in token)
 
 
-def _whole(written: str) -> re.Pattern[str]:
+def whole_token_pattern(written: str) -> re.Pattern[str]:
     """Match ``written`` only where it is not glued to a neighbouring letter or digit."""
     head = r"(?<![A-Za-z0-9])" if written[0].isalnum() else ""
     tail = r"(?![A-Za-z0-9])" if written[-1].isalnum() else ""
@@ -84,10 +84,12 @@ def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
         # Identifiers are cued whole; a hyphenated word ("GPS-based") is judged by its parts.
         parts = [token] if "/" in token or "_" in token else token.split("-")
         hard.update(part for part in parts if _needs_cue(part))
-    missing = {item for item in hard if not any(_whole(item).search(key) for key in written)}
+    missing = {
+        item for item in hard if not any(whole_token_pattern(item).search(key) for key in written)
+    }
     residual = text
     for key in sorted(written, key=len, reverse=True):
-        residual = _whole(key).sub(" ", residual)
+        residual = whole_token_pattern(key).sub(" ", residual)
     return missing | set(SYMBOL.findall(residual))
 
 
@@ -199,7 +201,11 @@ class EpisodeScript:
                 f"{self.lesson_id}: uncued equations, units or identifiers: {missing}"
             )
         dead = sorted(
-            {w for w, _ in self.cues if not any(_whole(w).search(t.text) for t in self.turns)}
+            {
+                w
+                for w, _ in self.cues
+                if not any(whole_token_pattern(w).search(t.text) for t in self.turns)
+            }
         )
         if dead:
             raise ScriptError(f"{self.lesson_id}: cues never spoken in any turn: {dead}")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,6 +17,7 @@ from src.tools.podcast.tts_render import (
     RenderError,
     SynthesisOutcome,
     TransientSynthesisError,
+    _spoken_text,
     render_episode,
     verify_render_log,
 )
@@ -109,7 +111,7 @@ def test_render_applies_cues_per_host_and_logs_cost(tmp_path: Path) -> None:
     assert log.attempts == 4 and log.retries == 0
     assert log.total_cost_usd == pytest.approx(1.0)
     assert log.total_audio_bytes == 4 * len(b"mp3-bytes")
-    assert verify_render_log(_script(tmp_path), log) is None
+    assert verify_render_log(_script(tmp_path), log, voices=VOICES) is None
 
 
 def test_transient_failure_is_retried_and_counted(tmp_path: Path) -> None:
@@ -117,7 +119,7 @@ def test_transient_failure_is_retried_and_counted(tmp_path: Path) -> None:
     result = render_episode(_script(tmp_path), synth, voices=VOICES, max_retries=2)
     assert result.log.attempts == 5
     assert result.log.retries == 1
-    assert verify_render_log(_script(tmp_path), result.log) is None
+    assert verify_render_log(_script(tmp_path), result.log, voices=VOICES) is None
 
 
 def test_exhausted_retries_raise_render_error(tmp_path: Path) -> None:
@@ -170,14 +172,63 @@ def test_verify_rejects_forged_log(tmp_path: Path) -> None:
     log = render_episode(script, FakeSynth(), voices=VOICES).log
     forged_cost = replace(log, total_cost_usd=log.total_cost_usd + 1.0)
     with pytest.raises(RenderError, match="total_cost_usd"):
-        verify_render_log(script, forged_cost)
+        verify_render_log(script, forged_cost, voices=VOICES)
     forged_segment = replace(
         log, segments=(*log.segments[:-1], replace(log.segments[-1], spoken_text="forged"))
     )
     with pytest.raises(RenderError, match="segment"):
-        verify_render_log(script, forged_segment)
+        verify_render_log(script, forged_segment, voices=VOICES)
     forged_attempts = replace(log, attempts=log.attempts + 1)
     with pytest.raises(RenderError, match="attempts|retries"):
-        verify_render_log(script, forged_attempts)
+        verify_render_log(script, forged_attempts, voices=VOICES)
     with pytest.raises(RenderError, match="lesson_id"):
-        verify_render_log(script, replace(log, lesson_id="ep999-forged"))
+        verify_render_log(script, replace(log, lesson_id="ep999-forged"), voices=VOICES)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("voice_id", "zzz"), ("voice_id", "voice-b"), ("index", 99), ("index", True)],
+)
+def test_verify_rejects_forged_segment_field(tmp_path: Path, field: str, value: Any) -> None:
+    script = _script(tmp_path)
+    log = render_episode(script, FakeSynth(), voices=VOICES).log
+    first = replace(log.segments[0], **{field: value})
+    with pytest.raises(RenderError, match="segment 1"):
+        verify_render_log(script, replace(log, segments=(first, *log.segments[1:])), voices=VOICES)
+
+
+def test_verify_rejects_impossible_retries_and_non_segments(tmp_path: Path) -> None:
+    script = _script(tmp_path)
+    log = render_episode(script, FakeSynth(), voices=VOICES).log
+    with pytest.raises(RenderError, match="retries"):
+        verify_render_log(script, replace(log, retries=1000, attempts=1004), voices=VOICES)
+    with pytest.raises(RenderError, match="SegmentLog"):
+        verify_render_log(script, replace(log, segments=(None,) * 4), voices=VOICES)
+    with pytest.raises(RenderError, match="segment count"):
+        verify_render_log(script, replace(log, segments=None), voices=VOICES)
+
+
+@pytest.mark.parametrize(
+    ("cues", "text", "expected"),
+    [
+        ((("m/s", r"meters\per\1 second"),), "in m/s.", r"in meters\per\1 second."),
+        ((("ZTCF", "zee CF"), ("CF", "see eff")), "ZTCF and CF.", "zee CF and see eff."),
+        ((), "plain text", "plain text"),
+    ],
+)
+def test_cues_apply_literally_in_one_pass(
+    cues: tuple[tuple[str, str], ...], text: str, expected: str
+) -> None:
+    assert _spoken_text(SimpleNamespace(cues=cues), text) == expected  # type: ignore[arg-type]
+
+
+def test_aborted_render_reports_segments_already_paid_for(tmp_path: Path) -> None:
+    class FailsOnThirdCall(FakeSynth):
+        def synthesize(self, **request: Any) -> Any:
+            if len(self.calls) >= 2:
+                raise TransientSynthesisError("down")
+            return super().synthesize(**request)
+
+    with pytest.raises(RenderError, match="exhausted") as caught:
+        render_episode(_script(tmp_path), FailsOnThirdCall(), voices=VOICES, max_retries=0)
+    assert [segment.cost_usd for segment in caught.value.completed] == [0.25, 0.25]

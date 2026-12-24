@@ -6,7 +6,9 @@ render that may spend money only after that approval. A provider synthesizer is 
 applied longest-first so ``ZTCF target`` wins over ``ZTCF``, transient failures retry a
 bounded number of times, and every attempt is counted in a deterministic ``RenderLog``.
 ``verify_render_log`` recomputes the expected segments and totals from the script and the
-log, so a forged cost, byte count, or spoken text fails closed. No network or API key
+log, so a wrong voice, index or spoken text, or a total that disagrees with its segments,
+fails closed. Per-segment cost and byte count are provider data that cannot be recomputed,
+so consistently rewritten values are not detected. No network or API key
 lives here; a concrete Gemini/multi-speaker provider binds the same protocol elsewhere.
 """
 
@@ -18,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from src.tools.podcast.episode_script import HOSTS, EpisodeScript
+from src.tools.podcast.episode_script import HOSTS, EpisodeScript, whole_token_pattern
 
 MAX_RETRIES_LIMIT = 5
 COST_REL_TOLERANCE = 1e-9
@@ -26,7 +28,12 @@ COST_ABS_TOLERANCE = 1e-12
 
 
 class RenderError(ValueError):
-    """Raised when a render request, synthesis outcome, or render log breaks its contract."""
+    """Raised when a render request, synthesis outcome, or render log breaks its contract.
+
+    ``completed`` holds the segments already rendered (and paid for) when a render aborts.
+    """
+
+    completed: tuple[SegmentLog, ...] = ()
 
 
 class TransientSynthesisError(Exception):
@@ -113,19 +120,18 @@ def _valid_voices(voices: object) -> dict[str, str]:
     return checked
 
 
-def _whole(written: str) -> re.Pattern[str]:
-    """Match ``written`` only where it is not glued to a neighbouring letter or digit."""
-    head = r"(?<![A-Za-z0-9])" if written[0].isalnum() else ""
-    tail = r"(?![A-Za-z0-9])" if written[-1].isalnum() else ""
-    return re.compile(head + re.escape(written) + tail)
-
-
 def _spoken_text(script: EpisodeScript, text: str) -> str:
-    """Apply pronunciation cues longest-first, so phrase cues beat their inner tokens."""
-    spoken = text
-    for written, replacement in sorted(script.cues, key=lambda cue: len(cue[0]), reverse=True):
-        spoken = _whole(written).sub(replacement, spoken)
-    return spoken
+    """Apply pronunciation cues in one pass, so phrase cues beat their inner tokens.
+
+    One pass means a cue never rewrites another cue's spoken form, and the replacement
+    function keeps backslashes in a spoken form literal.
+    """
+    spoken_forms = dict(script.cues)
+    if not spoken_forms:
+        return text
+    longest_first = sorted(spoken_forms, key=len, reverse=True)
+    pattern = re.compile("|".join(whole_token_pattern(key).pattern for key in longest_first))
+    return pattern.sub(lambda match: spoken_forms[match.group()], text)
 
 
 def _check_outcome(outcome: object, where: str) -> SynthesisOutcome:
@@ -172,9 +178,13 @@ def render_episode(
     attempts = 0
     for index, turn in enumerate(script.turns, start=1):
         spoken = _spoken_text(script, turn.text)
-        outcome, used = _synthesize_segment(
-            synthesizer, voice_map[turn.speaker], turn.speaker, spoken, retries_allowed
-        )
+        try:
+            outcome, used = _synthesize_segment(
+                synthesizer, voice_map[turn.speaker], turn.speaker, spoken, retries_allowed
+            )
+        except RenderError as error:
+            error.completed = tuple(segments)
+            raise
         attempts += used
         chunks.append(outcome.audio)
         segments.append(
@@ -198,14 +208,15 @@ def render_episode(
     return RenderResult(audio=b"".join(chunks), log=log)
 
 
-def verify_render_log(script: EpisodeScript, log: RenderLog) -> None:
-    """Recompute segments and totals from ``script``; raise ``RenderError`` on any forgery."""
+def verify_render_log(script: EpisodeScript, log: RenderLog, *, voices: Mapping[str, str]) -> None:
+    """Check ``log`` against ``script`` and ``voices``; raise ``RenderError`` on a mismatch."""
     if not isinstance(script, EpisodeScript):
         raise RenderError(f"script must be an EpisodeScript, got {script!r}")
     if not isinstance(log, RenderLog):
         raise RenderError(f"log must be a RenderLog, got {log!r}")
+    voice_map = _valid_voices(voices)
     _verify_identity(script, log)
-    _verify_segments(script, log)
+    _verify_segments(script, log, voice_map)
     _verify_totals(log)
 
 
@@ -217,25 +228,28 @@ def _verify_identity(script: EpisodeScript, log: RenderLog) -> None:
         )
 
 
-def _verify_segments(script: EpisodeScript, log: RenderLog) -> None:
+def _verify_segments(script: EpisodeScript, log: RenderLog, voices: dict[str, str]) -> None:
     """Require each logged segment to match the turn, cues and voice it claims to render."""
     if not isinstance(log.segments, tuple) or len(log.segments) != len(script.turns):
-        raise RenderError(f"segment count mismatch: log has {len(log.segments)} segments")
-    for segment, turn in zip(log.segments, script.turns, strict=True):
+        raise RenderError(f"segment count mismatch: script has {len(script.turns)} turns")
+    for position, (segment, turn) in enumerate(
+        zip(log.segments, script.turns, strict=True), start=1
+    ):
+        if not isinstance(segment, SegmentLog):
+            raise RenderError(f"segment {position}: not a SegmentLog, got {segment!r}")
         expected = _spoken_text(script, turn.text)
         if (
-            segment.speaker != turn.speaker
+            type(segment.index) is not int
+            or segment.index != position
+            or segment.speaker != turn.speaker
             or segment.spoken_text != expected
-            or not isinstance(segment.voice_id, str)
-            or not segment.voice_id.strip()
+            or segment.voice_id != voices[turn.speaker]
             or not isinstance(segment.audio_bytes, int)
             or isinstance(segment.audio_bytes, bool)
             or segment.audio_bytes <= 0
         ):
-            raise RenderError(
-                f"segment {segment.index}: does not match script turn by {turn.speaker!r}"
-            )
-        _valid_cost(segment.cost_usd, f"segment {segment.index}")
+            raise RenderError(f"segment {position}: does not match script turn by {turn.speaker!r}")
+        _valid_cost(segment.cost_usd, f"segment {position}")
 
 
 def _verify_totals(log: RenderLog) -> None:
@@ -249,6 +263,8 @@ def _verify_totals(log: RenderLog) -> None:
             f"attempts/retries mismatch: attempts={log.attempts} retries={log.retries} "
             f"segments={len(log.segments)}"
         )
+    if log.retries > len(log.segments) * MAX_RETRIES_LIMIT:
+        raise RenderError(f"retries exceed the per-segment limit: {log.retries}")
     if log.total_audio_bytes != sum(segment.audio_bytes for segment in log.segments):
         raise RenderError("total_audio_bytes does not recompute from segments")
     expected_cost = sum(float(segment.cost_usd) for segment in log.segments)
