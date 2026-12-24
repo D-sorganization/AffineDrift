@@ -110,6 +110,7 @@ def test_regenerating_reproduces_the_committed_bundle(tmp_path: Path) -> None:
     written = write_rank_bundle(root)
     assert written == root / BUNDLE
     fresh = json.loads(written.read_text(encoding="utf-8"))
+    assert written.read_text(encoding="utf-8") == canonical_text(fresh)
     committed = _committed()
     for fresh_case, old_case in zip(fresh["rank_cases"], committed["rank_cases"], strict=True):
         sigma = np.asarray(fresh_case.pop("singular_values"), dtype=np.float64)
