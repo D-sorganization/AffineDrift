@@ -80,8 +80,19 @@ def _load_block(content: str, *, block_index: int, line_offset: int) -> Any:
         ) from exc
 
 
-def _check_finite(value: Any, *, block_index: int, line_offset: int, depth: int) -> None:
-    """Reject NaN/inf floats and alias cycles (bounded depth) in parsed data."""
+def _check_finite(
+    value: Any,
+    *,
+    block_index: int,
+    line_offset: int,
+    depth: int = 0,
+    cleared: dict[int, int] | None = None,
+) -> None:
+    """Reject NaN/inf floats and alias cycles (bounded depth) in parsed data.
+
+    ``cleared`` maps a container id to the deepest level it has passed at, so
+    aliased containers are not re-walked once per reference.
+    """
     if type(value) is bool or value is None or isinstance(value, (str, int)):
         return
     if isinstance(value, float):
@@ -100,13 +111,23 @@ def _check_finite(value: Any, *, block_index: int, line_offset: int, depth: int)
             line_offset=line_offset,
             parser_message="frontmatter nesting too deep (possible alias cycle)",
         )
+    cleared = {} if cleared is None else cleared
+    if cleared.get(id(value), -1) >= depth:
+        return
+    children: list[Any] = []
     if isinstance(value, dict):
-        for key, item in value.items():
-            _check_finite(key, block_index=block_index, line_offset=line_offset, depth=depth + 1)
-            _check_finite(item, block_index=block_index, line_offset=line_offset, depth=depth + 1)
+        children = [part for pair in value.items() for part in pair]
     elif isinstance(value, (list, tuple)):
-        for item in value:
-            _check_finite(item, block_index=block_index, line_offset=line_offset, depth=depth + 1)
+        children = list(value)
+    for child in children:
+        _check_finite(
+            child,
+            block_index=block_index,
+            line_offset=line_offset,
+            depth=depth + 1,
+            cleared=cleared,
+        )
+    cleared[id(value)] = depth
 
 
 def _reject_noncanonical_bool_spellings(

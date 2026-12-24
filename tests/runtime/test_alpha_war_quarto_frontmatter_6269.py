@@ -7,6 +7,7 @@ instead of being silently skipped, so the unpublished guard fails loudly.
 from __future__ import annotations
 
 import pytest
+import yaml
 
 from src.alpha_war.quarto_frontmatter import (
     QuartoFrontmatterError,
@@ -192,7 +193,7 @@ def test_forged_later_malformed_block_fails_validation() -> None:
 
 def test_error_constructor_validates_contract() -> None:
     with pytest.raises(TypeError):
-        QuartoFrontmatterError("m", block_index=True, line_offset=1, parser_message="p")  # type: ignore[arg-type]
+        QuartoFrontmatterError("m", block_index=True, line_offset=1, parser_message="p")
     with pytest.raises(ValueError):
         QuartoFrontmatterError("m", block_index=-1, line_offset=1, parser_message="p")
     with pytest.raises(ValueError):
@@ -268,3 +269,16 @@ FLIP = "\n---\ndraft: false\n---\n"
 def test_later_block_is_not_hidden(body: str) -> None:
     with pytest.raises(ValueError, match="draft|fence"):
         validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
+def test_bad_yaml_reports_parse_failure_not_non_mapping() -> None:
+    with pytest.raises(QuartoFrontmatterError, match="is not valid YAML") as excinfo:
+        parse_frontmatter_flags(GOOD_FRONTMATTER + "---\ntitle: [unclosed\n---\n")
+    assert isinstance(excinfo.value.__cause__, yaml.YAMLError)
+
+
+def test_alias_fan_out_is_walked_once_per_node() -> None:
+    lines = ["a0: &a0 [x, x]"]
+    lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 10)}]" for i in range(1, 12)]
+    doc = "---\n" + "\n".join(lines) + "\n---\n"
+    assert "a11" in parse_frontmatter_flags(doc)
