@@ -371,9 +371,22 @@ The headline values of 6 and 3 are upper bounds under three assumptions: enough 
 These are phase-local counts.
 They hold at one instant of a regular configuration, and a swing passes through many.
 At address and at the top both feet are planted and @tbl-grf-headline applies as written.
-Through the downswing the trail heel lifts and the trail foot passes to toe or line contact, so the contact row of @tbl-grf-foot-models changes with it, and the lead knee approaches full extension.
+Through the downswing the trail heel lifts and the trail foot passes to line contact and then toe contact, and in some swings it leaves the ground.
+If the lead foot keeps a full wrench throughout, the lower-loop count in 3D steps through 6, 5 and 3, and reaches 0 only if the trail foot leaves the ground, as in @tbl-grf-heel-lift; the two-point row of @tbl-grf-foot-models does not apply, because only the trail foot changes.
+In the plane the same steps give 3, 3, 2 and 0: two planar contact points already transmit the whole planar wrench, so the count first drops at toe contact.
+Meanwhile the lead knee approaches full extension.
 The heel lift changes the lower-loop count; the knee extension drives $J_{LL}$ toward a singularity, where the exact dimension of @eq-grf_loop_dimension survives but the conditioning does not, and a leg-torque range or pseudoinverse solution near impact is noise-dominated.
 Report the smallest singular value of $J_{LL}$ alongside any leg-torque range, and read the headline 6 (3D) and 3 (planar) as counts at a regular configuration rather than as swing averages.
+
+| Trail-Foot Contact | $c_1+c_2$ | $r_b$ | Lower-Loop Unknowns |
+|---|---|---|---|
+| Full wrench, both heels down | 12 | 6 | 6 |
+| Two contact points, trail heel lifted | 11 | 6 | 5 |
+| One contact point, trail toe only | 9 | 6 | 3 |
+| No contact, trail foot lifted | 6 | 6 | 0 |
+
+: Lower-Loop Dimension Through the Trail Heel Lift, Lead Foot Full Wrench, 3D {#tbl-grf-heel-lift}
+
 The following change the structure, not just the numbers:
 
 - **A third closure across the trunk**, such as a hand on the thigh or the club grounded at address, adds a Jacobian whose columns span both regions; the support is no longer disjoint.
@@ -386,6 +399,7 @@ On evidence, table by table:
 - @tbl-grf-headline, lower-loop columns: re-derived exactly by [`counts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/counts.py) in `scripts/grf_observability` (#5972), a sympy model with $\lambda$-only selectors and no leg joints. Run from the repository root, `python3 -m scripts.grf_observability` prints that table and regenerates [`nullspace-counts.json`](https://github.com/D-sorganization/AffineDrift/blob/main/docs/development/grf-observability/nullspace-counts.json) and the schematic below, byte for byte. The articulated-leg entries follow from @eq-grf_loop_dimension and @eq-grf_channel_accounting and had only a generic-rank numerical check until [`lower_loop.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/lower_loop.py) re-derived the articulated family exactly at rational joint axes; the governed golden test that imports the UpstreamDrift modules directly remains a separate work item of this epic and has not yet been run.
 - @tbl-grf-fixture and the grip restriction counts: obtained by running the linked UpstreamDrift modules at the pinned commit. In an UpstreamDrift checkout at that commit, `docs/research/loop_nullspace/derivations/generate_goldens.py` regenerates the stored `lower_body_observation.json`, `spatial_counts.json` and `restriction_counts.json` under `tests/fixtures/loop_nullspace/goldens/`, which hold these rows.
 - @tbl-grf-foot-models: the contact-wrench ranks are re-derived exactly by [`contacts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/contacts.py), which builds each foot's point-force or full-wrench space and computes $c_1+c_2-r_b$ in space and in the plane. The articulated-leg consequence that turns these contact unknowns into leg torques still rests on the generic-rank check, pending the same golden test.
+- @tbl-grf-heel-lift: re-derived exactly by the same [`contacts.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/contacts.py) with one contact model per foot, and checked in float64 by `scripts/grf_observability/contact_phase_transition_gate.py`, which recomputes each phase's rank from singular values with a relative tolerance and requires the count never to grow from one phase to the next.
 - The grip nullities and the restriction ladder: the hand-to-hand families of 1 and 6 (spatial) and 1 and 3 (planar), the four-multipliers-against-three count for pinned planar hands, and the 6/5/3 weld/shaft-free/ball ladder are re-derived exactly by [`grip.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/grip.py); the ladder is the rank of the restricted arm map, so a rank-deficient arm lowers it below the transmittable row count, and dropping closure rows never re-couples the two loop families.
 
 The package also draws the four layouts and the two loop null spaces ([`schematic.py`](https://github.com/D-sorganization/AffineDrift/blob/main/scripts/grf_observability/schematic.py)):
