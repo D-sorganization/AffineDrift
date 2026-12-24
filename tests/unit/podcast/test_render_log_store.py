@@ -227,3 +227,26 @@ def test_verify_stored_refuses_wrong_script_type(tmp_path: Path) -> None:
     save_render_log(path, _log(tmp_path))
     with pytest.raises(RenderError):
         verify_stored_render_log(path, "not-a-script", voices=VOICES)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"\xff\xfe{", b"[" * 200_000, b'{"retries": 5, "retries": 0}'],
+    ids=["non-utf8", "deep-nesting", "duplicate-key"],
+)
+def test_load_refuses_hostile_bodies_as_render_error(tmp_path: Path, body: bytes) -> None:
+    path = tmp_path / "log.json"
+    path.write_bytes(body)
+
+    with pytest.raises(RenderError, match="cannot read|not valid JSON|repeats a key"):
+        load_render_log(path)
+
+
+@pytest.mark.parametrize("field", ["total_cost_usd", "cost_usd"])
+def test_load_refuses_cost_too_large_for_float(tmp_path: Path, field: str) -> None:
+    def mutate(payload: dict[str, Any]) -> None:
+        target = payload if field == "total_cost_usd" else payload["segments"][0]
+        target[field] = 10**400
+
+    with pytest.raises(RenderError, match="too large"):
+        load_render_log(_broken(tmp_path, mutate))

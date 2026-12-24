@@ -39,6 +39,14 @@ def _reject_constant(name: str) -> float:
     raise RenderError(f"render log JSON constant {name!r} is not a finite number")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Fail closed on duplicate JSON keys, which would otherwise silently keep the last."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise RenderError("render log JSON object repeats a key")
+    return result
+
+
 def _as_int(value: object, where: str, minimum: int) -> int:
     """Return ``value`` as an int at least ``minimum``; bool is not an integer."""
     if isinstance(value, bool) or not isinstance(value, int):
@@ -129,11 +137,13 @@ def load_render_log(path: Path) -> RenderLog:
     """Read a render log written by :func:`save_render_log` from untrusted JSON."""
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         raise RenderError(f"cannot read render log {path}: {error}") from error
     try:
-        payload = json.loads(text, parse_constant=_reject_constant)
-    except ValueError as error:
+        payload = json.loads(
+            text, parse_constant=_reject_constant, object_pairs_hook=_unique_object
+        )
+    except (ValueError, RecursionError) as error:
         raise RenderError(f"{path}: not valid JSON: {error}") from error
     root = _as_mapping(payload, LOG_KEYS, str(path))
     raw_segments = root["segments"]
