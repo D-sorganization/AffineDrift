@@ -473,6 +473,7 @@ def test_deferred_route_partition_is_exhaustive_and_exact() -> None:
             "/pages/upstreamdrift-conventions.html",
             "/pages/upstreamdrift-getting-started.html",
             "/pages/upstreamdrift-headless-and-agents.html",
+            "/pages/podcast.html",
             "/articles/slack-management-linked-systems.html",
             "/articles/upstreamdrift-physics-models.html",
         }
@@ -607,6 +608,10 @@ def test_deferred_route_partition_is_exhaustive_and_exact() -> None:
     headless_agents = _find_route(inventory, "/pages/upstreamdrift-headless-and-agents.html")
     assert headless_agents["status"] == "reviewed"
     assert headless_agents["review"]["source_path"] == "pages/upstreamdrift-headless-and-agents.qmd"
+    # Daily Podcast (#6275) is newly published, outside the original census.
+    podcast = _find_route(inventory, "/pages/podcast.html")
+    assert podcast["status"] == "reviewed"
+    assert podcast["review"]["source_path"] == "pages/podcast.qmd"
     urdf_joint_map = _find_route(inventory, "/models/golf-urdf-joint-map.html")
     assert urdf_joint_map["status"] == "reviewed"
     assert urdf_joint_map["review"]["source_path"] == "models/golf-urdf-joint-map.qmd"
