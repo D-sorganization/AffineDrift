@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -250,3 +252,84 @@ def test_load_refuses_cost_too_large_for_float(tmp_path: Path, field: str) -> No
 
     with pytest.raises(RenderError, match="too large"):
         load_render_log(_broken(tmp_path, mutate))
+
+
+def _padded(log: Any, count: int) -> Any:
+    """Return ``log`` widened to ``count`` segments, so a torn write covers many bytes."""
+    template = log.segments[0]
+    segments = tuple(replace(template, index=position) for position in range(1, count + 1))
+    return replace(log, segments=segments, total_audio_bytes=count * template.audio_bytes)
+
+
+def test_save_publishes_by_rename_and_leaves_no_temp_file(tmp_path: Path) -> None:
+    path = tmp_path / "ep002.json"
+    destinations: list[Path] = []
+    replace_file = os.replace
+
+    def recording_replace(source: Any, destination: Any) -> None:
+        destinations.append(Path(destination))
+        replace_file(source, destination)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(os, "replace", recording_replace)
+        save_render_log(path, _log(tmp_path))
+    assert destinations == [path]
+    assert not list(tmp_path.glob(f".{path.name}.*.tmp"))
+
+
+def test_failed_save_keeps_the_previous_record_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "ep002.json"
+    previous = _log(tmp_path)
+    save_render_log(path, previous)
+    before = path.read_bytes()
+
+    def broken_replace(source: Any, destination: Any) -> None:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(os, "replace", broken_replace)
+    with pytest.raises(RenderError, match="cannot write render log"):
+        save_render_log(path, replace(previous, retries=1))
+    assert path.read_bytes() == before
+    assert not list(tmp_path.glob(f".{path.name}.*.tmp"))
+
+
+def test_concurrent_writers_never_show_a_reader_a_partial_file(tmp_path: Path) -> None:
+    path = tmp_path / "ep002.json"
+    short = _padded(_log(tmp_path), 40)
+    tall = _padded(_log(tmp_path), 400)
+    save_render_log(path, short)
+    start = threading.Barrier(3)
+    refusals: list[str] = []
+    reads: list[Path] = []
+
+    def write(log: Any) -> None:
+        start.wait()
+        for _ in range(40):
+            save_render_log(path, log)
+
+    def read() -> None:
+        start.wait()
+        for _ in range(160):
+            try:
+                load_render_log(path)
+            except RenderError as error:
+                refusals.append(str(error))
+            else:
+                reads.append(path)
+
+    threads = [
+        threading.Thread(target=write, args=(short,)),
+        threading.Thread(target=write, args=(tall,)),
+        threading.Thread(target=read),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert refusals == []
+    assert reads
+    assert load_render_log(path) in (short, tall)
+    assert not list(tmp_path.glob(f".{path.name}.*.tmp"))

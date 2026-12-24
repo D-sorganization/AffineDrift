@@ -14,7 +14,10 @@ wrong voice, spoken text, identity, index or a total that disagrees with its seg
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -113,10 +116,29 @@ def render_log_to_json(log: RenderLog) -> str:
 
 
 def save_render_log(path: Path, log: RenderLog) -> None:
-    """Write ``log`` to ``path``, validating it fully before anything is written."""
+    """Write ``log`` to ``path`` atomically, validating it fully before anything is written.
+
+    The body goes to a sibling temp file that is renamed over ``path``, so a concurrent
+    reader sees the previous record whole or the new record whole, never a half file.
+    """
     text = render_log_to_json(log)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temp_name = tempfile.mkstemp(
+            dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+        )
+    except OSError as error:
+        raise RenderError(f"cannot write render log {path}: {error}") from error
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temp_path, path)
+    except OSError as error:
+        raise RenderError(f"cannot write render log {path}: {error}") from error
+    finally:
+        with contextlib.suppress(OSError):
+            temp_path.unlink(missing_ok=True)
 
 
 def _segment_from(payload: object, position: int) -> SegmentLog:
