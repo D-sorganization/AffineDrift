@@ -447,3 +447,22 @@ def test_frame_builtins_and_pydoc_shadowing_is_not_trusted(tmp_path: Path, shado
     extra = shadow + "def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
     with pytest.raises(ValueError, match="must not escape"):
         _extract(tmp_path, extra)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    w = []\n    w.append(d)\n    d = list(w)\n",
+        "    w = [0]\n    w[0] = d\n    d = list(w)\n",
+        "    d.append(d)\n    d = list(d)\n",
+        "    e = c\n    e.append(e)\n    d = [*d]\n",
+    ],
+    ids=["append-to-container", "subscript-store", "self-append", "second-param-alias"],
+)
+def test_mutation_that_hides_live_list_keeps_taint(tmp_path: Path, body: str) -> None:
+    extra = (
+        f"def scan(d, c):\n{body}    return d\n"
+        "scan(SITEMAP_CONTENT_DIRS, SITEMAP_CONTENT_DIRS)[0].append('research')\n"
+    )
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
