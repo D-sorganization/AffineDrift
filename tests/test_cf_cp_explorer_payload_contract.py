@@ -268,3 +268,18 @@ def test_a_failed_write_leaves_the_existing_payload_untouched(
 
     assert target.read_text(encoding="utf-8") == "previous"
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"results": [_result("cf_release_angle", 10**400)]},
+        {"results": [_result("cf_release_angle", 1.0, tolerance=10**400)]},
+        {"comparisons": [_row(difference=-(10**400))]},
+        {"comparisons": [_row(relative_difference=10**400)]},
+    ],
+    ids=["value", "tolerance", "difference", "relative-difference"],
+)
+def test_integer_too_large_for_a_float_is_refused_not_crashed(over: dict[str, Any]) -> None:
+    with pytest.raises(ExplorerPayloadError, match="must be finite"):
+        assert_explorer_payload(_payload(**over))
