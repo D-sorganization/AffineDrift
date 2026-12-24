@@ -14,7 +14,7 @@ def _function_defs(tree: ast.AST) -> dict[str, list[ast.FunctionDef | ast.AsyncF
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             defs.setdefault(node.name, []).append(node)
         elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Lambda):
-            if not (node.value.args.posonlyargs or node.value.args.args):
+            if not any(isinstance(arg, ast.arg) for arg in ast.walk(node.value.args)):
                 continue  # nothing can be bound; the oracle answers these directly
             for target in node.targets:
                 if isinstance(target, ast.Name):

@@ -647,3 +647,168 @@ _STORED_BYPASSES = {
 def test_stored_or_defaulted_live_list_keeps_taint(tmp_path: Path, extra: str) -> None:
     with pytest.raises(ValueError, match="must not escape"):
         _extract(tmp_path, extra)
+
+
+_CALL_OUTER = "def main():\n    return outer(SITEMAP_CONTENT_DIRS)\n"
+
+_DEFAULT_CAPTURES = {
+    "module-default": "def scan(d=[SITEMAP_CONTENT_DIRS]):\n    d = [*d]\n    return d\n",
+    "kwonly-default": "def scan(*, d=[SITEMAP_CONTENT_DIRS]):\n    d = [*d]\n    return d\n",
+    "plain-default": "def scan(d=SITEMAP_CONTENT_DIRS):\n    return d\n",
+    "nested-default": "def outer(x):\n    def scan(d=[x]):\n        d = [*d]\n        return d\n"
+    "    return scan()\n" + _CALL_OUTER,
+    "lambda-default": "def outer(x):\n    return lambda y=x: y\n" + _CALL_OUTER,
+    "mutated-default": f"{_REBOUND_COPY}def outer(x, box=[]):\n    box.append(x)\n"
+    "    return scan(box)\n" + _CALL_OUTER,
+}
+
+_ATTRIBUTE_HOLDERS = {
+    "class-body": f"{_REBOUND_COPY}class Box:\n    items = [SITEMAP_CONTENT_DIRS]\n"
+    "def main():\n    return scan(Box.items)\n",
+    "attribute-store": f"{_REBOUND_COPY}class Box: pass\ndef outer(x):\n    Box.items = [x]\n"
+    "    return scan(Box.items)\n" + _CALL_OUTER,
+    "local-class": f"{_REBOUND_COPY}def outer(x):\n    class C:\n        v = [x]\n"
+    "    return scan(C.v)\n" + _CALL_OUTER,
+    "classmethod": "class Box:\n    items = SITEMAP_CONTENT_DIRS\n    @classmethod\n"
+    "    def get(cls):\n        return cls.items\ndef main():\n    return Box.get()\n",
+    "attribute-append": f"{_REBOUND_COPY}class Box:\n    items = []\ndef outer(x):\n"
+    "    Box.items.append(x)\n    return scan(Box.items)\n" + _CALL_OUTER,
+    "init-store": "class Box:\n    def __init__(self, v):\n        self.items = v\n"
+    "def outer(x):\n    return Box(x).items\n" + _CALL_OUTER,
+    "method-argument": "class Box:\n    def scan(self, d):\n        return d\n"
+    "def outer(x):\n    return Box().scan(x)\n" + _CALL_OUTER,
+}
+
+_IN_PLACE_FILLS = {
+    "slice-store": "    x[0:] = [x]\n    return scan(x)\n",
+    "append": "    x.append(x)\n    return scan(x)\n",
+    "extend": "    x.extend([x])\n    return scan(x)\n",
+    "augassign": "    x += [x]\n    return scan(x)\n",
+    "through-alias": "    y = x\n    y.append(x)\n    return scan(x)\n",
+    "unbound-append": "    list.append(x, x)\n    return scan(x)\n",
+    "bound-method": "    push = x.append\n    push(x)\n    return scan(x)\n",
+    "container-alias": "    y = []\n    z = y\n    z.append(x)\n    return scan(y)\n",
+    "filler-helper": "    fill(x)\n    return scan(x)\n",
+    "filler-into-box": "    box = []\n    put(box, x)\n    return scan(box)\n",
+}
+
+_LOCAL_ALIASES = {
+    "assign": "    y = x\n    return scan(y)\n",
+    "annotated": "    y: list = x\n    return scan(y)\n",
+    "walrus": "    (y := x)\n    return scan(y)\n",
+    "two-step": "    y = x\n    z = y\n    return scan(d=z)\n",
+}
+
+_VARIADIC_SHAPES = {
+    "kwargs-literal": f"{_REBOUND_COPY}def main():\n"
+    '    return scan(**{"d": [SITEMAP_CONTENT_DIRS]})\n',
+    "kwargs-name": f"{_REBOUND_COPY}def outer(x):\n    kw = {{'d': [x]}}\n"
+    "    return scan(**kw)\n" + _CALL_OUTER,
+    "varargs": f"{_REBOUND_COPY}def outer(*args):\n    return scan(args)\n" + _CALL_OUTER,
+    "varargs-star": "def outer(*args):\n    return args\n"
+    "def main():\n    return outer(*[SITEMAP_CONTENT_DIRS])\n",
+    "kwargs-callee": f"{_REBOUND_COPY}def outer(**kw):\n    return scan(kw.values())\n"
+    "def main():\n    return outer(x=SITEMAP_CONTENT_DIRS)\n",
+}
+
+
+_SHARED_SCOPES = {
+    "module-alias": f"{_IDENTITY}ALIAS = SITEMAP_CONTENT_DIRS\ndef main():\n    return scan(ALIAS)\n",
+    "module-box": f"{_REBOUND_COPY}BOX = [SITEMAP_CONTENT_DIRS]\ndef main():\n    return scan(BOX)\n",
+    "global-fill": "BOX = []\ndef outer(x):\n    BOX.append(x)\n    return BOX\n" + _CALL_OUTER,
+    "closure-fill": f"{_REBOUND_COPY}def outer(x):\n    box = []\n    def add(v):\n"
+    "        box.append(v)\n    add(x)\n    return scan(box)\n" + _CALL_OUTER,
+    "map": f"{_REBOUND_COPY}def main():\n    return [*map(scan, [[SITEMAP_CONTENT_DIRS]])]\n",
+}
+
+
+def _assert_refused(tmp_path: Path, extra: str) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+@pytest.mark.parametrize("extra", _DEFAULT_CAPTURES.values(), ids=_DEFAULT_CAPTURES.keys())
+def test_default_argument_capture_is_flagged(tmp_path: Path, extra: str) -> None:
+    _assert_refused(tmp_path, extra)
+
+
+@pytest.mark.parametrize("extra", _ATTRIBUTE_HOLDERS.values(), ids=_ATTRIBUTE_HOLDERS.keys())
+def test_attribute_holding_the_live_list_is_flagged(tmp_path: Path, extra: str) -> None:
+    _assert_refused(tmp_path, extra)
+
+
+@pytest.mark.parametrize("body", _IN_PLACE_FILLS.values(), ids=_IN_PLACE_FILLS.keys())
+def test_in_place_fill_before_the_call_is_flagged(tmp_path: Path, body: str) -> None:
+    fillers = "def fill(b):\n    b.append(b)\ndef put(b, v):\n    b.append(v)\n"
+    _assert_refused(tmp_path, f"{_REBOUND_COPY}{fillers}def outer(x):\n{body}{_CALL_OUTER}")
+
+
+@pytest.mark.parametrize("body", _LOCAL_ALIASES.values(), ids=_LOCAL_ALIASES.keys())
+def test_local_alias_passed_to_an_identity_helper_is_flagged(tmp_path: Path, body: str) -> None:
+    _assert_refused(tmp_path, f"{_IDENTITY}def outer(x):\n{body}{_CALL_OUTER}")
+
+
+@pytest.mark.parametrize("extra", _SHARED_SCOPES.values(), ids=_SHARED_SCOPES.keys())
+def test_live_list_shared_between_scopes_is_flagged(tmp_path: Path, extra: str) -> None:
+    _assert_refused(tmp_path, extra)
+
+
+@pytest.mark.parametrize("extra", _VARIADIC_SHAPES.values(), ids=_VARIADIC_SHAPES.keys())
+def test_variadic_binding_of_a_holder_is_flagged(tmp_path: Path, extra: str) -> None:
+    _assert_refused(tmp_path, extra)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    return scan(x)\n",
+        "    _ = f(x=1)\n    return scan(x)\n",
+        "    y = x\n    return scan(y)\n",
+        "    n = len(x)\n    print(n, x)\n    return scan(x)\n",
+        "    box = []\n    box.append(1)\n    return scan(x)\n",
+        "    return list(x)\n",
+        '    return ", ".join(x)\n',
+        "    return sorted(x, key=len)\n",
+        "    out = []\n    out.extend(x)\n    return out\n",
+    ],
+    ids=[
+        "plain",
+        "keyword-name",
+        "alias",
+        "read-only",
+        "unrelated-fill",
+        "copy",
+        "join",
+        "sort-key",
+        "extend-copies",
+    ],
+)
+def test_honest_callers_stay_accepted(tmp_path: Path, body: str) -> None:
+    helpers = f"{_REBOUND_COPY}def f(x):\n    return x + 1\n"
+    assert _extract(tmp_path, f"{helpers}def outer(x):\n{body}{_CALL_OUTER}") == ["pages"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "def scan(d=SITEMAP_CONTENT_DIRS):\n    d = [*d]\n    return d\n",
+        "class Box:\n    items = [*SITEMAP_CONTENT_DIRS]\n    @classmethod\n"
+        "    def get(cls):\n        return cls.items\ndef main():\n    return Box.get()\n",
+        "def scan(d, *rest, **kw):\n    return rest\ndef main():\n"
+        "    return scan(SITEMAP_CONTENT_DIRS, 1, k=2)\n",
+        f"{_REBOUND_COPY}def outer(*args):\n    return scan(*args)\n{_CALL_OUTER}",
+        f"{_IDENTITY}def outer(*args):\n    return scan(*args)\nouter(1)\n",
+        "class Box:\n    def __init__(self, v):\n        self.items = list(v)\n"
+        "def outer(x):\n    return Box(x).items\n" + _CALL_OUTER,
+    ],
+    ids=[
+        "live-default-copied",
+        "class-copy",
+        "unfilled-varargs",
+        "star-pass-through",
+        "star-without-the-list",
+        "init-copy",
+    ],
+)
+def test_honest_bindings_stay_accepted(tmp_path: Path, extra: str) -> None:
+    assert _extract(tmp_path, extra) == ["pages"]

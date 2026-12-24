@@ -23,6 +23,21 @@ def _bound_names(node: ast.AST) -> set[str]:
     return {v.split(".")[0] for _, v in ast.iter_fields(node) if isinstance(v, str)}
 
 
+def _rebound_names(node: ast.AST) -> set[str]:
+    """Return the local names ``node`` binds.
+
+    A keyword argument, attribute or string constant carries a name without
+    binding it, so ``f(x=1)`` and ``o.x`` leave a local ``x`` alone.
+    """
+    if isinstance(node, (ast.Global, ast.Nonlocal)):
+        return set(node.names)
+    if isinstance(node, ast.alias):
+        return {(node.asname or node.name).split(".")[0]}
+    if isinstance(node, (ast.keyword, ast.Attribute, ast.Constant, ast.ImportFrom)):
+        return set()
+    return _bound_names(node)
+
+
 def _name_links(node: ast.AST) -> list[tuple[str, str]]:
     """Return ``(alias, source)`` pairs bound by one assignment-like node."""
     if isinstance(node, ast.Assign):
@@ -36,6 +51,8 @@ def _name_links(node: ast.AST) -> list[tuple[str, str]]:
         target, value = pairs.pop()
         if isinstance(target, ast.Name) and isinstance(value, ast.Name):
             links.append((target.id, value.id))
+        elif isinstance(target, ast.Name) and isinstance(value, ast.Attribute):
+            links.append((target.id, value.attr))
         elif isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)):
             pairs.extend(zip(target.elts, value.elts, strict=False))
     return links
