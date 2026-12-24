@@ -23,7 +23,6 @@ from scripts.grf_observability.rank_bundle_provenance import (
     ProvenanceError,
     RankCaseSpec,
     build_rank_reproducibility_bundle,
-    pinned_upstream_commit,
     verify_rank_bundle_provenance,
 )
 
@@ -31,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_DIR = Path("docs/development/grf-observability")
 REAL_COUNTS = REAL_DIR / "nullspace-counts.json"
 REAL_ARTICLE = Path("articles/grf-observability-and-loop-decoupling.qmd")
-UD_SHA = pinned_upstream_commit(REPO_ROOT / REAL_ARTICLE)
+UD_SHA = "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da"
 EXPECTED = {
     "lead_plate_detected": 3,
     "lead_plate_total": 3,

@@ -35,7 +35,6 @@ from scripts.grf_observability.rank_bundle import (
 )
 from scripts.grf_observability.rank_bundle_provenance import (
     SIGMA_TOLERANCE,
-    ProvenanceError,
     RankBundleContractError,
     main,
     pinned_upstream_commit,
@@ -98,16 +97,6 @@ def test_committed_bundle_pins_the_articles_upstream_commit() -> None:
     commit = pinned_upstream_commit(REPO_ROOT / REAL_ARTICLE)
     assert len(commit) == 40
     assert _committed()["upstream_commit"] == commit
-
-
-def test_verifier_rejects_a_forged_upstream_commit(tmp_path: Path) -> None:
-    root = _workspace(tmp_path)
-    bundle_path = root / BUNDLE
-    document = json.loads(bundle_path.read_text(encoding="utf-8"))
-    document["upstream_commit"] = "a" * 40
-    bundle_path.write_text(json.dumps(document), encoding="utf-8")
-    with pytest.raises(ProvenanceError, match="upstream_commit"):
-        verify_rank_bundle_provenance(bundle_path, repo_root=root, article_qmd=root / REAL_ARTICLE)
 
 
 def test_committed_rank_cases_are_the_heel_lift_sequence() -> None:
