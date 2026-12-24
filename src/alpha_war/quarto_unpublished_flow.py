@@ -127,19 +127,61 @@ def _reaches(graph: dict[str, set[str]], start: str, target: str) -> bool:
     return False
 
 
-def _is_new_object(value: ast.expr) -> bool:
+def _is_new_object(value: ast.expr | None, leakers: Collection[str]) -> bool:
     """Return True only when ``value`` is provably not an existing object."""
     if isinstance(value, ast.Call):
-        return isinstance(value.func, ast.Name) and value.func.id in _COPIERS
+        return isinstance(value.func, ast.Name) and value.func.id in _COPIERS.difference(leakers)
     return isinstance(value, (ast.List, ast.ListComp, ast.Constant))
 
 
+def _bound_names(node: ast.AST) -> set[str]:
+    """Return every name ``node`` carries other than by loading it.
+
+    Reading all string fields covers each binding form without listing them, plus
+    names reached as an attribute, keyword or string key.
+    """
+    if isinstance(getattr(node, "ctx", None), ast.Load):
+        return set()
+    return {v.split(".")[0] for _, v in ast.iter_fields(node) if isinstance(v, str)}
+
+
 def _shadowed_copiers(tree: ast.AST) -> set[str]:
-    """Return copier builtins rebound without a ``def``; their calls may not copy."""
+    """Return copier builtins the source may rebind; their calls may not copy."""
     nodes = list(ast.walk(tree))
-    bound = {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-    bound |= {n.asname or n.name for n in nodes if isinstance(n, ast.alias)}
-    return set(_COPIERS & bound)
+    if any(isinstance(node, ast.alias) and node.name == "*" for node in nodes):
+        return set(_COPIERS)
+    return {name for node in nodes for name in _bound_names(node) if name in _COPIERS}
+
+
+def _may_be_restored(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    name: str,
+    cleared_at: tuple[int, int],
+    leakers: Collection[str],
+) -> bool:
+    """True unless every binding of ``name`` after ``cleared_at`` is a new object.
+
+    A walrus counts wherever it is written: a generator can run it later.
+    """
+    nodes = list(ast.walk(fn))
+    fresh: set[int] = set()
+    for node in nodes:
+        if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers):
+            fresh.update(map(id, node.targets))
+        elif isinstance(node, ast.AugAssign) or (
+            isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers)
+        ):
+            fresh.add(id(node.target))
+    lazy = {id(node.target) for node in nodes if isinstance(node, ast.NamedExpr)}
+    not_binding = (ast.arg, ast.keyword, ast.Constant, ast.Attribute)
+    return any(
+        id(node) in lazy
+        or (getattr(node, "lineno", 0), getattr(node, "col_offset", 0)) > cleared_at
+        for node in nodes
+        if not isinstance(node, not_binding)
+        and id(node) not in fresh
+        and name in _bound_names(node)
+    )
 
 
 def _effective_taint(
@@ -152,7 +194,8 @@ def _effective_taint(
     """Taint at ``node`` after honouring rebindings that precede it in ``fn``.
 
     Any earlier binding may add taint; only an unconditional rebind to a new object
-    in the function's own body clears it, and never for ``nonlocal`` names.
+    in the function's own body clears it, and only when nothing can put an older
+    object back: no later unproven binding, and no ``nonlocal``/``global`` sharing.
     """
     effective = set(base_tainted)
     node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
@@ -162,19 +205,23 @@ def _effective_taint(
         if isinstance(child, (ast.Assign, ast.AnnAssign))
         and (child.lineno, child.col_offset) < node_pos
     ]
-    shared = {n for node_ in ast.walk(fn) if isinstance(node_, ast.Nonlocal) for n in node_.names}
+    scoping = (ast.Nonlocal, ast.Global)
+    shared = {n for node_ in ast.walk(fn) if isinstance(node_, scoping) for n in node_.names}
     for assign in sorted(assigns, key=lambda a: (a.lineno, a.col_offset)):
         value = assign.value
         if value is None:  # a bare annotation binds nothing
             continue
         leaks = _leaks(value, tracked, effective, leakers)
+        fresh = assign in fn.body and _is_new_object(value, leakers)
+        position = (assign.lineno, assign.col_offset)
         targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
         for target in targets:
             if isinstance(target, ast.Name):
                 if leaks:
                     effective.add(target.id)
-                elif assign in fn.body and _is_new_object(value) and target.id not in shared:
-                    effective.discard(target.id)
+                elif fresh and target.id not in shared:
+                    if not _may_be_restored(fn, target.id, position, leakers):
+                        effective.discard(target.id)
     return effective
 
 
@@ -288,7 +335,7 @@ def _collect_leakers(
                 )
                 if not leaks:
                     continue
-                if name not in leakers:
+                if name not in leak_site:
                     leakers.add(name)
                     leakers.update(a for a, targets in aliases.items() if name in targets)
                     leak_site[name] = node

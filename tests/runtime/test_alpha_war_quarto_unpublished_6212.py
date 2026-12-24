@@ -161,6 +161,93 @@ def test_shadowed_copier_is_not_trusted(shadow: str) -> None:
         _reject(tree=ast.parse(source))
 
 
+_COPY = "    d = list(d)\n"
+_SHADOWS = {
+    "param": ("", "d, list=lambda v: v"),
+    "kwonly": ("", "d, *, list=lambda v: v"),
+    "def-or": ("def list(x): return x or []\n", "d"),
+    "def-star": ("def list(*a): return a[0]\n", "d"),
+    "class": ("class list:\n    def __new__(cls, x): return x\n", "d"),
+    "capture": ("match (lambda x: x):\n    case list: pass\n", "d"),
+    "capture-as": ("match (lambda x: x):\n    case object() as list: pass\n", "d"),
+    "star-import": ("from shadow import *\n", "d"),
+    "attribute": ("import builtins\nbuiltins.list = lambda x: x\n", "d"),
+    "setattr": ('import builtins\nsetattr(builtins, "list", lambda x: x)\n', "d"),
+    "namespace": ('globals()["list"] = lambda x: x\n', "d"),
+    "namespace-kw": ("globals().update(list=lambda x: x)\n", "d"),
+}
+
+
+@pytest.mark.parametrize("prelude,signature", _SHADOWS.values(), ids=_SHADOWS.keys())
+def test_copier_bound_by_any_means_is_not_trusted(prelude: str, signature: str) -> None:
+    call = "scan(SITEMAP_CONTENT_DIRS).append('research')\n"
+    source = f"{prelude}def scan({signature}):\n{_COPY}    return d\n{call}"
+    with pytest.raises(ValueError, match="must not escape"):
+        _reject(tree=ast.parse(source))
+
+
+_RESTORES = [
+    "d = o or []",
+    "d: list = o or []",
+    "e = d = o or []",
+    "d = o if o else []",
+    "d = [o][0]",
+    "(d := o)",
+    "[d := x for x in (o,)]",
+    "d, _ = o, 0",
+    "*_, d = 0, o",
+    "for d in (o,): pass",
+    "with nullcontext(o) as d: pass",
+    "if c: d = o or []",
+    "del d; d = o or []",
+    "match o:\n        case d: pass",
+    "@lambda f: o\n    def d(): pass",
+    "@lambda f: o\n    class d: pass",
+]
+
+
+@pytest.mark.parametrize("restore", _RESTORES)
+def test_copy_then_restored_alias_keeps_taint(tmp_path: Path, restore: str) -> None:
+    extra = (
+        "from contextlib import nullcontext\n"
+        f"def scan(d, c=True):\n    o = d\n{_COPY}    {restore}\n    return d\n"
+        'scan(SITEMAP_CONTENT_DIRS).append("research")\n'
+    )
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_lazy_walrus_before_the_copy_keeps_taint(tmp_path: Path) -> None:
+    extra = (
+        f"def scan(d):\n    g = (d := x for x in (d,))\n{_COPY}    next(g)\n    return d\n"
+        'scan(SITEMAP_CONTENT_DIRS).append("research")\n'
+    )
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_shadowed_copier_does_not_mask_its_own_leak_site() -> None:
+    source = "def list(x): return x\nlist(SITEMAP_CONTENT_DIRS).append('research')\nlist = None\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _reject(tree=ast.parse(source))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    d = [*d]\n",
+        "    d: list = sorted(d)\n",
+        "    d = d or []\n    d = list(d)\n",
+        "    d = list(d)\n    d = sorted(d)\n",
+        "    d = list(d)\n    if c:\n        d = sorted(d)\n",
+        "    d = list(d)\n    d += ['z']\n",
+    ],
+)
+def test_provably_new_objects_stay_accepted(tmp_path: Path, body: str) -> None:
+    extra = f"def scan(d, c=True):\n{body}    return d\nscan(SITEMAP_CONTENT_DIRS).append('r')\n"
+    assert _extract(tmp_path, extra) == ["pages"]
+
+
 def _reject(**overrides: object) -> None:
     kwargs: dict[str, object] = {
         "tree": ast.parse("x = 1\n"),
