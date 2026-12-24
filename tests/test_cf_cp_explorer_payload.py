@@ -325,3 +325,17 @@ def test_cli_refusal_and_absence_stay_distinct_and_write_nothing(
 
 def test_cli_wrapper_delegates_to_the_module_main() -> None:
     assert wrapper_main is main
+
+
+@pytest.mark.parametrize("target", ["manifest", "pin"])
+def test_cli_refuses_a_repeated_json_key_and_writes_nothing(tmp_path: Path, target: str) -> None:
+    bundle, pin = _paired_bundle(tmp_path)
+    source = pin if target == "pin" else bundle / "bundle_manifest.json"
+    text = source.read_text(encoding="utf-8")
+    assert '"bundle_id":' in text
+    source.write_text(
+        text.replace('"bundle_id":', '"bundle_id": "other", "bundle_id":', 1), encoding="utf-8"
+    )
+    out = tmp_path / "payload.json"
+    assert main(_cli_args(bundle, pin, out)) == 1
+    assert not out.exists()

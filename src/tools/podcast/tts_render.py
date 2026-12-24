@@ -91,7 +91,10 @@ def _valid_cost(value: object, where: str) -> float:
     """Return ``value`` as a finite non-negative float cost, rejecting bool and non-numbers."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise RenderError(f"{where}: cost must be a number, got {value!r}")
-    cost = float(value)
+    try:
+        cost = float(value)
+    except OverflowError:
+        raise RenderError(f"{where}: cost is too large to be a finite number") from None
     if not math.isfinite(cost) or cost < 0:
         raise RenderError(f"{where}: cost must be finite and non-negative, got {value!r}")
     return cost
