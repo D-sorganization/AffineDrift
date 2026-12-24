@@ -66,6 +66,7 @@ claims muscle intent.
 | Stage | File | Entry point | Fails closed with |
 | --- | --- | --- | --- |
 | Shaft-flex kernel | `src/affine_control/shaft_flex_counterfactuals.py` | `integrate_counterfactual_rollout` | — |
+| Plant and rigid-body terms | `src/affine_control/shaft_flex_plant.py` | `PlanarShaftFlexPlant` | — |
 | Teaching bundle builder | `src/affine_control/counterfactual_teaching_bundle.py` | `build_teaching_bundle` | `TeachingBundleSettingsError` |
 | Teaching bundle CLI | `scripts/generate_counterfactual_teaching_bundle.py` | `main` | — |
 | Schema gate | `src/affine_control/counterfactual_bundle_v2.py` | `validate_counterfactual_bundle` | `CounterfactualBundleSchemaError` |
