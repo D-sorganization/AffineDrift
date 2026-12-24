@@ -442,3 +442,30 @@ def test_unreadable_block_mentioning_publish_key_fails_closed(block: str) -> Non
     prefix = "\n$$\n```\n$$\n"
     with pytest.raises(ValueError, match="draft|listing|status|unreadable"):
         validate_unpublished_frontmatter(GOOD_FRONTMATTER + prefix + block + "```\n")
+
+
+_HIDE = "\n$$\n```\n$$\n\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\niv. ---\n    draft: false\n    ---\n",
+        "\na) ---\n   draft: false\n   ---\n",
+        "\n#. ---\n   draft: false\n   ---\n",
+        "\n(@abcdefghijklmnop) ---\n    draft: false\n    ---\n",
+        "\n> - > ---\n>   > draft: false\n>   > ---\n",
+        _HIDE + '---\n"\\U00000064raft": false\ndate: 2026-13-45\n---\n\n```\n',
+        _HIDE + '---\n{"\\U00000064raft": false, date: 2026-13-45}\n---\n\n```\n',
+        _HIDE + '---\n? "dra\\\n  ft"\n: false\ndate: 2026-13-45\n---\n\n```\n',
+    ],
+    ids=["roman", "alpha", "hash", "long-example", "nested", "U-escape", "U-flow", "folded-key"],
+)
+def test_any_prefixed_fence_followed_by_publish_key_fails_closed(body: str) -> None:
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
+def test_body_repeating_unpublished_values_is_accepted() -> None:
+    body = "\n---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
+    assert validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)["draft"] is True

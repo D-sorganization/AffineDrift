@@ -102,11 +102,10 @@ _SPECIAL_BLOCK_CLOSERS: Final[tuple[tuple[str, str], ...]] = (
     ("<![CDATA[", "]]>"),
 )
 # Any ``---`` line, bare or nested in a blockquote, list item or footnote.
-_ANY_FENCE_RE: Final[re.Pattern[str]] = re.compile(
-    r"^((?:(?=[ \t>\-*+:(\[0-9])[ \t>]*(?:(?:[-*+:]|\(?@?\w{0,9}[.)]|\[\^[^\]]*\]:)[ \t]+)?"
-    r"(?<=[ \t>]))?)---[ \t]*$"
+_PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(draft|listing|status)(?![\w-])")
+_YAML_ESCAPE_RE: Final[re.Pattern[str]] = re.compile(
+    r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U(00[0-9a-fA-F]{6})|\r?\n[ \t>]*)"
 )
-_PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(r"\b(?:draft|listing|status)\b")
 _UNPUBLISHED: Final[dict[str, Any]] = {
     "draft": True,
     "listing": False,
@@ -552,69 +551,35 @@ def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> di
     return merged
 
 
-def _dedent_container(line: str, prefix: str) -> str:
-    """Strip one container prefix, tolerating optional space after ``>``."""
-    if ">" not in prefix:
-        width = len(prefix)
-        return line[:width].lstrip(" \t>") + line[width:]
-    stripped = line.lstrip(" \t")
-    for _ in range(prefix.count(">")):
-        if not stripped.startswith(">"):
-            break
-        stripped = stripped[1:]
-        if stripped.startswith(" "):
-            stripped = stripped[1:]
-    return stripped
-
-
-def _mentions_publish_key(content: str) -> bool:
-    """Return True if an unreadable block mentions a publish key in any spelling."""
-    probe = content
-    if "\\u" in probe or "\\x" in probe:
-        try:
-            probe = probe.encode("utf-8", "surrogatepass").decode("unicode_escape")
-        except (UnicodeDecodeError, UnicodeEncodeError):
-            pass
-    return _PUBLISH_KEY_RE.search(probe) is not None
-
-
-def _candidate_blocks(text: str) -> Iterator[str]:
-    """Yield the dedented content of every ``---`` span, bare or nested."""
-    lines = [line.rstrip() for line in text.split("\n")]
-    for position, line in enumerate(lines):
-        opener = _ANY_FENCE_RE.match(line)
-        if opener is None:
-            continue
-        prefix = opener.group(1)
-        content: list[str] = []
-        for following in lines[position + 1 :]:
-            inner = _dedent_container(following, prefix)
-            if inner in ("---", "..."):
-                yield "\n".join(content)
-                break
-            content.append(inner)
+def _decode_escape(match: re.Match[str]) -> str:
+    """Decode one YAML escape; an escaped line break joins the two lines."""
+    digits = match.group(1) or match.group(2) or match.group(3)
+    if digits is None:
+        return ""
+    code = int(digits, 16)
+    return chr(code) if code <= 0x10FFFF else match.group(0)
 
 
 def _reject_published_spans(text: str) -> None:
-    """Refuse any ``---`` span that sets a publish flag to a published value.
+    """Refuse a publish-key mention after any body line ending in ``---``.
 
-    Fences, comments and raw HTML are deliberately ignored: deciding which
-    spans Pandoc hides has repeatedly failed open, so a hidden-looking flip is
-    rejected too.
+    Containers, fences, comments and YAML syntax are deliberately not modelled:
+    deciding what Pandoc reads has repeatedly failed open. The only mention
+    accepted is the key spelled with its unpublished value.
     """
-    for content in _candidate_blocks(text):
-        try:
-            data = yaml.safe_load(content)
-        except Exception as exc:  # PyYAML leaks builtin errors (see _load_block)
-            if _mentions_publish_key(content):
-                raise ValueError("unreadable block sets draft, listing or status") from exc
-            continue
-        if not isinstance(data, dict) or not _UNPUBLISHED.keys() & data.keys():
-            continue
-        for key, wanted in _UNPUBLISHED.items():
-            if key in data and (type(data[key]) is not type(wanted) or data[key] != wanted):
-                raise ValueError(f"body block sets {key!r} to {data[key]!r}")
-        _reject_noncanonical_bool_spellings(content, block_index=0, line_offset=1)
+    match = _FRONTMATTER_RE.match(text.removeprefix(_BOM))
+    body = text.removeprefix(_BOM)[match.end() if match else 0 :]
+    opener = re.search(r"---[ \t\r]*$", body, re.MULTILINE)
+    if opener is None:
+        return
+    probe = _YAML_ESCAPE_RE.sub(_decode_escape, body[opener.end() :])
+    for mention in _PUBLISH_KEY_RE.finditer(probe):
+        key = mention.group(1)
+        wanted = _UNPUBLISHED[key]
+        literal = str(wanted).lower() if isinstance(wanted, bool) else wanted
+        safe = re.compile(rf"[\"']?[ \t]*:[ \t]+{literal}[ \t\r]*(?=[,}}\n]|\Z)")
+        if safe.match(probe, mention.end()) is None:
+            raise ValueError(f"body mentions {key!r} after a '---' line")
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
