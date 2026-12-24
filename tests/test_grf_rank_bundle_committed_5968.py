@@ -36,6 +36,7 @@ from scripts.grf_observability.rank_bundle import (
 from scripts.grf_observability.rank_bundle_provenance import (
     SIGMA_TOLERANCE,
     RankBundleContractError,
+    canonical_text,
     main,
     pinned_upstream_commit,
     verify_rank_bundle_provenance,
@@ -168,3 +169,31 @@ def test_two_point_raw_basis_has_the_redundant_column_the_bundle_drops() -> None
 def test_independent_map_refuses_two_lifted_feet() -> None:
     with pytest.raises(ValueError, match="both feet are lifted"):
         independent_contact_map(FRAME_3D, LIFTED)
+
+
+def test_committed_bundle_is_in_the_canonical_layout() -> None:
+    text = (REPO_ROOT / BUNDLE).read_text(encoding="utf-8")
+    assert text == canonical_text(_committed())
+    assert '"singular_values": [1.' in text
+    assert len(text.splitlines()) < 200
+
+
+@pytest.mark.parametrize("value", ["case [ 1, 2 ]", "[\n  1,\n  2\n]", "a [1.0,\n 2e5 ] b"])
+def test_text_that_looks_like_a_number_row_is_written_verbatim(value: str) -> None:
+    document = {"name": value, "rows": [[1.0, 2.0], [3.0, -4e-5]]}
+    assert json.loads(canonical_text(document)) == document
+
+
+def test_canonical_layout_collapses_only_rows_of_numbers() -> None:
+    document = {"b": [[1.0, 2], []], "a": {"flags": [True, 1], "empty": {}, "none": None}}
+    text = canonical_text(document)
+    assert json.loads(text) == document
+    assert text.index('"a"') < text.index('"b"')
+    assert "[1.0, 2]" in text
+    assert "[True, 1]" not in text and "[true, 1]" not in text
+    assert text.endswith("}\n")
+
+
+def test_canonical_layout_refuses_non_finite_numbers() -> None:
+    with pytest.raises(ValueError, match="Out of range float"):
+        canonical_text({"sigma": [1.0, float("nan")]})

@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,7 +36,6 @@ _UD_URL_RE = re.compile(
     r"(https?)://github\.com/D-sorganization/UpstreamDrift/(?:blob|tree|raw)/([^/\s)]+)"
 )
 _FIGURE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+\.svg)")
-_NUMBER_ROW_RE = re.compile(r"\[\s+([-+0-9.e,\s]+?)\s+\]")
 _BAD_KINDS = {"b": "bool", "c": "complex"}
 _PLATES = ("lead", "trail")
 _ONE_SIDED_FLAGS = ("fz_nonnegative", "cop_inside", "friction_cone")
@@ -235,10 +234,35 @@ def _load_json(path: Path, what: str) -> dict[str, object]:
     return payload
 
 
-def _canonical_text(bundle: dict[str, object]) -> str:
-    """Sorted, indented JSON with each innermost number row kept on one line."""
-    text = json.dumps(bundle, sort_keys=True, indent=2, allow_nan=False)
-    return _NUMBER_ROW_RE.sub(lambda row: "[" + " ".join(row.group(1).split()) + "]", text) + "\n"
+def _is_number_row(value: object) -> bool:
+    numbers = (int, float)
+    return isinstance(value, list) and all(
+        isinstance(item, numbers) and not isinstance(item, bool) for item in value
+    )
+
+
+def _render(value: object, depth: int) -> str:
+    """Render the value tree; a list of numbers (or an empty container) stays on one line."""
+    if not isinstance(value, Mapping | list) or not value or _is_number_row(value):
+        return json.dumps(value, allow_nan=False)
+    pad, close = "  " * (depth + 1), "  " * depth
+    if isinstance(value, dict):
+        body = [
+            f"{pad}{json.dumps(key)}: {_render(value[key], depth + 1)}" for key in sorted(value)
+        ]
+        return "{\n" + ",\n".join(body) + f"\n{close}}}"
+    body = [pad + _render(item, depth + 1) for item in value]
+    return "[\n" + ",\n".join(body) + f"\n{close}]"
+
+
+def canonical_text(bundle: Mapping[str, object]) -> str:
+    """Sorted, two-space-indented JSON with each row of numbers kept on one line.
+
+    The layout is decided on the value tree, never on serialized text, so a
+    string that merely looks like a number row is written verbatim.
+    Postcondition: ``json.loads`` of the result equals ``bundle``.
+    """
+    return _render(bundle, 0) + "\n"
 
 
 def pinned_upstream_commit(article: Path) -> str:
@@ -247,7 +271,8 @@ def pinned_upstream_commit(article: Path) -> str:
     Precondition: the article links UpstreamDrift at exactly one commit, so a
     bundle built from it cannot name a revision the prose does not cite.
     """
-    refs = {ref for _, ref in _UD_URL_RE.findall(article.read_text(encoding="utf-8"))}
+    text = article.read_text(encoding="utf-8")
+    refs: set[str] = {ref for _, ref in _UD_URL_RE.findall(text)}
     if len(refs) != 1 or not _COMMIT_RE.fullmatch(min(refs)):
         raise RankBundleContractError(
             f"{article.name} must pin exactly one UpstreamDrift commit, found {sorted(refs)}"
@@ -280,7 +305,7 @@ def build_rank_reproducibility_bundle(
         "rank_cases": [_case_record(case) for case in rank_cases],
         "figures": _figure_entries(figures_dir, repo_root),
     }
-    text = _canonical_text(bundle)
+    text = canonical_text(bundle)
     out_path.write_text(text, encoding="utf-8")
     written: dict[str, object] = json.loads(text)
     return written
