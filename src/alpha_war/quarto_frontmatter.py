@@ -25,6 +25,10 @@ _COMMENT_OPEN_RE: Final[re.Pattern[str]] = re.compile(r"^ {0,3}<!--")
 _RAW_OPEN_RE: Final[re.Pattern[str]] = re.compile(
     r"^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE
 )
+_RAW_OPEN_ANYWHERE_RE: Final[re.Pattern[str]] = re.compile(
+    r"<(pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE
+)
+_INLINE_CODE_RE: Final[re.Pattern[str]] = re.compile(r"`[^`]*`")
 _RAW_TAGS: Final[frozenset[str]] = frozenset({"pre", "script", "style", "textarea"})
 _HTML_BLOCK_TAGS: Final[frozenset[str]] = frozenset(
     {
@@ -377,10 +381,22 @@ def _tilde_fence_opens_block(lines: list[str], position: int) -> bool:
     return bool(_BLOCK_END_RE.match(previous))
 
 
+def _has_multiword_info(fence: re.Match[str]) -> bool:
+    """True for a fence whose info string is more than one bare word.
+
+    Pandoc does not read ```` ``` foo bar ```` (or the ``~~~`` form) as a
+    fence; only a single language word or a ``{...}`` attribute block is.
+    """
+    info = fence.group(2).strip()
+    return bool(info) and not info.startswith("{") and len(info.split()) > 1
+
+
 def _classify_fence(fence: re.Match[str], lines: list[str], position: int) -> str:
     """Classify a fence-looking line: ``"inline"``, ``"text"`` or ``"open"``."""
     if _is_inline_code_fence(fence):
         return "inline"
+    if _has_multiword_info(fence):
+        return "text"
     if fence.group(1)[0] == "~" and not _tilde_fence_opens_block(lines, position):
         return "text"
     return "open"
@@ -446,6 +462,53 @@ def _mark_html_blocks(lines: list[str], raw: set[int]) -> None:
             raw.update(range(position, end + 1))
 
 
+def _mark_span(raw: set[int], start: int, end: int) -> None:
+    """Mark lines ``start`` through ``end`` inclusive as raw span lines."""
+    raw.update(range(start, end + 1))
+
+
+def _mark_midline_raw_blocks(lines: list[str], raw: set[int]) -> None:
+    """Mark raw spans whose tag opens mid-line (e.g. ``text <pre>``)."""
+    for position, line in enumerate(lines):
+        if position in raw:
+            continue
+        opener = _RAW_OPEN_ANYWHERE_RE.search(line)
+        if opener is None:
+            continue
+        closer = f"</{opener.group(1).lower()}>"
+        for end in range(position, len(lines)):
+            if closer in lines[end].lower():
+                _mark_span(raw, position, end)
+                break
+
+
+def _mark_math_blocks(lines: list[str], raw: set[int]) -> None:
+    """Mark ``$$`` display-math spans, where no code fence opens."""
+    position = 0
+    while position < len(lines):
+        line = lines[position]
+        if not line.lstrip().startswith("$$") or line.count("$$") != 1:
+            position += 1
+            continue
+        for end in range(position + 1, len(lines)):
+            if "$$" in lines[end]:
+                _mark_span(raw, position, end)
+                position = end
+                break
+        position += 1
+
+
+def _mark_comment_spans(lines: list[str], raw: set[int]) -> None:
+    """Mark HTML comment spans opening mid-paragraph, where no fence opens."""
+    for position, line in enumerate(lines):
+        stripped = _INLINE_CODE_RE.sub("", line)
+        if "<!--" not in stripped or "-->" in stripped.split("<!--", 1)[1]:
+            continue
+        end = _comment_end(lines, position)
+        if end is not None:
+            _mark_span(raw, position, end)
+
+
 def _fence_lines(lines: list[str]) -> set[int]:
     """Return the positions inside raw HTML blocks, where no code fence opens.
 
@@ -461,6 +524,9 @@ def _fence_lines(lines: list[str]) -> set[int]:
             if closer in lines[end].lower():
                 raw.update(range(position, end + 1))
                 break
+    _mark_midline_raw_blocks(lines, raw)
+    _mark_math_blocks(lines, raw)
+    _mark_comment_spans(lines, raw)
     _mark_html_blocks(lines, raw)
     return raw
 

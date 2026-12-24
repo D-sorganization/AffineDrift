@@ -294,6 +294,27 @@ def test_tilde_fence_in_paragraph_exposes_later_block_contents() -> None:
     assert parse_frontmatter_flags(GOOD_FRONTMATTER + body)["note"] == "later"
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\n``` foo bar\n\n---\ndraft: false\n---\n\n```\n",
+        "\ntext <!--\n```\n-->\n\n---\ndraft: false\n---\n\n```\n",
+        "\n$$\n```\n$$\n\n---\ndraft: false\n---\n\n```\n",
+        "\ntext <pre>\n```\n</pre>\n\n---\ndraft: false\n---\n\n```\n",
+    ],
+    ids=[
+        "two-word-info-string",
+        "comment-opening-mid-paragraph",
+        "fence-inside-math",
+        "pre-starting-mid-line",
+    ],
+)
+def test_pandoc_visible_block_behind_misclassified_span_raises(body: str) -> None:
+    """Spans Pandoc does not open must not hide a later published block."""
+    with pytest.raises(ValueError, match="draft|fence"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
 def test_tilde_fence_after_list_item_still_hides_later_block() -> None:
     """A ``~~~`` after a completed list item does open a code fence in Pandoc."""
     body = "- item\n~~~\n\n---\ndraft: false\n---\n~~~\n"
