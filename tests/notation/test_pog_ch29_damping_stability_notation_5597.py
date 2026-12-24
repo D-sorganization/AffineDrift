@@ -51,6 +51,28 @@ DRIFTS = (
         "for the velocity-product matrix",
         "pog-ch29-declaration-coriolis-c",
     ),
+    (
+        r"$\boldsymbol\Gamma$ is the gyroscopic matrix and $\mathbf D$",
+        r"$\mathbf D$ is the gyroscopic matrix and $\boldsymbol\Gamma$",
+        "pog-ch29-declaration-damping-d",
+    ),
+    (
+        r"$G(x)$ for the control-affine input map and $C(q,\dot q)$",
+        r"$C(q,\dot q)$ for the control-affine input map and $G(x)$",
+        "pog-ch29-declaration-input-map-g",
+    ),
+    ("retains $G(x)$", "retains $g(x)$", "pog-ch29-declaration-input-map-g"),
+    (
+        r"and $\mathbf D$ is the frozen",
+        r"and $\mathbf d$ is the frozen",
+        "pog-ch29-declaration-damping-d",
+    ),
+)
+RESERVED_FORMS = (
+    ("$C(q,\\dot q)$", "$\\mathbf{C}(q,\\dot q)$"),
+    ("$C(q,\\dot q)$", "$C\\left(q,\\dot q\\right)$"),
+    ("$G(x)$", "$\\mathbf{G}(x)$"),
+    ("$G(x)$", "$G\\left(x\\right)$"),
 )
 
 
@@ -76,6 +98,14 @@ def test_reintroduced_drift_is_a_finding(old: str, new: str, rule_id: str) -> No
     text = _text()
     assert text.count(old) >= 1, old
     assert rule_id in _rule_ids(text.replace(old, new, 1))
+
+
+@pytest.mark.parametrize(("old", "new"), RESERVED_FORMS)
+def test_reserved_call_forms_stay_clean(old: str, new: str) -> None:
+    text = _text()
+    paragraph = next(line for line in text.splitlines() if "is the gyroscopic matrix" in line)
+    assert old in paragraph
+    assert not _rule_ids(text.replace(paragraph, paragraph.replace(old, new)))
 
 
 def test_missing_declaration_paragraph_reports_every_claim() -> None:

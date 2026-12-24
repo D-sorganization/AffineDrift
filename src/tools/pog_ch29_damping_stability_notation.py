@@ -42,30 +42,38 @@ STABILITY_HEADING: Final[str] = "### Damping and Stability"
 MIN_BLOCK_LINES: Final[int] = 12
 _SNIPPET_CHARS: Final[int] = 160
 
+#: Optional brace close and ``\\left`` between a letter and its argument list.
+_CALL: Final[str] = r"\}*\s*(?:\\left\s*)?\("
+
 #: Standalone glyphs in a math span; a called form ``G(x)`` / ``C(q, ...)`` is the
 #: reserved NOTATION.md meaning and is exempt.
 _SPAN_RULES: Final[tuple[tuple[str, re.Pattern[str], str], ...]] = (
     (
         "pog-ch29-gyroscopic-g",
-        re.compile(r"(?<![A-Za-z_\\])G(?!\s*\()"),
+        re.compile(rf"(?<![A-Za-z_\\])G(?!\s*{_CALL})"),
         "the gyroscopic matrix is Gamma; G is reserved for the input map",
     ),
     (
         "pog-ch29-damping-c",
-        re.compile(r"(?<![A-Za-z_\\])C(?!\s*\()"),
+        re.compile(rf"(?<![A-Za-z_\\])C(?!\s*{_CALL})"),
         "the perturbation damping is D; C is the Coriolis matrix C(q, q-dot)",
     ),
 )
 
 #: Every claim the declaration paragraph must state: (rule_id, symbol, meaning).
+#: Symbols are case-sensitive (lowercase ``g`` is gravity); meaning prose is not.
 DECLARATION_CLAIMS: Final[tuple[tuple[str, str, str], ...]] = (
-    ("pog-ch29-declaration-gyroscopic-gamma", r"\\boldsymbol\s*\\Gamma", "gyroscopic matrix"),
-    ("pog-ch29-declaration-damping-d", r"\\mathbf\s*D", "damping matrix"),
-    ("pog-ch29-declaration-input-map-g", r"G\(x\)", "input map"),
-    ("pog-ch29-declaration-coriolis-c", r"C\(q", "Coriolis"),
+    (
+        "pog-ch29-declaration-gyroscopic-gamma",
+        r"\\boldsymbol\s*\{?\s*\\Gamma",
+        "gyroscopic matrix",
+    ),
+    ("pog-ch29-declaration-damping-d", r"\\mathbf\s*\{?\s*D", "damping matrix"),
+    ("pog-ch29-declaration-input-map-g", rf"G{_CALL}\s*x", "input map"),
+    ("pog-ch29-declaration-coriolis-c", rf"C{_CALL}\s*q", "Coriolis"),
     (
         "pog-ch29-declaration-perturbation-xi",
-        r"\\boldsymbol\s*\\xi",
+        r"\\boldsymbol\s*\{?\s*\\xi",
         r"not the full state|perturbation displacement",
     ),
 )
@@ -146,14 +154,17 @@ def _declaration(lines: Sequence[str], start_line: int) -> tuple[int, str]:
     return start_line, ""
 
 
-def _missing_claims(paragraph: str) -> list[tuple[str, list[str]]]:
-    """Return (rule_id, missing pattern sources) for every declaration claim not stated."""
-    missing: list[tuple[str, list[str]]] = []
-    for rule_id, symbol, meaning in DECLARATION_CLAIMS:
-        gaps = [source for source in (symbol, meaning) if not re.search(source, paragraph, re.I)]
-        if gaps:
-            missing.append((rule_id, gaps))
-    return missing
+def _missing_claims(paragraph: str) -> list[tuple[str, str]]:
+    """Return (rule_id, meaning) for every symbol not bound to its meaning.
+
+    The meaning must follow the math span holding the symbol, within the same
+    clause and before the next math span, so swapped pairs do not pass.
+    """
+    return [
+        (rule_id, meaning)
+        for rule_id, symbol, meaning in DECLARATION_CLAIMS
+        if not re.search(rf"(?:{symbol})[^$]*\$[^$;.,]*?(?i:{meaning})", paragraph)
+    ]
 
 
 def verify_declaration(block_text: str) -> tuple[str, ...]:
@@ -162,7 +173,7 @@ def verify_declaration(block_text: str) -> tuple[str, ...]:
         isinstance(block_text, str), f"block_text must be a str, got {type(block_text).__name__}"
     )
     _line, paragraph = _declaration(block_text.splitlines(), 1)
-    unstated = {rule_id for rule_id, _gaps in _missing_claims(paragraph)}
+    unstated = {rule_id for rule_id, _meaning in _missing_claims(paragraph)}
     return tuple(rule_id for rule_id, _s, _m in DECLARATION_CLAIMS if rule_id not in unstated)
 
 
@@ -174,9 +185,9 @@ def _declaration_findings(
     snippet = paragraph.strip()[:_SNIPPET_CHARS] or "<no declaration paragraph>"
     return [
         NotationFinding(
-            path, line, rule_id, snippet, "the ch29 note must state " + " and ".join(gaps)
+            path, line, rule_id, snippet, f"the ch29 note must bind its symbol to {meaning!r}"
         )
-        for rule_id, gaps in _missing_claims(paragraph)
+        for rule_id, meaning in _missing_claims(paragraph)
     ]
 
 
