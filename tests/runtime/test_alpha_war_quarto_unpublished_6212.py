@@ -289,3 +289,51 @@ def test_reject_accepts_valid_contract_arguments() -> None:
 def test_reject_refuses_bad_arguments(overrides: dict[str, object], error: type[Exception]) -> None:
     with pytest.raises(error):
         _reject(**overrides)
+
+
+@pytest.mark.parametrize(
+    "restore",
+    [
+        'd |= type("R", (), {"__ror__": lambda self, _: o})()',
+        'd += type("R", (), {"__radd__": lambda self, _: o})()',
+    ],
+    ids=["augassign-ior", "augassign-iadd-reflected"],
+)
+def test_augassign_restore_after_copy_keeps_taint(tmp_path: Path, restore: str) -> None:
+    extra = (
+        "def scan(d):\n    o = d\n    d = list(d)\n"
+        f"    {restore}\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    )
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_augassign_list_literal_after_copy_stays_accepted(tmp_path: Path) -> None:
+    extra = (
+        "def scan(d):\n    d = list(d)\n    d += ['extra']\n    return d\n"
+        "scan(SITEMAP_CONTENT_DIRS)\n"
+    )
+    assert _extract(tmp_path, extra) == ["pages"]
+
+
+@pytest.mark.parametrize(
+    "shadow",
+    [
+        'globals()["li" + "st"] = lambda x: x\n',
+        'setattr(__import__("builtins"), "li" + "st", lambda x: x)\n',
+    ],
+    ids=["globals-computed-key", "setattr-computed-key"],
+)
+def test_computed_key_shadowing_is_not_trusted(tmp_path: Path, shadow: str) -> None:
+    extra = shadow + "def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_is_new_object_distrusts_leaker_copier() -> None:
+    """Direct invariant: a copier that is itself a leaker proves nothing new."""
+    from src.alpha_war.quarto_unpublished_flow import _is_new_object
+
+    call = ast.parse("list(x)\n").body[0].value  # type: ignore[attr-defined]
+    assert _is_new_object(call, frozenset()) is True
+    assert _is_new_object(call, frozenset({"list"})) is False

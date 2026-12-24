@@ -145,10 +145,34 @@ def _bound_names(node: ast.AST) -> set[str]:
     return {v.split(".")[0] for _, v in ast.iter_fields(node) if isinstance(v, str)}
 
 
+def _dynamic_namespace_shadow(nodes: list[ast.AST]) -> bool:
+    """True when a computed key may rebind a copier in a namespace dict/object."""
+    for node in nodes:
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+            if isinstance(node.slice, ast.Constant):
+                continue
+            base = node.value
+            if isinstance(base, ast.Call) and isinstance(base.func, ast.Name):
+                if base.func.id in {"globals", "locals", "vars"}:
+                    return True
+            if isinstance(base, ast.Name) and base.id == "builtins":
+                return True
+        if isinstance(node, ast.Call):
+            func = node.func
+            is_setattr = (isinstance(func, ast.Name) and func.id == "setattr") or (
+                isinstance(func, ast.Attribute) and func.attr == "setattr"
+            )
+            if is_setattr and len(node.args) >= 2 and not isinstance(node.args[1], ast.Constant):
+                return True
+    return False
+
+
 def _shadowed_copiers(tree: ast.AST) -> set[str]:
     """Return copier builtins the source may rebind; their calls may not copy."""
     nodes = list(ast.walk(tree))
     if any(isinstance(node, ast.alias) and node.name == "*" for node in nodes):
+        return set(_COPIERS)
+    if _dynamic_namespace_shadow(nodes):
         return set(_COPIERS)
     return {name for node in nodes for name in _bound_names(node) if name in _COPIERS}
 
@@ -168,9 +192,12 @@ def _may_be_restored(
     for node in nodes:
         if isinstance(node, ast.Assign) and _is_new_object(node.value, leakers):
             fresh.update(map(id, node.targets))
-        elif isinstance(node, ast.AugAssign) or (
-            isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers)
-        ):
+        elif isinstance(node, ast.AugAssign):
+            # Reflected operators can return an aliased object; only a literal
+            # list RHS with + provably yields a new/extended own list.
+            if isinstance(node.op, ast.Add) and isinstance(node.value, (ast.List, ast.ListComp)):
+                fresh.add(id(node.target))
+        elif isinstance(node, ast.AnnAssign) and _is_new_object(node.value, leakers):
             fresh.add(id(node.target))
     lazy = {id(node.target) for node in nodes if isinstance(node, ast.NamedExpr)}
     not_binding = (ast.arg, ast.keyword, ast.Constant, ast.Attribute)
