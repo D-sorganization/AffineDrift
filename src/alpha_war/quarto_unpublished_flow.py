@@ -472,6 +472,50 @@ def _taint_call_sites(
     return changed
 
 
+def _element_holds_live(expr: ast.expr, live: Collection[str]) -> bool:
+    """True when ``expr`` as a container element keeps a live object reachable.
+
+    A starred live name spreads its elements, so it does not hold the live
+    object itself; a bare live name as an element does.
+    """
+    if isinstance(expr, ast.Starred):
+        return isinstance(expr.value, (ast.List, ast.Tuple, ast.Set)) and any(
+            _element_holds_live(elt, live) for elt in expr.value.elts
+        )
+    if isinstance(expr, ast.Name):
+        return expr.id in live
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+        return any(_element_holds_live(elt, live) for elt in expr.elts)
+    if isinstance(expr, ast.Dict):
+        parts = [key for key in expr.keys if key is not None] + list(expr.values)
+        return any(_element_holds_live(part, live) for part in parts)
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id in _COPIERS:
+        # A shallow copy of the live object itself is safe; copying a
+        # container that holds it still contains it.
+        return any(
+            not (isinstance(arg, ast.Name) and arg.id in live) and _element_holds_live(arg, live)
+            for arg in expr.args
+        )
+    if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        targets = {
+            n.id for gen in expr.generators for n in ast.walk(gen.target) if isinstance(n, ast.Name)
+        }
+        iterated = any(
+            isinstance(gen.iter, (ast.List, ast.Tuple, ast.Set, ast.Dict))
+            and _element_holds_live(gen.iter, live)
+            for gen in expr.generators
+        )
+        return iterated or _element_holds_live(expr.elt, frozenset(live) - targets)
+    if isinstance(expr, ast.DictComp):
+        targets = {
+            n.id for gen in expr.generators for n in ast.walk(gen.target) if isinstance(n, ast.Name)
+        }
+        return _element_holds_live(expr.key, frozenset(live) - targets) or _element_holds_live(
+            expr.value, frozenset(live) - targets
+        )
+    return False
+
+
 def _collect_leakers(
     defs: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]],
     tainted: dict[str, set[str]],
@@ -492,8 +536,28 @@ def _collect_leakers(
                 if value is None:
                     continue
                 effective = _effective_taint(fn, node, tainted[name], tracked, leakers)
-                leaks = _leaks(value, tracked, effective, leakers) or _returns_leaking_call(
-                    value, name, fn, tainted, tracked, graph
+                live = frozenset(effective) | tracked
+                container_return = isinstance(
+                    value,
+                    (
+                        ast.List,
+                        ast.Tuple,
+                        ast.Set,
+                        ast.Dict,
+                        ast.ListComp,
+                        ast.SetComp,
+                        ast.DictComp,
+                        ast.GeneratorExp,
+                    ),
+                ) or (
+                    isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Name)
+                    and value.func.id in _COPIERS.difference(leakers)
+                )
+                leaks = (
+                    _leaks(value, tracked, effective, leakers)
+                    or _returns_leaking_call(value, name, fn, tainted, tracked, graph)
+                    or (container_return and _element_holds_live(value, live))
                 )
                 if not leaks:
                     continue

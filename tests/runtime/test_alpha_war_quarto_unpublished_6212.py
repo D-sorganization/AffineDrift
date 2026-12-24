@@ -410,6 +410,24 @@ def test_wrapping_the_live_list_keeps_taint(tmp_path: Path, body: str) -> None:
         _extract(tmp_path, extra)
 
 
+@pytest.mark.parametrize(
+    "returned",
+    ["return [d]\n", "return list([d])\n", "return (d,)\n", "return {0: d}\n"],
+    ids=["wrap-in-list", "wrap-then-list", "wrap-in-tuple", "wrap-in-dict"],
+)
+def test_returning_a_container_holding_the_live_list_flagged(tmp_path: Path, returned: str) -> None:
+    extra = f"def scan(d):\n    {returned}scan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_returning_a_fresh_comprehension_over_the_parameter_stays_accepted(
+    tmp_path: Path,
+) -> None:
+    extra = "def scan(d):\n    return [x for x in d]\nscan(SITEMAP_CONTENT_DIRS)\n"
+    assert _extract(tmp_path, extra) == ["pages"]
+
+
 def test_is_new_object_distrusts_leaker_copier() -> None:
     """Direct invariant: a copier that is itself a leaker proves nothing new."""
     from src.alpha_war.quarto_unpublished_flow import _is_new_object
