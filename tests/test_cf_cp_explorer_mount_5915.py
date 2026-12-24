@@ -16,11 +16,14 @@ from typing import Any
 import pytest
 
 from scripts.cf_cp import verify_explorer_bundle_mount as mount
+from src.tools.morad_cf_cp_bundle import MoradIngestError
 from tests.test_cf_cp_claim_evidence_gate_5915 import COMMIT, HOLM_PATH
 from tests.test_cf_cp_claim_evidence_gate_5915 import _fixture as _gate_fixture
+from tests.unit.tools.test_morad_cf_cp_bundle import _pin as _write_pin
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULT_NAME = "ep1 effect size"
+PIN_NAME = "approved_bundle_pin.json"
 
 
 def _check(condition: bool, message: str) -> None:
@@ -55,7 +58,25 @@ def _fixture(tmp_path: Path, payload: dict[str, Any] | None = None) -> tuple[Pat
     bundle, _claims, claims_path = _gate_fixture(tmp_path)
     payload_path = tmp_path / "explorer_payload.json"
     payload_path.write_bytes(_canon(_payload() if payload is None else payload))
+    _approve(tmp_path)
     return bundle, claims_path, payload_path
+
+
+def _approve(tmp_path: Path, **over: Any) -> Path:
+    """Stage the owner pin approving the fixture bundle, with optional field overrides."""
+    identity = {"bundle_id": "cf-cp-wp3", "protocol_id": "cf-cp-protocol", "source_commit": COMMIT}
+    return _write_pin(tmp_path, PIN_NAME, **(identity | over))
+
+
+def _mount(bundle: Path, claims: Path, payload: Path) -> mount.ExplorerBundleMountReport:
+    """Run the verifier against the pin staged beside the bundle."""
+    pin_path = bundle.parent / PIN_NAME
+    return mount.verify_explorer_bundle_mount(bundle, claims, payload, pin_path=pin_path)
+
+
+def _argv(bundle: Path, claims: Path, payload: Path) -> list[str]:
+    argv = ["--bundle-dir", str(bundle), "--claims", str(claims)]
+    return [*argv, "--explorer-payload", str(payload)]
 
 
 def _mutated(**changes: Any) -> dict[str, Any]:
@@ -71,8 +92,8 @@ def _result(**changes: Any) -> list[dict[str, Any]]:
 def test_handoff_passes_deterministically_with_zero_disk_writes(tmp_path: Path) -> None:
     paths = _fixture(tmp_path)
     before = _snapshot(tmp_path)
-    first = mount.verify_explorer_bundle_mount(*paths)
-    second = mount.verify_explorer_bundle_mount(*paths)
+    first = _mount(*paths)
+    second = _mount(*paths)
     _check(first == second, "report must be deterministic across identical calls")
     _check((first.ok, first.checked_claims, first.checked_results) == (True, 2, 1), "counts")
     _check(first.upstream_commit == COMMIT and first.bundle_id == "cf-cp-wp3", "provenance")
@@ -83,9 +104,9 @@ def test_handoff_passes_deterministically_with_zero_disk_writes(tmp_path: Path) 
 
 
 def test_handoff_digest_binds_payload_bytes(tmp_path: Path) -> None:
-    clean = mount.verify_explorer_bundle_mount(*_fixture(tmp_path / "a"))
+    clean = _mount(*_fixture(tmp_path / "a"))
     shifted = _mutated(results=_result(value=0.42 + 1e-13))
-    drifted = mount.verify_explorer_bundle_mount(*_fixture(tmp_path / "b", shifted))
+    drifted = _mount(*_fixture(tmp_path / "b", shifted))
     _check(0.0 < drifted.max_result_drift <= 1e-12, "in-tolerance drift must pass and be reported")
     _check(clean.handoff_sha256 != drifted.handoff_sha256, "digest must bind payload numbers")
 
@@ -97,8 +118,83 @@ def test_bundle_tamper_blocks_mount_before_payload_is_read(tmp_path: Path) -> No
     payload_path.write_text("not json", encoding="utf-8")  # must never be reached
     before = _snapshot(tmp_path)
     with pytest.raises(mount.ExplorerMountGateError):
-        mount.verify_explorer_bundle_mount(bundle, claims_path, payload_path)
+        _mount(bundle, claims_path, payload_path)
     _check(_snapshot(tmp_path) == before, "failed run must perform zero disk writes")
+
+
+def _stage_refused_pin(tmp_path: Path, case: str) -> None:
+    """Leave the bundle, claims and payload valid, but withdraw or spoil the approval."""
+    pin = tmp_path / PIN_NAME
+    if case == "absent":
+        pin.unlink()
+    elif case == "not_json":
+        pin.write_text("not json", encoding="utf-8")
+    elif case == "missing_field":
+        pin.write_text("{}", encoding="utf-8")
+    else:
+        _approve(tmp_path, **{case: "b" * 40})
+
+
+PIN_REFUSALS = [
+    ("absent", mount.ExplorerMountContractError, 2),
+    ("not_json", mount.ExplorerMountContractError, 2),
+    ("missing_field", mount.ExplorerMountContractError, 2),
+    ("bundle_id", mount.ExplorerMountGateError, 1),
+    ("protocol_id", mount.ExplorerMountGateError, 1),
+    ("source_repository", mount.ExplorerMountGateError, 1),
+    ("source_commit", mount.ExplorerMountGateError, 1),
+]
+
+
+@pytest.mark.parametrize(("case", "error", "_code"), PIN_REFUSALS)
+def test_unapproved_bundle_never_mounts(
+    tmp_path: Path, case: str, error: type[Exception], _code: int
+) -> None:
+    """A verifier-clean bundle with matching claims still needs the owner pin."""
+    paths = _fixture(tmp_path)
+    _stage_refused_pin(tmp_path, case)
+    with pytest.raises(error, match="owner pin") as caught:
+        _mount(*paths)
+    _check(isinstance(caught.value.__cause__, MoradIngestError), "ingest refusal must be chained")
+
+
+@pytest.mark.parametrize(("case", "_error", "code"), PIN_REFUSALS)
+def test_cli_exit_code_for_each_pin_refusal(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    _error: type[Exception],
+    code: int,
+) -> None:
+    argv = [*_argv(*_fixture(tmp_path)), "--pin-file", str(tmp_path / PIN_NAME)]
+    _check(mount.main(argv) == 0, "the approved bundle must mount")
+    capsys.readouterr()
+    _stage_refused_pin(tmp_path, case)
+    _check(mount.main(argv) == code, f"{case} must exit {code}")
+    captured = capsys.readouterr()
+    _check("owner pin" in captured.err and not captured.out, "refusal goes to stderr only")
+
+
+def test_omitted_pin_uses_the_default_pin_and_refuses(tmp_path: Path) -> None:
+    """There is no skip mode: the fixture bundle is never what the default pin approves."""
+    paths = _fixture(tmp_path)
+    with pytest.raises(mount.ExplorerMountError, match="owner pin"):
+        mount.verify_explorer_bundle_mount(*paths)
+    _check(mount.main(_argv(*paths)) != 0, "CLI without --pin-file must refuse")
+
+
+def test_absent_pin_is_reported_before_claims_or_payload_are_read(tmp_path: Path) -> None:
+    bundle, claims_path, payload_path = _fixture(tmp_path)
+    for path in (tmp_path / PIN_NAME, claims_path, payload_path):
+        path.unlink()
+    with pytest.raises(mount.ExplorerMountContractError, match="no approved CF/CP bundle pin"):
+        _mount(bundle, claims_path, payload_path)
+
+
+@pytest.mark.parametrize("bad", [None, True, False, 1, "approved_bundle_pin.json"])
+def test_wrong_type_pin_path_is_a_contract_error(tmp_path: Path, bad: Any) -> None:
+    with pytest.raises(mount.ExplorerMountContractError, match="owner pin path must be a Path"):
+        mount.verify_explorer_bundle_mount(*_fixture(tmp_path), pin_path=bad)
 
 
 @pytest.mark.parametrize(
@@ -113,7 +209,7 @@ def test_bundle_tamper_blocks_mount_before_payload_is_read(tmp_path: Path) -> No
 )
 def test_provenance_mismatch_rejected(tmp_path: Path, payload: dict[str, Any]) -> None:
     with pytest.raises(mount.ExplorerMountProvenanceError):
-        mount.verify_explorer_bundle_mount(*_fixture(tmp_path, payload))
+        _mount(*_fixture(tmp_path, payload))
 
 
 @pytest.mark.parametrize(
@@ -129,7 +225,7 @@ def test_provenance_mismatch_rejected(tmp_path: Path, payload: dict[str, Any]) -
 )
 def test_result_drift_from_gated_bundle_rejected(tmp_path: Path, payload: dict[str, Any]) -> None:
     with pytest.raises(mount.ExplorerMountDriftError):
-        mount.verify_explorer_bundle_mount(*_fixture(tmp_path, payload))
+        _mount(*_fixture(tmp_path, payload))
 
 
 @pytest.mark.parametrize(
@@ -143,7 +239,7 @@ def test_result_drift_from_gated_bundle_rejected(tmp_path: Path, payload: dict[s
 )
 def test_payload_contract_violation_rejected(tmp_path: Path, payload: dict[str, Any]) -> None:
     with pytest.raises(mount.ExplorerMountContractError):
-        mount.verify_explorer_bundle_mount(*_fixture(tmp_path, payload))
+        _mount(*_fixture(tmp_path, payload))
 
 
 @pytest.mark.parametrize("text", ["NaN", "Infinity", "[]", "\xff"])
@@ -152,21 +248,20 @@ def test_non_strict_payload_document_rejected(tmp_path: Path, text: str) -> None
     raw = json.dumps(_payload()).replace("0.42", text) if text in ("NaN", "Infinity") else text
     payload_path.write_bytes(raw.encode("latin-1"))
     with pytest.raises(mount.ExplorerMountContractError):
-        mount.verify_explorer_bundle_mount(bundle, claims_path, payload_path)
+        _mount(bundle, claims_path, payload_path)
 
 
 @pytest.mark.parametrize("label", ["Panel th_de2fbca9a442", "legacy zvcf(x) term", "zvcf/1"])
 def test_hygiene_leak_in_any_payload_string_rejected(tmp_path: Path, label: str) -> None:
     payload = _mutated(protocol_id=label)
     with pytest.raises(mount.ExplorerMountHygieneError):
-        mount.verify_explorer_bundle_mount(*_fixture(tmp_path, payload))
+        _mount(*_fixture(tmp_path, payload))
 
 
 def test_cli_exit_codes_under_python_o(tmp_path: Path) -> None:
     def run(payload: dict[str, Any], sub: str) -> subprocess.CompletedProcess[str]:
-        bundle, claims_path, payload_path = _fixture(tmp_path / sub, payload)
-        argv = ["--bundle-dir", str(bundle), "--claims", str(claims_path)]
-        argv += ["--explorer-payload", str(payload_path)]
+        argv = _argv(*_fixture(tmp_path / sub, payload))
+        argv += ["--pin-file", str(tmp_path / sub / PIN_NAME)]
         module = "scripts.cf_cp.verify_explorer_bundle_mount"
         command = [sys.executable, "-O", "-m", module, *argv]
         return subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, check=False)
