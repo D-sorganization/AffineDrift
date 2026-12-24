@@ -21,6 +21,8 @@ from scripts.grf_observability import (
     published_closure_families,
     write_artifacts,
 )
+from scripts.grf_observability.grip import WELD
+from scripts.grf_observability.lower_loop import full_model_report
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ARTICLE = REPO_ROOT / "articles" / "grf-observability-and-loop-decoupling.qmd"
@@ -104,6 +106,26 @@ def test_headline_table_rows_match_the_module_table(article: str, label: str) ->
     planar = rows[("planar", HEADLINE_ROWS[label])]
     assert _paired(cells[1]) == (three_d.nullity, planar.nullity)
     assert _paired(cells[3]) == (three_d.redundant_checks, planar.redundant_checks)
+
+
+@pytest.mark.parametrize("label", tuple(HEADLINE_ROWS))
+def test_headline_upper_loop_column_is_the_full_model_count(article: str, label: str) -> None:
+    """No plate layout reaches the grip loop, so every row carries the same exact count."""
+    reports = [full_model_report(frame) for frame in ("3d", "planar")]
+    assert all(report.upper_reactions_zero and report.direct_sum for report in reports)
+    upper = (reports[0].upper_nullity, reports[1].upper_nullity)
+    assert _paired(_row(article, label)[2]) == upper
+    assert upper[0] == published_closure_families()[WELD]
+
+
+def test_a_changed_upper_loop_cell_is_read_as_a_different_count(article: str) -> None:
+    label = "Two plates, one per foot (12D)"
+    line = "| " + " | ".join(_row(article, label)) + " |"
+    assert article.count(line) == 1
+    cells = _row(
+        article.replace(line, line.replace("| 6 (3) | 6 (3) |", "| 5 (3) | 6 (3) |")), label
+    )
+    assert _paired(cells[2]) == (5, 3)
 
 
 @pytest.mark.parametrize("label", tuple(FOOT_MODEL_ROWS))
