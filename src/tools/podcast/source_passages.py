@@ -7,6 +7,12 @@ What is not proven: that the deployed page matches the working tree, or that the
 follows from the passage; that judgement stays with the human reviewer. UpstreamDrift
 documents live in another repository, so their passages are reported as not checked and
 never as verified. Nothing here uses the network, credentials or fuzzy matching.
+
+YAML metadata, fenced code and HTML comments are never quoted. A code fence that is not at top
+level, and a multi-line ``<!--`` after a backtick (perhaps inline code), are refused rather than
+matched. The reviewer must rule out the rest at the reported ``path:line``, because these can
+still be quoted: indented (4-space) code blocks, ``$$`` display math, raw HTML element bodies
+outside fences, and ``:::`` div content, including hidden divs.
 """
 
 from __future__ import annotations
@@ -24,8 +30,10 @@ if TYPE_CHECKING:
     from src.tools.podcast.episode_script import Claim, EpisodeScript
 
 _SITE_PAGE = re.compile(r"(?:/[A-Za-z0-9._-]+)+\.html")
-# A fence may sit inside a list item or block quote; a backtick info string has no backtick.
-_FENCE = re.compile(r"[\s>]*(?P<fence>`{3,}(?=[^`]*$)|~{3,})(?P<info>.*)")
+# A top-level opening fence; a backtick info string has no backtick.
+_FENCE = re.compile(r" {0,3}(`{3,}(?=[^`]*$)|~{3,}).*")
+_HEADING = re.compile(r" {0,3}(#{1,6}(\s.*)?|(-+|=+)\s*)")  # Or an underline or rule.
+_COMMENT = re.compile(r"<!--.*?-->")
 
 
 class PassageError(ValueError):
@@ -58,7 +66,8 @@ class PassageBinding:
             valid = self.status == "not_checked_offline" and self.path is None and self.line is None
         else:
             _require("path", self.path)
-            valid = self.status == "verified" and type(self.line) is int and self.line > 0
+            on_site = self.source_url.startswith(f"{SITE_PREFIX}/") and self.status == "verified"
+            valid = on_site and type(self.line) is int and self.line > 0
         if not valid:
             raise PassageError(f"binding {self.ref!r}: status contradicts its source or location")
 
@@ -92,56 +101,56 @@ def site_source_path(source_url: str, root: Path) -> Path | None:
     return path
 
 
-def _front_matter_end(lines: list[str]) -> int:
-    """Return the index of the first line after any leading YAML front matter."""
-    if lines[0].rstrip() != "---":
-        return 0
-    for index, line in enumerate(lines[1:], start=1):
-        if line.rstrip() == "---":
-            return index + 1
-    raise PassageError("line 1: unterminated front matter")
-
-
-def _fence_end(lines: list[str], start: int, fence: str) -> int:
-    """Return the index of the line closing the code ``fence`` opened at ``start``."""
+def _end(lines: list[str], start: int, closer: str, region: str) -> int:
+    """Return the index of the line matching ``closer`` for the region opened at ``start``."""
     for index in range(start + 1, len(lines)):
-        closing = _FENCE.fullmatch(lines[index])
-        if closing and closing["fence"].startswith(fence) and not closing["info"].strip():
+        if re.fullmatch(closer, lines[index]):
             return index
-    raise PassageError(f"line {start + 1}: unterminated code fence")
+    raise PassageError(f"line {start + 1}: unterminated {region}")
 
 
-def _strip_comments(lines: list[str], start: int) -> tuple[str, int]:
-    """Return line ``start`` without HTML comments, and the index of the last line consumed."""
-    text, end = lines[start], start
+def _prose_rows(lines: list[str], index: int) -> tuple[list[tuple[int, str]], int]:
+    """Return the prose from line ``index``, blank at block ends, and the last line consumed."""
+    edge = [(index + 1, "")] if _HEADING.fullmatch(lines[index]) else []
+    rows, text = list(edge), _COMMENT.sub("", lines[index])
     while "<!--" in text:
-        before, _, rest = text.partition("<!--")
-        while "-->" not in rest:
-            end += 1
-            if end == len(lines):
-                raise PassageError(f"line {start + 1}: unterminated HTML comment")
-            rest = lines[end]
-        text = before + rest.partition("-->")[2]
-    return text, end
+        before = text.partition("<!--")[0]
+        if "`" in before:
+            raise PassageError(f"line {index + 1}: comment may open inside inline code")
+        rows += [(index + 1, before), (index + 1, "")]
+        index = _end(lines, index, ".*-->.*", "HTML comment")
+        text = _COMMENT.sub("", lines[index].partition("-->")[2])
+    rows += [(index + 1, text), *edge]
+    for number, prose in rows:
+        if "```" in prose or "~~~" in prose:
+            where = "a list, block quote or indented block"
+            raise PassageError(f"line {number}: fenced code inside {where} is not supported")
+    return rows, index
 
 
 def _prose_lines(lines: list[str]) -> Iterable[tuple[int, str]]:
-    """Yield ``(line number, normalised prose)``, with blank prose where a code block stood."""
-    index = _front_matter_end(lines)
+    """Yield ``(line number, normalised prose)``, with blank prose where a block ends."""
+    index, rows = 0, [(0, "")]
     while index < len(lines):
-        number, opening = index + 1, _FENCE.fullmatch(lines[index])
-        if opening:
-            text, index = "", _fence_end(lines, index, opening["fence"])
+        # Pandoc reads ``---`` as metadata where a block may start, unless a blank line follows,
+        # and unlike CommonMark it does not let an indented fence interrupt a paragraph.
+        fresh, after = not rows[-1][1].strip(), "".join(lines[index + 1 : index + 2])
+        rows = [(index + 1, "")]
+        if fresh and after.strip() and lines[index].rstrip() == "---":
+            index = _end(lines, index, r"(---|\.\.\.)\s*", "metadata block")
+        elif (opening := _FENCE.fullmatch(lines[index])) and (fresh or lines[index][0] != " "):
+            closer = rf" {{0,3}}{opening[1]}{opening[1][0]}*[ \t\r]*"
+            index = _end(lines, index, closer, "code fence")
         else:
-            text, index = _strip_comments(lines, index)
-        yield number, _normalise(text)
+            rows, index = _prose_rows(lines, index)
+        yield from ((number, _normalise(prose)) for number, prose in rows)
         index += 1
 
 
 def source_blocks(text: str) -> tuple[SourceBlock, ...]:
-    """Return the prose blocks of a Quarto document, without front matter, code or comments."""
+    """Return the prose blocks of a Quarto document, without metadata, code or comments."""
     _require("source text", text)
-    rows = _prose_lines(text.split("\n"))
+    rows = _prose_lines(text.removeprefix("\ufeff").split("\n"))
     runs = [list(run) for filled, run in groupby(rows, key=lambda row: bool(row[1])) if filled]
     return tuple(SourceBlock(run[0][0], " ".join(prose for _, prose in run)) for run in runs)
 
@@ -165,7 +174,7 @@ def _bind(claim: Claim, root: Path) -> PassageBinding:
         return PassageBinding(claim.ref, claim.source_url, "not_checked_offline", None, None)
     relative = path.relative_to(root).as_posix()
     try:
-        block = locate_passage(claim.passage, source_blocks(path.read_text(encoding="utf-8-sig")))
+        block = locate_passage(claim.passage, source_blocks(path.read_text(encoding="utf-8")))
     except ValueError as exc:  # PassageError, or a source that is not UTF-8
         raise PassageError(f"{relative}: {exc}") from exc
     return PassageBinding(claim.ref, claim.source_url, "verified", relative, block.line)
