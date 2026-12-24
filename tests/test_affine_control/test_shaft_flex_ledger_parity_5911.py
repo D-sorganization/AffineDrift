@@ -6,12 +6,14 @@ import copy
 import dataclasses
 import hashlib
 import json
+import math
 from collections.abc import Callable
 
 import numpy as np
 import pytest
 
 from src.affine_control.shaft_flex_ledger_parity import (
+    _OPERATOR_TOL,
     ROW_SCHEMA_PATH,
     LedgerParityContractError,
     LedgerRow,
@@ -155,3 +157,77 @@ def test_05_parity_rejects_row_timestamp_and_switch_drift() -> None:
         verify_ledger_rollout_parity(flipped, bundle)
     with pytest.raises(LedgerParityContractError, match="length"):
         verify_ledger_rollout_parity(rows[:2], bundle)
+
+
+_ROW_CHECKS = {
+    "accel_closure": "a_total != ztcf",
+    "recorded_residual": "accel_residual disagrees",
+    "zvcp_closure": "zvcp != zvbl",
+    "total_energy": "total_energy_J closure",
+}
+_MULTIPLES = [-2.0, -0.5, 0.5, 2.0]
+
+
+def _perturbed_row(check: str, delta: float) -> tuple[dict, float]:
+    """Return an honest row with one closure moved by ``delta``, and the gap the gate sees."""
+    row = build_ledger_rows_from_bundle(_sample_bundle_dict())[0].to_dict()
+    if check == "accel_closure":
+        row["a_total"][1] += delta
+        gap = float(np.max(np.abs(np.subtract(row["a_total"], np.add(row["ztcf"], row["zvcf"])))))
+        row["accel_residual"] = gap  # keep the recorded residual honest
+    elif check == "recorded_residual":
+        row["accel_residual"] += delta
+        gap = abs(row["accel_residual"])  # the honest operands close exactly
+    elif check == "zvcp_closure":
+        row["zvcp"][1] += delta
+        gap = float(np.max(np.abs(np.subtract(row["zvcp"], np.add(row["zvbl"], row["zvcf"])))))
+    else:
+        row["total_energy_J"] += delta
+        energies = ("kinetic_J", "gravity_potential_J", "shaft_elastic_J")
+        gap = abs(row["total_energy_J"] - math.fsum(row[name] for name in energies))
+    return row, gap
+
+
+@pytest.mark.parametrize("multiple", _MULTIPLES)
+@pytest.mark.parametrize("check", _ROW_CHECKS)
+def test_06_row_closure_limits_from_both_sides(check: str, multiple: float) -> None:
+    row, gap = _perturbed_row(check, multiple * _OPERATOR_TOL)
+    inside = abs(multiple) < 1.0
+    assert (gap <= _OPERATOR_TOL) is inside
+    if inside:
+        assert validate_ledger_row(row).to_dict() == row
+    else:
+        with pytest.raises(LedgerParityContractError, match=_ROW_CHECKS[check]):
+            validate_ledger_row(row)
+
+
+@pytest.mark.parametrize("multiple", _MULTIPLES)
+def test_07_parity_preload_delta_limit_from_both_sides(multiple: float) -> None:
+    bundle = _sample_bundle_dict()
+    rows = build_ledger_rows_from_bundle(bundle)
+    bundle["initial_preload_J"] += multiple * _OPERATOR_TOL
+    gap = abs(rows[0].shaft_elastic_J - bundle["initial_preload_J"])
+    inside = abs(multiple) < 1.0
+    assert (gap <= _OPERATOR_TOL) is inside
+    if inside:
+        assert verify_ledger_rollout_parity(rows, bundle).preload_delta_J == gap
+    else:
+        with pytest.raises(LedgerParityContractError, match="preload parity"):
+            verify_ledger_rollout_parity(rows, bundle)
+
+
+@pytest.mark.parametrize("multiple", [0.5, 2.0])
+def test_08_switch_stamp_limit_from_both_sides(multiple: float) -> None:
+    """A frame stamped just before the switch time still counts as post-switch."""
+    bundle = _sample_bundle_dict()
+    rows = build_ledger_rows_from_bundle(bundle)
+    stamp = bundle["time_s"][1]
+    bundle["switch_time_s"] = stamp + multiple * _OPERATOR_TOL
+    inside = multiple < 1.0
+    assert (bundle["switch_time_s"] - stamp <= _OPERATOR_TOL) is inside
+    assert build_ledger_rows_from_bundle(bundle)[1].is_post_switch is inside
+    if inside:
+        assert verify_ledger_rollout_parity(rows, bundle).ok is True
+    else:
+        with pytest.raises(LedgerParityContractError, match="is_post_switch"):
+            verify_ledger_rollout_parity(rows, bundle)
