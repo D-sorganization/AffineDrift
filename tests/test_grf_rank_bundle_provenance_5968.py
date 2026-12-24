@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +20,7 @@ from scripts.grf_observability.rank_bundle_provenance import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+REAL_COUNTS = Path("docs/development/grf-observability/nullspace-counts.json")
 CLI_PATH = REPO_ROOT / "scripts" / "grf_observability" / "rank_bundle_provenance.py"
 VALID_UD_SHA = "27b6eeadbbd970bebb8926a3c83aeaea1f6ee4da"
 CLEAN_SVG = (
@@ -39,11 +39,9 @@ def _sha256(path: Path) -> str:
 
 
 def _write_nullspace(path: Path) -> None:
+    """Stage the committed counts artifact: the builder reads its ``detectors`` rows."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    lead = {"lead_plate_detected": 3, "lead_plate_total": 3}
-    trail = {"trail_plate_detected": 0, "trail_plate_total": 3}
-    payload = {"schema_version": "v1", "one_sided_feasibility": {**lead, **trail}}
-    path.write_text(json.dumps(payload, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    path.write_bytes((REPO_ROOT / REAL_COUNTS).read_bytes())
 
 
 def _make_workspace(

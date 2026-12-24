@@ -37,6 +37,8 @@ _UD_URL_RE = re.compile(
 )
 _FIGURE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+\.svg)")
 _BAD_KINDS = {"b": "bool", "c": "complex"}
+_PLATES = ("lead", "trail")
+_ONE_SIDED_FLAGS = ("fz_nonnegative", "cop_inside", "friction_cone")
 _LEAD_3_OF_3 = {"lead_plate_detected": 3, "lead_plate_total": 3}
 _FEASIBILITY = {**_LEAD_3_OF_3, "trail_plate_detected": 0, "trail_plate_total": 3}
 
@@ -174,12 +176,50 @@ def _figure_entries(figures_dir: Path, root: Path) -> list[dict[str, str]]:
     return entries
 
 
+def _detector_counts(payload: dict[str, object]) -> dict[str, int]:
+    """Count, per plate placement, the residuals whose inferred foot fails a one-sided check.
+
+    Reads the ``detectors`` rows of ``nullspace-counts.json``: one row per
+    (residual, plate) pair with three JSON booleans. A summary key is not trusted.
+    """
+    rows = payload.get("detectors")
+    if not isinstance(rows, list) or not rows:
+        raise ProvenanceError("nullspace_json detectors must be a non-empty list")
+    counts = {f"{plate}_plate_{kind}": 0 for plate in _PLATES for kind in ("detected", "total")}
+    seen: set[tuple[object, object]] = set()
+    for row in rows:
+        fields = row if isinstance(row, dict) else {}
+        plate, residual = fields.get("plate_under"), fields.get("residual")
+        flags = [fields.get(flag) for flag in _ONE_SIDED_FLAGS]
+        well_formed = plate in _PLATES and isinstance(residual, str) and bool(residual)
+        if not well_formed or any(type(flag) is not bool for flag in flags):
+            raise ProvenanceError(f"detectors row malformed or repeated: {row!r}")
+        if (residual, plate) in seen:
+            raise ProvenanceError(f"detectors row malformed or repeated: {row!r}")
+        seen.add((residual, plate))
+        counts[f"{plate}_plate_total"] += 1
+        counts[f"{plate}_plate_detected"] += int(not all(flags))
+    return counts
+
+
 def _feasibility(payload: dict[str, object]) -> dict[str, int]:
-    """#5972: one-sided feasibility must stay 3/3 lead vs. 0/3 trail (JSON-exact, so no bools)."""
-    counts = payload.get("one_sided_feasibility")
-    if json.dumps(counts, sort_keys=True) != json.dumps(_FEASIBILITY, sort_keys=True):
+    """#5972: one-sided feasibility must stay 3/3 lead vs. 0/3 trail."""
+    counts = _detector_counts(payload)
+    if counts != _FEASIBILITY:
         raise ProvenanceError(f"one_sided_feasibility drifted from 3/3 lead vs 0/3 trail: {counts}")
-    return dict(_FEASIBILITY)
+    return counts
+
+
+def _verify_feasibility(bundle: dict[str, object], inputs: set[str], root: Path) -> None:
+    """Recompute the verdict from every pinned input; the bundle's copy must equal it."""
+    recorded = bundle.get("one_sided_feasibility")
+    for rel in sorted(inputs):
+        fresh = _feasibility(_load_json(root / rel, "pinned input"))
+        # JSON text comparison: ``True == 1`` and ``3.0 == 3`` must not pass as counts.
+        if json.dumps(recorded, sort_keys=True) != json.dumps(fresh, sort_keys=True):
+            raise ProvenanceError(
+                f"bundle one_sided_feasibility {recorded!r} != recomputed {fresh} from {rel}"
+            )
 
 
 def _load_json(path: Path, what: str) -> dict[str, object]:
@@ -282,6 +322,7 @@ def verify_rank_bundle_provenance(
         raise ProvenanceError(f"unexpected schema_version {bundle.get('schema_version')!r}")
     commit = _require_commit(bundle.get("upstream_commit"), ProvenanceError)
     inputs = _verify_pinned(bundle.get("inputs"), repo_root, "input")
+    _verify_feasibility(bundle, inputs, repo_root)
     figures = _verify_pinned(bundle.get("figures"), repo_root, "figure", scan_svg=True)
     cases = bundle.get("rank_cases")
     if not isinstance(cases, list) or not cases:
