@@ -169,10 +169,14 @@ def _verify_completeness(bundle_root: Path, declared: set[str]) -> None:
 def _verify_declared_results(
     bundle_root: Path, manifest: dict[str, Any], declared: set[str]
 ) -> int:
-    checked = 0
+    names: set[str] = set()
     for item in _entries(manifest.get("declared_results"), "declared results"):
         entry = _mapping(item, "declared result")
         name = _text(entry.get("name"), "declared result name")
+        if name in names:
+            # Two facts under one name leave the choice to whichever consumer reads first.
+            raise BundleVerificationError(f"declared result '{name}' is repeated")
+        names.add(name)
         evidence_path = _text(entry.get("evidence_path"), f"evidence path for {name}")
         if evidence_path not in declared:
             raise BundleVerificationError(
@@ -194,8 +198,7 @@ def _verify_declared_results(
                 f"declared result '{name}' drifted: declared {value}, "
                 f"evidence {recorded}, tolerance {tolerance}"
             )
-        checked += 1
-    return checked
+    return len(names)
 
 
 def verify_bundle_dir(bundle_root: Path) -> BundleVerificationReport:
@@ -204,7 +207,10 @@ def verify_bundle_dir(bundle_root: Path) -> BundleVerificationReport:
     validate_against_schema(manifest, DEFAULT_SCHEMA_PATH)
     declared: set[str] = set()
     for item in _entries(manifest.get("artifacts"), "artifacts"):
-        declared.add(_verify_artifact(bundle_root, _mapping(item, "artifact entry")))
+        path = _verify_artifact(bundle_root, _mapping(item, "artifact entry"))
+        if path in declared:
+            raise BundleVerificationError(f"artifact path is repeated: {path}")
+        declared.add(path)
     _verify_completeness(bundle_root, declared)
     results_checked = _verify_declared_results(bundle_root, manifest, declared)
     return BundleVerificationReport(
