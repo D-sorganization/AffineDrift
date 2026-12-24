@@ -217,3 +217,73 @@ def test_cli_exit_codes_and_json_report(tmp_path: Path, capsys: pytest.CaptureFi
     command = [sys.executable, *module, *argv]
     completed = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, timeout=60)
     assert completed.returncode == 2, completed.stderr
+
+
+HUGE_INTEGER = "1" + "0" * 400
+
+
+def _swap(text: str, old: str, new: str) -> str:
+    """Replace the first ``old`` token with raw JSON text ``new``."""
+    assert old in text, f"token {old!r} is absent"
+    return text.replace(old, new, 1)
+
+
+def _repin_artifact(bundle: Path, claims: dict[str, Any], path: str, data: bytes) -> None:
+    """Swap artifact bytes and re-pin every digest, so only the content is bad."""
+    (bundle / path).write_bytes(data)
+    manifest_path = bundle / "bundle_manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    entry = next(item for item in manifest["artifacts"] if item["path"] == path)
+    entry.update(sha256=_sha(data), byte_size=len(data))
+    manifest_path.write_bytes(_canon(manifest))
+    claims["bundle_manifest_sha256"] = _sha(manifest_path.read_bytes())
+    for claim in claims["claims"]:
+        if claim["evidence_path"] == path:
+            claim["artifact_sha256"] = _sha(data)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "match"),
+    [
+        ('"upstream_commit":', '"upstream_commit": "b", "upstream_commit":', "upstream_commit"),
+        ('"effect_size":', '"effect_size": 9.9, "effect_size":', "effect_size"),
+        ('"effect_size": 0.42', f'"effect_size": {HUGE_INTEGER}', "c-h1.effect_size must be fin"),
+        ('"effect_size": 0.42', '"effect_size": 1e999', "c-h1.effect_size must be finite"),
+        ('"effect_size": 0.42', f'"effect_size": 1{"0" * 5000}', "claims.json is not valid"),
+        ('"schema_version":', f'"atol": {HUGE_INTEGER}, "schema_version":', "atol must be finite"),
+    ],
+    ids=["repeat-top", "repeat-nested", "huge", "overflowing", "past-digit-limit", "huge-atol"],
+)
+def test_ambiguous_or_unrepresentable_claims_exit_2(
+    tmp_path: Path, old: str, new: str, match: str
+) -> None:
+    bundle, claims, claims_path = _fixture(tmp_path)
+    claims_path.write_text(_swap(json.dumps(claims), old, new), encoding="utf-8")
+    with pytest.raises(gate.ClaimContractError, match=match) as caught:
+        gate.verify_claim_evidence_gate(bundle, claims_path)
+    if new.count(old) == 2:  # the repeated-key cases name key and file
+        assert f"{claims_path} repeats" in str(caught.value)
+    assert gate.main(["--bundle-dir", str(bundle), "--claims", str(claims_path)]) == 2
+
+
+@pytest.mark.parametrize(
+    ("path", "old", "new", "error", "code"),
+    [
+        (QUAL_PATH, '"passed":', '"passed":false,"passed":', gate.ClaimBundleLockError, 1),
+        (QUAL_PATH, "}", ',"runs":[{"n":1,"n":2}]}', gate.ClaimBundleLockError, 1),
+        (HOLM_PATH, '"rejected":', '"rejected":false,"rejected":', gate.ClaimBundleLockError, 1),
+        (HOLM_PATH, ":0.6,", f":{HUGE_INTEGER},", gate.ClaimContractError, 2),
+    ],
+    ids=["repeat-top", "repeat-in-list", "repeat-in-evidence", "huge-evidence"],
+)
+def test_ambiguous_or_unrepresentable_artifact_is_refused(
+    tmp_path: Path, path: str, old: str, new: str, error: type[Exception], code: int
+) -> None:
+    bundle, claims, claims_path = _fixture(tmp_path)
+    text = _swap((bundle / path).read_text(encoding="utf-8"), old, new)
+    _repin_artifact(bundle, claims, path, text.encode())
+    _save(claims_path, claims)
+    match = f"{path} repeats" if code == 1 else "must be finite"
+    with pytest.raises(error, match=match):
+        gate.verify_claim_evidence_gate(bundle, claims_path)
+    assert gate.main(["--bundle-dir", str(bundle), "--claims", str(claims_path)]) == code

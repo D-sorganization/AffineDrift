@@ -15,7 +15,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
 from scripts import verify_reproducibility_bundle as bundle_verifier
 
@@ -70,16 +70,13 @@ class ClaimEvidenceGateReport:
     max_holm_drift: float
 
 
-def _reject_constant(token: str) -> NoReturn:
-    raise ClaimContractError(f"non-finite JSON constant {token} is forbidden")
-
-
 def _load_strict_json(path: Path) -> dict[str, Any]:
-    """Decode strict UTF-8 JSON, rejecting NaN/Infinity constants and non-objects."""
+    """Decode strict UTF-8 JSON, rejecting NaN/Infinity, repeated keys and non-objects."""
     try:
-        document = json.loads(path.read_bytes().decode("utf-8"), parse_constant=_reject_constant)
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
         raise ClaimContractError(f"{path} is not strict UTF-8 JSON: {error}") from error
+    document = bundle_verifier.parse_strict_json(text, str(path), ClaimContractError)
     if not isinstance(document, dict):
         raise ClaimContractError(f"{path} must hold a JSON object")
     return document
@@ -89,7 +86,10 @@ def _require_finite_float64(value: Any, name: str) -> float:
     """Reject bool/complex/None/str/NaN/Inf before any float coercion."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ClaimContractError(f"{name} must be a real number, got {type(value).__name__}")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise ClaimContractError(f"{name} must be finite: integer exceeds float64") from error
     if not math.isfinite(number):
         raise ClaimContractError(f"{name} must be finite, got {number!r}")
     return number
