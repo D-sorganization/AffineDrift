@@ -25,6 +25,7 @@ from scripts.pinned_https import require_commit_sha
 from scripts.verify_reproducibility_bundle import (
     BundleVerificationError,
     load_manifest,
+    parse_strict_json,
     verify_bundle_dir,
 )
 
@@ -96,13 +97,14 @@ def load_pin(pin_path: Path) -> ApprovedBundlePin:
     """Read the owner approval pin.
 
     Pre: ``pin_path`` exists. Raises ``PinValidationError`` unless it is an
-    object with exactly ``PIN_FIELDS``, non-empty string values, the pinned
+    object with exactly ``PIN_FIELDS`` (none repeated), non-empty string values, the pinned
     ``schema_version``, and a full 40-character lowercase ``source_commit``.
     """
     try:
-        raw = json.loads(pin_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
-        raise PinValidationError(f"pin file is not valid UTF-8 JSON: {error}") from error
+        text = pin_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise PinValidationError(f"pin file {pin_path} is not valid UTF-8: {error}") from error
+    raw = parse_strict_json(text, f"pin file {pin_path}", PinValidationError)
     if not isinstance(raw, dict):
         raise PinValidationError("pin must be a JSON object")
     unknown = sorted(set(raw) - set(PIN_FIELDS))

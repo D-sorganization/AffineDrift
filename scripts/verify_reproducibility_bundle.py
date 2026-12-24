@@ -13,6 +13,7 @@ import hashlib
 import json
 import math
 import sys
+from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, cast
 
@@ -104,16 +105,34 @@ def _contained_file(bundle_root: Path, relative_path: str) -> Path:
     return candidate
 
 
-def _load_json_bytes(data: bytes, label: str) -> object:
-    """Parse strict JSON; the ``NaN``/``Infinity`` tokens Python tolerates are refused."""
+def parse_strict_json(
+    text: str | bytes, label: str, error_type: type[Exception] = BundleVerificationError
+) -> object:
+    """Parse JSON that has one reading; the CF/CP stages share this decoder (#5915).
+
+    Post: no object repeats a key and no ``NaN``/``Infinity`` token was read.
+    Every refusal is an ``error_type`` naming ``label``.
+    """
 
     def refuse_constant(token: str) -> object:
-        raise BundleVerificationError(f"{label} holds the non-finite JSON constant {token}")
+        raise error_type(f"{label} holds the non-finite JSON constant {token}")
+
+    def refuse_repeated_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        counts = Counter(key for key, _ in pairs)
+        repeated = sorted(key for key, count in counts.items() if count > 1)
+        if repeated:
+            raise error_type(f"{label} repeats JSON object key(s): {repeated}")
+        return dict(pairs)
 
     try:
-        return json.loads(data, parse_constant=refuse_constant)
-    except json.JSONDecodeError as error:
-        raise BundleVerificationError(f"{label} is not valid JSON: {error}") from error
+        return json.loads(
+            text, parse_constant=refuse_constant, object_pairs_hook=refuse_repeated_keys
+        )
+    except error_type:
+        raise
+    except (ValueError, RecursionError) as error:
+        # ValueError covers bad syntax, bad UTF-8 and integers past Python's digit limit.
+        raise error_type(f"{label} is not valid JSON: {error}") from error
 
 
 def load_manifest(bundle_root: Path) -> dict[str, Any]:
@@ -124,14 +143,16 @@ def load_manifest(bundle_root: Path) -> dict[str, Any]:
     data = manifest_path.read_bytes()
     if len(data) > MAX_MANIFEST_BYTES:
         raise BundleVerificationError(f"bundle manifest exceeds {MAX_MANIFEST_BYTES} bytes")
-    return _mapping(_load_json_bytes(data, str(manifest_path)), "bundle manifest")
+    return _mapping(parse_strict_json(data, str(manifest_path)), "bundle manifest")
 
 
 def validate_against_schema(manifest: dict[str, Any], schema_path: Path) -> None:
     """Fail closed when the manifest does not match the governed bundle schema."""
     if not schema_path.is_file():
         raise BundleVerificationError(f"bundle schema missing: {schema_path}")
-    schema = _mapping(_load_json_bytes(schema_path.read_bytes(), str(schema_path)), "bundle schema")
+    schema = _mapping(
+        parse_strict_json(schema_path.read_bytes(), str(schema_path)), "bundle schema"
+    )
     try:
         jsonschema.validate(instance=manifest, schema=schema)
     except jsonschema.ValidationError as error:
@@ -188,7 +209,7 @@ def _verify_declared_results(
         _text(entry.get("unit"), f"unit for {name}")
         data = _contained_file(bundle_root, evidence_path).read_bytes()
         document = _mapping(
-            _load_json_bytes(data, f"evidence {evidence_path}"), f"evidence {evidence_path}"
+            parse_strict_json(data, f"evidence {evidence_path}"), f"evidence {evidence_path}"
         )
         if key not in document:
             raise BundleVerificationError(f"evidence key missing: {evidence_path}[{key}]")

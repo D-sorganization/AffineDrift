@@ -78,7 +78,10 @@ def _require_number(value: object, label: str) -> float:
     """Return a finite JSON number; booleans are not numbers here."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ExplorerPayloadError(f"{label} must be a number")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise ExplorerPayloadError(f"{label} must be finite: integer exceeds float64") from error
     if not math.isfinite(number):
         raise ExplorerPayloadError(f"{label} must be finite")
     return number
