@@ -1,0 +1,124 @@
+"""Self-returning helper guard residuals for #6212 (re-pointed spec).
+
+The live #6212 target is ``src/alpha_war/quarto_unpublished_flow.py``:
+a helper that returns its own (tracked) parameter uncopied must fail
+closed, including through a plain alias and through ``.append`` on the
+result, while a copy return or a rebinding to a copy stays accepted.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from src.alpha_war.quarto_unpublished import extract_sitemap_content_dirs
+from src.alpha_war.quarto_unpublished_flow import (
+    GuardTooDeepError,
+    find_self_returning_helpers,
+)
+
+_BASE = 'SITEMAP_CONTENT_DIRS = ["pages"]\n'
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _extract(tmp_path: Path, extra: str) -> list[str]:
+    script = _write(tmp_path / "gen.py", _BASE + extra)
+    return extract_sitemap_content_dirs(script, root=tmp_path)
+
+
+def test_direct_parameter_return_append_leak_flagged(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(
+            tmp_path,
+            'def scan(dirs):\n    return dirs\nscan(SITEMAP_CONTENT_DIRS).append("research")\n',
+        )
+
+
+def test_parameter_return_through_alias_flagged(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(
+            tmp_path,
+            "def scan(dirs):\n    return dirs\nalias = scan\nalias(SITEMAP_CONTENT_DIRS)\n",
+        )
+
+
+def test_two_hop_parameter_return_flagged(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(
+            tmp_path,
+            "def scan(d):\n    return d\ndef relay(x):\n    return scan(x)\nrelay(SITEMAP_CONTENT_DIRS)\n",
+        )
+
+
+def test_copy_return_stays_accepted(tmp_path: Path) -> None:
+    assert _extract(
+        tmp_path, "def cop(dirs):\n    return list(dirs)\ncop(SITEMAP_CONTENT_DIRS)\n"
+    ) == ["pages"]
+
+
+def test_rebinding_to_copy_before_return_stays_accepted(tmp_path: Path) -> None:
+    extra = "def scan(dirs):\n    dirs = list(dirs)\n    return dirs\nscan(SITEMAP_CONTENT_DIRS)\n"
+    assert _extract(tmp_path, extra) == ["pages"]
+
+
+def test_identity_never_called_with_tracked_value_stays_accepted(tmp_path: Path) -> None:
+    assert _extract(tmp_path, "def scan(dirs):\n    return dirs\nscan(['pages'])\n") == ["pages"]
+
+
+def test_cyclic_helper_chain_terminates_and_flags(tmp_path: Path) -> None:
+    extra = "def a(x):\n    return b(x)\ndef b(y):\n    return a(y)\na(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def test_finding_shape_and_dead_identity(tmp_path: Path) -> None:
+    src = "def _pick(x):\n    return x\n_pick(v)\n"
+    findings = find_self_returning_helpers(src)
+    assert [f["code"] for f in findings] == ["SELF_RETURNING_HELPER"]
+    assert findings[0]["severity"] == "HIGH"
+    assert find_self_returning_helpers("def _pick(x):\n    return x\n") == []
+    assert find_self_returning_helpers("def _norm(x):\n    return str(x).strip()\n_norm(v)\n") == []
+
+
+def test_forged_record_does_not_change_recomputed_verdict(tmp_path: Path) -> None:
+    script = _write(
+        tmp_path / "gen.py",
+        'print(\'{"dirs": ["pages"]}\')\nSITEMAP_CONTENT_DIRS = ["pages", "research"]\n',
+    )
+    assert extract_sitemap_content_dirs(script, root=tmp_path) == ["pages", "research"]
+
+
+@pytest.mark.parametrize("bad", [True, 1, None, b"bytes", 3.5])
+def test_finder_rejects_wrong_source_types(bad: object) -> None:
+    with pytest.raises(TypeError):
+        find_self_returning_helpers(bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad", [True, 3.5, "200"])
+def test_finder_rejects_non_int_depth_types(bad: object) -> None:
+    with pytest.raises(TypeError):
+        find_self_returning_helpers("x = 1\n", max_depth=bad)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 10**400, 0, 10_001])
+def test_finder_rejects_out_of_range_depth_values(bad: object) -> None:
+    with pytest.raises(ValueError):
+        find_self_returning_helpers("x = 1\n", max_depth=bad)  # type: ignore[arg-type]
+
+
+def test_deeply_nested_source_raises_typed_depth_error() -> None:
+    source = "x = " + "-" * 1500 + "1\n"
+    with pytest.raises(GuardTooDeepError):
+        find_self_returning_helpers(source)
+
+
+def test_syntax_error_fails_closed_with_parse_finding() -> None:
+    findings = find_self_returning_helpers("def broken(:\n")
+    assert [f["code"] for f in findings] == ["PARSE_FAIL"]
+    assert findings[0]["severity"] == "HIGH"

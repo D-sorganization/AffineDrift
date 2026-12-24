@@ -10,7 +10,51 @@ the live list uncopied.
 from __future__ import annotations
 
 import ast
+import math
 from collections.abc import Collection
+from typing import Final
+
+__all__ = ["GuardTooDeepError", "find_self_returning_helpers", "reject_uncopied_parameter_returns"]
+
+_DEFAULT_MAX_DEPTH: Final = 200
+_MAX_DEPTH_LIMIT: Final = 10_000
+
+
+class GuardTooDeepError(ValueError):
+    """Raised when a guarded source nests beyond the configured depth bound."""
+
+
+def _validate_depth(max_depth: object) -> int:
+    """Return ``max_depth`` as a bounded int, rejecting bool/NaN/inf/out-of-range."""
+    if isinstance(max_depth, bool) or not isinstance(max_depth, int):
+        if isinstance(max_depth, float) and not math.isfinite(max_depth):
+            raise ValueError("max_depth must be finite")
+        raise TypeError(f"max_depth must be an int, got {type(max_depth).__name__}")
+    if not 1 <= max_depth <= _MAX_DEPTH_LIMIT:
+        raise ValueError(f"max_depth must be within [1, {_MAX_DEPTH_LIMIT}], got {max_depth}")
+    return max_depth
+
+
+def _validate_tracked(tracked: object) -> frozenset[str]:
+    """Return ``tracked`` as a non-empty frozenset of names."""
+    if isinstance(tracked, (str, bytes)) or not isinstance(tracked, Collection):
+        raise TypeError(f"tracked must be a collection of names, got {type(tracked).__name__}")
+    names = frozenset(tracked)
+    if not names:
+        raise ValueError("tracked must name at least one tracked object")
+    if any(not isinstance(name, str) or not name for name in names):
+        raise TypeError("tracked names must be non-empty strings")
+    return names
+
+
+def _ast_depth(tree: ast.AST, max_depth: int) -> None:
+    """Raise ``GuardTooDeepError`` when the tree nests deeper than ``max_depth``."""
+    stack: list[tuple[ast.AST, int]] = [(tree, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > max_depth:
+            raise GuardTooDeepError(f"source nests deeper than max_depth={max_depth}")
+        stack.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
 
 
 def _function_defs(tree: ast.AST) -> dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]:
@@ -20,6 +64,112 @@ def _function_defs(tree: ast.AST) -> dict[str, list[ast.FunctionDef | ast.AsyncF
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             defs.setdefault(node.name, []).append(node)
     return defs
+
+
+def _callable_aliases(
+    tree: ast.AST, defs: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]]
+) -> dict[str, set[str]]:
+    """Map simple ``alias = func`` assignments to the function names they target."""
+    aliases: dict[str, set[str]] = {}
+    changed = True
+    links: list[tuple[str, str]] = []
+    for node in ast.walk(tree):
+        targets: list[str] = []
+        source_name: str | None = None
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
+            targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            source_name = node.value.id
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Name)
+        ):
+            targets, source_name = [node.target.id], node.value.id
+        if source_name is not None:
+            links.extend((target, source_name) for target in targets)
+    while changed:
+        changed = False
+        for alias, source in links:
+            resolved = {source} if source in defs else aliases.get(source, set())
+            if resolved and not resolved <= aliases.get(alias, set()):
+                aliases.setdefault(alias, set()).update(resolved)
+                changed = True
+    return aliases
+
+
+def _call_graph(
+    defs: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]],
+) -> dict[str, set[str]]:
+    """Return name-to-callee edges for every defined helper."""
+    graph: dict[str, set[str]] = {}
+    for name, fns in defs.items():
+        callees: set[str] = set()
+        for fn in fns:
+            callees.update(
+                node.func.id
+                for node in ast.walk(fn)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            )
+        graph[name] = callees
+    return graph
+
+
+def _reaches(graph: dict[str, set[str]], start: str, target: str) -> bool:
+    """Return True when ``target`` is reachable from ``start`` (cycle-safe)."""
+    seen: set[str] = set()
+    stack = list(graph.get(start, ()))
+    while stack:
+        current = stack.pop()
+        if current == target:
+            return True
+        if current not in seen:
+            seen.add(current)
+            stack.extend(graph.get(current, ()))
+    return False
+
+
+def _effective_taint(
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    node: ast.AST,
+    base_tainted: Collection[str],
+    tracked: frozenset[str],
+    leakers: Collection[str],
+) -> set[str]:
+    """Taint at ``node`` after honouring rebindings that precede it in ``fn``."""
+    effective = set(base_tainted)
+    node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
+    assigns = [
+        child
+        for child in ast.walk(fn)
+        if isinstance(child, (ast.Assign, ast.AnnAssign))
+        and (child.lineno, child.col_offset) < node_pos
+    ]
+    for assign in sorted(assigns, key=lambda a: (a.lineno, a.col_offset)):
+        value = assign.value
+        leaks = value is not None and _leaks(value, tracked, effective, leakers)
+        targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
+        for target in targets:
+            if isinstance(target, ast.Name):
+                effective.add(target.id) if leaks else effective.discard(target.id)
+    return effective
+
+
+def _returns_leaking_call(
+    value: ast.expr | None,
+    name: str,
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    tainted: dict[str, set[str]],
+    tracked: frozenset[str],
+    graph: dict[str, set[str]],
+) -> bool:
+    """Return True for a return that cycles a tainted argument through known helpers."""
+    if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)):
+        return False
+    callee = value.func.id
+    if callee not in graph or not (callee == name or _reaches(graph, callee, name)):
+        return False
+    owner_taint = _effective_taint(fn, value, tainted[name], tracked, frozenset())
+    return any(_leaks(arg, tracked, owner_taint, frozenset()) for arg in value.args)
 
 
 def _positional_parameters(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
@@ -74,6 +224,7 @@ def _taint_call_sites(
     tainted: dict[str, set[str]],
     tracked: frozenset[str],
     leakers: Collection[str],
+    aliases: dict[str, set[str]],
 ) -> bool:
     """Flow tracked arguments into callee parameters; return True when anything changed."""
     changed = False
@@ -85,8 +236,10 @@ def _taint_call_sites(
                 continue
             if any(isinstance(arg, ast.Starred) for arg in node.args):
                 continue
-            for fn in defs.get(node.func.id, ()):
-                changed |= _taint_callee(fn, node, tainted, tracked, owner_taint, leakers)
+            callee_names = {node.func.id} | aliases.get(node.func.id, set())
+            for callee in callee_names:
+                for fn in defs.get(callee, ()):
+                    changed |= _taint_callee(fn, node, tainted, tracked, owner_taint, leakers)
     return changed
 
 
@@ -96,6 +249,8 @@ def _collect_leakers(
     tracked: frozenset[str],
     leakers: set[str],
     leak_site: dict[str, ast.AST],
+    aliases: dict[str, set[str]],
+    graph: dict[str, set[str]],
 ) -> bool:
     """Mark functions returning a live tracked object uncopied; return True when new ones."""
     changed = False
@@ -105,17 +260,48 @@ def _collect_leakers(
                 if not isinstance(node, (ast.Return, ast.Yield, ast.YieldFrom)):
                     continue
                 value = node.value
-                if value is None or not _leaks(value, tracked, tainted[name], leakers):
+                if value is None:
+                    continue
+                effective = _effective_taint(fn, node, tainted[name], tracked, leakers)
+                leaks = _leaks(value, tracked, effective, leakers) or _returns_leaking_call(
+                    value, name, fn, tainted, tracked, graph
+                )
+                if not leaks:
                     continue
                 if name not in leakers:
                     leakers.add(name)
+                    leakers.update(a for a, targets in aliases.items() if name in targets)
                     leak_site[name] = node
                     changed = True
     return changed
 
 
+def _collect_leak_sites(
+    tree: ast.Module, tracked: frozenset[str], max_depth: int
+) -> dict[str, ast.AST]:
+    """Run taint to fixpoint (cycle-safe) and return one leak site per helper."""
+    _ast_depth(tree, max_depth)
+    defs = _function_defs(tree)
+    aliases = _callable_aliases(tree, defs)
+    graph = _call_graph(defs)
+    tainted: dict[str, set[str]] = {name: set() for name in defs}
+    leakers: set[str] = set()
+    leak_site: dict[str, ast.AST] = {}
+    scopes: list[tuple[str | None, ast.AST]] = [(None, tree)]
+    scopes += [(name, fn) for name, fns in defs.items() for fn in fns]
+    changed = True
+    while changed:
+        changed = _taint_call_sites(scopes, defs, tainted, tracked, leakers, aliases)
+        changed |= _collect_leakers(defs, tainted, tracked, leakers, leak_site, aliases, graph)
+    return leak_site
+
+
 def reject_uncopied_parameter_returns(
-    tree: ast.Module, tracked: frozenset[str], sitemap_name: str
+    tree: ast.Module,
+    tracked: frozenset[str],
+    sitemap_name: str,
+    *,
+    max_depth: int = _DEFAULT_MAX_DEPTH,
 ) -> None:
     """Raise when a helper receives the live sitemap list and returns it uncopied.
 
@@ -124,20 +310,75 @@ def reject_uncopied_parameter_returns(
     ``return``/``yield``/``yield from`` of a tainted name marks that function a
     leaker; parameters that are never handed the tracked object stay invisible,
     so read-only helpers (``return len(dirs)``) and copy returns remain accepted.
+    A rebinding to a copy before the return breaks identity; a plain alias of
+    a leaker is treated as the leaker itself.
+
+    Raises:
+        TypeError: ``tree`` is not a module, ``tracked``/``sitemap_name`` or
+            ``max_depth`` has the wrong type (bool included).
+        ValueError: ``tracked`` is empty, ``max_depth`` is out of range, or a
+            helper returns the tracked object uncopied.
+        GuardTooDeepError: the tree nests deeper than ``max_depth``.
     """
-    defs = _function_defs(tree)
-    tainted: dict[str, set[str]] = {name: set() for name in defs}
-    leakers: set[str] = set()
-    leak_site: dict[str, ast.AST] = {}
-    scopes: list[tuple[str | None, ast.AST]] = [(None, tree)]
-    scopes += [(name, fn) for name, fns in defs.items() for fn in fns]
-    changed = True
-    while changed:
-        changed = _taint_call_sites(scopes, defs, tainted, tracked, leakers)
-        changed |= _collect_leakers(defs, tainted, tracked, leakers, leak_site)
+    if not isinstance(tree, ast.Module):
+        raise TypeError(f"tree must be an ast.Module, got {type(tree).__name__}")
+    if not isinstance(sitemap_name, str):
+        raise TypeError(f"sitemap_name must be a str, got {type(sitemap_name).__name__}")
+    if not sitemap_name:
+        raise ValueError("sitemap_name must be non-empty")
+    leak_site = _collect_leak_sites(tree, _validate_tracked(tracked), _validate_depth(max_depth))
     if leak_site:
         line = getattr(next(iter(leak_site.values())), "lineno", "?")
         raise ValueError(
             f"{sitemap_name} must not escape through a return, namespace, or "
             f"dynamic lookup (generate_sitemap.py line {line})"
         )
+
+
+def find_self_returning_helpers(
+    source: str, *, max_depth: int = _DEFAULT_MAX_DEPTH
+) -> list[dict[str, object]]:
+    """Report helpers that return a call-site argument unchanged (#6212 shell).
+
+    The checked values are the names handed to any call in ``source``; a
+    helper is reported only when such a value reaches its return uncopied
+    (no rebinding to a copy in between). Unparseable source fails closed
+    with a single ``PARSE_FAIL`` finding instead of raising.
+
+    Raises:
+        TypeError: ``source`` is not a str, or ``max_depth`` is not an int
+            (bool included).
+        ValueError: ``max_depth`` is non-finite or out of range.
+        GuardTooDeepError: the source nests deeper than ``max_depth``.
+    """
+    if not isinstance(source, str):
+        raise TypeError(f"source must be a str, got {type(source).__name__}")
+    depth = _validate_depth(max_depth)
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return [{"code": "PARSE_FAIL", "severity": "HIGH", "helper": None, "line": None}]
+    except RecursionError as exc:
+        raise GuardTooDeepError(f"source nests deeper than max_depth={depth}") from exc
+    _ast_depth(tree, depth)
+    checked = frozenset(
+        arg.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        for arg in (*node.args, *(kw.value for kw in node.keywords))
+        if isinstance(arg, ast.Name)
+    )
+    if not checked:
+        return []
+    leak_site = _collect_leak_sites(tree, checked, depth)
+    findings: list[dict[str, object]] = [
+        {
+            "code": "SELF_RETURNING_HELPER",
+            "severity": "HIGH",
+            "helper": name,
+            "line": getattr(site, "lineno", None),
+        }
+        for name, site in leak_site.items()
+    ]
+    findings.sort(key=lambda f: (f["line"] is None, f["line"]))
+    return findings
