@@ -1,10 +1,8 @@
 """Call-graph return tracking for the Alpha War unpublished guard (#6293).
 
-The shared oracle reports what ``SITEMAP_CONTENT_DIRS`` holds at import time; it
-does not say whether a helper hands the live list to other code that could
-mutate it later. This module adds that stricter rule: it propagates taint from
-call sites into parameters and rejects functions that ``return`` or ``yield``
-the live list uncopied.
+The shared oracle reads ``SITEMAP_CONTENT_DIRS`` at import time only. This module
+taints parameters from call sites and rejects helpers that ``return`` or ``yield``
+the live list uncopied, since other code could mutate it later.
 """
 
 from __future__ import annotations
@@ -18,6 +16,7 @@ __all__ = ["GuardTooDeepError", "find_self_returning_helpers", "reject_uncopied_
 
 _DEFAULT_MAX_DEPTH: Final = 200
 _MAX_DEPTH_LIMIT: Final = 10_000
+_COPIERS: Final = frozenset({"list", "sorted", "tuple", "set"})
 
 
 class GuardTooDeepError(ValueError):
@@ -128,6 +127,21 @@ def _reaches(graph: dict[str, set[str]], start: str, target: str) -> bool:
     return False
 
 
+def _is_new_object(value: ast.expr) -> bool:
+    """Return True only when ``value`` is provably not an existing object."""
+    if isinstance(value, ast.Call):
+        return isinstance(value.func, ast.Name) and value.func.id in _COPIERS
+    return isinstance(value, (ast.List, ast.ListComp, ast.Constant))
+
+
+def _shadowed_copiers(tree: ast.AST) -> set[str]:
+    """Return copier builtins rebound without a ``def``; their calls may not copy."""
+    nodes = list(ast.walk(tree))
+    bound = {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    bound |= {n.asname or n.name for n in nodes if isinstance(n, ast.alias)}
+    return set(_COPIERS & bound)
+
+
 def _effective_taint(
     fn: ast.FunctionDef | ast.AsyncFunctionDef,
     node: ast.AST,
@@ -137,8 +151,8 @@ def _effective_taint(
 ) -> set[str]:
     """Taint at ``node`` after honouring rebindings that precede it in ``fn``.
 
-    Any earlier binding may add taint, but only an unconditional rebind in the
-    function's own body clears it: nested blocks and scopes may never run.
+    Any earlier binding may add taint; only an unconditional rebind to a new object
+    in the function's own body clears it, and never for ``nonlocal`` names.
     """
     effective = set(base_tainted)
     node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
@@ -148,6 +162,7 @@ def _effective_taint(
         if isinstance(child, (ast.Assign, ast.AnnAssign))
         and (child.lineno, child.col_offset) < node_pos
     ]
+    shared = {n for node_ in ast.walk(fn) if isinstance(node_, ast.Nonlocal) for n in node_.names}
     for assign in sorted(assigns, key=lambda a: (a.lineno, a.col_offset)):
         value = assign.value
         if value is None:  # a bare annotation binds nothing
@@ -158,7 +173,7 @@ def _effective_taint(
             if isinstance(target, ast.Name):
                 if leaks:
                     effective.add(target.id)
-                elif assign in fn.body:
+                elif assign in fn.body and _is_new_object(value) and target.id not in shared:
                     effective.discard(target.id)
     return effective
 
@@ -189,11 +204,7 @@ def _positional_parameters(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> list[s
 def _leaks(
     expr: ast.expr, tracked: frozenset[str], tainted: Collection[str], leakers: Collection[str]
 ) -> bool:
-    """Return True when ``expr`` evaluates to the live tracked list itself.
-
-    A copy call (``list(dirs)``), a spread (``[*dirs]``), or any other new object
-    is not a leak; only a tracked/tainted name or a call into a known leaker is.
-    """
+    """True when ``expr`` is the live list: a tainted name or a known-leaker call."""
     if isinstance(expr, ast.Name):
         return expr.id in tracked or expr.id in tainted
     return (
@@ -294,7 +305,7 @@ def _collect_leak_sites(
     aliases = _callable_aliases(tree, defs)
     graph = _call_graph(defs)
     tainted: dict[str, set[str]] = {name: set() for name in defs}
-    leakers: set[str] = set()
+    leakers = _shadowed_copiers(tree)
     leak_site: dict[str, ast.AST] = {}
     scopes: list[tuple[str | None, ast.AST]] = [(None, tree)]
     scopes += [(name, fn) for name, fns in defs.items() for fn in fns]
@@ -314,13 +325,9 @@ def reject_uncopied_parameter_returns(
 ) -> None:
     """Raise when a helper receives the live sitemap list and returns it uncopied.
 
-    Taint flows from each call site into the bound parameter of the callee,
-    transitively through results of known leaker functions, to fixpoint. A
-    ``return``/``yield``/``yield from`` of a tainted name marks that function a
-    leaker; parameters that are never handed the tracked object stay invisible,
-    so read-only helpers (``return len(dirs)``) and copy returns remain accepted.
-    A rebinding to a copy before the return breaks identity; a plain alias of
-    a leaker is treated as the leaker itself.
+    Taint flows from call sites into parameters, through known leakers, to fixpoint.
+    A ``return``/``yield`` of a tainted name marks a leaker (as do its aliases);
+    read-only helpers, copy returns and rebinding to a copy stay accepted.
 
     Raises:
         TypeError: ``tree`` is not a module, ``tracked``/``sitemap_name`` or
@@ -349,10 +356,8 @@ def find_self_returning_helpers(
 ) -> list[dict[str, object]]:
     """Report helpers that return a call-site argument unchanged (#6212 shell).
 
-    The checked values are the names handed to any call in ``source``; a
-    helper is reported only when such a value reaches its return uncopied
-    (no rebinding to a copy in between). Unparseable source fails closed
-    with a single ``PARSE_FAIL`` finding instead of raising.
+    Checked values are the names handed to any call in ``source``. Unparseable
+    source fails closed with a single ``PARSE_FAIL`` finding instead of raising.
 
     Raises:
         TypeError: ``source`` is not a str, or ``max_depth`` is not an int

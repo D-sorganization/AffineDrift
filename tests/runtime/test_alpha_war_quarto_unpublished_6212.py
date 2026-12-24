@@ -133,6 +133,14 @@ _UNPROVEN_REBINDS = [
     "    def f():\n        d = []\n",
     "    try:\n        d = sorted(None)\n    except TypeError:\n        pass\n",
     "    d: list\n",
+    "    d = d or []\n",
+    "    d: list = d or []\n",
+    "    d = d if d else []\n",
+    "    d = d if d is not None else []\n",
+    "    d = (e := d)\n",
+    "    d = [d][0]\n",
+    "    d = cast(list, d)\n",
+    "    o = d\n    def r():\n        nonlocal d\n        d = o\n    d = list(d)\n    r()\n",
 ]
 
 
@@ -144,6 +152,13 @@ def test_rebind_that_may_not_run_keeps_taint(tmp_path: Path, rebind: str) -> Non
     )
     with pytest.raises(ValueError, match="must not escape"):
         _extract(tmp_path, extra)
+
+
+@pytest.mark.parametrize("shadow", ["list = lambda v: v\n", "from typing import cast as list\n"])
+def test_shadowed_copier_is_not_trusted(shadow: str) -> None:
+    source = f"{shadow}def scan(d):\n    d = list(d)\n    return d\nscan(SITEMAP_CONTENT_DIRS)\n"
+    with pytest.raises(ValueError, match="must not escape"):
+        _reject(tree=ast.parse(source))
 
 
 def _reject(**overrides: object) -> None:
