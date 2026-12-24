@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import stat
 import threading
 from collections.abc import Callable
 from dataclasses import replace
@@ -293,6 +294,89 @@ def test_failed_save_keeps_the_previous_record_and_cleans_up(
         save_render_log(path, replace(previous, retries=1))
     assert path.read_bytes() == before
     assert not list(tmp_path.glob(f".{path.name}.*.tmp"))
+
+
+def test_save_syncs_the_whole_file_before_the_rename_and_the_directory_after(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "ep002.json"
+    log = _log(tmp_path)
+    events: list[tuple[str, int, int]] = []
+    sync, replace_file = os.fsync, os.replace
+
+    def recording_fsync(descriptor: int) -> None:
+        status = os.fstat(descriptor)
+        is_directory = stat.S_ISDIR(status.st_mode)
+        size = 0 if is_directory else status.st_size
+        events.append(("sync-dir" if is_directory else "sync-file", status.st_ino, size))
+        sync(descriptor)
+
+    def recording_replace(source: Any, destination: Any) -> None:
+        events.append(("replace", 0, 0))
+        replace_file(source, destination)
+
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    monkeypatch.setattr(os, "replace", recording_replace)
+    save_render_log(path, log)
+
+    # The size proves Python's buffer reached the kernel before the sync, not only at close.
+    published = path.stat()
+    expected = [("sync-file", published.st_ino, published.st_size), ("replace", 0, 0)]
+    if os.name != "nt":
+        expected.append(("sync-dir", tmp_path.stat().st_ino, 0))
+    assert events == expected
+
+
+@pytest.mark.parametrize(
+    ("failure", "raised"),
+    [(OSError("input/output error"), RenderError), (RuntimeError("interrupted"), RuntimeError)],
+    ids=["os-error", "other-error"],
+)
+def test_failure_between_write_and_rename_keeps_the_previous_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception, raised: type[Exception]
+) -> None:
+    path = tmp_path / "ep002.json"
+    previous = _log(tmp_path)
+    save_render_log(path, previous)
+    before = path.read_bytes()
+    descriptors: list[int] = []
+
+    def broken_fsync(descriptor: int) -> None:
+        descriptors.append(descriptor)
+        raise failure
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fsync", broken_fsync)
+        with pytest.raises(raised, match=str(failure)):
+            save_render_log(path, replace(previous, retries=1))
+    assert path.read_bytes() == before
+    assert load_render_log(path) == previous
+    assert not list(tmp_path.glob("*.tmp")) and not list(tmp_path.glob(".*.tmp"))
+    assert len(descriptors) == 1
+    with pytest.raises(OSError):
+        os.fstat(descriptors[0])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot fsync a directory")
+def test_failed_directory_sync_is_reported_with_the_new_record_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "ep002.json"
+    previous = _log(tmp_path)
+    save_render_log(path, previous)
+    updated = replace(previous, retries=1)
+    sync = os.fsync
+
+    def fsync_files_only(descriptor: int) -> None:
+        if stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError("input/output error")
+        sync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", fsync_files_only)
+    with pytest.raises(RenderError, match="not confirmed durable"):
+        save_render_log(path, updated)
+    assert load_render_log(path) == updated
+    assert not list(tmp_path.glob(".*.tmp"))
 
 
 def test_concurrent_writers_never_show_a_reader_a_partial_file(tmp_path: Path) -> None:

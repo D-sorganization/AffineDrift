@@ -115,11 +115,29 @@ def render_log_to_json(log: RenderLog) -> str:
     return json.dumps(_checked_log(log), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+def _sync_directory(directory: Path) -> None:
+    """Flush ``directory``'s entries to disk so a completed rename survives a crash.
+
+    Windows cannot open a directory for fsync, so there the step is skipped.
+    """
+    if os.name == "nt":
+        return
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def save_render_log(path: Path, log: RenderLog) -> None:
-    """Write ``log`` to ``path`` atomically, validating it fully before anything is written.
+    """Write ``log`` to ``path`` atomically and durably, validating it fully beforehand.
 
     The body goes to a sibling temp file that is renamed over ``path``, so a concurrent
-    reader sees the previous record whole or the new record whole, never a half file.
+    reader sees the previous record whole or the new record whole, never a half file. The
+    temp file is fsynced before the rename and the directory after it, so a crash cannot
+    leave an empty or short record under the final name. A failure up to and including the
+    rename keeps the previous record; a failed directory sync raises with the new record
+    already in place but not confirmed durable.
     """
     text = render_log_to_json(log)
     try:
@@ -133,12 +151,20 @@ def save_render_log(path: Path, log: RenderLog) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temp_path, path)
     except OSError as error:
         raise RenderError(f"cannot write render log {path}: {error}") from error
     finally:
         with contextlib.suppress(OSError):
             temp_path.unlink(missing_ok=True)
+    try:
+        _sync_directory(path.parent)
+    except OSError as error:
+        raise RenderError(
+            f"render log {path} written but not confirmed durable: {error}"
+        ) from error
 
 
 def _segment_from(payload: object, position: int) -> SegmentLog:
