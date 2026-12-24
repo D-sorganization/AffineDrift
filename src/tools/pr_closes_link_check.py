@@ -100,12 +100,14 @@ class ClosesLinkVerdict:
 
 
 def _require_pr_number(value: object) -> int:
+    """Return a valid PR number; reject bools and out-of-range values."""
     if type(value) is not int or not 1 <= value <= MAX_PR_NUMBER:
         raise ClosesLinkContractError("pr_number must be an int in [1, 9999999] (bool rejected)")
     return value
 
 
 def _require_str(name: str, value: object, *, non_empty: bool) -> str:
+    """Return a NUL-free string, optionally required to be non-blank."""
     if not isinstance(value, str) or "\x00" in value:
         raise ClosesLinkContractError(f"{name} must be a NUL-free str")
     if non_empty and not value.strip():
@@ -114,6 +116,7 @@ def _require_str(name: str, value: object, *, non_empty: bool) -> str:
 
 
 def _require_repo(value: object) -> str:
+    """Return a validated ``<owner>/<repo>`` slug."""
     repo = _require_str("target_repo", value, non_empty=True)
     if _REPO_RE.fullmatch(repo) is None:
         raise ClosesLinkContractError("target_repo must match '<owner>/<repo>'")
@@ -121,6 +124,7 @@ def _require_repo(value: object) -> str:
 
 
 def _require_labels(value: object) -> tuple[str, ...]:
+    """Return the labels as a bounded tuple of NUL-free strings."""
     if (
         isinstance(value, (str, bytes))
         or not isinstance(value, Sequence)
@@ -222,6 +226,7 @@ def evaluate_pr_closes_link(
         closing_refs: tuple[int, ...] = (),
         cross_repo_mismatches: tuple[str, ...] = (),
     ) -> ClosesLinkVerdict:
+        """Build a verdict carrying the shared line count and advisories."""
         return ClosesLinkVerdict(
             number,
             passed,
@@ -259,10 +264,12 @@ def evaluate_pr_closes_link(
 
 
 def _reject_constant(value: str) -> object:
+    """Reject ``NaN`` and ``Infinity`` JSON constants."""
     raise ClosesLinkContractError(f"non-finite JSON constant rejected: {value}")
 
 
 def _validate_structure(value: object, depth: int, ancestors: set[int]) -> None:
+    """Reject over-deep, cyclic or non-finite payload structures."""
     if depth > MAX_DEPTH:
         raise ClosesLinkContractError("event payload nesting exceeds 32 levels")
     if isinstance(value, float) and not math.isfinite(value):
