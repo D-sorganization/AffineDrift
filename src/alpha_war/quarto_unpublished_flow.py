@@ -135,7 +135,11 @@ def _effective_taint(
     tracked: frozenset[str],
     leakers: Collection[str],
 ) -> set[str]:
-    """Taint at ``node`` after honouring rebindings that precede it in ``fn``."""
+    """Taint at ``node`` after honouring rebindings that precede it in ``fn``.
+
+    Any earlier binding may add taint, but only an unconditional rebind in the
+    function's own body clears it: nested blocks and scopes may never run.
+    """
     effective = set(base_tainted)
     node_pos = (getattr(node, "lineno", 0), getattr(node, "col_offset", 0))
     assigns = [
@@ -146,11 +150,16 @@ def _effective_taint(
     ]
     for assign in sorted(assigns, key=lambda a: (a.lineno, a.col_offset)):
         value = assign.value
-        leaks = value is not None and _leaks(value, tracked, effective, leakers)
+        if value is None:  # a bare annotation binds nothing
+            continue
+        leaks = _leaks(value, tracked, effective, leakers)
         targets = assign.targets if isinstance(assign, ast.Assign) else [assign.target]
         for target in targets:
             if isinstance(target, ast.Name):
-                effective.add(target.id) if leaks else effective.discard(target.id)
+                if leaks:
+                    effective.add(target.id)
+                elif assign in fn.body:
+                    effective.discard(target.id)
     return effective
 
 

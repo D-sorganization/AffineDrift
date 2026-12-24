@@ -8,6 +8,7 @@ result, while a copy return or a rebinding to a copy stays accepted.
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from src.alpha_war.quarto_unpublished import extract_sitemap_content_dirs
 from src.alpha_war.quarto_unpublished_flow import (
     GuardTooDeepError,
     find_self_returning_helpers,
+    reject_uncopied_parameter_returns,
 )
 
 _BASE = 'SITEMAP_CONTENT_DIRS = ["pages"]\n'
@@ -122,3 +124,66 @@ def test_syntax_error_fails_closed_with_parse_finding() -> None:
     findings = find_self_returning_helpers("def broken(:\n")
     assert [f["code"] for f in findings] == ["PARSE_FAIL"]
     assert findings[0]["severity"] == "HIGH"
+
+
+_UNPROVEN_REBINDS = [
+    "    if False:\n        d = list(d)\n",
+    "    if c:\n        d = []\n",
+    "    for _ in []:\n        d = list(d)\n",
+    "    def f():\n        d = []\n",
+    "    try:\n        d = sorted(None)\n    except TypeError:\n        pass\n",
+    "    d: list\n",
+]
+
+
+@pytest.mark.parametrize("rebind", _UNPROVEN_REBINDS)
+def test_rebind_that_may_not_run_keeps_taint(tmp_path: Path, rebind: str) -> None:
+    extra = (
+        f"def scan(d, c=False):\n{rebind}    return d\n"
+        'scan(SITEMAP_CONTENT_DIRS).append("research")\n'
+    )
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
+
+
+def _reject(**overrides: object) -> None:
+    kwargs: dict[str, object] = {
+        "tree": ast.parse("x = 1\n"),
+        "tracked": frozenset({"SITEMAP_CONTENT_DIRS"}),
+        "sitemap_name": "SITEMAP_CONTENT_DIRS",
+    }
+    kwargs.update(overrides)
+    reject_uncopied_parameter_returns(**kwargs)  # type: ignore[arg-type]
+
+
+def test_reject_accepts_valid_contract_arguments() -> None:
+    _reject()
+
+
+@pytest.mark.parametrize(
+    "overrides,error",
+    [
+        ({"tree": ast.parse("x = 1\n").body[0]}, TypeError),
+        ({"tree": True}, TypeError),
+        ({"sitemap_name": True}, TypeError),
+        ({"sitemap_name": b"x"}, TypeError),
+        ({"sitemap_name": ""}, ValueError),
+        ({"tracked": "NAME"}, TypeError),
+        ({"tracked": b"NAME"}, TypeError),
+        ({"tracked": 42}, TypeError),
+        ({"tracked": set()}, ValueError),
+        ({"tracked": {1}}, TypeError),
+        ({"tracked": {""}}, TypeError),
+        ({"max_depth": True}, TypeError),
+        ({"max_depth": 3.5}, TypeError),
+        ({"max_depth": "200"}, TypeError),
+        ({"max_depth": float("nan")}, ValueError),
+        ({"max_depth": float("inf")}, ValueError),
+        ({"max_depth": 10**400}, ValueError),
+        ({"max_depth": 0}, ValueError),
+        ({"max_depth": 10_001}, ValueError),
+    ],
+)
+def test_reject_refuses_bad_arguments(overrides: dict[str, object], error: type[Exception]) -> None:
+    with pytest.raises(error):
+        _reject(**overrides)
