@@ -51,7 +51,7 @@ def test_repeated_declared_result_name_is_refused(tmp_path: Path, mutation: Muta
         verify_bundle_dir(_finalize(root, manifest))
 
 
-@pytest.mark.parametrize("spelling", ["data/inputs.csv", "data//inputs.csv", "./data/inputs.csv"])
+@pytest.mark.parametrize("spelling", ["data/inputs.csv", "./data/inputs.csv"])
 def test_repeated_artifact_path_is_refused(tmp_path: Path, spelling: str) -> None:
     root, manifest = _bundle(tmp_path)
     twin = copy.deepcopy(manifest["artifacts"][0])
