@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from scripts.build_cf_cp_explorer_payload import main as wrapper_main
-from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION
+from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION, BundleVerificationError
 from src.tools.build_cf_cp_explorer_payload import (
     EXPLORER_SCHEMA,
     ExplorerPayloadError,
@@ -263,7 +263,10 @@ def test_non_finite_evidence_never_reaches_a_written_payload(tmp_path: Path) -> 
     pin = _pin(tmp_path)
     output = tmp_path / "explorer.json"
 
-    with pytest.raises(ExplorerPayloadError, match="finite"):
+    # Since #5915 the bundle verifier refuses the NaN token before the payload
+    # layer sees it; the payload layer's own finite check is pinned by
+    # tests/test_cf_cp_explorer_payload_contract.py.
+    with pytest.raises(BundleVerificationError, match="non-finite"):
         write_explorer_payload(bundle, output, pin_path=pin)
     assert not output.exists()
     assert main(_cli_args(bundle, pin, output)) == 1
