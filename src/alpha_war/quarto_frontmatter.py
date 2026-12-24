@@ -106,9 +106,7 @@ _ANY_FENCE_RE: Final[re.Pattern[str]] = re.compile(
     r"^((?:(?=[ \t>\-*+:(\[0-9])[ \t>]*(?:(?:[-*+:]|\(?@?\w{0,9}[.)]|\[\^[^\]]*\]:)[ \t]+)?"
     r"(?<=[ \t>]))?)---[ \t]*$"
 )
-_PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(
-    r"""^[ \t{]*["']?(?:draft|listing|status)["']?[ \t]*:""", re.MULTILINE
-)
+_PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(r"\b(?:draft|listing|status)\b")
 _UNPUBLISHED: Final[dict[str, Any]] = {
     "draft": True,
     "listing": False,
@@ -554,6 +552,32 @@ def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> di
     return merged
 
 
+def _dedent_container(line: str, prefix: str) -> str:
+    """Strip one container prefix, tolerating optional space after ``>``."""
+    if ">" not in prefix:
+        width = len(prefix)
+        return line[:width].lstrip(" \t>") + line[width:]
+    stripped = line.lstrip(" \t")
+    for _ in range(prefix.count(">")):
+        if not stripped.startswith(">"):
+            break
+        stripped = stripped[1:]
+        if stripped.startswith(" "):
+            stripped = stripped[1:]
+    return stripped
+
+
+def _mentions_publish_key(content: str) -> bool:
+    """Return True if an unreadable block mentions a publish key in any spelling."""
+    probe = content
+    if "\\u" in probe or "\\x" in probe:
+        try:
+            probe = probe.encode("utf-8", "surrogatepass").decode("unicode_escape")
+        except (UnicodeDecodeError, UnicodeEncodeError):
+            pass
+    return _PUBLISH_KEY_RE.search(probe) is not None
+
+
 def _candidate_blocks(text: str) -> Iterator[str]:
     """Yield the dedented content of every ``---`` span, bare or nested."""
     lines = [line.rstrip() for line in text.split("\n")]
@@ -561,10 +585,10 @@ def _candidate_blocks(text: str) -> Iterator[str]:
         opener = _ANY_FENCE_RE.match(line)
         if opener is None:
             continue
-        width = len(opener.group(1))
+        prefix = opener.group(1)
         content: list[str] = []
         for following in lines[position + 1 :]:
-            inner = following[:width].lstrip(" \t>") + following[width:]
+            inner = _dedent_container(following, prefix)
             if inner in ("---", "..."):
                 yield "\n".join(content)
                 break
@@ -582,7 +606,7 @@ def _reject_published_spans(text: str) -> None:
         try:
             data = yaml.safe_load(content)
         except Exception as exc:  # PyYAML leaks builtin errors (see _load_block)
-            if _PUBLISH_KEY_RE.search(content):
+            if _mentions_publish_key(content):
                 raise ValueError("unreadable block sets draft, listing or status") from exc
             continue
         if not isinstance(data, dict) or not _UNPUBLISHED.keys() & data.keys():

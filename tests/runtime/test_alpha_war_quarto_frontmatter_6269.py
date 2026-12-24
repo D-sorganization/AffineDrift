@@ -401,3 +401,44 @@ def test_guard_refuses_flip_even_when_hidden(body: str) -> None:
     """The guard does not model what Pandoc hides; it fails closed."""
     with pytest.raises(ValueError, match="draft"):
         validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "\n>---\n> draft: false\n> ---\n",
+        "\n>---\n> listing: true\n> ---\n",
+        "\n>---\n> status: published\n> ---\n",
+        "\n>---\n> draft: false\n> ...\n",
+        "\n>---\n> draft: false\n>...\n",
+    ],
+    ids=[
+        "spaced-closer-draft",
+        "spaced-closer-listing",
+        "spaced-closer-status",
+        "dotdot-spaced",
+        "dotdot",
+    ],
+)
+def test_blockquote_spaced_closer_cannot_hide_flip(body: str) -> None:
+    with pytest.raises(ValueError, match="draft|listing|status"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "---\n{a: 1, draft: false, date: 2026-13-45}\n---\n",
+        "---\n{a: 1, listing: true, date: 2026-13-45}\n---\n",
+        "---\n{a: 1, status: published, date: 2026-13-45}\n---\n",
+        "---\n? draft\n: false\ndate: 2026-13-45\n---\n",
+        '---\n"\\u0064raft": false\ndate: 2026-13-45\n---\n',
+        "---\n!!str draft: false\ndate: 2026-13-45\n---\n",
+    ],
+    ids=["flow-draft", "flow-listing", "flow-status", "explicit-key", "escaped-key", "tagged-key"],
+)
+def test_unreadable_block_mentioning_publish_key_fails_closed(block: str) -> None:
+    """A PyYAML-only error (bad date) must not hide a publish key from the fallback."""
+    prefix = "\n$$\n```\n$$\n"
+    with pytest.raises(ValueError, match="draft|listing|status|unreadable"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + prefix + block + "```\n")
