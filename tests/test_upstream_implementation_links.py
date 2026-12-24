@@ -180,3 +180,57 @@ def test_http_404_is_reported_without_retry() -> None:
     )
     assert len(calls) == 1
     assert len(findings) == 1 and "missing remote path" in findings[0]
+
+
+@pytest.mark.unit
+def test_a_rate_limited_fetch_is_retried_not_called_missing() -> None:
+    """A 429 from raw.githubusercontent.com is transient, not a missing path."""
+    calls: list[str] = []
+
+    def throttled(_commit: str, path: str) -> None:
+        calls.append(path)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(path, 429, "Too Many Requests", Message(), None)
+
+    findings = bridge.verify_remote_paths(
+        _single_bridge_document(), fetch_path=throttled, retry_delay=0.0
+    )
+    assert findings == []
+    assert len(calls) == 2
+
+
+@pytest.mark.unit
+def test_persistent_rate_limit_is_reported_as_unreachable_not_missing() -> None:
+    """A 503 that never clears exhausts the budget and never reads as absent."""
+    calls: list[str] = []
+
+    def unavailable(_commit: str, path: str) -> None:
+        calls.append(path)
+        raise urllib.error.HTTPError(path, 503, "Service Unavailable", Message(), None)
+
+    findings = bridge.verify_remote_paths(
+        _single_bridge_document(), fetch_path=unavailable, retry_delay=0.0
+    )
+    assert len(calls) == bridge.REMOTE_FETCH_ATTEMPTS
+    assert len(findings) == 1
+    assert "unreachable" in findings[0]
+    assert "missing remote path" not in findings[0]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", [429, 503])
+def test_default_fetch_does_not_nest_retries(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    """A persistent throttle costs one request per attempt, not attempts squared."""
+    calls: list[str] = []
+
+    def throttled(url: str, timeout: float) -> None:
+        calls.append(url)
+        raise urllib.error.HTTPError(url, status, "error", Message(), None)
+
+    monkeypatch.setattr("urllib.request.urlopen", throttled)
+    monkeypatch.setattr("time.sleep", lambda _delay: None)
+
+    findings = bridge.verify_remote_paths(_single_bridge_document(), retry_delay=0.0)
+
+    assert len(calls) == bridge.REMOTE_FETCH_ATTEMPTS
+    assert len(findings) == 1 and "unreachable" in findings[0]
