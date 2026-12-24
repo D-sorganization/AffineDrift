@@ -155,16 +155,27 @@ def _reject_duplicate_keys(content: str) -> None:
         node = yaml.compose(content)
     except (yaml.YAMLError, RecursionError) as exc:
         raise ValueError(f"frontmatter is not valid YAML: {exc}") from exc
-    if not isinstance(node, yaml.MappingNode):
-        return
-    seen: set[tuple[str, str]] = set()
-    for key_node, _value_node in node.value:
-        if not isinstance(key_node, yaml.ScalarNode):
+    # Walk every mapping, not just the top level: a nested last-wins merge
+    # is the same forged-record shape. ``visited`` stops alias cycles.
+    pending: list[yaml.Node] = [node] if node is not None else []
+    visited: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in visited:
             continue
-        identity = (key_node.tag, key_node.value)
-        if identity in seen:
-            raise ValueError(f"frontmatter has duplicate key {key_node.value!r}")
-        seen.add(identity)
+        visited.add(id(current))
+        if isinstance(current, yaml.MappingNode):
+            seen: set[tuple[str, str]] = set()
+            for key_node, value_node in current.value:
+                if isinstance(key_node, yaml.ScalarNode):
+                    identity = (key_node.tag, key_node.value)
+                    if identity in seen:
+                        raise ValueError(f"frontmatter has duplicate key {key_node.value!r}")
+                    seen.add(identity)
+                pending.append(key_node)
+                pending.append(value_node)
+        elif isinstance(current, yaml.SequenceNode):
+            pending.extend(current.value)
 
 
 def _reject_non_finite(data: Any) -> None:

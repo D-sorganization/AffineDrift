@@ -149,6 +149,20 @@ def test_duplicate_key_refused_not_last_wins_forged_record() -> None:
         validate_unpublished_frontmatter(text)
 
 
+@pytest.mark.parametrize(
+    ("extra", "key"),
+    [
+        ("meta:\n  a: 1\n  a: 2\n", "a"),
+        ("meta: {a: 1, a: 2}\n", "a"),
+        ("items:\n  - k: 1\n    k: 2\n", "k"),
+    ],
+)
+def test_nested_duplicate_key_refused_not_last_wins(extra: str, key: str) -> None:
+    text = "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n" f"{extra}---\nbody\n"
+    with pytest.raises(ValueError, match=f"duplicate key '{key}'"):
+        validate_unpublished_frontmatter(text)
+
+
 @pytest.mark.parametrize("literal", [".nan", ".inf", "-.inf"])
 def test_non_finite_scalar_refused(literal: str) -> None:
     text = (
