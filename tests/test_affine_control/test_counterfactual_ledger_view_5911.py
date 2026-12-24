@@ -36,12 +36,13 @@ SETTINGS = load_teaching_bundle_settings()
 PLANT = SETTINGS.plant
 CASE_FIELDS = ("q0_rad", "v0_rad_s", "tau_Nm", "switch_time_s", "contact_convention")
 # Explicit start states: the impact case must hit the wall and the held case must push on it.
+# The shaft starts at angle 0, where the first sample stores the declared initial_preload_J.
 CASES: dict[str, tuple[object, ...]] = {
     "default": (),
-    "impact": ((0.3, 0.02), (-4.0, 1.0), (2.0, -1.0), 0.0025, "resolved_contact"),
-    "frozen-switch": ((0.3, 0.02), (-4.0, 1.0), (2.0, -1.0), 0.0025, "frozen_reaction"),
-    "frozen-held": ((-1.0, 0.1), (0.0, 0.0), (2.0, -1.0), 0.0, "frozen_reaction"),
-    "torque": ((0.3, 0.02), (-4.0, 1.0), (2.0, -1.0), SETTINGS.t_end_s, "resolved_contact"),
+    "impact": ((0.3, 0.0), (-4.0, 1.0), (2.0, -1.0), 0.0025, "resolved_contact"),
+    "frozen-switch": ((0.3, 0.0), (-4.0, 1.0), (2.0, -1.0), 0.0025, "frozen_reaction"),
+    "frozen-held": ((-1.0, 0.0), (0.0, 0.0), (2.0, -1.0), 0.0, "frozen_reaction"),
+    "torque": ((0.3, 0.0), (-4.0, 1.0), (2.0, -1.0), SETTINGS.t_end_s, "resolved_contact"),
 }
 COPIED_HEADER = (
     "schema_version source_kind contact_convention operator_signatures switch_time_s "
