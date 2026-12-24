@@ -36,6 +36,7 @@ _UD_URL_RE = re.compile(
     r"(https?)://github\.com/D-sorganization/UpstreamDrift/(?:blob|tree|raw)/([^/\s)]+)"
 )
 _FIGURE_REF_RE = re.compile(r"!\[[^\]]*\]\(([^)\s]+\.svg)")
+_NUMBER_ROW_RE = re.compile(r"\[\s+([-+0-9.e,\s]+?)\s+\]")
 _BAD_KINDS = {"b": "bool", "c": "complex"}
 _PLATES = ("lead", "trail")
 _ONE_SIDED_FLAGS = ("fz_nonnegative", "cop_inside", "friction_cone")
@@ -234,6 +235,26 @@ def _load_json(path: Path, what: str) -> dict[str, object]:
     return payload
 
 
+def _canonical_text(bundle: dict[str, object]) -> str:
+    """Sorted, indented JSON with each innermost number row kept on one line."""
+    text = json.dumps(bundle, sort_keys=True, indent=2, allow_nan=False)
+    return _NUMBER_ROW_RE.sub(lambda row: "[" + " ".join(row.group(1).split()) + "]", text) + "\n"
+
+
+def pinned_upstream_commit(article: Path) -> str:
+    """The single 40-hex UpstreamDrift commit every link in ``article`` pins.
+
+    Precondition: the article links UpstreamDrift at exactly one commit, so a
+    bundle built from it cannot name a revision the prose does not cite.
+    """
+    refs = {ref for _, ref in _UD_URL_RE.findall(article.read_text(encoding="utf-8"))}
+    if len(refs) != 1 or not _COMMIT_RE.fullmatch(min(refs)):
+        raise RankBundleContractError(
+            f"{article.name} must pin exactly one UpstreamDrift commit, found {sorted(refs)}"
+        )
+    return min(refs)
+
+
 def build_rank_reproducibility_bundle(
     nullspace_json: Path,
     rank_cases: Sequence[RankCaseSpec],
@@ -259,7 +280,7 @@ def build_rank_reproducibility_bundle(
         "rank_cases": [_case_record(case) for case in rank_cases],
         "figures": _figure_entries(figures_dir, repo_root),
     }
-    text = json.dumps(bundle, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    text = _canonical_text(bundle)
     out_path.write_text(text, encoding="utf-8")
     written: dict[str, object] = json.loads(text)
     return written
