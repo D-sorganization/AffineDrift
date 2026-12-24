@@ -20,9 +20,13 @@ ControlLaw = Callable[[float, Float64Array, Float64Array], Float64Array]
 ContactConvention = Literal["frozen_reaction", "resolved_contact"]
 
 STANDARD_GRAVITY_M_S2: Final[float] = 9.80665
+CONTACT_HOLD: Final[str] = "zero_order"
+CONTACT_FORCE_FIELD: Final[str] = "contact_force_N"
+CONTACT_EVENT_WORK_FIELD: Final[str] = "contact_event_work_J"
 _CONTACT_CONVENTIONS: Final[tuple[str, str]] = ("frozen_reaction", "resolved_contact")
 _DOF: Final[int] = 2
 _TOL: Final[float] = 1e-12
+_EVENT_ENERGY_TOL_J: Final[float] = 1e-12
 
 
 @dataclass(frozen=True)
@@ -177,6 +181,18 @@ def _tip_jdot_v(plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array) -
     return float(_tip_jdot_v_rows(plant, np.atleast_2d(q), np.atleast_2d(v))[0])
 
 
+def normal_compliances(plant: PlanarShaftFlexPlant, q: Float64Array) -> Float64Array:
+    """Return the per-row tip normal compliance ``J(q) M(q)^-1 J(q)^T``.
+
+    This is the inverse effective mass of the wall constraint at each sampled
+    configuration; the bundle verifier rebuilds each recorded impulse event as
+    ``0.5 * (force_N * interval_s)^2 * compliance`` joules.
+    """
+    jacobian = _tip_jacobians(plant, q)
+    mass_inverse_jacobian = _solve_rows(_mass_matrices(plant, q), jacobian)
+    return cast("Float64Array", np.einsum("ni,ni->n", jacobian, mass_inverse_jacobian))
+
+
 def _contact_multiplier(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
@@ -188,8 +204,9 @@ def _contact_multiplier(
     """Solve the unilateral multiplier ``lambda >= 0`` for ``x_tip(q) <= wall_x``.
 
     Only the acceleration level ``J qddot + Jdot v = 0`` is enforced here; the
-    position and velocity levels are restored by :func:`_project_contact`, so
-    the reaction stays workless.
+    position and velocity levels are restored by :func:`_contact_event`, whose
+    velocity kill is recorded in the impulse ledger, so the held reaction stays
+    workless at the recorded samples.
     """
     gap = float(_tip_positions(plant, np.atleast_2d(q))[0]) - wall_x
     if gap < -_TOL:
@@ -203,29 +220,65 @@ def _contact_multiplier(
     return max((numerator + _tip_jdot_v(plant, q, v)) / denominator, 0.0)
 
 
-def _project_contact(
-    plant: PlanarShaftFlexPlant, state: Float64Array, wall_x: float
-) -> Float64Array:
-    """Restore ``x_tip <= wall_x`` by mass-consistent position/velocity projection.
+def _mechanical_energy(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    theta_preload: float,
+) -> float:
+    """Return the scalar mechanical energy (kinetic + gravitational + elastic)."""
+    mass = _mass_matrix(plant, q)
+    return (
+        0.5 * float(v @ mass @ v)
+        + float(_gravity_potentials(plant, np.atleast_2d(q))[0])
+        + 0.5 * plant.k_shaft_Nm_per_rad * (float(q[1]) - theta_preload) ** 2
+    )
 
-    Only incoming normal velocity is removed, so the impulse never adds energy.
+
+def _contact_event(
+    plant: PlanarShaftFlexPlant,
+    state: Float64Array,
+    wall_x: float,
+    theta_preload: float,
+    interval_s: float,
+) -> tuple[Float64Array, float, float]:
+    """Restore ``x_tip <= wall_x`` and record the discrete capture impulse.
+
+    Applies the same mass-consistent position/velocity projection as before
+    (only incoming normal velocity is killed) and returns the corrected state
+    plus, when the projection was a kill whose removal dominates any
+    position-snap exchange, the energy-equivalent mean normal force over
+    ``interval_s`` and the mechanical energy removed. A position-only
+    correction, or a sub-tolerance exchange, applies the projection and
+    records no impulse: sustained pressing is governed by the stage
+    multiplier, whose held reaction is workless at the recorded samples. The
+    recorded force uses the wall compliance at the corrected configuration,
+    which is exactly what the bundle verifier rebuilds; any ledger whose
+    unrecorded exchange breaks the 1e-9 J closure is rejected by the verifier
+    rather than by the kernel.
     """
     q, v = state[:_DOF], state[_DOF:]
     gap = float(_tip_positions(plant, np.atleast_2d(q))[0]) - wall_x
     if gap <= 0.0:
-        return state
+        return state, 0.0, 0.0
     jacobian = _tip_jacobians(plant, np.atleast_2d(q))[0]
     mass_inverse_jacobian = np.linalg.solve(_mass_matrix(plant, q), jacobian)
     denominator = float(jacobian @ mass_inverse_jacobian)
     if denominator <= _TOL:
-        return state
+        return state, 0.0, 0.0
     corrected_q = q - mass_inverse_jacobian * (gap / denominator)
     normal_velocity = float(jacobian @ v)
     if normal_velocity <= 0.0:
-        return np.concatenate((corrected_q, v))
-    return np.concatenate(
-        (corrected_q, v - mass_inverse_jacobian * (normal_velocity / denominator))
-    )
+        return np.concatenate((corrected_q, v)), 0.0, 0.0
+    before_J = _mechanical_energy(plant, q, v, theta_preload)
+    corrected_v = v - mass_inverse_jacobian * (normal_velocity / denominator)
+    removal_J = before_J - _mechanical_energy(plant, corrected_q, corrected_v, theta_preload)
+    state = np.concatenate((corrected_q, corrected_v))
+    if removal_J <= _EVENT_ENERGY_TOL_J:
+        return state, 0.0, 0.0
+    compliance = normal_compliances(plant, np.atleast_2d(corrected_q))[0]
+    force_N = float(np.sqrt(2.0 * removal_J / compliance)) / interval_s
+    return state, force_N, removal_J
 
 
 def _reaction(
@@ -309,6 +362,8 @@ def _integrate_states(
     Float64Array,
     Float64Array,
     NDArray[np.bool_],
+    Float64Array,
+    Float64Array,
 ]:
     """Run the fixed-step RK4 loop and return the sampled state channels.
 
@@ -317,6 +372,12 @@ def _integrate_states(
     strictly positive. Operators evaluated there use the constrained branch.
     ``frozen_reaction`` samples are never active because the held multiplier is
     independent of the control; their reaction is carried by the free split.
+
+    Under ``resolved_contact`` the stage multiplier governs sustained pressing
+    (workless at the recorded samples) and each end-of-step projection records
+    its velocity kill as ``contact_force_N`` (energy-equivalent mean normal
+    force) and ``contact_event_work_J`` (mechanical energy removed); both are
+    identically zero for ``frozen_reaction``.
     """
     steps = max(int(round((stop - start) / dt)), 1)
     step = (stop - start) / steps
@@ -325,23 +386,28 @@ def _integrate_states(
     v, u = np.empty_like(q), np.empty_like(q)
     multipliers = np.zeros(steps + 1, dtype=np.float64)
     active = np.zeros(steps + 1, dtype=np.bool_)
+    forces = np.zeros(steps + 1, dtype=np.float64)
+    event_work = np.zeros(steps + 1, dtype=np.float64)
     q[0], v[0] = q0, v0
     wall_x: float | None = None
     frozen: float | None = None
+    resolved = contact_convention == "resolved_contact"
     for index in range(steps):
         time = float(times[index])
         control = _finite_vector("tau_fn output", np.asarray(tau_fn(time, q[index], v[index])))
         u[index] = control
         if wall_x is None and time >= switch_time_s - _TOL:
             wall_x = float(_tip_positions(plant, np.atleast_2d(q[index]))[0])
-        if wall_x is not None and contact_convention == "frozen_reaction" and frozen is None:
+        if wall_x is not None and not resolved and frozen is None:
             frozen = _contact_multiplier(plant, q[index], v[index], control, theta_preload, wall_x)
         state = np.concatenate((q[index], v[index]))
         advanced = _rk4_step(
             plant, time, step, state, control, theta_preload, wall_x, contact_convention, frozen
         )
-        if wall_x is not None and contact_convention == "resolved_contact":
-            advanced = _project_contact(plant, advanced, wall_x)
+        if wall_x is not None and resolved:
+            advanced, forces[index + 1], event_work[index + 1] = _contact_event(
+                plant, advanced, wall_x, theta_preload, step
+            )
         q[index + 1], v[index + 1] = advanced[:_DOF], advanced[_DOF:]
         _, multipliers[index] = _reaction(
             plant, q[index], v[index], control, theta_preload, wall_x, contact_convention, frozen
@@ -353,7 +419,7 @@ def _integrate_states(
         )
     u[-1], multipliers[-1] = u[-2], multipliers[-2]
     active[-1] = active[-2]
-    return times, q, v, u, multipliers, active
+    return times, q, v, u, multipliers, active, forces, event_work
 
 
 def _solve_rows(mass: Float64Array, rhs: Float64Array) -> Float64Array:
@@ -485,6 +551,8 @@ def _assemble_outputs(
     u: Float64Array,
     multipliers: Float64Array,
     active: NDArray[np.bool_],
+    forces: Float64Array,
+    event_work: Float64Array,
     theta_preload: float,
     contact_convention: ContactConvention,
 ) -> dict[str, object]:
@@ -544,8 +612,13 @@ def _assemble_outputs(
         "u_rollout": u.tolist(),
         "x_ref_0": initial,
         "x_rollout_0": list(initial),
+        CONTACT_FORCE_FIELD: forces.tolist(),
+        CONTACT_EVENT_WORK_FIELD: event_work.tolist(),
         "lossless": bool(
-            not np.any(u) and plant.d_shaft_Nm_s_per_rad == 0.0 and not np.any(channels["p_ext"])
+            not np.any(u)
+            and plant.d_shaft_Nm_s_per_rad == 0.0
+            and not np.any(channels["p_ext"])
+            and not np.any(forces)
         ),
     }
 
@@ -598,15 +671,19 @@ def integrate_counterfactual_rollout(
     """Integrate one RK4 counterfactual rollout into bundle-shaped channels.
 
     Contact is the unilateral wall ``x_tip(q) <= x_tip(q(switch))``, fixed at the
-    first sample at or after ``switch_time_s``. ``resolved_contact`` re-solves the
-    multiplier each stage and projects the state back onto the wall;
-    ``frozen_reaction`` holds the switch-time multiplier, so the constraint drifts.
-    Returns ``shaft_flex_trajectory``, ``rollout_ledger`` and the v2 bundle channels
-    (``t``, ``q``, ``v``, ``a_total``, ``a_zv_full``, ``ledger_components``,
-    ``E_mech``, ``E_dot``, ``P_joint``, ``P_diss``, ``P_ext``, ``u_ref``,
-    ``u_rollout``, ``x_ref_0``, ``x_rollout_0``, ``lossless``). Raises ``ValueError``
-    when a precondition on the state, time grid, preload, switch time or contact
-    convention is violated.
+    first sample at or after ``switch_time_s``. ``resolved_contact`` solves the
+    multiplier each stage and restores the wall at the sample end; every
+    recorded velocity kill returns as ``contact_force_N`` (energy-equivalent
+    mean force) and ``contact_event_work_J`` (energy removed).
+    ``frozen_reaction`` holds the switch-time multiplier, so the constraint
+    drifts and both channels are zero. Returns ``shaft_flex_trajectory``,
+    ``rollout_ledger`` and the v2
+    bundle channels (``t``, ``q``, ``v``, ``a_total``, ``a_zv_full``,
+    ``ledger_components``, ``E_mech``, ``E_dot``, ``P_joint``, ``P_diss``,
+    ``P_ext``, ``u_ref``, ``u_rollout``, ``x_ref_0``, ``x_rollout_0``,
+    ``contact_force_N``, ``contact_event_work_J``, ``lossless``). Raises
+    ``ValueError`` when a precondition on the state, time grid, preload, switch
+    time or contact convention is violated.
     """
     start, stop = float(t_span[0]), float(t_span[1])
     if not (math.isfinite(start) and math.isfinite(stop) and stop > start):
@@ -634,9 +711,13 @@ def integrate_counterfactual_rollout(
 
 
 __all__ = [
+    "CONTACT_EVENT_WORK_FIELD",
+    "CONTACT_FORCE_FIELD",
+    "CONTACT_HOLD",
     "STANDARD_GRAVITY_M_S2",
     "ContactConvention",
     "PlanarShaftFlexPlant",
     "compute_instantaneous_operators",
     "integrate_counterfactual_rollout",
+    "normal_compliances",
 ]

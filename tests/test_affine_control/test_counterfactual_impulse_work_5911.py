@@ -1,0 +1,259 @@
+"""Failing-first WP-2b impulse-ledger tests for AffineDrift#5911 (owner 2026-12-20).
+
+Contracts under test: ``control_hold: "zero_order"`` declared in the bundle (never
+inferred), a cumulative ``W_impulse_J`` channel per contact episode rebuilt from the
+recorded ``contact_force_N`` history by an independent verifier, and the 1e-9 J
+work-energy closure across impacts, frozen-reaction switches and joint torques.
+The tolerance stays 1e-9 J; loosening it is out of scope.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from src.affine_control import shaft_flex_counterfactuals as kernel
+from src.affine_control.counterfactual_bundle_v2 import (
+    CounterfactualBundleSchemaError,
+    validate_counterfactual_bundle,
+)
+from src.affine_control.counterfactual_teaching_bundle import (
+    TEACHING_BUNDLE_SETTINGS_PATH,
+    build_teaching_bundle,
+    load_teaching_bundle_settings,
+)
+from src.affine_control.rollout_ledger_conservation import (
+    EnergyConservationError,
+    RolloutContractError,
+    verify_rollout_ledger_conservation,
+)
+from src.affine_control.shaft_flex_counterfactuals import (
+    PlanarShaftFlexPlant,
+    integrate_counterfactual_rollout,
+)
+
+Payload = dict[str, Any]
+
+PLANT = PlanarShaftFlexPlant(
+    m_hub_kg=2.0,
+    l_hub_m=0.4,
+    m_club_kg=0.31,
+    l_club_m=0.65,
+    k_shaft_Nm_per_rad=120.0,
+    d_shaft_Nm_s_per_rad=0.0,
+    g_scalar_m_s2=9.80665,
+)
+
+
+def _bundle(
+    tmp_path: Path,
+    convention: str,
+    switch_time_s: float,
+    tau: tuple[float, float],
+    v0: tuple[float, float],
+) -> Payload:
+    """A gated teaching bundle for one acceptance trajectory, built via the builder."""
+    raw: dict[str, object] = json.loads(TEACHING_BUNDLE_SETTINGS_PATH.read_text(encoding="utf-8"))
+    raw.update(
+        {
+            "contact_convention": convention,
+            "switch_time_s": switch_time_s,
+            "tau_Nm": list(tau),
+            "v0_rad_s": list(v0),
+        }
+    )
+    path = tmp_path / f"settings-{convention}-{switch_time_s}.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    bundle: Payload = build_teaching_bundle(load_teaching_bundle_settings(path))
+    return bundle
+
+
+def _impacting_bundle(tmp_path: Path) -> Payload:
+    """Wall capture with joint torque: the 2026-12-20 acceptance trajectory."""
+    return _bundle(tmp_path, "resolved_contact", 0.0025, (2.0, -1.0), (-4.0, 1.0))
+
+
+def _kernel_rollout(tau: tuple[float, float]):
+    return integrate_counterfactual_rollout(
+        plant=PLANT,
+        q0=np.asarray([0.3, 0.02]),
+        v0=np.asarray([-4.0, 1.0]),
+        tau_fn=lambda _t, _q, _v: np.asarray(tau),
+        t_span=(0.0, 0.025),
+        dt=0.000125,
+        initial_preload_J=0.9,
+        switch_time_s=0.0025,
+        contact_convention="resolved_contact",
+    )
+
+
+def test_kernel_records_contact_force_and_event_work() -> None:
+    """The wall capture delivers a recorded force spike and its removed work."""
+    rollout = _kernel_rollout((2.0, -1.0))
+    force = np.asarray(rollout["contact_force_N"], dtype=np.float64)
+    work = np.asarray(rollout["contact_event_work_J"], dtype=np.float64)
+    assert force.ndim == 1 and len(force) == len(np.asarray(rollout["t"]))
+    assert float(np.max(force)) > 1.0e3
+    assert float(np.sum(work)) == pytest.approx(0.4272, abs=2e-4)
+    assert np.all(work[force == 0.0] == 0.0)
+
+
+def test_capture_bundle_declares_channels(tmp_path: Path) -> None:
+    """A teaching bundle states its zero-order control hold and impulse channels."""
+    bundle = _impacting_bundle(tmp_path)
+    assert bundle["control_hold"] == "zero_order"
+    assert float(np.max(np.asarray(bundle["contact_force_N"], dtype=np.float64))) > 1.0e3
+    work = np.asarray(bundle["W_impulse_J"], dtype=np.float64)
+    assert float(np.max(work)) == pytest.approx(0.4272, abs=2e-4)
+    validate_counterfactual_bundle(bundle)
+
+
+def test_impact_bundle_closes_at_nanojoule_with_plant(tmp_path: Path) -> None:
+    """INV-5911-E2 (owner 2026-12-20): the 1e-9 J check closes across an impact."""
+    bundle = _impacting_bundle(tmp_path)
+    report = verify_rollout_ledger_conservation(bundle, plant=PLANT)
+    assert report.max_energy_work_err_J <= 1e-9
+    assert report.max_impulse_work_err_J <= 1e-9
+
+
+def test_frozen_reaction_switch_with_torque_closes(tmp_path: Path) -> None:
+    """The held frozen-reaction switch power is exact under the zero-order recompute."""
+    bundle = _bundle(tmp_path, "frozen_reaction", 0.0025, (2.0, -1.0), (-4.0, 1.0))
+    report = verify_rollout_ledger_conservation(bundle, plant=PLANT)
+    assert report.max_energy_work_err_J <= 1e-9
+
+
+def test_control_hold_is_declared_not_inferred(tmp_path: Path) -> None:
+    """A bundle may not omit or vary the zero-order hold declaration."""
+    for mutate in (
+        lambda p: p.pop("control_hold"),
+        lambda p: p.update(control_hold="first_order"),
+        lambda p: p.update(control_hold=True),
+    ):
+        payload = _impacting_bundle(tmp_path)
+        mutate(payload)
+        with pytest.raises(RolloutContractError, match="control_hold"):
+            verify_rollout_ledger_conservation(payload, plant=PLANT)
+
+
+def test_missing_control_hold_and_channels_fail_schema(tmp_path: Path) -> None:
+    """The JSON Schema gate demands the declared hold and both impulse channels."""
+    for mutate in (
+        lambda p: p.pop("control_hold"),
+        lambda p: p.pop("contact_force_N"),
+        lambda p: p.pop("W_impulse_J"),
+    ):
+        payload = _impacting_bundle(tmp_path)
+        mutate(payload)
+        with pytest.raises(CounterfactualBundleSchemaError):
+            validate_counterfactual_bundle(payload)
+
+
+def test_zero_order_recompute_rejects_forged_records(tmp_path: Path) -> None:
+    """Forging the declared work or the force history is rejected at 1e-9 J."""
+    forged_work = _impacting_bundle(tmp_path)
+    forged_work["W_impulse_J"] = (
+        np.asarray(forged_work["W_impulse_J"], dtype=np.float64) * (1.0 + 1e-6)
+    ).tolist()
+    with pytest.raises(EnergyConservationError, match="impulse"):
+        verify_rollout_ledger_conservation(forged_work, plant=PLANT)
+
+    forged_force = _impacting_bundle(tmp_path)
+    forged_force["contact_force_N"] = (
+        np.asarray(forged_force["contact_force_N"], dtype=np.float64) * 1.001
+    ).tolist()
+    with pytest.raises(EnergyConservationError, match="impulse"):
+        verify_rollout_ledger_conservation(forged_force, plant=PLANT)
+
+    no_plant = _impacting_bundle(tmp_path)
+    with pytest.raises(RolloutContractError, match="plant"):
+        verify_rollout_ledger_conservation(no_plant)
+
+
+def test_impulse_channel_is_cumulative_per_contact_episode(tmp_path: Path) -> None:
+    """W_impulse_J accumulates inside each force run and is zero outside one."""
+    bundle = _impacting_bundle(tmp_path)
+    force = np.asarray(bundle["contact_force_N"], dtype=np.float64)
+    work = np.asarray(bundle["W_impulse_J"], dtype=np.float64)
+    assert float(work[0]) == 0.0
+    inside = force > 0.0
+    assert bool(np.any(inside))
+    assert np.all(work[inside] > 0.0)
+    assert np.all(work[~inside] == 0.0)
+    runs = np.flatnonzero(np.diff(np.concatenate(([0.0], inside.astype(np.float64), [0.0]))))
+    for start, stop in zip(runs[::2], runs[1::2], strict=True):
+        assert bool(np.all(np.diff(work[start:stop]) >= 0.0))
+
+
+def test_second_episode_resets_the_cumulative_work(tmp_path: Path) -> None:
+    """A synthetic two-episode record: the cumulative channel restarts per episode."""
+    bundle = _bundle(tmp_path, "frozen_reaction", 0.025, (0.0, 0.0), (-4.0, 1.0))
+    times = np.asarray(bundle["t"], dtype=np.float64)
+    q = np.asarray(bundle["q"], dtype=np.float64)
+    samples = len(times)
+    dtv = np.concatenate(([float(times[1] - times[0])], np.diff(times)))
+    jacobian = kernel._tip_jacobians(PLANT, q)
+    compliance = np.einsum(
+        "ni,nij,nj->n", jacobian, np.linalg.inv(kernel._mass_matrices(PLANT, q)), jacobian
+    )
+    force = np.zeros(samples)
+    force[40], force[90], force[91] = 5.0e3, 4.0e3, 3.0e3
+    form = 0.5 * (force * dtv) ** 2 * compliance
+    cumulative = np.zeros(samples)
+    running = 0.0
+    for row, value in enumerate(form):
+        running = running + float(value) if value > 0.0 else 0.0
+        cumulative[row] = running
+    energy = np.asarray(bundle["E_mech"], dtype=np.float64) - np.cumsum(form)
+    bundle.update(
+        {
+            "contact_force_N": force.tolist(),
+            "W_impulse_J": cumulative.tolist(),
+            "E_mech": energy.tolist(),
+            "lossless": False,
+        }
+    )
+    assert verify_rollout_ledger_conservation(bundle, plant=PLANT).ok is True
+    work = np.asarray(bundle["W_impulse_J"], dtype=np.float64)
+    assert work[90] < work[40] + 1e-12  # episode 2 restarted below episode 1's total
+    assert work[91] > work[90]
+
+    no_reset = copy.deepcopy(bundle)
+    no_reset["W_impulse_J"] = np.cumsum(form).tolist()
+    with pytest.raises(EnergyConservationError, match="impulse"):
+        verify_rollout_ledger_conservation(no_reset, plant=PLANT)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "pattern"),
+    [
+        ("contact_force_N", "hostile", "numeric data"),
+        ("contact_force_N", [True] * 201, "bool"),
+        ("contact_force_N", [np.nan] * 201, "finite"),
+        ("contact_force_N", [np.inf] * 201, "finite"),
+        ("contact_force_N", [-1.0] * 201, "non-negative"),
+        ("contact_force_N", [1.0] * 200, "shape"),
+        ("W_impulse_J", [np.inf] * 201, "finite"),
+        ("W_impulse_J", [-1e-3] * 201, "non-negative"),
+        ("W_impulse_J", [[1.0], [2.0, 3.0]], "numeric array"),
+    ],
+)
+def test_channel_dbc_rejects_hostile_records(
+    tmp_path: Path, field: str, value: object, pattern: str
+) -> None:
+    """DbC on the new channels: bool, NaN, inf, out-of-range and wrong types fail."""
+    bundle = _bundle(tmp_path, "frozen_reaction", 0.0025, (0.0, 0.0), (-4.0, 1.0))
+    bundle[field] = value
+    with pytest.raises(RolloutContractError, match=pattern):
+        verify_rollout_ledger_conservation(bundle, plant=PLANT)
+
+
+def test_plantless_zero_channel_bundle_still_passes(tmp_path: Path) -> None:
+    """No-plant verification of an impulse-free bundle keeps the trapezoid path."""
+    bundle = _bundle(tmp_path, "frozen_reaction", 0.0125, (0.0, 0.0), (1.5, -0.4))
+    assert verify_rollout_ledger_conservation(bundle).ok is True
