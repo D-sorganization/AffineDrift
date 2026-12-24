@@ -191,7 +191,7 @@ def _detector_counts(payload: dict[str, object]) -> dict[str, int]:
         fields = row if isinstance(row, dict) else {}
         plate, residual = fields.get("plate_under"), fields.get("residual")
         flags = [fields.get(flag) for flag in _ONE_SIDED_FLAGS]
-        well_formed = plate in _PLATES and isinstance(residual, str) and bool(residual)
+        well_formed = plate in _PLATES and isinstance(residual, str) and bool(residual.strip())
         if not well_formed or any(type(flag) is not bool for flag in flags):
             raise ProvenanceError(f"detectors row malformed or repeated: {row!r}")
         if (residual, plate) in seen:
@@ -212,6 +212,8 @@ def _feasibility(payload: dict[str, object]) -> dict[str, int]:
 
 def _verify_feasibility(bundle: dict[str, object], inputs: set[str], root: Path) -> None:
     """Recompute the verdict from every pinned input; the bundle's copy must equal it."""
+    if not inputs:
+        raise ProvenanceError("bundle inputs must be a non-empty list")
     recorded = bundle.get("one_sided_feasibility")
     for rel in sorted(inputs):
         fresh = _feasibility(_load_json(root / rel, "pinned input"))
