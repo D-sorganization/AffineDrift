@@ -23,6 +23,24 @@ def _bound_names(node: ast.AST) -> set[str]:
     return {v.split(".")[0] for _, v in ast.iter_fields(node) if isinstance(v, str)}
 
 
+def _name_links(node: ast.AST) -> list[tuple[str, str]]:
+    """Return ``(alias, source)`` pairs bound by one assignment-like node."""
+    if isinstance(node, ast.Assign):
+        pairs = [(target, node.value) for target in node.targets]
+    elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+        pairs = [(node.target, node.value)]
+    else:
+        return []
+    links: list[tuple[str, str]] = []
+    while pairs:
+        target, value = pairs.pop()
+        if isinstance(target, ast.Name) and isinstance(value, ast.Name):
+            links.append((target.id, value.id))
+        elif isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)):
+            pairs.extend(zip(target.elts, value.elts, strict=False))
+    return links
+
+
 _DYNAMIC_NAMESPACE_NAMES = frozenset(
     {
         "globals",

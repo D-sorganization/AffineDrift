@@ -614,3 +614,36 @@ def test_direct_call_to_rebinding_helper_stays_accepted(tmp_path: Path) -> None:
 def test_plain_pass_through_to_rebinding_helper_stays_accepted(tmp_path: Path) -> None:
     extra = f"{_REBOUND_COPY}def outer(x):\n    return scan(x)\nouter(SITEMAP_CONTENT_DIRS)\n"
     assert _extract(tmp_path, extra) == ["pages"]
+
+
+_LIVE = "SITEMAP_CONTENT_DIRS"
+_IDENTITY = "def scan(d):\n    return d\n"
+_STORED_BYPASSES = {
+    "module-default": f"def scan(d=[{_LIVE}]):\n    d = [*d]\n    return d\nscan()\n",
+    "nested-default": "def outer(x):\n    def scan(d=[x]):\n        d = [*d]\n        return d\n"
+    f"    return scan()\nouter({_LIVE})\n",
+    "mutable-default": f"{_REBOUND_COPY}def outer(x, box=[]):\n    box.append(x)\n"
+    f"    return scan(box)\nouter({_LIVE})\n",
+    "lambda-default": f"def outer(x):\n    return (lambda y=x: y)\nouter({_LIVE})\n",
+    "class-body": f"{_REBOUND_COPY}class Box:\n    items = [{_LIVE}]\nscan(Box.items)\n",
+    "class-store": f"{_REBOUND_COPY}class Box: pass\ndef outer(x):\n    Box.items = [x]\n"
+    f"    return scan(Box.items)\nouter({_LIVE})\n",
+    "local-class": f"{_REBOUND_COPY}def outer(x):\n    class C: v = [x]\n    return scan(C.v)\n"
+    f"outer({_LIVE})\n",
+    "classmethod": f"class Box:\n    items = {_LIVE}\n    @classmethod\n    def get(cls):\n"
+    "        return cls.items\ndef main():\n    return Box.get()\nmain()\n",
+    "slice-fill": f"{_REBOUND_COPY}def outer(x):\n    x[0:] = [x]\n    return scan(x)\n"
+    f"outer({_LIVE})\n",
+    "self-append": f"{_REBOUND_COPY}def outer(x):\n    x.append(x)\n    return scan(x)\n"
+    f"outer({_LIVE})\n",
+    "local-alias": f"{_IDENTITY}def outer(x):\n    y = x\n    return scan(y)\nouter({_LIVE})\n",
+    "kw-unpack": f"{_REBOUND_COPY}scan(**{{'d': [{_LIVE}]}})\n",
+    "vararg": f"{_REBOUND_COPY}def outer(*args):\n    return scan(args)\nouter({_LIVE})\n",
+    "kwarg": f"{_REBOUND_COPY}def outer(**kw):\n    return scan(kw)\nouter(a={_LIVE})\n",
+}
+
+
+@pytest.mark.parametrize("extra", _STORED_BYPASSES.values(), ids=_STORED_BYPASSES.keys())
+def test_stored_or_defaulted_live_list_keeps_taint(tmp_path: Path, extra: str) -> None:
+    with pytest.raises(ValueError, match="must not escape"):
+        _extract(tmp_path, extra)
