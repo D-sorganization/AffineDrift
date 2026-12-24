@@ -171,3 +171,24 @@ def test_verifier_refuses_a_bundle_whose_pinned_input_lost_the_asymmetry(tmp_pat
     _edit_bundle(out, inputs=repinned, figures=bundle["figures"])
     with pytest.raises(ProvenanceError, match="drifted"):
         verify_rank_bundle_provenance(out, repo_root=root, article_qmd=REAL_ARTICLE)
+
+
+@pytest.mark.parametrize(
+    "forged",
+    [{**EXPECTED, "lead_plate_detected": 0, "trail_plate_detected": 3}, EXPECTED, None],
+    ids=["reversed-verdict", "true-verdict-with-no-input", "absent"],
+)
+def test_bundle_with_no_pinned_input_cannot_carry_a_verdict(tmp_path: Path, forged: object) -> None:
+    """With ``inputs: []`` there is nothing to recompute from, so nothing may pass."""
+    root = _workspace(tmp_path)
+    out = tmp_path / "bundle.json"
+    _build(root, out)
+    _edit_bundle(out, inputs=[], one_sided_feasibility=forged)
+    with pytest.raises(ProvenanceError, match="inputs must be a non-empty list"):
+        verify_rank_bundle_provenance(out, repo_root=root, article_qmd=REAL_ARTICLE)
+
+
+def test_whitespace_only_residual_name_is_malformed(tmp_path: Path) -> None:
+    root = _workspace(tmp_path, lambda d: _row(d, "lead").update(residual="  "))
+    with pytest.raises(ProvenanceError, match="malformed"):
+        _build(root, tmp_path / "bundle.json")
