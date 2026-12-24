@@ -19,6 +19,7 @@ from typing import Final
 
 from src.alpha_war.quarto_frontmatter import (
     QuartoFrontmatterError,
+    parse_frontmatter_flags,
     validate_unpublished_frontmatter,
 )
 from src.alpha_war.quarto_unpublished_flow import reject_uncopied_parameter_returns
@@ -38,6 +39,7 @@ __all__ = [
     "check_unpublished_render_contract",
     "extract_quarto_render_patterns",
     "extract_sitemap_content_dirs",
+    "parse_frontmatter_flags",
     "render_includes",
     "validate_unpublished_frontmatter",
 ]

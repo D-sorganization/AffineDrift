@@ -14,6 +14,8 @@ from typing import Any, Final
 
 import yaml
 
+from src.alpha_war.quarto_bool_spellings import reject_noncanonical_bool_spellings
+
 _FRONTMATTER_RE: Final[re.Pattern[str]] = re.compile(
     r"\A---\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.DOTALL
 )
@@ -111,7 +113,6 @@ _UNPUBLISHED: Final[dict[str, Any]] = {
     "listing": False,
     "status": "do-not-publish",
 }
-_BOOL_SINCE_KEYS: Final[frozenset[str]] = frozenset({"draft", "listing"})
 _MAX_NESTING_DEPTH: Final[int] = 32
 _BOM: Final[str] = "\ufeff"
 
@@ -220,51 +221,6 @@ def _check_finite(
             cleared=cleared,
         )
     cleared[id(value)] = depth
-
-
-def _reject_noncanonical_bool_spellings(
-    block_text: str, *, block_index: int, line_offset: int
-) -> None:
-    """Reject duplicate keys and non-YAML-1.2 ``draft``/``listing`` spellings.
-
-    A duplicate key inside one block is a forged-record shape: readers see
-    the first value while ``safe_load`` keeps the last, so the guard must
-    refuse it instead of merging silently. Duplicates across separate
-    blocks stay last-wins (see ``_merge_later_blocks``).
-    """
-    try:
-        node = yaml.compose(block_text)
-    except (yaml.YAMLError, RecursionError) as exc:
-        raise _error(
-            f"frontmatter block {block_index} is not valid YAML: {exc}",
-            block_index=block_index,
-            line_offset=line_offset,
-            parser_message=str(exc),
-        ) from exc
-    if not isinstance(node, yaml.MappingNode):
-        return
-    seen_keys: set[tuple[str, str]] = set()
-    for key_node, value_node in node.value:
-        if isinstance(key_node, yaml.ScalarNode):
-            identity = (key_node.tag, key_node.value)
-            if identity in seen_keys:
-                detail = f"frontmatter block {block_index} has duplicate key {key_node.value!r}"
-                raise _error(
-                    detail, block_index=block_index, line_offset=line_offset, parser_message=detail
-                )
-            seen_keys.add(identity)
-        if not isinstance(key_node, yaml.ScalarNode) or key_node.value not in _BOOL_SINCE_KEYS:
-            continue
-        if not isinstance(value_node, yaml.ScalarNode):
-            continue
-        if value_node.value not in ("true", "false"):
-            detail = (
-                f"frontmatter {key_node.value!r} must be 'true' or 'false', "
-                f"got {value_node.value!r}"
-            )
-            raise _error(
-                detail, block_index=block_index, line_offset=line_offset, parser_message=detail
-            )
 
 
 def _require_mapping(data: Any, *, block_index: int, line_offset: int) -> dict[str, Any]:
@@ -541,13 +497,60 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
         )
 
 
+def _check_bool_spellings(block_text: str, *, block_index: int, line_offset: int) -> None:
+    """Apply the strict ``draft``/``listing`` spelling rule with a typed error."""
+    try:
+        reject_noncanonical_bool_spellings(block_text)
+    except ValueError as exc:
+        raise _error(
+            str(exc), block_index=block_index, line_offset=line_offset, parser_message=str(exc)
+        ) from exc
+
+
+def _reject_duplicate_keys(block_text: str, *, block_index: int, line_offset: int) -> None:
+    """Reject a key written twice inside one block.
+
+    A duplicate key is a forged-record shape: readers see the first value
+    while ``safe_load`` keeps the last. Duplicates across separate blocks
+    stay last-wins (see ``_merge_later_blocks``).
+    """
+    try:
+        node = yaml.compose(block_text)
+    except (yaml.YAMLError, RecursionError) as exc:
+        raise _error(
+            f"frontmatter block {block_index} is not valid YAML: {exc}",
+            block_index=block_index,
+            line_offset=line_offset,
+            parser_message=str(exc),
+        ) from exc
+    if not isinstance(node, yaml.MappingNode):
+        return
+    seen_keys: set[tuple[str, str]] = set()
+    for key_node, _value_node in node.value:
+        if not isinstance(key_node, yaml.ScalarNode):
+            continue
+        identity = (key_node.tag, key_node.value)
+        if identity in seen_keys:
+            detail = f"frontmatter block {block_index} has duplicate key {key_node.value!r}"
+            raise _error(
+                detail, block_index=block_index, line_offset=line_offset, parser_message=detail
+            )
+        seen_keys.add(identity)
+
+
+def _parse_block(content: str, *, block_index: int, line_offset: int) -> dict[str, Any]:
+    """Validate one metadata block and return its mapping."""
+    _check_bool_spellings(content, block_index=block_index, line_offset=line_offset)
+    data = _load_block(content, block_index=block_index, line_offset=line_offset)
+    mapping = _require_mapping(data, block_index=block_index, line_offset=line_offset)
+    _reject_duplicate_keys(content, block_index=block_index, line_offset=line_offset)
+    return mapping
+
+
 def _merge_later_blocks(text: str, merged: dict[str, Any], first_end: int) -> dict[str, Any]:
     """Validate blocks after the first and merge them into ``merged``, last-wins."""
     for index, (content, line_offset) in enumerate(_later_blocks(text, first_end), start=1):
-        data = _load_block(content, block_index=index, line_offset=line_offset)
-        mapping = _require_mapping(data, block_index=index, line_offset=line_offset)
-        _reject_noncanonical_bool_spellings(content, block_index=index, line_offset=line_offset)
-        merged.update(mapping)
+        merged.update(_parse_block(content, block_index=index, line_offset=line_offset))
     return merged
 
 
@@ -583,12 +586,23 @@ def _reject_published_spans(text: str) -> None:
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
-    """Parse the top YAML frontmatter mapping, merging later blocks last-wins.
+    """Parse frontmatter mappings (later blocks last-wins) with strict bools (#6310).
+
+    Rejected spellings: quoted 'true'/'false' (any case, incl.
+    'True'/'False'), unquoted True/False/TRUE/mixed case, yes/no/on/off,
+    1/0, '' (empty, quoted or bare), null/~, 'maybe' and other bare
+    words, .nan/.inf, any list/mapping value, block scalars (``|``/``>``),
+    explicit non-bool tags such as ``!!str`` or the non-specific ``!``
+    (a string per the YAML specification), and ``<<`` merge keys. An
+    explicit ``!!bool true``/``!!bool false`` is a real bool and is accepted.
+    Every occurrence of a ``draft``/``listing`` key is checked, including
+    duplicates.
 
     Raises:
-        TypeError: If ``text`` is not a ``str``.
-        QuartoFrontmatterError: If any metadata block is malformed, is not a
-            mapping, holds a non-finite number, or lacks a closing fence.
+        TypeError: ``text`` is not a ``str`` (bool included).
+        QuartoFrontmatterError: any metadata block is missing, malformed,
+            unclosed, not a mapping, holds a non-finite number or a
+            duplicate key, or uses a ``draft``/``listing`` spelling above.
     """
     if not isinstance(text, str):
         raise TypeError(f"text must be a str, got {type(text).__name__}")
@@ -601,9 +615,7 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
         else:
             detail = "missing YAML frontmatter block"
         raise _error(detail, block_index=0, line_offset=1, parser_message=detail)
-    data = _load_block(match.group(1), block_index=0, line_offset=1)
-    merged = dict(_require_mapping(data, block_index=0, line_offset=1))
-    _reject_noncanonical_bool_spellings(match.group(1), block_index=0, line_offset=1)
+    merged = dict(_parse_block(match.group(1), block_index=0, line_offset=1))
     return _merge_later_blocks(text, merged, match.end())
 
 
