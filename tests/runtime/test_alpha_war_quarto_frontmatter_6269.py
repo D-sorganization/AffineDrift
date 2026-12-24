@@ -271,6 +271,12 @@ def test_later_block_is_not_hidden(body: str) -> None:
         validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
 
 
+def test_inline_code_line_does_not_hide_adjacent_later_block() -> None:
+    body = "``` x ``` is inline code.\n---\ndraft: false\n---\n"
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)
+
+
 def test_bad_yaml_reports_parse_failure_not_non_mapping() -> None:
     with pytest.raises(QuartoFrontmatterError, match="is not valid YAML") as excinfo:
         parse_frontmatter_flags(GOOD_FRONTMATTER + "---\ntitle: [unclosed\n---\n")

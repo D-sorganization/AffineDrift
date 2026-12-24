@@ -222,6 +222,50 @@ def _closing_fence(lines: list[str], position: int) -> int:
     return len(lines)
 
 
+def _closes_code_fence(fence: re.Match[str] | None, code_fence: str) -> bool:
+    """True when ``fence`` closes the open ``code_fence`` (no info text)."""
+    return bool(fence and fence.group(1).startswith(code_fence) and not fence.group(2).strip())
+
+
+def _is_unclosed_after_blank(lines: list[str], position: int, end: int) -> bool:
+    """True when an unclosed ``---`` follows a blank line (a horizontal rule)."""
+    return end == len(lines) and position > 0 and not lines[position - 1].strip()
+
+
+def _comment_span_end(lines: list[str], position: int, *, boundary: bool) -> int | None:
+    """Return the closing line of a comment opening at ``position``, if at a boundary."""
+    if not boundary or not _COMMENT_OPEN_RE.match(lines[position]):
+        return None
+    return _comment_end(lines, position)
+
+
+def _later_block_span(
+    lines: list[str], position: int, *, index: int, first_line: int
+) -> tuple[str, int] | None:
+    """Return ``(content, end)`` for the block at ``position``.
+
+    ``None`` means an unclosed ``---`` after a blank line (a horizontal
+    rule); an unclosed block directly after content raises instead.
+    """
+    end = _closing_fence(lines, position)
+    if _is_unclosed_after_blank(lines, position, end):
+        return None
+    if end == len(lines):
+        detail = f"frontmatter block {index} is missing its closing fence"
+        raise _error(
+            detail,
+            block_index=index,
+            line_offset=first_line + position,
+            parser_message=detail,
+        )
+    return "\n".join(lines[position + 1 : end]), end
+
+
+def _is_inline_code_fence(fence: re.Match[str]) -> bool:
+    """True for a backtick line whose info text holds a backtick (inline code)."""
+    return fence.group(1)[0] == "`" and "`" in fence.group(2)
+
+
 def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
     """Yield ``(content, line_offset)`` for each metadata block after the first.
 
@@ -245,37 +289,32 @@ def _later_blocks(text: str, start: int) -> Iterator[tuple[str, int]]:
         line = lines[position]
         fence = _CODE_FENCE_RE.match(line)
         if code_fence:
-            if fence and fence.group(1).startswith(code_fence) and not fence.group(2).strip():
+            if _closes_code_fence(fence, code_fence):
                 code_fence = ""
                 boundary = True
                 position += 1
                 continue
-        elif fence and not (fence.group(1)[0] == "`" and "`" in fence.group(2)):
+        elif fence:
+            if _is_inline_code_fence(fence):
+                # Inline code, not a fence: it neither hides nor separates a
+                # following metadata block, so the next ``---`` still opens one.
+                boundary = True
+                position += 1
+                continue
             code_fence, fence_position = fence.group(1), position
-        elif (
-            boundary
-            and _COMMENT_OPEN_RE.match(line)
-            and (closing := _comment_end(lines, position)) is not None
-        ):
+        elif (closing := _comment_span_end(lines, position, boundary=boundary)) is not None:
             boundary = lines[closing].rstrip().endswith("-->")
             position = closing + 1
             continue
         elif boundary and line.rstrip() == "---" and _opens_block(lines, position):
-            end = _closing_fence(lines, position)
-            if end == len(lines) and position and not lines[position - 1].strip():
+            span = _later_block_span(lines, position, index=index + 1, first_line=first_line)
+            if span is None:
                 boundary = False
                 position += 1
                 continue
             index += 1
-            if end == len(lines):
-                detail = f"frontmatter block {index} is missing its closing fence"
-                raise _error(
-                    detail,
-                    block_index=index,
-                    line_offset=first_line + position,
-                    parser_message=detail,
-                )
-            yield "\n".join(lines[position + 1 : end]), first_line + position
+            content, end = span
+            yield content, first_line + position
             position = end + 1
             boundary = True
             continue
