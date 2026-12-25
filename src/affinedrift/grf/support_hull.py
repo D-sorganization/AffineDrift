@@ -9,6 +9,8 @@ SI units (m); frame as in :mod:`cop_bounds` (ground plane z = 0).
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from .cop_bounds import (
@@ -33,7 +35,12 @@ def _foot_points(foot_xy: object, name: str) -> FloatArray:
 
 def _turn(o: FloatArray, a: FloatArray, b: FloatArray) -> float:
     """Twice the signed area of triangle (o, a, b); > 0 for a left turn."""
-    return float((a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]))
+    cross = (float(a[0]) - float(o[0])) * (float(b[1]) - float(o[1])) - (
+        float(a[1]) - float(o[1])
+    ) * (float(b[0]) - float(o[0]))
+    if not math.isfinite(cross):
+        raise InvalidSupportPolygonError("polygon geometry overflows float64")
+    return cross
 
 
 def _half_hull(points: list[FloatArray]) -> list[FloatArray]:

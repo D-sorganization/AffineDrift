@@ -17,7 +17,12 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from .cop_bounds import GRFContractError, VerticalGRFPositivityError, _holds_text
+from .cop_bounds import (
+    GRFContractError,
+    VerticalGRFPositivityError,
+    _as_float64,
+    _bounded_real_scalar,
+)
 
 __all__ = [
     "DEFAULT_CLOSURE_ATOL",
@@ -46,47 +51,12 @@ class WrenchSplit:
     right_fz_fraction: float
 
 
-def _is_bool(value: object) -> bool:
-    """True for a bool scalar or any array/sequence holding bool data."""
-    if isinstance(value, bool | np.bool_):
-        return True
-    try:
-        raw = np.asarray(value)
-    except (TypeError, ValueError):
-        return False
-    return raw.dtype.kind == "b" or (
-        raw.dtype.kind == "O" and any(isinstance(x, bool | np.bool_) for x in raw.flat)
-    )
-
-
 def _wrench(value: object, name: str) -> NDArray[np.float64]:
-    """Return ``value`` as a finite float64 6-vector, never from boolean data."""
-    if _is_bool(value):
-        raise GRFContractError(f"{name} must be numeric, not boolean")
-    if _holds_text(value):
-        raise GRFContractError(f"{name} must be numeric, not text")
-    try:
-        arr = np.array(value, dtype=np.float64, copy=True)
-    except (TypeError, ValueError, OverflowError) as err:
-        raise GRFContractError(f"{name} must be a numeric array: {err}") from err
+    """Return ``value`` as a finite float64 6-vector, rejecting bool and text."""
+    arr = _as_float64(value, name)
     if arr.shape != (_WRENCH_DIM,):
         raise GRFContractError(f"{name} must have shape ({_WRENCH_DIM},), got {arr.shape}")
-    if not np.all(np.isfinite(arr)):
-        raise GRFContractError(f"{name} must have all finite entries")
     return arr
-
-
-def _scalar(value: object, name: str, *, positive: bool, upper: float | None = None) -> float:
-    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``; ``<= upper``."""
-    if _is_bool(value) or not isinstance(value, int | float | np.integer | np.floating):
-        raise GRFContractError(f"{name} must be a real number, got {value!r}")
-    number = float(value)
-    if not math.isfinite(number) or number < 0.0 or (positive and number == 0.0):
-        bound = "> 0" if positive else ">= 0"
-        raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
-    if upper is not None and number > upper:
-        raise GRFContractError(f"{name} must be <= {upper}, got {value!r}")
-    return number
 
 
 def check_wrench_split(
@@ -101,13 +71,13 @@ def check_wrench_split(
 
     Preconditions: three finite numeric 6-wrenches about the same point,
     ``0 <= atol <= MAX_CLOSURE_ATOL`` and ``min_fz_n > 0`` (bool and text
-    rejected). Postconditions: the residual norm of
-    ``total - left - right`` is at most ``atol``; the total
-    vertical force is at least ``min_fz_n``; neither foot pulls (``Fz >= 0``);
-    the two Fz fractions are non-negative and sum to one.
+    rejected). Postconditions: the residual norm of ``total - left - right`` is
+    finite and at most ``atol``; the total vertical force is at least
+    ``min_fz_n``; neither foot pulls (``Fz >= 0``); both Fz fractions are
+    finite, non-negative, and sum to one within closure tolerance.
     """
-    tolerance = _scalar(atol, "atol", positive=False, upper=MAX_CLOSURE_ATOL)
-    min_fz = _scalar(min_fz_n, "min_fz_n", positive=True)
+    tolerance = _bounded_real_scalar(atol, "atol", positive=False, upper=MAX_CLOSURE_ATOL)
+    min_fz = _bounded_real_scalar(min_fz_n, "min_fz_n", positive=True)
     w_total, w_left, w_right = (
         _wrench(total, "total"),
         _wrench(left, "left"),
@@ -123,13 +93,20 @@ def check_wrench_split(
             raise VerticalGRFPositivityError(
                 f"{name} foot Fz must be >= 0 for unilateral contact, got {wrench[_FZ_INDEX]} N"
             )
-    residual = float(np.linalg.norm(w_total - w_left - w_right))
-    if residual > tolerance:
+    with np.errstate(over="ignore", invalid="ignore"):
+        residual = float(np.linalg.norm(w_total - w_left - w_right))
+    if not math.isfinite(residual) or residual > tolerance:
         raise GRFContractError(
             f"wrench split closure residual {residual:.3e} exceeds atol {tolerance:.3e}"
         )
+    left_fraction = float(w_left[_FZ_INDEX]) / total_fz
+    right_fraction = float(w_right[_FZ_INDEX]) / total_fz
+    if not (math.isfinite(left_fraction) and math.isfinite(right_fraction)):
+        raise GRFContractError(
+            f"wrench split Fz fractions must be finite, got ({left_fraction!r}, {right_fraction!r})"
+        )
     return WrenchSplit(
         residual_norm=residual,
-        left_fz_fraction=float(w_left[_FZ_INDEX]) / total_fz,
-        right_fz_fraction=float(w_right[_FZ_INDEX]) / total_fz,
+        left_fz_fraction=left_fraction,
+        right_fz_fraction=right_fraction,
     )
