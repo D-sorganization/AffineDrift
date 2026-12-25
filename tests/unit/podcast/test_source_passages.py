@@ -142,11 +142,19 @@ def test_every_allowlisted_page_has_a_source_that_parses() -> None:
         assert path is not None and sp.source_blocks(path.read_text(encoding="utf-8")), page
 
 
+def _symlink_or_skip(target: Path, link: Path) -> None:
+    """Create ``link``, skipping this host when an unprivileged symlink is refused."""
+    try:
+        link.symlink_to(target)
+    except OSError as exc:  # Windows without Developer Mode or the symlink privilege
+        pytest.skip(f"this host cannot create a symlink: {exc}")
+
+
 @pytest.mark.parametrize("page", PAGES)
 def test_unmappable_sources_are_refused(tmp_path: Path, page: str) -> None:
     (tmp_path / "out.qmd").write_text("outside", encoding="utf-8")
     root = _root(tmp_path / "root")
-    (root / "link.qmd").symlink_to(tmp_path / "out.qmd")
+    _symlink_or_skip(tmp_path / "out.qmd", root / "link.qmd")
     with pytest.raises(sp.PassageError):
         sp.site_source_path(f"https://affinedrift.com{page}", root)
 
