@@ -18,7 +18,8 @@ import contextlib
 import json
 import os
 import tempfile
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,29 @@ LOG_KEYS = frozenset(
     {"lesson_id", "segments", "attempts", "retries", "total_audio_bytes", "total_cost_usd"}
 )
 SEGMENT_KEYS = frozenset({"index", "speaker", "voice_id", "spoken_text", "audio_bytes", "cost_usd"})
+
+LOCK_RETRY_ATTEMPTS = 8
+LOCK_RETRY_BASE_SECONDS = 0.01
+
+
+def _run_past_file_locks[T](action: Callable[[], T]) -> T:
+    """Run ``action``, retrying transient Windows file locks with exponential backoff.
+
+    Windows raises ``PermissionError`` (WinError 5) when a record is renamed over while a
+    reader still has it open, and when a record is opened while a writer is renaming over
+    it; POSIX renames are unaffected by open handles. Those handles are short-lived here,
+    so a bounded retry restores the whole-or-previous contract on Windows. Once the budget
+    is spent the last error propagates, so a permanently locked or permission-denied file
+    still fails closed.
+    """
+    for attempt in range(LOCK_RETRY_ATTEMPTS):
+        try:
+            return action()
+        except PermissionError:
+            if attempt == LOCK_RETRY_ATTEMPTS - 1:
+                raise
+            time.sleep(LOCK_RETRY_BASE_SECONDS * (2**attempt))
+    raise RenderError("LOCK_RETRY_ATTEMPTS must be positive")
 
 
 def _reject_constant(name: str) -> float:
@@ -135,9 +159,11 @@ def save_render_log(path: Path, log: RenderLog) -> None:
     The body goes to a sibling temp file that is renamed over ``path``, so a concurrent
     reader sees the previous record whole or the new record whole, never a half file. The
     temp file is fsynced before the rename and the directory after it, so a crash cannot
-    leave an empty or short record under the final name. A failure up to and including the
-    rename keeps the previous record; a failed directory sync raises with the new record
-    already in place but not confirmed durable.
+    leave an empty or short record under the final name. On Windows the rename (and a
+    reader's open) can be briefly denied while the other side holds the file, so the
+    rename is retried within :func:`_run_past_file_locks`. A failure up to and including
+    the rename keeps the previous record; a failed directory sync raises with the new
+    record already in place but not confirmed durable.
     """
     text = render_log_to_json(log)
     try:
@@ -153,7 +179,7 @@ def save_render_log(path: Path, log: RenderLog) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp_path, path)
+        _run_past_file_locks(lambda: os.replace(temp_path, path))
     except OSError as error:
         raise RenderError(f"cannot write render log {path}: {error}") from error
     finally:
@@ -184,7 +210,7 @@ def _segment_from(payload: object, position: int) -> SegmentLog:
 def load_render_log(path: Path) -> RenderLog:
     """Read a render log written by :func:`save_render_log` from untrusted JSON."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = _run_past_file_locks(lambda: path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as error:
         raise RenderError(f"cannot read render log {path}: {error}") from error
     try:
