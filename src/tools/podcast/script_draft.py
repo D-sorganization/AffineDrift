@@ -45,6 +45,7 @@ class DraftTargets:
     overwrite: bool = False
 
     def __post_init__(self) -> None:
+        """Refuse non-Path values, overlapping files, or non-bool overwrite flags."""
         sp = _expect(self.script_path, Path, "script_path").resolve()
         if sp == _expect(self.review_path, Path, "review_path").resolve():
             raise ScriptError("script_path and review_path must be distinct files")
@@ -61,6 +62,7 @@ class DraftContext:
     limits: ExtractionLimits = ExtractionLimits()
 
     def __post_init__(self) -> None:
+        """Validate allowlist, existing root directory, and extraction limits."""
         _expect(self.allowlist, SourceAllowlist, "allowlist")
         if not _expect(self.root, Path, "root").is_dir():
             raise ScriptError(f"root must be an existing directory, got {self.root!r}")
