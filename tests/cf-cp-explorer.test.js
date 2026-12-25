@@ -63,8 +63,52 @@ describe('assertExplorerPayload', () => {
     ['missing comparisons', {...PAYLOAD, comparisons: undefined}],
     ['non-array results', {...PAYLOAD, results: {}}],
     ['comparison without both regimes', {...PAYLOAD, comparisons: [{metric: 'x', cf: {}}]}],
+    ['array carrying payload properties', Object.assign([], PAYLOAD)],
   ])('rejects %s', (_label, payload) => {
     expect(() => EX.assertExplorerPayload(payload)).toThrow();
+  });
+});
+
+describe('parseStrictJson', () => {
+  test('parses valid JSON identically to JSON.parse', () => {
+    const sample = JSON.stringify({
+      ...PAYLOAD,
+      notes: 'line1\n\t"quoted" \\ / \u03ba',
+      flags: [true, false, null, -0, 0, 1.25e-4, -9.5e12],
+    });
+    expect(EX.parseStrictJson(sample)).toEqual(JSON.parse(sample));
+  });
+
+  test('treats a single __proto__ key as an inert own property', () => {
+    const parsed = EX.parseStrictJson('{"__proto__":{"polluted":true},"ok":1}');
+    expect(Object.prototype.polluted).toBeUndefined();
+    expect(Object.hasOwn(parsed, '__proto__')).toBe(true);
+    expect(parsed.ok).toBe(1);
+  });
+
+  test.each([
+    ['top-level duplicate key', '{"a":1,"a":2}', /duplicate key "a"/i],
+    ['nested duplicate key', '{"outer":{"k":1,"k":2}}', /duplicate key "k"/i],
+    ['duplicate key inside array', '[{"v":1,"v":2}]', /duplicate key "v"/i],
+    ['unicode-escaped duplicate key', '{"value":1,"\\u0076alue":2}', /duplicate key "value"/i],
+    ['duplicate __proto__ key', '{"__proto__":1,"__proto__":2}', /duplicate key "__proto__"/i],
+    ['positive float64 overflow', '{"x":1e400}', /finite/i],
+    ['negative float64 overflow', '{"x":-1e400}', /finite/i],
+    ['over-long integer overflow', `{"x":1${'0'.repeat(400)}}`, /finite/i],
+    ['trailing token', '{"a":1} trailing', /unexpected/i],
+    ['trailing comma', '{"a":1,}', /expected|unexpected/i],
+    ['NaN constant', '{"a":NaN}', /unexpected/i],
+    ['Infinity constant', '{"a":Infinity}', /unexpected/i],
+    ['empty text', '   ', /unexpected/i],
+    ['unescaped control char', '{"a":"hi\n"}', /control|string/i],
+    ['invalid unicode escape', '{"a":"\\u123z"}', /escape|unicode/i],
+    ['excessive nesting depth', `${'['.repeat(200)}${']'.repeat(200)}`, /depth/i],
+  ])('refuses %s', (_label, raw, pattern) => {
+    expect(() => EX.parseStrictJson(raw)).toThrow(pattern);
+  });
+
+  test.each([null, undefined, 123, {}])('refuses non-string input %p', (value) => {
+    expect(() => EX.parseStrictJson(value)).toThrow(/string/i);
   });
 });
 

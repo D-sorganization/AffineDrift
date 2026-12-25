@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from scripts.verify_reproducibility_bundle import BundleVerificationError, parse_strict_json
 from src.tools.build_cf_cp_explorer_payload import ExplorerPayloadError, assert_explorer_payload
 from tests.helpers.node import require_node
 
@@ -89,3 +91,80 @@ def test_browser_contract_gives_the_pinned_verdicts() -> None:
         if verdict != accepted
     ]
     assert wrong == [], f"browser verdict differs from the Python contract: {wrong}"
+
+
+STRICT_JSON_NODE_PROGRAM = """
+const EX = require('./js/cf-cp-explorer.js');
+const rawTexts = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const accepted = (raw) => {
+  try { EX.parseStrictJson(raw); return true; } catch { return false; }
+};
+process.stdout.write(JSON.stringify(rawTexts.map(accepted)));
+"""
+
+
+def _python_strict_json_accepts(raw: str) -> bool:
+    """True iff parse_strict_json accepts *raw* and every numeric leaf fits in float64."""
+    try:
+        parsed = parse_strict_json(raw, "parity-case")
+    except BundleVerificationError:
+        return False
+
+    def _finite_leaves(node: object) -> bool:
+        if isinstance(node, bool) or node is None or isinstance(node, str):
+            return True
+        if isinstance(node, (int, float)):
+            try:
+                return math.isfinite(float(node))
+            except OverflowError:
+                return False
+        if isinstance(node, list):
+            return all(_finite_leaves(item) for item in node)
+        if isinstance(node, dict):
+            return all(_finite_leaves(value) for value in node.values())
+        return False
+
+    return _finite_leaves(parsed)
+
+
+def test_strict_json_decoder_matches_python_contract() -> None:
+    """Browser strict JSON decoding agrees with Python on duplicates and float64 overflow."""
+    node = require_node("node is unavailable; Jest runs the same cases")
+    canonical_text = json.dumps(CANONICAL)
+    cases = [
+        ("canonical", canonical_text, True),
+        ("duplicate-top-level", canonical_text[:-1] + ',"bundle_id":"forged"}', False),
+        (
+            "duplicate-nested",
+            canonical_text.replace('"value": 12.5', '"value": 999, "value": 12.5', 1),
+            False,
+        ),
+        (
+            "duplicate-unicode-escape",
+            '{"value": 1, "\\u0076alue": 2}',
+            False,
+        ),
+        ("nan-constant", '{"a": NaN}', False),
+        ("infinity-constant", '{"a": Infinity}', False),
+        ("overflow-exponent", '{"a": 1e400}', False),
+        ("overflow-integer", '{"a": 1' + "0" * 400 + "}", False),
+        ("trailing-garbage", '{"a": 1} extra', False),
+    ]
+    python_verdicts = [_python_strict_json_accepts(raw) for _, raw, _ in cases]
+    expected = [want for _, _, want in cases]
+    assert python_verdicts == expected
+
+    result = subprocess.run(
+        [node, "-e", STRICT_JSON_NODE_PROGRAM],
+        input=json.dumps([raw for _, raw, _ in cases]),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=REPO_ROOT,
+        timeout=60,
+        check=True,
+    )
+    js_verdicts = json.loads(result.stdout)
+    assert (
+        js_verdicts == expected
+    ), f"JS strict JSON verdicts diverged: {list(zip(cases, js_verdicts, strict=True))}"
