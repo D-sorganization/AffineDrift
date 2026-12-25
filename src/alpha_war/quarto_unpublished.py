@@ -20,7 +20,10 @@ from typing import Any, Final
 
 import yaml
 
-from src.alpha_war.quarto_unpublished_flow import reject_uncopied_parameter_returns
+from src.alpha_war.quarto_unpublished_flow import (
+    GuardTooDeepError,
+    reject_uncopied_parameter_returns,
+)
 from src.tools.quarto_render_scope import (
     render_includes as _oracle_render_includes,
 )
@@ -96,6 +99,8 @@ def extract_sitemap_content_dirs(sitemap_script: Path, *, root: Path | None = No
         tree = ast.parse(sitemap_script.read_text(encoding="utf-8"))
     except SyntaxError as exc:
         raise ValueError(f"sitemap script is not valid Python: {exc}") from exc
+    except RecursionError as exc:
+        raise GuardTooDeepError("sitemap script nests too deeply to audit") from exc
     reject_uncopied_parameter_returns(tree, frozenset({_SITEMAP_NAME}), _SITEMAP_NAME)
     kwargs = {} if root is None else {"root": root}
     return sitemap_content_dirs(sitemap_script, **kwargs)

@@ -75,6 +75,7 @@ claims muscle intent.
 | Ledger view projection | `src/affine_control/counterfactual_ledger_view.py` | `project_ledger_view` | `LedgerViewProjectionError` |
 | Ledger view CLI | `scripts/generate_counterfactual_ledger_view.py` | `main` | — |
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
+| Instantaneous Ledger presenter | `js/counterfactual-ledger-ui.js` | `mountInstantaneousLedger` | — |
 | Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
 <!-- cfb-v2-stages:end -->
 
@@ -90,6 +91,10 @@ The stages work as follows:
   gates into the ledger-only input of `validateLedgerViewV2`. The Matched Rollout projection is
   deliberately absent: a bundle carries no branch rollouts, and the plotted quantity, its unit
   and the branch dynamics await an owner decision. `computeRolloutCursor` throws on this view.
+  The view also declares `acceleration_unit`, which is `rad/s^2` for the teaching plant because
+  both its coordinates are angles in radians. The browser refuses a view with a missing or
+  unknown unit, and the presenter shows the declared one. The full v2 bundle schema is
+  unchanged and has no such field.
 - **Ledger view CLI:** `python -m scripts.generate_counterfactual_ledger_view --out view.json`
   atomically writes that view; it exits 1 and writes nothing on any contract failure.
 - **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.
@@ -119,4 +124,5 @@ of the following:
 WP-3's rendered page is not on `main` yet. That means the OJS views that embed the
 view-model, with light/dark renders at 1280 px and 390×844, and the UpstreamDrift
 flexible-shaft bundles they would display. Until it lands, no article shows these
-views, and nothing here is a measured swing.
+views, and nothing here is a measured swing. The Instantaneous Ledger
+presenter exists but is not yet mounted on any page.

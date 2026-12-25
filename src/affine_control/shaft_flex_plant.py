@@ -17,6 +17,8 @@ Float64Array = NDArray[np.float64]
 
 STANDARD_GRAVITY_M_S2: Final[float] = 9.80665
 _DOF: Final[int] = 2
+# Both coordinates, the hub angle q[0] and the shaft angle q[1], are in radians; time is in seconds.
+GENERALIZED_ACCELERATION_UNIT: Final[str] = "rad/s^2"
 
 
 @dataclass(frozen=True)

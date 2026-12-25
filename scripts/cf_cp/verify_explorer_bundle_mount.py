@@ -24,7 +24,7 @@ import sys
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, NoReturn, cast
+from typing import Any, cast
 
 from scripts import verify_reproducibility_bundle as bundle_verifier
 from scripts.cf_cp import verify_claim_evidence_gate as claim_gate
@@ -54,10 +54,14 @@ def load_result_rtol(path: Path = SETTINGS_PATH) -> float:
 
     Explicit guards, so a bad setting fails closed under ``python -O`` too.
     """
-    value = json.loads(path.read_text(encoding="utf-8")).get("result_rtol")
+    text = path.read_text(encoding="utf-8")
+    document = bundle_verifier.parse_strict_json(text, str(path), ExplorerMountContractError)
+    if not isinstance(document, dict):
+        raise ExplorerMountContractError(f"{path} must hold a JSON object with result_rtol")
+    value = document.get("result_rtol")
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ExplorerMountContractError(f"result_rtol must be a number, got {value!r}")
-    if not (math.isfinite(value) and 0.0 <= value < 1.0):
+    if not 0.0 <= value < 1.0:
         raise ExplorerMountContractError(f"result_rtol must be finite and in [0, 1), got {value!r}")
     return float(value)
 
@@ -95,10 +99,6 @@ class ExplorerBundleMountReport:
     max_result_drift: float
 
 
-def _reject_constant(token: str) -> NoReturn:
-    raise ExplorerMountContractError(f"non-finite JSON constant {token} is forbidden")
-
-
 def _canonical_bytes(document: Any) -> bytes:
     text = json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return text.encode("utf-8")
@@ -107,9 +107,10 @@ def _canonical_bytes(document: Any) -> bytes:
 def _load_payload(path: Path) -> dict[str, Any]:
     """Decode strict UTF-8 JSON and apply the #5917 explorer payload contract."""
     try:
-        payload = json.loads(path.read_bytes().decode("utf-8"), parse_constant=_reject_constant)
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
         raise ExplorerMountContractError(f"{path} is not strict UTF-8 JSON: {error}") from error
+    payload = bundle_verifier.parse_strict_json(text, str(path), ExplorerMountContractError)
     try:
         assert_explorer_payload(payload)
     except ExplorerPayloadError as error:
