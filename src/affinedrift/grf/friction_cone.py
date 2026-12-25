@@ -21,7 +21,7 @@ from .cop_bounds import (
     GRFContractError,
     VerticalGRFPositivityError,
     _as_float64,
-    _holds_bool,
+    _bounded_real_scalar,
 )
 
 __all__ = [
@@ -59,28 +59,12 @@ class FrictionConeResult:
     utilisation: float
 
 
-def _real(value: object, name: str, *, positive: bool, upper: float | None = None) -> float:
-    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``; ``<= upper``."""
-    if _holds_bool(value) or not isinstance(value, int | float):
-        raise GRFContractError(f"{name} must be a real number, got {value!r}")
-    try:
-        number = float(value)
-    except OverflowError as err:
-        raise GRFContractError(f"{name} must be finite, got {value!r}") from err
-    if not math.isfinite(number) or number < 0.0 or (positive and number == 0.0):
-        bound = "> 0" if positive else ">= 0"
-        raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
-    if upper is not None and number > upper:
-        raise GRFContractError(f"{name} must be <= {upper}, got {value!r}")
-    return number
-
-
 def _scalars(mu: object, min_fz_n: object, tol_n: object) -> tuple[float, float, float]:
     """Validate ``(mu, min_fz_n, tol_n)`` once for both entry points."""
     return (
-        _real(mu, "mu", positive=True, upper=MAX_MU),
-        _real(min_fz_n, "min_fz_n", positive=True),
-        _real(tol_n, "tol_n", positive=False, upper=MAX_TOL_N),
+        _bounded_real_scalar(mu, "mu", positive=True, upper=MAX_MU),
+        _bounded_real_scalar(min_fz_n, "min_fz_n", positive=True),
+        _bounded_real_scalar(tol_n, "tol_n", positive=False, upper=MAX_TOL_N),
     )
 
 

@@ -171,12 +171,52 @@ def _real_scalar(name: str, value: object) -> float:
         raise GRFContractError(f"{name} must be finite, got {value!r}") from err
 
 
+def _bounded_real_scalar(
+    value: object,
+    name: str,
+    *,
+    positive: bool,
+    upper: float | None = None,
+) -> float:
+    """Return a finite non-bool real; ``> 0`` when ``positive`` else ``>= 0``; ``<= upper``."""
+    val = _real_scalar(name, value)
+    if not np.isfinite(val) or val < 0.0 or (positive and val == 0.0):
+        bound = "> 0" if positive else ">= 0"
+        raise GRFContractError(f"{name} must be finite and {bound}, got {value!r}")
+    if upper is not None and val > upper:
+        raise GRFContractError(f"{name} must be <= {upper}, got {value!r}")
+    return val
+
+
 def _validate_positive(name: str, value: float) -> float:
     """Return ``value`` as a float, requiring it to be finite and > 0."""
-    val = _real_scalar(name, value)
-    if not np.isfinite(val) or val <= 0.0:
-        raise GRFContractError(f"{name} must be finite and > 0, got {value!r}")
-    return val
+    return _bounded_real_scalar(value, name, positive=True)
+
+
+def _polygon_metrics(poly: FloatArray) -> tuple[float, FloatArray, float]:
+    """Compute twice-area, vertex cross products, and winding turns; reject float64 overflow."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        edges = np.roll(poly, -1, axis=0) - poly
+        if not np.all(np.isfinite(edges)):
+            raise InvalidSupportPolygonError("polygon edges overflow float64")
+        if np.any(np.all(edges == 0.0, axis=1)):
+            raise InvalidSupportPolygonError("polygon has duplicate consecutive vertices")
+        twice_area = float(
+            np.sum(poly[:, 0] * np.roll(poly[:, 1], -1) - np.roll(poly[:, 0], -1) * poly[:, 1])
+        )
+        next_edges = np.roll(edges, -1, axis=0)
+        crosses = edges[:, 0] * next_edges[:, 1] - edges[:, 1] * next_edges[:, 0]
+        dots = np.sum(edges * next_edges, axis=1)
+    if (
+        not np.isfinite(twice_area)
+        or not np.all(np.isfinite(crosses))
+        or not np.all(np.isfinite(dots))
+    ):
+        raise InvalidSupportPolygonError("polygon geometry overflows float64")
+    turns = abs(float(np.sum(np.arctan2(crosses, dots)))) / (2.0 * np.pi)
+    if not np.isfinite(turns):
+        raise InvalidSupportPolygonError("polygon winding number is non-finite")
+    return twice_area, crosses, turns
 
 
 def _validated_polygon_ccw(polygon_xy: object) -> FloatArray:
@@ -186,24 +226,13 @@ def _validated_polygon_ccw(polygon_xy: object) -> FloatArray:
         raise InvalidSupportPolygonError(
             f"polygon_xy must have shape (N, 2) with N >= 3, got {poly.shape}"
         )
-    edges = np.roll(poly, -1, axis=0) - poly
-    if np.any(np.all(edges == 0.0, axis=1)):
-        raise InvalidSupportPolygonError("polygon has duplicate consecutive vertices")
-    twice_area = float(
-        np.sum(poly[:, 0] * np.roll(poly[:, 1], -1) - np.roll(poly[:, 0], -1) * poly[:, 1])
-    )
+    twice_area, crosses, turns = _polygon_metrics(poly)
     if abs(twice_area) / 2.0 <= _MIN_AREA_M2:
         raise InvalidSupportPolygonError("polygon area is zero or near zero (collinear/degenerate)")
-    crosses = (
-        edges[:, 0] * np.roll(edges, -1, axis=0)[:, 1]
-        - edges[:, 1] * np.roll(edges, -1, axis=0)[:, 0]
-    )
     if np.any(np.abs(crosses) <= _CROSS_TOL):
         raise InvalidSupportPolygonError("polygon is collinear/degenerate at a vertex")
     if np.any(crosses > 0.0) and np.any(crosses < 0.0):
         raise InvalidSupportPolygonError("polygon is not convex")
-    dots = np.sum(edges * np.roll(edges, -1, axis=0), axis=1)
-    turns = abs(float(np.sum(np.arctan2(crosses, dots)))) / (2.0 * np.pi)
     if abs(turns - 1.0) > _TURN_TOL:
         raise InvalidSupportPolygonError(
             f"polygon winds around itself {turns:.3g} times; it must be simple (one turn)"
@@ -257,11 +286,7 @@ def assert_cop_in_support_polygon(
 
     ``tol_m`` is edge slack in ``[0, MAX_TOL_M]``; a larger value is refused.
     """
-    tol = _real_scalar("tol_m", tol_m)
-    if not np.isfinite(tol) or tol < 0.0:
-        raise GRFContractError(f"tol_m must be finite and >= 0, got {tol_m!r}")
-    if tol > MAX_TOL_M:
-        raise GRFContractError(f"tol_m must be <= {MAX_TOL_M} m, got {tol_m!r}")
+    tol = _bounded_real_scalar(tol_m, "tol_m", positive=False, upper=MAX_TOL_M)
     cop = compute_cop(wrench, min_fz_n=min_fz_n)
     margin = signed_distance_to_convex_polygon(cop, polygon_xy)
     if margin < -tol:
