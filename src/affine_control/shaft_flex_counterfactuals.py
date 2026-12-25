@@ -232,6 +232,46 @@ def tip_position(plant: PlanarShaftFlexPlant, q: Float64Array) -> float:
     return float(_tip_positions(plant, np.atleast_2d(q))[0])
 
 
+def frozen_reaction_N(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u: Float64Array,
+    initial_preload_J: float,
+) -> float:
+    """Return the wall multiplier ``frozen_reaction`` holds from the switch state on."""
+    theta_preload = _preload_angle(plant, initial_preload_J)
+    return _contact_multiplier(plant, q, v, u, theta_preload, tip_position(plant, q))
+
+
+def tip_normal_velocities(
+    plant: PlanarShaftFlexPlant, q: Float64Array, v: Float64Array
+) -> Float64Array:
+    """Return the per-row club-tip X velocity ``J(q) v``."""
+    return cast("Float64Array", np.einsum("ni,ni->n", _tip_jacobians(plant, q), v))
+
+
+def held_reaction_ledger(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u_switch: Float64Array,
+    initial_preload_J: float,
+) -> tuple[Float64Array, Float64Array]:
+    """Return the power and exact interval work of a ``frozen_reaction`` hold.
+
+    Row 0 of ``q`` and ``v`` is the switch sample, whose state and input set the
+    multiplier ``lambda`` held over all later rows. The per-row power is
+    ``-lambda * J v`` (W); because ``lambda`` is constant, the work over each
+    interval is exactly ``-lambda * delta x_tip`` (J).
+    """
+    multiplier = frozen_reaction_N(plant, q[0], v[0], u_switch, initial_preload_J)
+    tip_x = _tip_positions(plant, q)
+    power = cast("Float64Array", -multiplier * tip_normal_velocities(plant, q, v))
+    work = cast("Float64Array", -multiplier * np.diff(tip_x))
+    return power, work
+
+
 def _reaction(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
@@ -669,9 +709,12 @@ __all__ = [
     "ContactConvention",
     "PlanarShaftFlexPlant",
     "compute_instantaneous_operators",
+    "frozen_reaction_N",
+    "held_reaction_ledger",
     "integrate_counterfactual_rollout",
     "normal_compliances",
     "recorded_energy",
     "replay_contact_step",
+    "tip_normal_velocities",
     "tip_position",
 ]
