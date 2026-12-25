@@ -627,7 +627,10 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     (a string per the YAML specification), and ``<<`` merge keys. An
     explicit ``!!bool true``/``!!bool false`` is a real bool and is accepted.
     Every occurrence of a ``draft``/``listing`` key is checked, including
-    duplicates.
+    duplicates. Because the boolean rule also binds ``listing``, a general
+    Quarto listing-configuration mapping (such as the ``listing:`` block of
+    ``resources/articles.qmd``) intentionally raises here; only the strict
+    publish-flag spellings parse.
 
     Raises:
         TypeError: ``text`` is not a ``str`` (bool included).
