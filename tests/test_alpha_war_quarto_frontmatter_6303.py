@@ -111,9 +111,11 @@ def test_body_rule_and_comment_after_close_are_ignored() -> None:
     assert validate_unpublished_frontmatter(text) == _EXPECTED
 
 
-def test_second_block_after_close_does_not_change_first_verdict() -> None:
+def test_second_block_publishing_after_close_is_refused() -> None:
+    # Pandoc merges later metadata blocks, so this document publishes (#6269).
     text = _GOOD + "---\ndraft: false\n---\n"
-    assert validate_unpublished_frontmatter(text) == _EXPECTED
+    with pytest.raises(ValueError, match="body mentions 'draft'"):
+        validate_unpublished_frontmatter(text)
 
 
 def test_commented_key_inside_block_is_ignored() -> None:

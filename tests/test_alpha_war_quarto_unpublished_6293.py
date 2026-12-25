@@ -15,6 +15,7 @@ import pytest
 from src.alpha_war.quarto_unpublished import (
     DEFAULT_V0_DRAFT_REL,
     DEFAULT_V1_DRAFT_REL,
+    QuartoFrontmatterError,
     UnpublishedRenderReport,
     check_unpublished_render_contract,
     extract_quarto_render_patterns,
@@ -107,6 +108,19 @@ def test_frontmatter_strict_bool_contract() -> None:
             validate_unpublished_frontmatter(bad)
     with pytest.raises(TypeError):
         validate_unpublished_frontmatter(True)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "later",
+    ["---\ntitle: [unclosed\n---\n", "---\ndraft: false\n---\n"],
+)
+def test_guard_checks_later_metadata_blocks(later: str) -> None:
+    """A later block on the live guard is reported or merged, never skipped (#6269)."""
+    with pytest.raises(ValueError) as excinfo:
+        validate_unpublished_frontmatter(f"{_SAMPLE}\n{later}")
+    if "unclosed" in later:
+        assert isinstance(excinfo.value, QuartoFrontmatterError)
+        assert excinfo.value.block_index == 1
 
 
 def test_unpublished_render_contract(tmp_path: Path) -> None:
