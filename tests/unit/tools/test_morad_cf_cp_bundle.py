@@ -288,6 +288,28 @@ def test_cli_reports_facts_and_distinguishes_refusal_from_absence(
     assert "NOT INGESTED" in capsys.readouterr().err
 
 
+def test_cli_streams_carry_one_clean_report_per_call(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#6365: repeated runs must not duplicate or cross-connect stdout and stderr.
+
+    The CLI reporting moved from bare print() to logging to satisfy no-print-in-src;
+    this pins the observable contract that made the change behaviour-preserving: one
+    JSON document per call on stdout, refusals only on stderr, nothing leaked.
+    """
+    bundle, pin_path = _bundle(tmp_path), _pin(tmp_path)
+    argv = ["--bundle-dir", str(bundle), "--pin-file", str(pin_path), "--json"]
+    for _ in range(2):
+        assert main(argv) == 0
+        captured = capsys.readouterr()
+        assert json.loads(captured.out)["bundle_id"] == "morad-cf-cp-run-001"
+        assert captured.err == ""
+    assert main(["--bundle-dir", str(tmp_path / "absent"), "--pin-file", str(pin_path)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("NOT INGESTED")
+
+
 @pytest.mark.parametrize(
     ("new", "match"),
     [
