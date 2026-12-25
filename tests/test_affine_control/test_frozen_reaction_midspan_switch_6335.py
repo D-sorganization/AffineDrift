@@ -22,6 +22,7 @@ from src.affine_control.counterfactual_teaching_bundle import (
 from src.affine_control.rollout_ledger_conservation import (
     _WORK_ENERGY_TOL,
     EnergyConservationError,
+    RolloutContractError,
     verify_rollout_ledger_conservation,
 )
 from src.affine_control.shaft_flex_counterfactuals import _preload_angle
@@ -166,3 +167,30 @@ def test_forged_held_reaction_is_refused(
     forge(payload, int(np.argmin(np.abs(np.asarray(payload["t"]) - MIDSPAN_SWITCH_S))))
     with pytest.raises(EnergyConservationError, match=message):
         verify_rollout_ledger_conservation(payload, plant=settings.plant)
+
+
+@pytest.mark.parametrize("switch_time_s", [DEFAULTS.t_start_s, MIDSPAN_SWITCH_S])
+def test_held_reaction_without_a_plant_is_refused(switch_time_s: float) -> None:
+    """The held multiplier cannot be rebuilt from the payload alone, so nothing is estimated."""
+    payload = _assert_closes_with_held_force(_settings(switch_time_s))
+    with pytest.raises(RolloutContractError, match="plant is required to verify a held frozen"):
+        verify_rollout_ledger_conservation(payload)
+
+    payload["E_dot"][3] += 1e-9
+    with pytest.raises(EnergyConservationError, match="power-rate"):
+        verify_rollout_ledger_conservation(payload)
+    payload["P_ext"][3] = float("nan")
+    with pytest.raises(RolloutContractError, match="P_ext must be finite"):
+        verify_rollout_ledger_conservation(payload)
+
+
+@pytest.mark.parametrize("convention", ["frozen_reaction", "resolved_contact"])
+def test_bundles_without_a_held_reaction_need_no_plant(convention: Any) -> None:
+    """The shipped start state never presses on the wall, so the plantless path still runs."""
+    settings = dataclasses.replace(
+        DEFAULTS, switch_time_s=MIDSPAN_SWITCH_S, contact_convention=convention
+    )
+    bundle = build_teaching_bundle(settings)
+    assert not np.any(bundle["P_ext"])
+    report = verify_rollout_ledger_conservation(bundle)
+    assert report.max_energy_work_err_J <= _WORK_ENERGY_TOL
