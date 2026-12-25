@@ -21,7 +21,6 @@ import hashlib
 import json
 import math
 import sys
-from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -54,7 +53,10 @@ def load_result_rtol(path: Path = SETTINGS_PATH) -> float:
 
     Explicit guards, so a bad setting fails closed under ``python -O`` too.
     """
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ExplorerMountContractError(f"{path} is not strict UTF-8 JSON: {error}") from error
     document = bundle_verifier.parse_strict_json(text, str(path), ExplorerMountContractError)
     if not isinstance(document, dict):
         raise ExplorerMountContractError(f"{path} must hold a JSON object with result_rtol")
@@ -118,22 +120,8 @@ def _load_payload(path: Path) -> dict[str, Any]:
     return cast("dict[str, Any]", payload)
 
 
-def _string_leaves(node: Any) -> Iterator[str]:
-    if isinstance(node, str):
-        yield node
-    elif isinstance(node, dict):
-        for key, value in node.items():
-            yield key
-            yield from _string_leaves(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from _string_leaves(item)
-
-
 def _verify_hygiene(payload: dict[str, Any]) -> None:
-    for text in _string_leaves(payload):
-        if any(pattern.search(text) for pattern in claim_gate.LEAK_PATTERNS):
-            raise ExplorerMountHygieneError(f"payload string {text!r} leaks an internal token")
+    claim_gate.assert_no_hygiene_leaks(payload, ExplorerMountHygieneError, "payload")
 
 
 def _verify_provenance(

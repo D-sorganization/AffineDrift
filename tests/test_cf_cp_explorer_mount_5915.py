@@ -251,7 +251,17 @@ def test_non_strict_payload_document_rejected(tmp_path: Path, text: str) -> None
         _mount(bundle, claims_path, payload_path)
 
 
-@pytest.mark.parametrize("label", ["Panel th_de2fbca9a442", "legacy zvcf(x) term", "zvcf/1"])
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Panel th_de2fbca9a442",
+        "Panel TH_DE2FBCA9A442",
+        "legacy zvcf(x) term",
+        "legacy ZVCF(x) term",
+        "zvcf/1",
+        "ZVCF/1",
+    ],
+)
 def test_hygiene_leak_in_any_payload_string_rejected(tmp_path: Path, label: str) -> None:
     payload = _mutated(protocol_id=label)
     with pytest.raises(mount.ExplorerMountHygieneError):
@@ -351,4 +361,11 @@ def test_settings_without_one_reading_fail_closed(tmp_path: Path, text: str, mat
     path = tmp_path / "settings.json"
     path.write_text(text, encoding="utf-8")
     with pytest.raises(mount.ExplorerMountContractError, match=match):
+        mount.load_result_rtol(path)
+
+
+def test_non_utf8_settings_file_fails_closed_as_contract_error(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xff\xfe")
+    with pytest.raises(mount.ExplorerMountContractError, match="UTF-8"):
         mount.load_result_rtol(path)
