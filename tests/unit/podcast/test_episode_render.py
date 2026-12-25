@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 from collections.abc import Callable
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 import yaml
 
 from scripts.podcast import generate_episode
 from src.tools.podcast import episode_render as er
+from src.tools.podcast import gemini_tts
 from src.tools.podcast.allowlist import SourceAllowlist
 from src.tools.podcast.episode_script import load_script, render_review
 from src.tools.podcast.render_log_store import write_atomic_bytes
@@ -165,6 +169,8 @@ def test_cli_render_verify_and_fail_closed_gates(
 ) -> None:
     _, sp, t = _setup(tmp_path, approve=False)
     monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+    for variable in gemini_tts.GEMINI_ENV_VARS:
+        monkeypatch.delenv(variable, raising=False)
     base = [str(sp), f"--allowlist={tmp_path / 'allowlist.yaml'}", f"--output={t.review_path}"]
     flags = [
         *base,
@@ -185,3 +191,87 @@ def test_cli_render_verify_and_fail_closed_gates(
     t.audio_path.write_bytes(t.audio_path.read_bytes()[:-1])
     assert generate_episode.main([*flags, "--verify-render"]) == 1
     assert "audio" in capsys.readouterr().err.lower()
+
+
+GEMINI_ENV = {
+    "GEMINI_API_KEY": "cli-test-gemini-key-value",
+    "GEMINI_TTS_MODEL": "gemini-2.5-flash-preview-tts",
+    "GEMINI_TTS_USD_PER_MTOKEN": "3.50",
+}
+
+
+class FakeGeminiHttp(requests.Session):
+    """Speak each turn in one chunk of MP3 bytes, exactly as generateContent replies."""
+
+    def __init__(self, chunks: tuple[bytes, ...]) -> None:
+        super().__init__()
+        self.chunks, self.calls = list(chunks), []
+
+    def post(self, url: str, **kwargs: Any) -> requests.Response:
+        self.calls.append({"url": url, **kwargs})
+        part = {
+            "inlineData": {
+                "mimeType": "audio/mpeg",
+                "data": base64.b64encode(self.chunks.pop(0)).decode("ascii"),
+            }
+        }
+        usage = {"promptTokenCount": 1000, "totalTokenCount": 1000}
+        payload = {
+            "candidates": [{"content": {"parts": [part]}, "finishReason": "STOP"}],
+            "usageMetadata": usage,
+        }
+        answer = requests.Response()
+        answer.status_code = 200
+        answer._content = json.dumps(payload).encode("utf-8")
+        answer.raw = BytesIO()
+        return answer
+
+
+def _gemini_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[list[str], er.RenderTargets]:
+    _, sp, t = _setup(tmp_path)
+    monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+    for variable, value in GEMINI_ENV.items():
+        monkeypatch.setenv(variable, value)
+    flags = [
+        str(sp),
+        f"--allowlist={tmp_path / 'allowlist.yaml'}",
+        f"--output={t.review_path}",
+        f"--audio-output={t.audio_path}",
+        f"--log-output={t.log_path}",
+        "--host-a-voice=Kore",
+        "--host-b-voice=Puck",
+    ]
+    return flags, t
+
+
+def test_cli_render_binds_the_gemini_provider_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No synthesizer is injected: the CLI must reach for the configured Gemini provider."""
+    args, t = _gemini_cli(tmp_path / "render", monkeypatch)
+    http = FakeGeminiHttp((b"MP3A", b"MP3BB"))
+    monkeypatch.setattr(gemini_tts, "_new_session", lambda: http)
+    assert generate_episode.main([*args, "--render"]) == 0
+    assert t.audio_path.read_bytes() == b"MP3AMP3BB" and len(http.calls) == 2
+    voices = [
+        c["json"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]
+        for c in http.calls
+    ]
+    assert voices == [{"voiceName": "Kore"}, {"voiceName": "Puck"}]
+    assert all(GEMINI_ENV["GEMINI_API_KEY"] not in c["url"] for c in http.calls)
+    assert generate_episode.main([*args, "--verify-render"]) == 0
+
+
+def test_cli_render_refuses_a_half_configured_environment_without_spending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args, t = _gemini_cli(tmp_path / "half", monkeypatch)
+    monkeypatch.delenv("GEMINI_TTS_MODEL")
+    opened: list[str] = []
+    monkeypatch.setattr(gemini_tts, "_new_session", lambda: opened.append("session"))
+    assert generate_episode.main([*args, "--render"]) == 1
+    assert not t.audio_path.exists() and not t.log_path.exists() and opened == []
+    printed = capsys.readouterr().err
+    assert "GEMINI_TTS_MODEL" in printed and GEMINI_ENV["GEMINI_API_KEY"] not in printed

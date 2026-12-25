@@ -1,4 +1,8 @@
-"""Prepare the reviewable two-host script for a podcast episode (#6275, deliverable 1)."""
+"""Prepare and render the reviewable two-host script for a podcast episode (#6275, deliverable 1).
+
+``--render`` spends money, so it runs only on an approved review file and only through the TTS
+provider the environment configures (see ``src.tools.podcast.gemini_tts``).
+"""
 
 from __future__ import annotations
 
@@ -6,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.tools.podcast import episode_render
+from src.tools.podcast import episode_render, gemini_tts
 from src.tools.podcast.allowlist import load_allowlist
 from src.tools.podcast.episode_script import load_script, render_review
 from src.tools.podcast.source_passages import bind_passages
@@ -17,6 +21,15 @@ ALLOWLIST = ROOT / "podcast" / "allowlist.yaml"
 REVIEWS = ROOT / "podcast" / "reviews"
 AUDIO_DIR = ROOT / "podcast" / "audio"
 RENDER_LOGS = ROOT / "podcast" / "render_logs"
+
+
+def _environment_synthesizer() -> Synthesizer | None:
+    """Return the configured TTS provider, reporting (never echoing) a half-set environment."""
+    try:
+        return gemini_tts.provider_from_environment()
+    except gemini_tts.GeminiTtsError as error:
+        print(f"{error}", file=sys.stderr)
+        return None
 
 
 def _run_render_mode(
@@ -36,6 +49,8 @@ def _run_render_mode(
         if args.verify_render:
             episode_render.verify_rendered_episode(bound, targets, voices)
             return 0
+        if synthesizer is None:
+            synthesizer = _environment_synthesizer()
         if synthesizer is None:
             raise RenderError("no TTS synthesizer provider configured; refusing to render")
         opts = episode_render.RenderOptions(voices=voices, max_retries=args.max_retries)
