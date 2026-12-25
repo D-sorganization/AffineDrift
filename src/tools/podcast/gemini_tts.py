@@ -162,7 +162,8 @@ def _candidate_parts(candidates: object) -> tuple[dict[str, Any], ...]:
     if len(candidates) > 1:
         raise GeminiTtsError(f"more than one candidate in the Gemini TTS reply ({len(candidates)})")
     first = candidates[0]
-    parts = first.get("content", {}).get("parts") if isinstance(first, dict) else None
+    content = first.get("content") if isinstance(first, dict) else None
+    parts = content.get("parts") if isinstance(content, dict) else None
     if not isinstance(parts, list):
         reason = first.get("finishReason") if isinstance(first, dict) else None
         raise GeminiTtsError(f"no audio part in the Gemini TTS reply (finishReason {reason!r})")
