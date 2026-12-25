@@ -23,7 +23,7 @@ from src.affine_control.counterfactual_teaching_bundle import (
 )
 from src.affine_control.rollout_ledger_conservation import RolloutLedgerError
 
-_CONTRACT_ERRORS = (ValueError, CounterfactualBundleSchemaError, RolloutLedgerError)
+CONTRACT_ERRORS = (ValueError, CounterfactualBundleSchemaError, RolloutLedgerError)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         bundle = build_teaching_bundle(load_teaching_bundle_settings(args.settings))
-    except _CONTRACT_ERRORS as error:
+    except CONTRACT_ERRORS as error:
         print(f"teaching bundle rejected: {error}", file=sys.stderr)
         return 1
     args.out.write_text(json.dumps(bundle, sort_keys=True) + "\n", encoding="utf-8")
