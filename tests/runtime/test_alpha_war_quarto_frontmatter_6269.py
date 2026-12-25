@@ -469,3 +469,58 @@ def test_any_prefixed_fence_followed_by_publish_key_fails_closed(body: str) -> N
 def test_body_repeating_unpublished_values_is_accepted() -> None:
     body = "\n---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
     assert validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)["draft"] is True
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "---\n&k draft: true\n*k: false\n---\n",
+        "---\n{&k draft: true, *k: false}\n---\n",
+        "---\ndraft: true\n  false\n---\n",
+        "---\ndraft: true\n\n  false\n---\n",
+        "---\nlisting: false\n  yes\n---\n",
+        "---\nstatus: do-not-publish\n  published\n---\n",
+        "---\ndraft: true, false\n---\n",
+        "---\ndraft: true}oops\n---\n",
+        "---\nlisting: false, yes\n---\n",
+        "---\nstatus: do-not-publish, nope\n---\n",
+        "---\n{\ndraft: true\nfalse\n}\n---\n",
+        "---\ndraft: \\x74rue\n---\n",
+        "---\ndraft: \\u0074rue\n---\n",
+        "---\ndraft: tru\\\n  e\n---\n",
+        "---\ndraft: true\r  false\n---\n",
+        "---\ndraft: true\u2028  false\n---\n",
+        "---\rdraft: false\r---\n",
+    ],
+    ids=[
+        "anchor-key-flip",
+        "flow-anchor-key-flip",
+        "indented-continuation",
+        "blank-indented-continuation",
+        "listing-indented-continuation",
+        "status-indented-continuation",
+        "comma-plain-scalar",
+        "brace-plain-scalar",
+        "listing-comma-plain-scalar",
+        "status-comma-plain-scalar",
+        "flow-col0-continuation",
+        "hex-escape-plain-value",
+        "unicode-escape-plain-value",
+        "backslash-newline-plain-value",
+        "cr-continuation",
+        "u2028-continuation",
+        "bare-cr-opener",
+    ],
+)
+def test_safe_line_exemption_cannot_be_bypassed_by_yaml_continuations_or_anchors(
+    block: str,
+) -> None:
+    """Only raw column-0 unpublished lines followed by a key/fence/EOF pass."""
+    with pytest.raises(ValueError, match="draft|listing|status"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + _HIDE + block + "\n```\n")
+
+
+def test_blockquote_anchor_key_flip_fails_closed() -> None:
+    body = "\n> ---\n> &k draft: true\n> *k: false\n> ---\n"
+    with pytest.raises(ValueError, match="draft"):
+        validate_unpublished_frontmatter(GOOD_FRONTMATTER + body)

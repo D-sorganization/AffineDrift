@@ -106,13 +106,17 @@ _SPECIAL_BLOCK_CLOSERS: Final[tuple[tuple[str, str], ...]] = (
 # Any ``---`` line, bare or nested in a blockquote, list item or footnote.
 _PUBLISH_KEY_RE: Final[re.Pattern[str]] = re.compile(r"(?<![\w-])(draft|listing|status)(?![\w-])")
 _YAML_ESCAPE_RE: Final[re.Pattern[str]] = re.compile(
-    r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U(00[0-9a-fA-F]{6})|\r?\n[ \t>]*)"
+    r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U(00[0-9a-fA-F]{6})|(?:\r\n|\r|\n)[ \t>]*)"
 )
-_UNPUBLISHED: Final[dict[str, Any]] = {
-    "draft": True,
-    "listing": False,
-    "status": "do-not-publish",
-}
+_BODY_DASH_OPENER_RE: Final[re.Pattern[str]] = re.compile(r"---[ \t]*(?:\r\n|\r|\n|\Z)")
+_SAFE_UNPUBLISHED_LINE_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(?:draft[ \t]*:[ \t]+true"
+    r"|listing[ \t]*:[ \t]+false"
+    r"|status[ \t]*:[ \t]+do-not-publish)[ \t]*\r?$"
+)
+_SAFE_NEXT_LINE_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(?:(?:---|\.\.\.)[ \t]*\r?$|[A-Za-z0-9_-]+[ \t]*:(?:[ \t\r]|$))"
+)
 _MAX_NESTING_DEPTH: Final[int] = 32
 _BOM: Final[str] = "\ufeff"
 
@@ -577,26 +581,39 @@ def _decode_escape(match: re.Match[str]) -> str:
     return chr(code) if code <= 0x10FFFF else match.group(0)
 
 
+def _is_safe_unpublished_line(lines: list[str], index: int) -> bool:
+    """True when ``lines[index]`` is a standalone unpublished assignment."""
+    if _SAFE_UNPUBLISHED_LINE_RE.match(lines[index]) is None:
+        return False
+    for following in lines[index + 1 :]:
+        if following.strip():
+            return _SAFE_NEXT_LINE_RE.match(following) is not None
+    return True
+
+
 def _reject_published_spans(text: str) -> None:
     """Refuse a publish-key mention after any body line ending in ``---``.
 
     Containers, fences, comments and YAML syntax are deliberately not modelled:
     deciding what Pandoc reads has repeatedly failed open. The only mention
-    accepted is the key spelled with its unpublished value.
+    accepted is a raw, unescaped column-0 line spelling the unpublished value
+    and followed by another column-0 key, a closing fence, or EOF.
     """
-    match = _FRONTMATTER_RE.match(text.removeprefix(_BOM))
-    body = text.removeprefix(_BOM)[match.end() if match else 0 :]
-    opener = re.search(r"---[ \t\r]*$", body, re.MULTILINE)
+    stripped = text.removeprefix(_BOM)
+    match = _FRONTMATTER_RE.match(stripped)
+    body = stripped[match.end() if match else 0 :]
+    opener = _BODY_DASH_OPENER_RE.search(body)
     if opener is None:
         return
-    probe = _YAML_ESCAPE_RE.sub(_decode_escape, body[opener.end() :])
-    for mention in _PUBLISH_KEY_RE.finditer(probe):
-        key = mention.group(1)
-        wanted = _UNPUBLISHED[key]
-        literal = str(wanted).lower() if isinstance(wanted, bool) else wanted
-        safe = re.compile(rf"[\"']?[ \t]*:[ \t]+{literal}[ \t\r]*(?=[,}}\n]|\Z)")
-        if safe.match(probe, mention.end()) is None:
-            raise ValueError(f"body mentions {key!r} after a '---' line")
+    raw_lines = body[opener.end() :].split("\n")
+    unverified = "\n".join(
+        "" if _is_safe_unpublished_line(raw_lines, idx) else line
+        for idx, line in enumerate(raw_lines)
+    )
+    probe = _YAML_ESCAPE_RE.sub(_decode_escape, unverified)
+    mention = _PUBLISH_KEY_RE.search(probe)
+    if mention is not None:
+        raise ValueError(f"body mentions {mention.group(1)!r} after a '---' line")
 
 
 def parse_frontmatter_flags(text: str) -> dict[str, Any]:
