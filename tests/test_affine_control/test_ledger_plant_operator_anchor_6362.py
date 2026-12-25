@@ -217,6 +217,20 @@ def test_row_scaled_tolerance_boundary_for_plant_operator_recompute() -> None:
         verify_rollout_ledger_conservation(outside, plant=PLANT)
 
 
+def test_steep_plant_infinite_recomputed_operator_is_refused() -> None:
+    """Review 6508390950: inf recomputed operand must not satisfy ``inf <= inf``.
+
+    Bundle channels are finite (genuine teaching bundle) but a steep plant
+    (``g_scalar = 1e308``) makes ``compute_instantaneous_operators`` overflow
+    to inf at sample 0, so both residual and row-scaled bound are inf. The
+    comparison alone never fires; verification must fail closed instead.
+    """
+    bundle = build_teaching_bundle(DEFAULTS)
+    steep = dataclasses.replace(PLANT, g_scalar_m_s2=1e308)
+    with pytest.raises(EnergyConservationError, match=r"ztcf.*sample 0"):
+        verify_rollout_ledger_conservation(bundle, plant=steep)
+
+
 def test_velocity_and_forged_input_perturbations_are_rejected() -> None:
     """F3/F5: forged velocity breaks plant operators; forged u_ref fails work-energy closure."""
     bundle = build_teaching_bundle(_settings(tau_Nm=(50.0, 10.0)))

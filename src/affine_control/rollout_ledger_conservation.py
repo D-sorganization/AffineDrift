@@ -665,6 +665,11 @@ def _check_plant_operators(
                 fields[channel][k], expected[op_key], zeros, OPERATOR_RECOMPUTE_TOL
             )
             residual, bound = float(res_arr), float(bound_arr)
+            if not (np.isfinite(residual) and np.isfinite(bound)):
+                raise EnergyConservationError(
+                    f"plant operator recomputation failed for channel {channel} at sample {k}: "
+                    f"non-finite residual {residual} rad/s^2 against bound {bound}"
+                )
             if not residual <= bound:
                 raise EnergyConservationError(
                     f"plant operator recomputation failed for channel {channel} at sample {k}: "
