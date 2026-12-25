@@ -614,6 +614,28 @@ def _assemble_outputs(
     }
 
 
+def wall_free_operators(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u: Float64Array,
+    initial_preload_J: float,
+) -> dict[str, Float64Array]:
+    """Return the acceleration channels [rad/s^2] of samples that carry no wall reaction.
+
+    ``q`` [rad], ``v`` [rad/s] and ``u`` [N m] hold one sample per row. Keys are the bundle
+    names ``ztcf``, ``zvcf``, ``zvbl``, ``zvcp``, ``a_total`` and ``a_zv_full``, plus ``a_grav``.
+    Raises ``ValueError`` on rows that are not the plant's coordinates or a bad preload.
+    """
+    if not (q.ndim == 2 and q.shape[1] == _DOF and q.shape == v.shape == u.shape):
+        raise ValueError(f"q, v and u must share the plant's (samples, {_DOF}) shape")
+    free = np.zeros(len(q), dtype=np.float64)
+    theta_preload = _preload_angle(plant, initial_preload_J)
+    channels = _sample_bundle(plant, q, v, u, free, free > 0.0, theta_preload, "resolved_contact")
+    names = ("ztcf", "zvcf", "zvbl", "zvcp", "a_total", "a_zv_full", "a_grav")
+    return {name: channels[name] for name in names}
+
+
 def compute_instantaneous_operators(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
@@ -628,15 +650,12 @@ def compute_instantaneous_operators(
     control-preserved zero-velocity evaluation ``zvbl_1 + zvcf_2`` (ADR-0062).
     Raises ``ValueError`` on a malformed vector or an invalid preload.
     """
-    channels = _sample_bundle(
+    channels = wall_free_operators(
         plant,
         np.atleast_2d(_finite_vector("q", q)),
         np.atleast_2d(_finite_vector("v", v)),
         np.atleast_2d(_finite_vector("u", u)),
-        np.zeros(1, dtype=np.float64),
-        np.zeros(1, dtype=np.bool_),
-        _preload_angle(plant, initial_preload_J),
-        "resolved_contact",
+        initial_preload_J,
     )
     return {
         "ztcf_1": channels["ztcf"][0],
@@ -717,4 +736,5 @@ __all__ = [
     "replay_contact_step",
     "tip_normal_velocities",
     "tip_position",
+    "wall_free_operators",
 ]

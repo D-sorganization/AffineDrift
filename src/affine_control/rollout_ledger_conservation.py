@@ -3,7 +3,8 @@
 Checks an ``affinedrift.counterfactual-bundle/v2`` rollout against
 REQ/INV/ENS-5911-E1..E3: instantaneous ztcf/1 + zvcf/2 ledger closure,
 single-gravity-count parity, cumulative work-energy and passivity, and the
-matched-input anti-stacking rule.
+matched-input anti-stacking rule. With a plant, the acceleration channels before
+the switch are also recomputed from the recorded state (#6362).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from src.affine_control.shaft_flex_counterfactuals import (
     recorded_energy,
     replay_contact_step,
     tip_position,
+    wall_free_operators,
 )
 
 _Channels = Mapping[str, NDArray[np.float64]]
@@ -90,7 +92,9 @@ class RolloutEnergyReport:
 
     ``ok`` is ``True`` only when every contract closed; violations raise instead.
     ``max_impulse_work_err_J`` is 0.0 on the plantless path, which cannot rebuild
-    the impulse ledger.
+    the impulse ledger. ``operator_samples_recomputed`` counts the leading samples whose
+    acceleration channels were compared with the plant: those before the switch, or 0
+    without a plant. The channels of all other samples were only compared with each other.
     """
 
     ok: bool
@@ -100,6 +104,7 @@ class RolloutEnergyReport:
     max_lossless_drift_J: float
     max_u_diff: float
     max_impulse_work_err_J: float
+    operator_samples_recomputed: int
 
 
 def _require(payload: Mapping[str, object], name: str) -> object:
@@ -282,6 +287,42 @@ def _check_instantaneous(fields: _Channels) -> tuple[float, float]:
     if dissipation < _MIN_DISSIPATION_W:
         raise EnergyConservationError(f"negative dissipation violates passivity: {dissipation} W")
     return max(closure, parity), rate
+
+
+def _check_operator_recompute(
+    payload: Mapping[str, object],
+    fields: _Channels,
+    plant: PlanarShaftFlexPlant,
+    switch_index: int,
+) -> int:
+    """Require the acceleration channels before the switch to be the plant's own (#6362).
+
+    The identities of INV-5911-E1 only compare recorded channels with each other, so a
+    gravity term moved from ``ztcf`` to ``zvcf`` keeps them exact. Both contact conventions
+    are wall-free before ``switch_index``, so the recorded ``q``, ``v`` and ``u_ref`` fix
+    every channel there. Samples from the switch on are not recomputed: the bundle does not
+    record which are constrained, nor their multipliers.
+
+    Returns:
+        The number of samples recomputed, which is ``switch_index``.
+    Raises:
+        EnergyConservationError: naming the first channel, and its first sample, outside
+            the row-scaled gravity-parity bound of :func:`acceleration_closure`.
+        RolloutContractError: if the recorded coordinates are not the plant's.
+    """
+    if switch_index == 0:
+        return 0
+    q, v, u = (fields[name][:switch_index] for name in ("q", "v", "u_ref"))
+    preload_J = float(np.asarray(payload["initial_preload_J"]))
+    try:
+        recomputed = wall_free_operators(plant, q, v, u, preload_J)
+    except ValueError as error:
+        raise RolloutContractError(f"bundle does not fit the plant: {error}") from error
+    zero = np.zeros_like(q)
+    for name in (*_LEDGER_FIELDS, "a_total", "a_zv_full"):
+        operands = (fields[name][:switch_index], recomputed[name], zero)
+        _require_accel_closure(f"operator recompute of {name}", operands, _GRAVITY_PARITY_TOL)
+    return switch_index
 
 
 def cumulative_per_episode(
@@ -617,8 +658,10 @@ def verify_rollout_ledger_conservation(
     """Verify one #5911 v2 rollout ledger, failing closed on any contract violation.
 
     With ``plant`` the cumulative balance is recomputed from the fundamental
-    records under the declared zero-order hold and the impulse ledger is
-    rebuilt from the recorded force history; without it the legacy node-power
+    records under the declared zero-order hold, the impulse ledger is
+    rebuilt from the recorded force history, and the acceleration channels of
+    every sample before the switch are recomputed from the recorded state
+    (samples from the switch on are not, #6362); without it the legacy node-power
     trapezoid path runs and any recorded force, impulse work or nonzero
     ``frozen_reaction`` ``P_ext`` is rejected, because none of them can be
     verified independently from the payload alone.
@@ -650,6 +693,9 @@ def verify_rollout_ledger_conservation(
     residuals = _cumulative_residuals(fields, plant, switch_index, impulse_events, held_work)
     work_err, drift = _check_cumulative(fields, residuals)
     _check_lossless_limit(payload, fields, drift)
+    recomputed = 0
+    if plant is not None:
+        recomputed = _check_operator_recompute(payload, fields, plant, switch_index)
     return RolloutEnergyReport(
         ok=True,
         max_accel_closure_err=accel_err,
@@ -658,4 +704,5 @@ def verify_rollout_ledger_conservation(
         max_lossless_drift_J=drift,
         max_u_diff=input_diff,
         max_impulse_work_err_J=impulse_err,
+        operator_samples_recomputed=recomputed,
     )

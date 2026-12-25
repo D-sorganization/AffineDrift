@@ -115,6 +115,7 @@ of the following:
 | --- | --- | --- |
 | REQ-5911-E1/E2 | Required fields present, shapes consistent, values finite and real | `RolloutContractError` |
 | INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity | `EnergyConservationError` |
+| INV-5911-E1 with a `plant` | `ztcf`, `zvcf`, `zvbl`, `zvcp`, `a_total` and `a_zv_full` of every sample before the switch equal the plant's own values, recomputed from the recorded state (#6362) | `EnergyConservationError`; `RolloutContractError` when the coordinates are not the plant's |
 | INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; with a `plant`, a `frozen_reaction` multiplier is rebuilt from the recorded switch state, charged as exact work, and must reproduce `P_ext` within 1e-11 W; without a `plant`, a `frozen_reaction` bundle with nonzero `P_ext` is refused as unverifiable; zero drift when `lossless` | `EnergyConservationError`; `RolloutContractError` for the missing `plant` |
 | INV-5911-E4 | `W_impulse_J` rebuilt within 1e-9 J from the recorded `contact_force_N` history, and each event step replayed with the kernel integrator from its recorded start state so state, `E_mech` and removed work must match; the replayed interval is excluded from the quadrature balance (needs the `plant` argument; a recorded force without one is refused) | `EnergyConservationError` |
 | INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
@@ -130,6 +131,7 @@ limit refused correct bundles at high load. Reported residuals stay in raw rad/s
 | --- | --- | --- |
 | `a_total = ztcf + zvcf` | 1e-11 | Ledger conservation |
 | `a_zv_full = zvbl + zvcf` (single gravity count) | 1e-12 | Ledger conservation |
+| Each recorded channel against its recomputed value (`s` spans those two vectors only) | 1e-12 | Ledger conservation with a `plant`, samples before the switch |
 | `a_total = ztcf + zvcf` and `zvcp = zvbl + zvcf` | 1e-12 | Ledger row parity, view projection and view-model |
 
 Power, energy, preload, replay and time tolerances are absolute and do not scale.
@@ -142,6 +144,27 @@ the whole `a_total` cancels to under a thousandth of `s` (a hundredth for the 1e
 extra gravity count, tens of rad/s², is refused. The largest clean round-off in the random
 states sampled for #6361 was 2.4e-14 of `s`, 41 times below the 1e-12 bound. Tests pin both
 the bound and this limit.
+
+### Operator Recompute
+
+The closure checks above compare recorded channels with each other. Moving gravity from
+`ztcf` to `zvcf`, and adding it to `zvcp` and `a_zv_full`, keeps all of them exact while
+reporting gravity as control. With a `plant`, the verifier therefore evaluates the kernel's
+operators at the recorded `q`, `v`, `u_ref` and `initial_preload_J` and compares every
+channel with the result (#6362). The clean teaching
+bundles measured for #6362 reproduced their channels bit for bit.
+
+- **Recomputed:** every sample before the first one at or after `switch_time_s`. The rollout
+  is wall-free there under both contact conventions, so the recorded state fixes each channel.
+- **Not recomputed:** the switch sample and every later one, including the last sample of a
+  rollout whose switch is at its end. A bundle records neither which samples are constrained
+  nor their multipliers, and the verifier does not guess. The forgery above still passes there.
+  Because the scope follows the declared `switch_time_s`, a bundle of a motion that never
+  presses on the wall can also escape by declaring an earlier switch.
+- **Without a `plant`:** nothing is recomputed.
+
+`RolloutEnergyReport.operator_samples_recomputed` gives the number of samples covered.
+Tests pin both the refusals and these gaps.
 
 ## Not Yet Delivered
 

@@ -47,6 +47,9 @@ CASES: dict[str, tuple[object, ...]] = {
     "frozen-switch": ((0.3, 0.0), (-4.0, 1.0), (2.0, -1.0), 0.0025, "frozen_reaction"),
     "frozen-held": ((-1.0, 0.0), (0.0, 0.0), (2.0, -1.0), 0.0, "frozen_reaction"),
     "torque": ((0.3, 0.0), (-4.0, 1.0), (2.0, -1.0), SETTINGS.t_end_s, "resolved_contact"),
+    # The default motion with the wall declared at sample 0: the verifier recomputes no sample
+    # from the plant (#6362), so an edited row still reaches the view's own gates.
+    "wall-from-start": ((0.3, 0.0), (1.5, -0.4), (0.0, 0.0), 0.0, "resolved_contact"),
 }
 COPIED_HEADER = (
     "schema_version source_kind contact_convention operator_signatures switch_time_s "
@@ -218,7 +221,7 @@ ZVCP_GAP = _edit("ledger_components", "zvcp", 3, 1, to=lambda a: a * (1.0 + SUB_
 def test_projection_refuses(
     bundles: dict[str, Payload], mutate: Callable[[Payload], None], message: str, chained: bool
 ) -> None:
-    payload = copy.deepcopy(bundles["default"])
+    payload = copy.deepcopy(bundles["wall-from-start"])
     mutate(payload)
     with pytest.raises(LedgerViewProjectionError, match=message) as caught:
         project_ledger_view(payload, plant=PLANT)
@@ -226,8 +229,8 @@ def test_projection_refuses(
 
 
 def test_view_gate_is_stricter_than_the_conservation_verifier(bundles: dict[str, Payload]) -> None:
-    """The refused acceleration gap above is one the conservation verifier accepts."""
-    payload = copy.deepcopy(bundles["default"])
+    """The refused gap above is one the conservation verifier accepts where it cannot recompute."""
+    payload = copy.deepcopy(bundles["wall-from-start"])
     ACCEL_GAP(payload)
     report = verify_rollout_ledger_conservation(payload, plant=PLANT)
     scale = max(abs(a) for a in bundles["default"]["a_total"][3])
@@ -312,7 +315,7 @@ def test_view_limits_scale_with_the_row(
     The other rows reach 837 rad/s^2, so the floor case also shows that they lend it nothing.
     """
     at_bound, above = rows.limits(kind, 1e-12)
-    payload = copy.deepcopy(bundles["default"])
+    payload = copy.deepcopy(bundles["wall-from-start"])
     rows.put_row(payload, 5, rows.channels(total, kind, at_bound))
     project_ledger_view(payload, plant=PLANT)
     rows.put_row(payload, 5, rows.channels(total, kind, above))
