@@ -9,7 +9,12 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
+from scripts.pinned_https import (
+    GITHUB_RAW_HOST,
+    RETRYABLE_STATUS,
+    read_pinned_https,
+    require_commit_sha,
+)
 from src.tools.dbc_contracts import require
 
 SCHEMA = "affinedrift/upstream-article-link-pins/v2"
@@ -28,6 +33,7 @@ FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 ABBREVIATED_SHA = re.compile(r"^[0-9a-f]{7,39}$")
 SCAN_SUFFIXES = (".qmd", ".md")
 DEFAULT_SCAN_ROOTS = ("articles", "books", "models", "pages", "repositories", "resources")
+REMOTE_TRANSIENT_LIMIT = 5
 _REF_TERMINATORS = re.compile(r"[#?]")
 _TRAILING_PUNCTUATION = ".,;:"
 
@@ -150,35 +156,67 @@ def verify_remote_paths(
     document: dict[str, Any],
     fetch_path: Callable[[str, str], None] | None = None,
 ) -> list[str]:
-    """HEAD each ``remote_paths`` entry via raw.githubusercontent.com."""
+    """HEAD each ``remote_paths`` entry via raw.githubusercontent.com.
+
+    Duplicate (commit, path) entries are fetched once. After
+    ``REMOTE_TRANSIENT_LIMIT`` consecutive transient failures (retryable HTTP
+    status or transport error) verification stops issuing requests and reports
+    one throttling finding, so a throttled host cannot burn a caller timeout
+    path by path (Refs #6355).
+    """
     findings: list[str] = []
     fetcher = fetch_path or _default_fetch
+    seen: set[tuple[str, str]] = set()
+    consecutive_transient = 0
 
     for entry in document["governed_sources"]:
         source_id = str(entry.get("id", entry.get("path", "?")))
         for item in entry.get("remote_paths") or []:
             commit = str(item["commit"])
             repo_path = str(item["path"]).lstrip("/")
-            try:
-                require_commit_sha(commit)
-            except ValueError as error:
-                findings.append(f"{source_id}: {error}")
+            key = (commit, repo_path)
+            if key in seen:
                 continue
-            try:
-                fetcher(commit, repo_path)
-            except FileNotFoundError:
-                findings.append(f"{source_id}: missing remote path {repo_path} at {commit}")
-            except urllib.error.HTTPError as error:
-                if error.code == 404:
-                    findings.append(f"{source_id}: missing remote path {repo_path} at {commit}")
-                else:
-                    findings.append(f"{source_id}: HTTP {error.code} for {repo_path} at {commit}")
-            except OSError as error:
-                findings.append(f"{source_id}: failed to fetch {repo_path}: {error}")
+            seen.add(key)
+            finding, transient = _fetch_remote_path(fetcher, source_id, commit, repo_path)
+            consecutive_transient = consecutive_transient + 1 if transient else 0
+            if finding:
+                findings.append(finding)
+            if consecutive_transient >= REMOTE_TRANSIENT_LIMIT:
+                findings.append(
+                    "remote verification stopped after "
+                    f"{REMOTE_TRANSIENT_LIMIT} consecutive transient failures "
+                    "(host throttled or timing out); remaining paths unchecked"
+                )
+                return findings
     return findings
+
+
+def _fetch_remote_path(
+    fetcher: Callable[[str, str], None], source_id: str, commit: str, repo_path: str
+) -> tuple[str | None, bool]:
+    """Fetch one path; return (finding or None, transient?) for breaker accounting."""
+    try:
+        require_commit_sha(commit)
+    except ValueError as error:
+        return f"{source_id}: {error}", False
+    try:
+        fetcher(commit, repo_path)
+    except FileNotFoundError:
+        return f"{source_id}: missing remote path {repo_path} at {commit}", False
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return f"{source_id}: missing remote path {repo_path} at {commit}", False
+        return (
+            f"{source_id}: HTTP {error.code} for {repo_path} at {commit}",
+            error.code in RETRYABLE_STATUS,
+        )
+    except OSError as error:
+        return f"{source_id}: failed to fetch {repo_path}: {error}", True
+    return None, False
 
 
 def _default_fetch(commit: str, repo_path: str) -> None:
     """Fetch one pinned UpstreamDrift object; raise when the path is missing."""
     url = _raw_url(commit, repo_path)
-    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=60.0)
+    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=15.0)

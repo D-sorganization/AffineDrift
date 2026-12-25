@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import urllib.error
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -91,8 +94,56 @@ def test_checker_cli_passes_skip_remote() -> None:
     )
 
 
+def _remote_document(paths: list[str], commit: str = "a" * 40) -> dict[str, object]:
+    return {
+        "governed_sources": [
+            {"id": "src", "remote_paths": [{"commit": commit, "path": p} for p in paths]}
+        ]
+    }
+
+
+@pytest.mark.unit
+def test_throttled_remote_paths_stop_after_bounded_streak() -> None:
+    """Refs #6355: a throttled host costs a bounded streak, not every path.
+
+    AD 6348 attempt 1 failed this check first (the single `F` before the
+    120s timeout in the bridge ledger test): 503/429 findings for every
+    governed path, with no breaker and a 60s fetch timeout each.
+    """
+    calls: list[str] = []
+
+    def unavailable(_commit: str, path: str) -> None:
+        calls.append(path)
+        raise urllib.error.HTTPError(path, 503, "Service Unavailable", Message(), None)
+
+    document = _remote_document([f"src/p{i}.py" for i in range(20)])
+    findings = article_links.verify_remote_paths(document, fetch_path=unavailable)  # type: ignore[arg-type]
+
+    assert len(calls) == article_links.REMOTE_TRANSIENT_LIMIT
+    assert "stopped" in findings[-1]
+
+
+@pytest.mark.unit
+def test_duplicate_remote_paths_are_fetched_once() -> None:
+    """The same (commit, path) listed twice costs one request, not two."""
+    calls: list[str] = []
+    document = _remote_document(["src/x.py", "src/x.py", "/src/x.py"])
+
+    findings = article_links.verify_remote_paths(
+        document,
+        fetch_path=lambda _c, p: calls.append(p),  # type: ignore[arg-type]
+    )
+
+    assert calls == ["src/x.py"]
+    assert findings == []
+
+
 @pytest.mark.integration
 def test_governed_remote_paths_exist() -> None:
+    # Live network by design; opt-in only (Refs #6355). The checker CLI
+    # (scripts/check_upstream_article_ud_links.py) is the live gate.
+    if os.environ.get("AFFINEDRIFT_LIVE_REMOTE_TESTS") != "1":
+        pytest.skip("live remote check; set AFFINEDRIFT_LIVE_REMOTE_TESTS=1 to run")
     document = article_links.load_contract(CONTRACT)
     findings = article_links.verify_remote_paths(document)
     assert findings == [], "\n".join(findings)
