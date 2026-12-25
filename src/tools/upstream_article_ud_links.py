@@ -11,6 +11,7 @@ from typing import Any
 
 from scripts.pinned_https import (
     GITHUB_RAW_HOST,
+    PROBE_TIMEOUT_S,
     RETRYABLE_STATUS,
     read_pinned_https,
     require_commit_sha,
@@ -219,4 +220,4 @@ def _fetch_remote_path(
 def _default_fetch(commit: str, repo_path: str) -> None:
     """Fetch one pinned UpstreamDrift object; raise when the path is missing."""
     url = _raw_url(commit, repo_path)
-    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=15.0)
+    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=PROBE_TIMEOUT_S)

@@ -26,6 +26,11 @@ DEFAULT_ATTEMPTS = 3
 DEFAULT_RETRY_DELAY_S = 2.0
 MAX_RETRY_DELAY_S = 10.0
 RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+# Live existence probes run inside CI's per-test ``--timeout`` (120 s), and one path's
+# worst case is DEFAULT_ATTEMPTS * PROBE_TIMEOUT_S + (DEFAULT_ATTEMPTS - 1) *
+# MAX_RETRY_DELAY_S = 65 s. The 60 s library default priced a single path at 200 s and
+# lost the lane inside ``time.sleep`` (#6355), so probes bound the wait themselves.
+PROBE_TIMEOUT_S = 15.0
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 

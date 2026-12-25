@@ -139,6 +139,7 @@ def test_duplicate_remote_paths_are_fetched_once() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.requires_network
 def test_governed_remote_paths_exist() -> None:
     # Live network by design; opt-in only (Refs #6355). The checker CLI
     # (scripts/check_upstream_article_ud_links.py) is the live gate.

@@ -195,3 +195,13 @@ jobs:
 
       - name: Verify pinned UpstreamDrift code links
         run: PYTHONPATH=. python3 scripts/check_upstream_pinned_links.py --jobs 16
+
+      # #6355: the live pytest probes over these pins are opt-in, so the weekly
+      # schedule re-checks the remote paths alongside the per-PR static checks.
+      - name: Verify UpstreamDrift implementation bridge paths
+        if: ${{ !cancelled() }}
+        run: PYTHONPATH=. python3 scripts/check_upstream_implementation_links.py
+
+      - name: Verify governed UpstreamDrift article paths
+        if: ${{ !cancelled() }}
+        run: PYTHONPATH=. python3 scripts/check_upstream_article_ud_links.py

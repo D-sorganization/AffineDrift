@@ -87,6 +87,7 @@ def test_missing_remote_path_is_reported() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.requires_network
 def test_ledger_remote_paths_exist_at_pin() -> None:
     # Live network by design; opt-in only (Refs #6355). In the standard
     # suite a throttled raw.githubusercontent.com host turned this into a
