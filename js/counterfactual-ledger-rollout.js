@@ -27,6 +27,7 @@ const CURSOR_CONTEXT_FIELDS = Object.freeze([
 
 // Closure tolerances from the WP-1/WP-2 ledger parity contract (#6089, #6129).
 const ACCEL_CLOSURE_TOL = 1e-12;
+const MIN_ACCEL_SCALE = 1; // rad/s^2; below it ACCEL_CLOSURE_TOL is an absolute limit
 const POWER_CLOSURE_TOL_W = 1e-11;
 const ENERGY_CLOSURE_TOL_J = 1e-9;
 // Absorbs float64 round-off when a sample time is meant to equal the switch time.
@@ -207,10 +208,21 @@ function isPostSwitch(bundle, frameIdx) {
   return bundle.time_s[frameIdx] >= bundle.switch_time_s - TIME_MATCH_TOL_S;
 }
 
-function requireClosure(residuals) {
+/**
+ * Limit [rad/s^2] on |total - (left + zvcf)| for one row: the tolerance times the row's largest
+ * operand, because round-off scales with it. Same rule as `acceleration_closure` in
+ * src/affine_control/rollout_ledger_conservation.py (#6361).
+ */
+function accelClosureBound(total, left, zvcf) {
+  const magnitudes = [...total, ...left, ...zvcf].map(Math.abs);
+  return ACCEL_CLOSURE_TOL * Math.max(MIN_ACCEL_SCALE, ...magnitudes);
+}
+
+function requireClosure(row, residuals) {
   const checks = [
-    ['acceleration', residuals.accelResidual, ACCEL_CLOSURE_TOL],
-    ['zvcp', residuals.zvcpResidual, ACCEL_CLOSURE_TOL],
+    ['acceleration', residuals.accelResidual,
+      accelClosureBound(row.a_total, row.ztcf, row.zvcf)],
+    ['zvcp', residuals.zvcpResidual, accelClosureBound(row.zvcp, row.zvbl, row.zvcf)],
     ['power', Math.abs(residuals.powerResidualW), POWER_CLOSURE_TOL_W],
     ['energy', Math.abs(residuals.energyClosureResidualJ), ENERGY_CLOSURE_TOL_J],
   ];
@@ -230,7 +242,7 @@ function computeLedgerFrame(validatedBundle, frameIdx) {
     powerResidualW: row.power_residual_W,
     energyClosureResidualJ: row.energy_closure_residual_J,
   };
-  requireClosure(residuals);
+  requireClosure(row, residuals);
   return Object.freeze({
     frameIdx: idx,
     time_s: row.time_s,

@@ -14,8 +14,10 @@ from src.affine_control.rollout_ledger_conservation import (
     LegacyWriteForbiddenError,
     RolloutContractError,
     RolloutStackingError,
+    acceleration_closure,
     verify_rollout_ledger_conservation,
 )
+from tests.helpers import accel_closure as rows
 
 Mutator = Callable[[dict[str, object]], None]
 
@@ -233,3 +235,42 @@ def test_matched_input_anti_stacking_and_dbc_preconditions(
     mutate(payload)
     with pytest.raises(error, match=pattern):
         verify_rollout_ledger_conservation(payload)
+
+
+# (total channel, tolerance, refusal) of the two per-sample acceleration checks (#6361).
+_ACCEL_CHECKS = [
+    ("a_total", 1e-11, "ledger closure failed"),
+    ("a_zv_full", 1e-12, "gravity-count parity failed"),
+]
+
+
+@pytest.mark.parametrize("kind", rows.ROWS)
+@pytest.mark.parametrize(("total", "tol", "refusal"), _ACCEL_CHECKS)
+def test_acceleration_limits_scale_with_the_sample(
+    total: str, tol: float, refusal: str, kind: str
+) -> None:
+    """#6361: the gap at ``tol * max(1, s)`` passes and the next float is refused."""
+    at_bound, above = rows.limits(kind, tol)
+    payload = _build_forced_damped_rollout()
+    rows.put_row(payload, 7, rows.channels(total, kind, at_bound))
+    assert verify_rollout_ledger_conservation(payload).max_accel_closure_err == at_bound
+    rows.put_row(payload, 7, rows.channels(total, kind, above))
+    with pytest.raises(EnergyConservationError, match=f"{refusal} at sample 7"):
+        verify_rollout_ledger_conservation(payload)
+
+
+@pytest.mark.parametrize(("total", "tol", "refusal"), _ACCEL_CHECKS)
+def test_large_sample_does_not_loosen_a_small_one(total: str, tol: float, refusal: str) -> None:
+    """#6361: the bound is per sample, never the peak acceleration of the bundle."""
+    payload = _build_forced_damped_rollout()
+    rows.put_row(payload, 3, rows.channels(total, "total-1024", 10.0 * tol))
+    verify_rollout_ledger_conservation(payload)
+    rows.put_row(payload, 7, rows.channels(total, "floor", 10.0 * tol))
+    with pytest.raises(EnergyConservationError, match=f"{refusal} at sample 7"):
+        verify_rollout_ledger_conservation(payload)
+
+
+def test_acceleration_closure_never_admits_nan() -> None:
+    """A NaN operand yields a residual that is not within its bound."""
+    residual, bound = acceleration_closure([[np.nan, 1.0]], [[0.0, 1.0]], [[0.0, 0.0]], 1e-12)
+    assert not residual[0] <= bound[0]

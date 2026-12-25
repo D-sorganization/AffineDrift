@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike
 
 from src.affine_control.counterfactual_bundle_v2 import validate_counterfactual_bundle
 from src.affine_control.counterfactual_teaching_bundle import (
@@ -22,6 +22,7 @@ from src.affine_control.counterfactual_teaching_bundle import (
 from src.affine_control.rollout_ledger_conservation import (
     CANONICAL_OPERATOR_SIGNATURES,
     RolloutLedgerError,
+    acceleration_closure,
     energy_closure_residuals_J,
     power_rate_residuals_W,
     verify_rollout_ledger_conservation,
@@ -73,18 +74,14 @@ def _gated_residuals(
         raise LedgerViewProjectionError(f"bundle failed its gates: {error}") from error
 
 
-def _operator_gap(bundle: Mapping[str, Any], total: object, left: str) -> NDArray[np.float64]:
-    """Return ``||total - (left + zvcf)||_inf`` per sample, as the browser computes it."""
-    channels = bundle["ledger_components"]
-    closed = np.add(channels[left], channels["zvcf"])
-    return np.asarray(np.max(np.abs(np.subtract(np.asarray(total), closed)), axis=1))
-
-
-def _require_closed(label: str, residuals: object, tolerance: float) -> None:
-    """Refuse the first row whose residual is not within *tolerance* (NaN included)."""
-    outside = np.flatnonzero(~(np.abs(np.asarray(residuals, dtype=np.float64)) <= tolerance))
+def _require_closed(label: str, residuals: ArrayLike, tolerance: ArrayLike) -> None:
+    """Refuse the first row not within *tolerance*, one limit or one per row (NaN included)."""
+    gaps = np.abs(np.asarray(residuals, dtype=np.float64))
+    limits = np.broadcast_to(np.asarray(tolerance, dtype=np.float64), gaps.shape)
+    outside = np.flatnonzero(~(gaps <= limits))
     if len(outside):
-        raise LedgerViewProjectionError(f"row {outside[0]}: {label} residual exceeds {tolerance}")
+        k = int(outside[0])
+        raise LedgerViewProjectionError(f"row {k}: {label} residual exceeds {limits[k]}")
 
 
 def project_ledger_view(
@@ -104,8 +101,12 @@ def project_ledger_view(
     power, energy = _gated_residuals(bundle, plant)
     source: dict[str, Any] = copy.deepcopy(dict(bundle))
     channels = source["ledger_components"]
-    _require_closed("acceleration", _operator_gap(source, source["a_total"], "ztcf"), OPERATOR_TOL)
-    _require_closed("zvcp", _operator_gap(source, channels["zvcp"], "zvbl"), OPERATOR_TOL)
+    for label, total, left in (
+        ("acceleration", source["a_total"], channels["ztcf"]),
+        ("zvcp", channels["zvcp"], channels["zvbl"]),
+    ):
+        gaps, bounds = acceleration_closure(total, left, channels["zvcf"], OPERATOR_TOL)
+        _require_closed(label, gaps, bounds)
     _require_closed("power", power, POWER_RESIDUAL_TOL_W)
     _require_closed("energy", energy, ENERGY_CLOSURE_TOL_J)
     rows = [

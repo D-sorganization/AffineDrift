@@ -22,6 +22,7 @@ from src.affine_control.shaft_flex_ledger_parity import (
     validate_ledger_row,
     verify_ledger_rollout_parity,
 )
+from tests.helpers import accel_closure as rows_6361
 
 _ZERO_SERIES = ("p_joint_W", "p_diss_W", "p_ext_W", "power_residual_W", "energy_closure_residual_J")
 _ROLLOUTS = ("q_full", "q_ztcf", "q_zvcf", "q_zvbl")
@@ -165,6 +166,8 @@ _ROW_CHECKS = {
     "zvcp_closure": "zvcp != zvbl",
     "total_energy": "total_energy_J closure",
 }
+# Largest operand [rad/s^2] of the sample row's scaled acceleration closures (#6361).
+_ROW_SCALES = {"accel_closure": 3.0, "zvcp_closure": 2.0}
 _MULTIPLES = [-2.0, -0.5, 0.5, 2.0]
 
 
@@ -191,9 +194,10 @@ def _perturbed_row(check: str, delta: float) -> tuple[dict, float]:
 @pytest.mark.parametrize("multiple", _MULTIPLES)
 @pytest.mark.parametrize("check", _ROW_CHECKS)
 def test_06_row_closure_limits_from_both_sides(check: str, multiple: float) -> None:
-    row, gap = _perturbed_row(check, multiple * _OPERATOR_TOL)
+    limit = _OPERATOR_TOL * _ROW_SCALES.get(check, 1.0)
+    row, gap = _perturbed_row(check, multiple * limit)
     inside = abs(multiple) < 1.0
-    assert (gap <= _OPERATOR_TOL) is inside
+    assert (gap <= limit) is inside
     if inside:
         assert validate_ledger_row(row).to_dict() == row
     else:
@@ -231,3 +235,56 @@ def test_08_switch_stamp_limit_from_both_sides(multiple: float) -> None:
     else:
         with pytest.raises(LedgerParityContractError, match="is_post_switch"):
             verify_ledger_rollout_parity(rows, bundle)
+
+
+def _closure_row(total: str, kind: str, gap: float, frame_idx: int = 0) -> dict:
+    """Return a full ledger row whose only open closure is *total*, open by *gap*."""
+    row = build_ledger_rows_from_bundle(_sample_bundle_dict())[frame_idx].to_dict()
+    vectors = rows_6361.channels(total, kind, gap)
+    del vectors["a_zv_full"]
+    return row | vectors | {"accel_residual": gap if total == "a_total" else 0.0}
+
+
+@pytest.mark.parametrize("kind", rows_6361.ROWS)
+@pytest.mark.parametrize("total", ["a_total", "zvcp"])
+def test_09_acceleration_limits_scale_with_the_row(total: str, kind: str) -> None:
+    """#6361: the gap at ``1e-12 * max(1, s)`` passes and the next float is refused."""
+    at_bound, above = rows_6361.limits(kind, 1e-12)
+    validate_ledger_row(_closure_row(total, kind, at_bound))
+    with pytest.raises(LedgerParityContractError, match=f"{total} != "):
+        validate_ledger_row(_closure_row(total, kind, above))
+
+
+@pytest.mark.parametrize("total", ["a_total", "zvcp"])
+def test_10_large_row_does_not_loosen_a_small_one(total: str) -> None:
+    """#6361: a gap the large row's bound admits is refused in the small row by name."""
+    validate_ledger_row(_closure_row(total, "total-1024", 1e-11, frame_idx=0))
+    bundle = _sample_bundle_dict()
+    for index, kind in ((0, "total-1024"), (2, "floor")):
+        for name, values in rows_6361.channels(total, kind, 1e-11).items():
+            if name in bundle:
+                bundle[name][index] = values
+    with pytest.raises(LedgerParityContractError, match=f"frame 2: {total} != "):
+        build_ledger_rows_from_bundle(bundle)
+
+
+def test_11_relative_seed_on_a_cancelling_entry_is_a_known_limit() -> None:
+    """Documented limit (#6361): the row scale hides a 1e-9 relative change to a tiny entry.
+
+    ``ztcf`` and ``zvcf`` nearly cancel in entry 1, so its seed (6.9e-10 rad/s^2) is below
+    the row's bound (1.07e-9); the same seed on the row's largest entry is refused.
+    """
+    honest = _closure_row("a_total", "floor", 0.0) | copy.deepcopy(rows_6361.CANCELLING_ROW)
+    honest |= {"zvbl": [0.0, 0.0], "zvcp": honest["zvcf"]}
+    for entry, refused in ((1, False), (0, True)):
+        row = copy.deepcopy(honest)
+        row["a_total"][entry] *= 1.0 + 1e-9
+        split = np.add(row["ztcf"], row["zvcf"])
+        row["accel_residual"] = float(np.max(np.abs(np.subtract(row["a_total"], split))))
+        assert (row["accel_residual"] > 1e-12 * 1070.692405294368) is refused
+        if refused:
+            with pytest.raises(LedgerParityContractError, match="a_total != "):
+                validate_ledger_row(row)
+        else:
+            assert row["accel_residual"] > 6e-10
+            validate_ledger_row(row)

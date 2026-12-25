@@ -119,6 +119,30 @@ of the following:
 | INV-5911-E4 | `W_impulse_J` rebuilt within 1e-9 J from the recorded `contact_force_N` history, and each event step replayed with the kernel integrator from its recorded start state so state, `E_mech` and removed work must match; the replayed interval is excluded from the quadrature balance (needs the `plant` argument; a recorded force without one is refused) | `EnergyConservationError` |
 | INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
 
+### Acceleration Closure Bound
+
+The acceleration checks compare each row (sample) with its own bound (#6361):
+`residual <= tol * max(1, s)`. Here `s` is the largest absolute entry of the row's three
+operands, and the floor of 1 is 1 rad/s². Round-off grows with the accelerations, so a fixed
+limit refused correct bundles at high load. Reported residuals stay in raw rad/s².
+
+| Check | `tol` | Where |
+| --- | --- | --- |
+| `a_total = ztcf + zvcf` | 1e-11 | Ledger conservation |
+| `a_zv_full = zvbl + zvcf` (single gravity count) | 1e-12 | Ledger conservation |
+| `a_total = ztcf + zvcf` and `zvcp = zvbl + zvcf` | 1e-12 | Ledger row parity, view projection and view-model |
+
+Power, energy, preload, replay and time tolerances are absolute and do not scale.
+
+This bound has a known limit. When `ztcf` and `zvcf` nearly cancel in one coordinate, a small
+relative error in that small `a_total` entry can pass. At 200 N·m, one row has
+1070.0 − 1070.7 = −0.69 rad/s²; a relative change of 1e-9 there is 7e-10 rad/s², below the
+1.07e-9 bound. The same relative change to a row's largest `a_total` entry is refused unless
+the whole `a_total` cancels to under a thousandth of `s` (a hundredth for the 1e-11 check). One
+extra gravity count, tens of rad/s², is refused. The largest clean round-off in the random
+states sampled for #6361 was 2.4e-14 of `s`, 41 times below the 1e-12 bound. Tests pin both
+the bound and this limit.
+
 ## Not Yet Delivered
 
 WP-3's rendered page is not on `main` yet. That means the OJS views that embed the

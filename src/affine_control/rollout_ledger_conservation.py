@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Final, cast
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 from src.affine_control.shaft_flex_counterfactuals import (
     CONTACT_HOLD,
@@ -61,6 +61,7 @@ _MIN_DISSIPATION_W: Final[float] = -1e-14
 _WORK_ENERGY_TOL: Final[float] = 1e-9
 _REPLAY_STATE_TOL: Final[float] = 1e-9
 _LOSSLESS_DRIFT_TOL: Final[float] = 1e-11
+_MIN_ACCEL_SCALE: Final[float] = 1.0  # rad/s^2; below it a closure tolerance is absolute
 
 
 class RolloutLedgerError(RuntimeError):
@@ -225,14 +226,55 @@ def _power_rate_residuals(fields: _Channels) -> NDArray[np.float64]:
     return fields["E_dot"] - (fields["P_joint"] - fields["P_diss"] + fields["P_ext"])
 
 
+def acceleration_closure(
+    total: ArrayLike, left: ArrayLike, zvcf: ArrayLike, tol: float
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the residual and bound [rad/s^2] of ``total = left + zvcf`` for each row (#6361).
+
+    The residual is ``||total - (left + zvcf)||_inf`` and the bound is ``tol * max(1, s)``
+    with ``s`` the largest absolute entry of the row's three operands. Round-off scales
+    with ``s``, so a fixed bound refuses valid high loads. The floor of 1 rad/s^2 keeps
+    ``tol`` absolute for small rows. The norm runs over one row, because a small entry is
+    the difference of large ones, and never over several, so no row loosens another.
+
+    Args:
+        total, left, zvcf: finite equal-shape operands [rad/s^2], coordinates on the last axis.
+        tol: positive dimensionless tolerance; the absolute limit [rad/s^2] at the floor.
+    Returns:
+        Residuals and bounds without the last axis. A row closes only when
+        ``residual <= bound``, which is false for NaN.
+    """
+    lhs, base, control = (np.asarray(x, dtype=np.float64) for x in (total, left, zvcf))
+    residual = np.asarray(np.max(np.abs(lhs - (base + control)), axis=-1))
+    scale = np.max(np.abs(np.stack((lhs, base, control))), axis=(0, -1))
+    return residual, np.asarray(tol * np.maximum(_MIN_ACCEL_SCALE, scale))
+
+
+def _require_accel_closure(
+    label: str, operands: tuple[ArrayLike, ArrayLike, ArrayLike], tol: float
+) -> float:
+    """Refuse the first sample outside its own bound; return the worst raw residual."""
+    residual, bound = acceleration_closure(*operands, tol)
+    outside = np.flatnonzero(~(residual <= bound))
+    if len(outside):
+        k = int(outside[0])
+        raise EnergyConservationError(
+            f"{label} failed at sample {k}: residual {residual[k]} rad/s^2 exceeds {bound[k]}"
+        )
+    return float(np.max(residual))
+
+
 def _check_instantaneous(fields: _Channels) -> tuple[float, float]:
     """Enforce INV-5911-E1 and passivity; return the worst closure and rate residuals."""
-    closure = _peak(fields["a_total"] - (fields["ztcf"] + fields["zvcf"]))
-    if closure > _ACCEL_CLOSURE_TOL:
-        raise EnergyConservationError(f"zvcf/2 ledger closure failed: residual {closure} rad/s^2")
-    parity = _peak(fields["zvcf"] - (fields["a_zv_full"] - fields["zvbl"]))
-    if parity > _GRAVITY_PARITY_TOL:
-        raise EnergyConservationError(f"single-gravity-count parity failed: {parity} rad/s^2")
+    zvcf = fields["zvcf"]
+    closure = _require_accel_closure(
+        "zvcf/2 ledger closure", (fields["a_total"], fields["ztcf"], zvcf), _ACCEL_CLOSURE_TOL
+    )
+    parity = _require_accel_closure(
+        "single-gravity-count parity",
+        (fields["a_zv_full"], fields["zvbl"], zvcf),
+        _GRAVITY_PARITY_TOL,
+    )
     rate = _peak(_power_rate_residuals(fields))
     if rate > _POWER_RATE_TOL:
         raise EnergyConservationError(f"power-rate closure failed: |E_dot - P_net| = {rate} W")

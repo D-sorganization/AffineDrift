@@ -25,10 +25,13 @@ from src.affine_control.counterfactual_teaching_bundle import (
     load_teaching_bundle_settings,
 )
 from src.affine_control.rollout_ledger_conservation import (
+    EnergyConservationError,
     RolloutContractError,
     energy_closure_residuals_J,
     verify_rollout_ledger_conservation,
 )
+from src.affine_control.shaft_flex_counterfactuals import compute_instantaneous_operators
+from tests.helpers import accel_closure as rows
 from tests.helpers.node import require_node
 
 Payload = dict[str, Any]
@@ -49,8 +52,11 @@ COPIED_HEADER = (
     "schema_version source_kind contact_convention operator_signatures switch_time_s "
     "initial_preload_J additive_stacking_allowed"
 ).split()
-# Strictly between the view tolerance (1e-12) and the conservation verifier's (1e-11).
+# Relative to the row's largest acceleration: strictly between the view tolerance (1e-12)
+# and the conservation verifier's (1e-11), which both scale with it (#6361).
 SUB_VERIFIER_GAP = 5e-12
+# In the band where the builder accepts bundles that the old absolute 1e-12 gate refused.
+HIGH_LOAD_TAU_NM = (300.0, 60.0)
 JS_NAMES = {"frame_idx": "frameIdx", "a_total": "aTotal", "power_residual_W": "powerResidualW"}
 JS_NAMES["energy_closure_residual_J"] = "energyClosureResidualJ"
 NODE_PROGRAM = """
@@ -64,6 +70,31 @@ process.stdout.write(JSON.stringify(views.map((raw) => {
     frames: raw.time_s.map((_, idx) => LR.computeLedgerFrame(view, idx)) };
 })));
 """
+NODE_REFUSALS = """
+const LR = require('./js/counterfactual-ledger-rollout.js');
+const views = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+process.stdout.write(JSON.stringify(views.map((raw) => {
+  const view = LR.validateLedgerViewV2(raw);
+  return raw.time_s.map((_, idx) => {
+    try { LR.computeLedgerFrame(view, idx); return null; } catch (error) { return error.message; }
+  });
+})));
+"""
+
+
+def _run_node(program: str, views: list[Payload]) -> Any:
+    """Feed *views* to a Node *program* over stdin and return its decoded JSON output."""
+    result = subprocess.run(
+        [require_node("node is unavailable; Jest covers the browser contract"), "-e", program],
+        input=json.dumps(views, allow_nan=False),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=REPO_ROOT,
+        timeout=60,
+        check=True,
+    )
+    return json.loads(result.stdout)
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +105,11 @@ def bundles() -> dict[str, Payload]:
         )
         for name, values in CASES.items()
     }
+
+
+@pytest.fixture(scope="module")
+def high_load() -> Payload:
+    return build_teaching_bundle(dataclasses.replace(SETTINGS, tau_Nm=HIGH_LOAD_TAU_NM))
 
 
 def test_projection_maps_every_field_from_the_bundle(bundles: dict[str, Payload]) -> None:
@@ -154,8 +190,9 @@ def _edit(*path: str | int, to: Callable[[Any], object]) -> Callable[[Payload], 
 UPSTREAM = {"generator": "x", "generated_at": "x", "issue": "#1", "command": "x"}
 UPSTREAM["upstreamdrift_revision"] = "a" * 40
 UPSTREAM_BUNDLE = {"source_kind": "upstreamdrift", "provenance": UPSTREAM}
-ACCEL_GAP = _edit("a_total", 3, 0, to=lambda a: a + SUB_VERIFIER_GAP)
-ZVCP_GAP = _edit("ledger_components", "zvcp", 3, 1, to=lambda a: a + SUB_VERIFIER_GAP)
+# Entry 1 is the largest of row 3, so a relative edit to it is relative to the row scale.
+ACCEL_GAP = _edit("a_total", 3, 1, to=lambda a: a * (1.0 + SUB_VERIFIER_GAP))
+ZVCP_GAP = _edit("ledger_components", "zvcp", 3, 1, to=lambda a: a * (1.0 + SUB_VERIFIER_GAP))
 
 
 @pytest.mark.parametrize(
@@ -193,25 +230,95 @@ def test_view_gate_is_stricter_than_the_conservation_verifier(bundles: dict[str,
     payload = copy.deepcopy(bundles["default"])
     ACCEL_GAP(payload)
     report = verify_rollout_ledger_conservation(payload, plant=PLANT)
-    assert report.max_accel_closure_err > parity.OPERATOR_TOL
+    scale = max(abs(a) for a in bundles["default"]["a_total"][3])
+    assert report.max_accel_closure_err > parity.OPERATOR_TOL * scale
 
 
 def test_browser_accepts_every_projected_frame(bundles: dict[str, Payload]) -> None:
-    node = require_node("node is unavailable; Jest covers the browser contract")
     views: list[Payload] = [project_ledger_view(b, plant=PLANT) for b in bundles.values()]
-    result = subprocess.run(
-        [node, "-e", NODE_PROGRAM],
-        input=json.dumps(views, allow_nan=False),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        cwd=REPO_ROOT,
-        timeout=60,
-        check=True,
-    )
-    for view, seen in zip(views, json.loads(result.stdout), strict=True):
+    for view, seen in zip(views, _run_node(NODE_PROGRAM, views), strict=True):
         assert "ledger-only" in seen["refusal"]
         assert seen["unit"] == shaft_flex_plant.GENERALIZED_ACCELERATION_UNIT
         assert shaft_flex_plant.GENERALIZED_ACCELERATION_UNIT in seen["units"]
         for row, frame in zip(view["ledger_rows"], seen["frames"], strict=True):
             assert {name: frame[JS_NAMES.get(name, name)] for name in row} == row
+
+
+def _parity_row(row: Payload) -> Payload:
+    """Complete a view row to the ``LedgerRow`` contract; energies and powers are zero."""
+    split = np.add(row["ztcf"], row["zvcf"])
+    return {
+        **dict.fromkeys((field.name for field in dataclasses.fields(parity.LedgerRow)), 0.0),
+        **{"is_post_switch": False, "contact_active": False},
+        "contact_convention": "resolved_contact",
+        "accel_residual": float(np.max(np.abs(np.subtract(row["a_total"], split)))),
+        **row,
+    }
+
+
+def test_high_load_bundle_passes_every_gate(high_load: Payload) -> None:
+    """#6361: round-off at 300 N m stays a few ulp of each row, so every gate accepts it."""
+    report = verify_rollout_ledger_conservation(high_load, plant=PLANT)
+    view: Payload = project_ledger_view(high_load, plant=PLANT)
+    residuals = [
+        parity.validate_ledger_row(_parity_row(r)).accel_residual for r in view["ledger_rows"]
+    ]
+    assert max(residuals) == report.max_accel_closure_err > 0.0
+    channels = high_load["ledger_components"]
+    operands = zip(high_load["a_total"], channels["ztcf"], channels["zvcf"], strict=True)
+    scales = [max(1.0, *(abs(x) for v in row for x in v)) for row in operands]
+    # Whether honest round-off also clears the old absolute 1e-12 floor depends on the host's
+    # summation order (1.2506e-12 here, 9.0949e-13 on the Linux runner), so the gate that
+    # decides is the row's own bound and a few ulp is all a relative tolerance can promise.
+    assert max(r / np.spacing(s) for r, s in zip(residuals, scales, strict=True)) <= 8.0
+    assert max(r / (parity.OPERATOR_TOL * s) for r, s in zip(residuals, scales, strict=True)) < 1e-2
+    (seen,) = _run_node(NODE_PROGRAM, [view])
+    assert [frame["accelResidual"] for frame in seen["frames"]] == residuals
+
+
+@pytest.mark.parametrize("seed", ["a_total", "gravity"])
+def test_high_load_seeds_are_refused_by_every_gate(high_load: Payload, seed: str) -> None:
+    """#6361: 1e-9 of the largest a_total entry, or one extra gravity count, is still caught."""
+    k = 100
+    if seed == "a_total":
+        entry = int(np.argmax(np.abs(high_load["a_total"][k])))
+        edit = _edit("a_total", k, entry, to=lambda a: a * (1.0 + 1e-9))
+        messages = ("ledger closure failed", "a_total != ", "acceleration")
+    else:
+        state = (np.asarray(high_load[name][k]) for name in ("q", "v", "u_ref"))
+        gravity = compute_instantaneous_operators(PLANT, *state, SETTINGS.initial_preload_J)
+        shifted = np.add(high_load["ledger_components"]["zvbl"][k], gravity["a_grav"]).tolist()
+        edit = _edit("ledger_components", "zvbl", k, to=lambda _: shifted)
+        messages = ("gravity-count parity failed", "zvcp != ", "zvcp")
+    bundle = copy.deepcopy(high_load)
+    edit(bundle)
+    with pytest.raises(EnergyConservationError, match=f"{messages[0]} at sample {k}"):
+        verify_rollout_ledger_conservation(bundle, plant=PLANT)
+    with pytest.raises(LedgerViewProjectionError, match=f"{messages[0]} at sample {k}"):
+        project_ledger_view(bundle, plant=PLANT)
+    view: Payload = project_ledger_view(high_load, plant=PLANT)
+    row = view["ledger_rows"][k]
+    row.update(a_total=bundle["a_total"][k], zvbl=bundle["ledger_components"]["zvbl"][k])
+    with pytest.raises(parity.LedgerParityContractError, match=messages[1]):
+        parity.validate_ledger_row(_parity_row(row))
+    (refusals,) = _run_node(NODE_REFUSALS, [view])
+    assert [i for i, message in enumerate(refusals) if message] == [k]
+    assert f"({messages[2]})" in refusals[k]
+
+
+@pytest.mark.parametrize("kind", rows.ROWS)
+@pytest.mark.parametrize(("total", "label"), [("a_total", "acceleration"), ("zvcp", "zvcp")])
+def test_view_limits_scale_with_the_row(
+    bundles: dict[str, Payload], total: str, label: str, kind: str
+) -> None:
+    """#6361: the gap at ``1e-12 * max(1, s)`` projects; the next float is refused by row.
+
+    The other rows reach 837 rad/s^2, so the floor case also shows that they lend it nothing.
+    """
+    at_bound, above = rows.limits(kind, 1e-12)
+    payload = copy.deepcopy(bundles["default"])
+    rows.put_row(payload, 5, rows.channels(total, kind, at_bound))
+    project_ledger_view(payload, plant=PLANT)
+    rows.put_row(payload, 5, rows.channels(total, kind, above))
+    with pytest.raises(LedgerViewProjectionError, match=f"row 5: {label}"):
+        project_ledger_view(payload, plant=PLANT)
