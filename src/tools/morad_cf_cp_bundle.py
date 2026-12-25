@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import re
 import sys
 from dataclasses import asdict, dataclass
@@ -44,6 +45,10 @@ _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BUNDLE_ROOT = REPO_ROOT / "data" / "morad_cf_cp" / "bundle"
 DEFAULT_PIN_PATH = REPO_ROOT / "data" / "morad_cf_cp" / "approved_bundle_pin.json"
+
+# The CLI reporting channel; configured per main() call so the streams resolve to
+# whatever sys.stdout / sys.stderr the caller owns (#6365).
+logger = logging.getLogger(__name__)
 
 
 class MoradIngestError(RuntimeError):
@@ -201,6 +206,27 @@ def ingest_bundle(bundle_root: Path, *, pin_path: Path = DEFAULT_PIN_PATH) -> Mo
     )
 
 
+def _configure_cli_logging() -> None:
+    """Wire report records to stdout and refusal records to stderr, message-only.
+
+    The pre-push ``no-print-in-src`` hook forbids bare ``print(` in ``src/``, and the
+    reporting path of this CLI is its user interface (#6365), so the two handlers
+    reproduce the exact stream split the prints had: no level prefix, infos on stdout,
+    warnings and above on stderr. Handlers are re-installed on every call so the
+    streams resolve late and repeated calls never duplicate a report.
+    """
+    logger.handlers.clear()
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    stdout_handler = logging.StreamHandler(sys.stdout)
+    stdout_handler.addFilter(lambda record: record.levelno < logging.WARNING)
+    stderr_handler = logging.StreamHandler(sys.stderr)
+    stderr_handler.setLevel(logging.WARNING)
+    for handler in (stdout_handler, stderr_handler):
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Report the ingested facts. Exit 0 on facts, 1 on refusal, 2 before ingestion."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -208,20 +234,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pin-file", type=Path, default=DEFAULT_PIN_PATH)
     parser.add_argument("--json", action="store_true", dest="as_json", help="emit facts as JSON")
     args = parser.parse_args(argv)
+    _configure_cli_logging()
     try:
         facts = ingest_bundle(args.bundle_dir, pin_path=args.pin_file)
     except BundleNotIngestedError as error:
-        print(f"NOT INGESTED: {error}", file=sys.stderr)
+        logger.warning("NOT INGESTED: %s", error)
         return 2
     except (MoradIngestError, BundleVerificationError, OSError) as error:
-        print(f"ERROR: {error}", file=sys.stderr)
+        logger.error("ERROR: %s", error)
         return 1
     if args.as_json:
-        print(json.dumps(asdict(facts), indent=2))
+        logger.info("%s", json.dumps(asdict(facts), indent=2))
     else:
-        print(
-            f"CF/CP bundle {facts.bundle_id} ingested: "
-            f"{len(facts.declared_results)} results from {facts.source_repository} "
-            f"@{facts.source_commit} ({facts.artifacts_verified} artifacts)."
+        logger.info(
+            "CF/CP bundle %s ingested: %d results from %s @%s (%d artifacts).",
+            facts.bundle_id,
+            len(facts.declared_results),
+            facts.source_repository,
+            facts.source_commit,
+            facts.artifacts_verified,
         )
     return 0
