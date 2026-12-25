@@ -138,7 +138,7 @@ def test_canonical_zvcf_prose_is_accepted(tmp_path: Path, canonical_summary: str
     claims["claims"][0]["summary"] = canonical_summary
     _save(claims_path, claims)
     report = gate.verify_claim_evidence_gate(bundle, claims_path)
-    assert report.claim_count >= 1
+    assert report.checked_claims >= 1
 
 
 @pytest.mark.parametrize("retired_token", ["ZVCF(q)", "zvcf(q)", "ZVCF/1", "ZVCF / 1", "zvcf/1"])

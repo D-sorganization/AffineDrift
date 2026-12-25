@@ -29,7 +29,7 @@ HOLM_ATOL = 1e-15
 NUMERIC_FIELDS = ("point_estimate", "effect_size", "ci_lower", "ci_upper")
 LEAK_PATTERNS = (
     re.compile(r"\bth_[0-9a-f]{12}\b", re.IGNORECASE),
-    re.compile(r"\bzvcf\s*(?:/\s*1\b|\()", re.IGNORECASE),
+    re.compile(r"\bzvcf(?:\s*/\s*1\b|\()", re.IGNORECASE),
 )
 
 
