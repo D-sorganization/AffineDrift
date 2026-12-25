@@ -24,12 +24,8 @@ RENDER_LOGS = ROOT / "podcast" / "render_logs"
 
 
 def _environment_synthesizer() -> Synthesizer | None:
-    """Return the configured TTS provider, reporting (never echoing) a half-set environment."""
-    try:
-        return gemini_tts.provider_from_environment()
-    except gemini_tts.GeminiTtsError as error:
-        print(f"{error}", file=sys.stderr)
-        return None
+    """Return the configured TTS provider or ``None`` when unconfigured."""
+    return gemini_tts.provider_from_environment()
 
 
 def _run_render_mode(

@@ -5,10 +5,11 @@ network call; this module is that missing wire. One turn is one ``generateConten
 carrying that host's prebuilt voice, so the two hosts are spoken by different voices without a
 second renderer, and the text sent is exactly the cue-applied line the review approved.
 
-Cost is recomputed from the provider's own ``usageMetadata`` (input tokens times a declared USD
-price per million input tokens); a reply that reports no usage is refused rather than logged as
-free. Only audio this repository can publish is accepted: the feed, the R2 bucket and the player
-all state ``audio/mpeg``, so a PCM reply is refused instead of written into a ``.mp3`` file.
+Cost is recomputed from the provider's own ``usageMetadata`` across both input text tokens
+(``promptTokenCount``) and generated audio output tokens (``candidatesTokenCount``) against
+declared USD prices per million tokens; a reply missing either count is refused rather than
+understating spend. Provider replies (``audio/L16`` PCM or ``audio/wav``) are decoded and
+encoded to publishable MP3 frames through an injected :class:`Mp3Transcoder` seam.
 
 The key comes from the environment only, is hidden from ``repr``, travels as a header and never a
 URL query, and appears in no log or error message. Response bodies are not echoed either: a
@@ -29,22 +30,33 @@ from typing import Any
 import requests
 from requests import Session
 
-from src.tools.check_podcast_enclosures import AUDIO_TYPE, TIMEOUT_SECONDS
+from src.tools.podcast.audio_transcode import (
+    Mp3Transcoder,
+    decode_gemini_audio,
+    default_mp3_transcoder,
+    is_valid_mp3_bytes,
+)
 from src.tools.podcast.episode_script import HOSTS
 from src.tools.podcast.tts_render import RenderError, SynthesisOutcome, TransientSynthesisError
 
-GEMINI_ENV_VARS = ("GEMINI_API_KEY", "GEMINI_TTS_MODEL", "GEMINI_TTS_USD_PER_MTOKEN")
+GEMINI_ENV_VARS = (
+    "GEMINI_API_KEY",
+    "GEMINI_TTS_MODEL",
+    "GEMINI_TTS_INPUT_USD_PER_MTOKEN",
+    "GEMINI_TTS_OUTPUT_USD_PER_MTOKEN",
+)
 GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 API_KEY_HEADER = "x-goog-api-key"
+TTS_TIMEOUT_SECONDS = 120.0
 TRANSIENT_STATUSES = (429, 500, 502, 503, 504)
 RETRYABLE_ERRORS = (
     requests.Timeout,
     requests.exceptions.ConnectionError,
     requests.exceptions.ChunkedEncodingError,
 )
-INPUT_TOKENS_PER_MILLION = 1_000_000
+TOKENS_PER_MILLION = 1_000_000
 MAX_SPOKEN_CHARS = 4000
-_KEY_VARIABLE, _MODEL_VARIABLE, _PRICE_VARIABLE = GEMINI_ENV_VARS
+_KEY_VARIABLE, _MODEL_VARIABLE, _INPUT_PRICE_VARIABLE, _OUTPUT_PRICE_VARIABLE = GEMINI_ENV_VARS
 _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _DECIMAL_PRICE = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
 
@@ -89,16 +101,37 @@ def _require_price(value: object, name: str) -> float:
     return float(value)
 
 
+def _require_timeout(value: object) -> float:
+    """Return ``value`` as a finite positive timeout in seconds."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or float(value) <= 0
+    ):
+        raise GeminiTtsError(f"timeout_seconds must be a finite positive number, got {value!r}")
+    return float(value)
+
+
+def _parse_decimal_price(raw: object, variable: str) -> float:
+    """Parse one plain non-negative decimal USD price from an environment variable."""
+    if not isinstance(raw, str) or _DECIMAL_PRICE.fullmatch(raw.strip()) is None:
+        raise GeminiTtsError(f"{variable} must be a plain decimal USD price per million tokens")
+    return float(raw.strip())
+
+
 @dataclass(frozen=True)
 class GeminiTtsConfig:
-    """The model, the declared price, and the key that one render run is billed against."""
+    """The model, declared input/output prices, timeout, and key for one render run."""
 
     api_key: str = field(repr=False)
     model: str
     usd_per_million_input_tokens: float
+    usd_per_million_output_tokens: float
+    timeout_seconds: float = TTS_TIMEOUT_SECONDS
 
     def __post_init__(self) -> None:
-        """Refuse an unusable key, a model id that could escape the URL path, or a bad price."""
+        """Refuse an unusable key, unsafe model id, bad token price, or bad timeout."""
         _require_key(self.api_key)
         _require_segment(self.model, _MODEL_VARIABLE)
         object.__setattr__(
@@ -106,6 +139,12 @@ class GeminiTtsConfig:
             "usd_per_million_input_tokens",
             _require_price(self.usd_per_million_input_tokens, "usd_per_million_input_tokens"),
         )
+        object.__setattr__(
+            self,
+            "usd_per_million_output_tokens",
+            _require_price(self.usd_per_million_output_tokens, "usd_per_million_output_tokens"),
+        )
+        object.__setattr__(self, "timeout_seconds", _require_timeout(self.timeout_seconds))
 
     def request_url(self) -> str:
         """Return the ``generateContent`` endpoint for this model."""
@@ -123,12 +162,14 @@ def load_config(env: Mapping[str, str] | None = None) -> GeminiTtsConfig:
             raise GeminiTtsError(
                 f"{variable} is not set; Gemini TTS rendering needs {', '.join(GEMINI_ENV_VARS)}"
             )
-    raw_price = source[_PRICE_VARIABLE]
-    if not isinstance(raw_price, str) or _DECIMAL_PRICE.fullmatch(raw_price.strip()) is None:
-        raise GeminiTtsError(
-            f"{_PRICE_VARIABLE} must be a plain decimal USD price per million input tokens"
-        )
-    return GeminiTtsConfig(source[_KEY_VARIABLE], source[_MODEL_VARIABLE], float(raw_price.strip()))
+    input_price = _parse_decimal_price(source[_INPUT_PRICE_VARIABLE], _INPUT_PRICE_VARIABLE)
+    output_price = _parse_decimal_price(source[_OUTPUT_PRICE_VARIABLE], _OUTPUT_PRICE_VARIABLE)
+    return GeminiTtsConfig(
+        api_key=source[_KEY_VARIABLE],
+        model=source[_MODEL_VARIABLE],
+        usd_per_million_input_tokens=input_price,
+        usd_per_million_output_tokens=output_price,
+    )
 
 
 def build_request(spoken_text: str, voice_id: str) -> dict[str, Any]:
@@ -197,17 +238,30 @@ def _decoded_audio(parts: tuple[dict[str, Any], ...]) -> tuple[bytes, str]:
     return audio, declared
 
 
-def _cost(payload: Mapping[str, Any], price: float) -> float:
-    """Return the billed cost recomputed from the provider's own input-token usage."""
+def _require_positive_tokens(usage: Mapping[str, Any], field_name: str) -> int:
+    """Return ``usage[field_name]`` as a positive int, rejecting bool and non-integers."""
+    tokens = usage.get(field_name)
+    if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens <= 0:
+        raise GeminiTtsError(f"{field_name} must be a positive integer, got {tokens!r}")
+    return tokens
+
+
+def _cost(payload: Mapping[str, Any], config: GeminiTtsConfig) -> float:
+    """Return the billed cost recomputed from input text and audio output token usage."""
     usage = payload.get("usageMetadata")
     if not isinstance(usage, dict):
         raise GeminiTtsError(
             "Gemini TTS reply has no usageMetadata; refusing to log an unverified cost"
         )
-    tokens = usage.get("promptTokenCount")
-    if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens <= 0:
-        raise GeminiTtsError(f"promptTokenCount must be a positive integer, got {tokens!r}")
-    return price * tokens / INPUT_TOKENS_PER_MILLION
+    prompt_tokens = _require_positive_tokens(usage, "promptTokenCount")
+    output_tokens = _require_positive_tokens(usage, "candidatesTokenCount")
+    total = (
+        config.usd_per_million_input_tokens * prompt_tokens
+        + config.usd_per_million_output_tokens * output_tokens
+    ) / TOKENS_PER_MILLION
+    if not math.isfinite(total):
+        raise GeminiTtsError("computed Gemini TTS token cost is not finite")
+    return total
 
 
 def _new_session() -> Session:
@@ -215,19 +269,27 @@ def _new_session() -> Session:
     return Session()
 
 
+def _new_transcoder() -> Mp3Transcoder:
+    """Return the default MP3 transcoder for PCM/WAV Gemini TTS replies."""
+    return default_mp3_transcoder()
+
+
 @dataclass(frozen=True)
 class GeminiTtsSynthesizer:
-    """Binds one ``Synthesizer`` call to one Gemini ``generateContent`` request."""
+    """Binds one ``Synthesizer`` call to one Gemini ``generateContent`` request + MP3 encode."""
 
     config: GeminiTtsConfig
     session: Session
+    transcoder: Mp3Transcoder
 
     def __post_init__(self) -> None:
-        """Refuse a config or session this module cannot vouch for."""
+        """Refuse a config, session, or transcoder this module cannot vouch for."""
         if not isinstance(self.config, GeminiTtsConfig):
             raise GeminiTtsError(f"config must be a GeminiTtsConfig, got {self.config!r}")
         if not isinstance(self.session, Session):
             raise GeminiTtsError(f"session must be a requests.Session, got {self.session!r}")
+        if not callable(getattr(self.transcoder, "encode_mp3", None)):
+            raise GeminiTtsError("transcoder must provide a callable encode_mp3 method")
 
     def _reply(self, body: dict[str, Any]) -> dict[str, Any]:
         """Post one request and return its parsed JSON object, classifying every failure."""
@@ -236,7 +298,7 @@ class GeminiTtsSynthesizer:
                 self.config.request_url(),
                 json=body,
                 headers={API_KEY_HEADER: self.config.api_key},
-                timeout=TIMEOUT_SECONDS,
+                timeout=self.config.timeout_seconds,
                 allow_redirects=False,
             ) as answer:
                 status, text = answer.status_code, answer.text
@@ -246,7 +308,8 @@ class GeminiTtsSynthesizer:
             ) from None
         except requests.exceptions.RequestException as error:
             raise GeminiTtsError(
-                f"Gemini TTS request failed with a non-retryable transport error ({type(error).__name__})"
+                f"Gemini TTS request failed with a non-retryable transport error "
+                f"({type(error).__name__})"
             ) from None
         if status in TRANSIENT_STATUSES:
             raise TransientSynthesisError(
@@ -265,30 +328,35 @@ class GeminiTtsSynthesizer:
         return payload
 
     def synthesize(self, *, voice_id: str, speaker: str, spoken_text: str) -> SynthesisOutcome:
-        """Return the MP3-ready audio and token cost for one turn spoken in ``voice_id``."""
+        """Return transcoded MP3 audio and input+output token cost for one spoken turn."""
         if speaker not in HOSTS:
             raise GeminiTtsError(f"speaker must be one of {HOSTS}, got {speaker!r}")
         text, voice = _require_spoken(spoken_text), _require_segment(voice_id, "voice_id")
         payload = self._reply(build_request(text, voice))
-        audio, declared = _decoded_audio(_candidate_parts(payload.get("candidates")))
-        if declared.partition(";")[0].strip().lower() != AUDIO_TYPE:
-            raise GeminiTtsError(
-                f"Gemini TTS returned {declared!r}, but the feed publishes only {AUDIO_TYPE} and no transcoder is wired here"
-            )
-        return SynthesisOutcome(
-            audio=audio, cost_usd=_cost(payload, self.config.usd_per_million_input_tokens)
-        )
+        raw_audio, declared = _decoded_audio(_candidate_parts(payload.get("candidates")))
+        cost_usd = _cost(payload, self.config)
+        pcm = decode_gemini_audio(raw_audio, declared)
+        mp3 = self.transcoder.encode_mp3(pcm)
+        if not is_valid_mp3_bytes(mp3):
+            raise GeminiTtsError("MP3 transcoder did not return valid MP3 bytes")
+        return SynthesisOutcome(audio=mp3, cost_usd=cost_usd)
 
 
 def provider_from_environment(
-    env: Mapping[str, str] | None = None, *, session: Session | None = None
+    env: Mapping[str, str] | None = None,
+    *,
+    session: Session | None = None,
+    transcoder: Mp3Transcoder | None = None,
 ) -> GeminiTtsSynthesizer | None:
     """Return a Gemini provider when the environment configures one, else ``None``.
 
     No variable set at all means the feature is unconfigured, which the caller reports as such.
-    Half a configuration is a mistake rather than an absence, so it raises and names the gap.
+    Half a configuration or a missing MP3 transcoder raises before opening any HTTP session.
     """
     source = os.environ if env is None else env
     if not any(variable in source for variable in GEMINI_ENV_VARS):
         return None
-    return GeminiTtsSynthesizer(load_config(source), _new_session() if session is None else session)
+    cfg = load_config(source)
+    resolved_transcoder = _new_transcoder() if transcoder is None else transcoder
+    resolved_session = _new_session() if session is None else session
+    return GeminiTtsSynthesizer(cfg, resolved_session, resolved_transcoder)
