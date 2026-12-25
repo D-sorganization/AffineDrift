@@ -134,9 +134,19 @@ All Python dependencies are pinned in `requirements.txt`. CI runs `pip-audit`
 to detect known vulnerabilities:
 
 ```bash
-# Check locally
-pip-audit --requirement requirements.txt
+# Check locally: the same command the blocking CI step runs. Tolerated advisories come
+# only from the exception ledger, and `make security` applies it for you.
+pip-audit --requirement requirements.txt \
+  $(python3 scripts/pip_audit_exceptions.py --emit-ignore-args)
 ```
+
+An advisory may be tolerated only as one dated entry in
+`config/pip-audit-exceptions.json`: one advisory per entry, with its upstream link, a
+rationale for why no installable release clears it, and an expiry date.
+`scripts/pip_audit_exceptions.py` exits 2 on a malformed or lapsed entry, so a
+tolerance cannot outlive its reason (#6239). Never add `--ignore-vuln` inline to a
+workflow step or a Makefile recipe — `tests/test_pip_audit_exceptions.py` fails when any
+audit entry point bypasses the ledger.
 
 When updating dependencies:
 
