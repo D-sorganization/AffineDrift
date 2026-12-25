@@ -6,7 +6,6 @@ import copy
 import dataclasses
 import json
 import math
-import shutil
 import subprocess
 from collections.abc import Callable
 from typing import Any
@@ -29,6 +28,7 @@ from src.affine_control.rollout_ledger_conservation import (
     energy_closure_residuals_J,
     verify_rollout_ledger_conservation,
 )
+from tests.helpers.node import require_node
 
 Payload = dict[str, Any]
 
@@ -186,9 +186,7 @@ def test_view_gate_is_stricter_than_the_conservation_verifier(bundles: dict[str,
 
 
 def test_browser_accepts_every_projected_frame(bundles: dict[str, Payload]) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node is unavailable; Jest covers the browser contract")
+    node = require_node("node is unavailable; Jest covers the browser contract")
     views: list[Payload] = [project_ledger_view(b, plant=PLANT) for b in bundles.values()]
     result = subprocess.run(
         [node, "-e", NODE_PROGRAM],
