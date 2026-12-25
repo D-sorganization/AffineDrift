@@ -139,12 +139,11 @@ function validateRollouts(rawRollouts, sampleCount) {
     branch, requireFiniteVector(rawRollouts[branch], `rollouts.${branch}`, sampleCount)])));
 }
 
-/** Validate a raw v2 bundle (REQ-VM-01..03); returns a deeply frozen copy, input untouched. */
-function validateBundleV2(rawBundle) {
-  const raw = requirePlainObject(rawBundle, 'bundle');
+/** Checks shared by the full bundle and the ledger-only view: header, time grid, ledger rows. */
+function validateLedgerFields(raw) {
   requireGuardrailsOff(raw);
   const times = requireTimeGrid(raw.time_s);
-  const bundle = Object.freeze({
+  return {
     schema_version: requireOneOf(raw.schema_version, [SCHEMA_VERSION], 'schema_version'),
     coordinate_frame: requireOneOf(raw.coordinate_frame, [COORDINATE_FRAME], 'coordinate_frame'),
     source_kind: requireOneOf(raw.source_kind, SOURCE_KINDS, 'source_kind'),
@@ -157,14 +156,32 @@ function validateBundleV2(rawBundle) {
     claims_muscle_intent: false,
     time_s: times,
     ledger_rows: validateLedgerRows(raw.ledger_rows, times),
-    rollouts: validateRollouts(raw.rollouts, times.length),
-  });
+  };
+}
+
+function registerValidated(fields) {
+  const bundle = Object.freeze(fields);
   validatedBundles.add(bundle);
   return bundle;
 }
 
+/** Validate a raw v2 bundle (REQ-VM-01..03); returns a deeply frozen copy, input untouched. */
+function validateBundleV2(rawBundle) {
+  const raw = requirePlainObject(rawBundle, 'bundle');
+  const view = validateLedgerFields(raw);
+  return registerValidated(
+    { ...view, rollouts: validateRollouts(raw.rollouts, view.time_s.length) });
+}
+
+/** Validate a ledger-only view (no `rollouts` key allowed); usable with computeLedgerFrame only. */
+function validateLedgerViewV2(rawView) {
+  const raw = requirePlainObject(rawView, 'bundle');
+  if ('rollouts' in raw) throw new RangeError('a ledger-only view must not contain rollouts');
+  return registerValidated(validateLedgerFields(raw));
+}
+
 function requireValidatedBundle(bundle) {
-  if (!validatedBundles.has(bundle)) throw new TypeError('bundle must come from validateBundleV2');
+  if (!validatedBundles.has(bundle)) throw new TypeError('bundle must come from a v2 validator');
   return bundle;
 }
 
@@ -221,6 +238,7 @@ function computeRolloutCursor(validatedBundle, frameIdx, options = {}) {
     throw new Error(STACKING_PROHIBITED);
   }
   const bundle = requireValidatedBundle(validatedBundle);
+  if (!('rollouts' in bundle)) throw new TypeError('ledger-only view has no matched rollouts');
   const idx = requireFrameIdx(bundle, frameIdx);
   return Object.freeze({
     frameIdx: idx,
@@ -273,7 +291,7 @@ function createLedgerRolloutController(rawBundle, { viewportWidth = 1280, theme 
 }
 
 const CounterfactualLedgerRollout = {
-  CONDITION_LABEL, validateBundleV2, computeLedgerFrame, computeRolloutCursor,
-  getResponsiveLayoutSpec, createLedgerRolloutController,
+  CONDITION_LABEL, validateBundleV2, validateLedgerViewV2, computeLedgerFrame,
+  computeRolloutCursor, getResponsiveLayoutSpec, createLedgerRolloutController,
 };
 if (typeof module !== 'undefined') module.exports = CounterfactualLedgerRollout;

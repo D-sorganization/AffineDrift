@@ -34,10 +34,13 @@ from src.affine_control.shaft_flex_counterfactuals import (
     PlanarShaftFlexPlant,
     integrate_counterfactual_rollout,
 )
+from src.affine_control.shaft_flex_ledger_parity import INITIAL_PRELOAD_TOL_J
 
 __all__ = [
     "REPO_ROOT",
     "TEACHING_BUNDLE_SETTINGS_PATH",
+    "TEACHING_GENERATOR",
+    "TEACHING_SOURCE_KIND",
     "TeachingBundleSettings",
     "TeachingBundleSettingsError",
     "build_teaching_bundle",
@@ -50,6 +53,7 @@ TEACHING_BUNDLE_SETTINGS_PATH: Final[Path] = (
 )
 _GENERATOR: Final[str] = Path(__file__).resolve().relative_to(REPO_ROOT).as_posix()
 _SOURCE_KIND: Final[str] = "teaching"
+TEACHING_GENERATOR, TEACHING_SOURCE_KIND = _GENERATOR, _SOURCE_KIND
 _ISSUE_PATTERN: Final[re.Pattern[str]] = re.compile(r"^#[0-9]+$")
 _PLANT_KEYS: Final[frozenset[str]] = frozenset(
     field.name for field in PlanarShaftFlexPlant.__dataclass_fields__.values()
@@ -171,10 +175,23 @@ def load_teaching_bundle_settings(
     return _parse(raw)
 
 
+def _require_declared_preload(settings: TeachingBundleSettings, ledger: object) -> None:
+    """Require the kernel's first-sample shaft elastic energy to equal the declared preload."""
+    elastic_J = cast("Mapping[str, list[float]]", ledger)["shaft_elastic_J"]
+    first_J, declared_J = elastic_J[0], settings.initial_preload_J
+    if not abs(first_J - declared_J) <= INITIAL_PRELOAD_TOL_J:
+        raise TeachingBundleSettingsError(
+            f"initial_preload_J declares {declared_J!r} J but the first-sample shaft elastic "
+            f"energy is {first_J!r} J at shaft start angle q0_rad[1] = {settings.q0_rad[1]!r} rad"
+        )
+
+
 def build_teaching_bundle(settings: TeachingBundleSettings) -> dict[str, object]:
     """Integrate the teaching rollout and return a gated v2 bundle.
 
     Raises:
+        TeachingBundleSettingsError: if the first-sample shaft elastic energy of the
+            integrated trajectory is not the declared ``initial_preload_J``.
         ValueError: when the kernel rejects a state, grid, preload or switch time.
         CounterfactualBundleSchemaError: if the assembled bundle breaks the schema.
         RolloutLedgerError: if the rollout ledger does not close (postcondition).
@@ -192,7 +209,7 @@ def build_teaching_bundle(settings: TeachingBundleSettings) -> dict[str, object]
         contact_convention=settings.contact_convention,
     )
     rollout.pop("shaft_flex_trajectory")
-    rollout.pop("rollout_ledger")
+    _require_declared_preload(settings, rollout.pop("rollout_ledger"))
     event_work = rollout.pop(CONTACT_EVENT_WORK_FIELD)
     bundle: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,

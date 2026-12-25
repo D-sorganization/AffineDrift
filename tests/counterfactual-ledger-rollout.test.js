@@ -2,8 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 const {
-  CONDITION_LABEL, validateBundleV2, computeLedgerFrame, computeRolloutCursor,
-  getResponsiveLayoutSpec, createLedgerRolloutController,
+  CONDITION_LABEL, validateBundleV2, validateLedgerViewV2, computeLedgerFrame,
+  computeRolloutCursor, getResponsiveLayoutSpec, createLedgerRolloutController,
 } = require('../js/counterfactual-ledger-rollout.js');
 
 const LABEL = 'Model-conditioned · Matched-input u(t)';
@@ -172,6 +172,38 @@ describe('AC-5911-VM-04 matched rollout cursor and controller', () => {
     expect(controller.getState()).toMatchObject({ frameIdx: 2, layout: { breakpoint: 'desktop' } });
     const phone = controller.setViewport(390, 'dark');
     expect(phone).toMatchObject({ frameIdx: 2, layout: { breakpoint: 'phone', theme: 'dark' } });
+  });
+});
+
+describe('ledger-only view (rollouts absent)', () => {
+  const makeLedgerView = (overrides = {}) => {
+    const { rollouts: _omitted, ...view } = makeValidBundle(overrides);
+    return view;
+  };
+
+  test('yields the same ledger frames as the full bundle and no rollout cursor', () => {
+    const view = validateLedgerViewV2(makeLedgerView());
+    expect(Object.isFrozen(view)).toBe(true);
+    expect(view).not.toHaveProperty('rollouts');
+    const bundle = validateBundleV2(makeValidBundle());
+    ROWS.forEach((_, idx) => {
+      expect(computeLedgerFrame(view, idx)).toEqual(computeLedgerFrame(bundle, idx));
+    });
+    expect(() => computeRolloutCursor(view, 0)).toThrow(/ledger-only/);
+  });
+
+  test.each([undefined, null, {}, makeValidBundle().rollouts])('refuses rollouts %j', (value) => {
+    expect(() => validateLedgerViewV2({ ...makeLedgerView(), rollouts: value }))
+      .toThrow(/rollouts/);
+  });
+
+  test('keeps the shared checks and never passes for a full bundle', () => {
+    expect(() => validateLedgerViewV2(null)).toThrow(/bundle/);
+    const edits = { time_s: [0.0], claims_muscle_intent: true, ledger_rows: [] };
+    Object.entries(edits).forEach(([field, value]) => {
+      expect(() => validateLedgerViewV2(makeLedgerView({ [field]: value }))).toThrow(field);
+    });
+    expect(() => createLedgerRolloutController(makeLedgerView())).toThrow(/rollouts/);
   });
 });
 

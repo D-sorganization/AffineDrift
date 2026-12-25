@@ -32,8 +32,12 @@ _VIEWER_FLAGS: Final = dict.fromkeys(("additive_stacking_allowed", "claims_muscl
 _VIEWER_FLAGS["zvcf_excludes_preload"] = True
 _MIN_FRAMES: Final[int] = 2
 _OPERATOR_TOL: Final[float] = 1e-12  # also the total-energy, preload and switch tolerance
+INITIAL_PRELOAD_TOL_J: Final[float] = _OPERATOR_TOL  # public name for the teaching builder
 _POWER_RESIDUAL_TOL_W: Final[float] = 1e-11
 _ENERGY_CLOSURE_TOL_J: Final[float] = 1e-9
+# Public names for consumers that must apply these exact limits and flags.
+OPERATOR_TOL, POWER_RESIDUAL_TOL_W = _OPERATOR_TOL, _POWER_RESIDUAL_TOL_W
+ENERGY_CLOSURE_TOL_J, VIEWER_FLAGS = _ENERGY_CLOSURE_TOL_J, _VIEWER_FLAGS
 
 
 class LedgerParityContractError(ValueError):
