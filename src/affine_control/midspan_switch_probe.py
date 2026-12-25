@@ -17,8 +17,8 @@ Axis findings recorded before running (spec section 4; the lane's own values):
   the retained reaction itself is emergent (the kernel records no force channel under
   ``frozen_reaction``), so the force scale is only varied where the wall engages.
 
-The reproduction landed: see ``tests/test_affine_control/
-test_midspan_switch_rejection_6335.py`` for the pinned cells and the measured band.
+The verifier fix (#6346) retired the reproduction for all matrix cells but the coarsest
+timestep: see ``tests/test_affine_control/test_midspan_switch_rejection_6335.py``.
 """
 
 from __future__ import annotations

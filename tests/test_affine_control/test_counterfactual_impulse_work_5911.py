@@ -124,12 +124,7 @@ def test_impact_bundle_closes_at_nanojoule_with_plant(tmp_path: Path) -> None:
 
 
 def test_frozen_reaction_switch_with_torque_closes(tmp_path: Path) -> None:
-    """The held frozen-reaction switch power is exact under the zero-order recompute.
-
-    This early-switch neighbour (0.0025 s) closes; the #6335 mid-span rejection with a
-    nonzero held force is a distinct, now-reproduced case pinned in
-    ``test_midspan_switch_rejection_6335.py``, with the verifier fix tracked on #6342.
-    """
+    """The held frozen-reaction switch power is exact under the zero-order recompute."""
     bundle = _bundle(tmp_path, "frozen_reaction", 0.0025, (2.0, -1.0), (-4.0, 1.0))
     report = verify_rollout_ledger_conservation(bundle, plant=PLANT)
     assert report.max_energy_work_err_J <= 1e-9

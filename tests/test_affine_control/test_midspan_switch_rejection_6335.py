@@ -2,12 +2,11 @@
 
 The #6334 disclosure claimed ``verify_rollout_ledger_conservation`` rejects a
 frozen-reaction switch that fires mid-span with a nonzero held force (6e-7 to 2e-3 J
-against the 1e-9 J work-energy tolerance). These tests land the reproduction branch of
-the #6335 contract: a disclosure-shaped cell rejects, the rejection is first order in
-the timestep (candidate (b) sampling-instant mismatch, not (a) plateau work loss), the
-quiescent and span-end controls close, every probe cell is validated fail-closed, and
-the probe verdicts are recomputed by the live verifier (a forged channel flips a closed
-cell to rejected).
+against the 1e-9 J work-energy tolerance). #6346 fixed the verifier by charging the held
+reaction as exact work, so the formerly rejected cells now close at the same tolerance.
+Only the coarsest sweep cell (dt 2.5e-3 s) still rejects. These tests pin both outcomes,
+check that every probe cell is validated fail-closed, and check that verdicts are
+recomputed by the live verifier (a forged channel flips a closed cell to rejected).
 """
 
 from __future__ import annotations
@@ -39,25 +38,34 @@ def _cell(
     return MidspanProbeCell(state_id=state_id, switch_fraction=frac, force_scale=scale, dt_s=dt_s)
 
 
-def test_midspan_switch_rejection_reproduced() -> None:
-    """The disclosure cell rejects with an error inside the reported 6e-7..2e-3 J band."""
-    record = run_probe_cell(_cell(0.25, 1.0, BASELINE_DT_S))
+@pytest.mark.parametrize(
+    ("frac", "dt_s"),
+    [
+        (0.25, BASELINE_DT_S),
+        (0.5, 2.5e-4),
+        (0.5, BASELINE_DT_S),
+        (0.5, 6.25e-5),
+        (0.5, 3.125e-5),
+        (0.5, 2.5e-6),  # span/10000: formerly regrew from ill-conditioned weights
+        (0.0, BASELINE_DT_S),  # formerly 1.149e-9 J, just over the gate
+    ],
+)
+def test_formerly_rejected_cells_close(frac: float, dt_s: float) -> None:
+    scale = 1.0
+    record = run_probe_cell(_cell(frac, scale, dt_s))
+    assert record.verdict == "closed", record.detail
+    assert record.error_J is not None
+    assert record.error_J <= TOLERANCE_J
+    assert record.tolerance_J == TOLERANCE_J
+
+
+def test_coarsest_timestep_cell_still_rejects() -> None:
+    """At dt 2.5e-3 s (ten intervals) the gate still rejects, inside the disclosed band."""
+    record = run_probe_cell(_cell(0.5, 1.0, 2.5e-3))
     assert record.verdict == "rejected"
     assert record.error_J is not None
-    assert record.error_J > TOLERANCE_J
     assert DISCLOSURE_ERROR_MIN_J <= record.error_J <= DISCLOSURE_ERROR_MAX_J
-    assert record.tolerance_J == TOLERANCE_J
     assert "work-energy balance failed" in record.detail
-
-
-def test_rejection_is_first_order_in_timestep() -> None:
-    """Halving dt halves the rejection error: candidate (b), not an (a) plateau."""
-    errors = [
-        run_probe_cell(_cell(0.5, 1.0, dt)).error_J for dt in (2.5e-4, 1.25e-4, 6.25e-5, 3.125e-5)
-    ]
-    assert all(err is not None and err > TOLERANCE_J for err in errors)
-    ratios = [a / b for a, b in zip(errors[:-1], errors[1:], strict=True)]
-    assert all(1.6 <= ratio <= 2.6 for ratio in ratios)
 
 
 @pytest.mark.parametrize(
@@ -128,7 +136,7 @@ def test_forged_bundle_is_rejected_by_live_recompute() -> None:
     assert classify_bundle(cell, forged).verdict == "rejected"
 
 
-def test_matrix_enumerates_every_axis_and_reproduces_once() -> None:
+def test_matrix_enumerates_every_axis_and_rejects_only_the_coarse_cell() -> None:
     records = probe_matrix()
     assert len(records) == MATRIX_CELL_COUNT
     keys = [
@@ -136,12 +144,8 @@ def test_matrix_enumerates_every_axis_and_reproduces_once() -> None:
     ]
     assert len(set(keys)) == len(records)
     assert all(r.tolerance_J == TOLERANCE_J for r in records)
-    mid = [
-        r
-        for r in records
-        if 0.0 < r.cell.switch_fraction < 1.0 and r.verdict == "rejected" and r.error_J is not None
-    ]
-    assert mid and max(r.error_J for r in mid) > TOLERANCE_J
+    rejected = [r.cell for r in records if r.verdict == "rejected"]
+    assert rejected == [_cell(0.5, 1.0, 2.5e-3)]
     assert AXIS_ENUMERATION["dt_s"]  # axes recorded before running
 
 
