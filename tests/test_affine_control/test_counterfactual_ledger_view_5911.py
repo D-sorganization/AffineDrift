@@ -257,17 +257,21 @@ def _parity_row(row: Payload) -> Payload:
 
 
 def test_high_load_bundle_passes_every_gate(high_load: Payload) -> None:
-    """#6361: honest round-off above 1e-12 rad/s^2 passes because the bound follows the row."""
+    """#6361: round-off at 300 N m stays a few ulp of each row, so every gate accepts it."""
     report = verify_rollout_ledger_conservation(high_load, plant=PLANT)
     view: Payload = project_ledger_view(high_load, plant=PLANT)
     residuals = [
         parity.validate_ledger_row(_parity_row(r)).accel_residual for r in view["ledger_rows"]
     ]
-    assert max(residuals) == report.max_accel_closure_err > parity.OPERATOR_TOL
+    assert max(residuals) == report.max_accel_closure_err > 0.0
     channels = high_load["ledger_components"]
     operands = zip(high_load["a_total"], channels["ztcf"], channels["zvcf"], strict=True)
-    bounds = [1e-12 * max(1.0, *(abs(x) for v in row for x in v)) for row in operands]
-    assert max(r / b for r, b in zip(residuals, bounds, strict=True)) < 1e-2
+    scales = [max(1.0, *(abs(x) for v in row for x in v)) for row in operands]
+    # Whether honest round-off also clears the old absolute 1e-12 floor depends on the host's
+    # summation order (1.2506e-12 here, 9.0949e-13 on the Linux runner), so the gate that
+    # decides is the row's own bound and a few ulp is all a relative tolerance can promise.
+    assert max(r / np.spacing(s) for r, s in zip(residuals, scales, strict=True)) <= 8.0
+    assert max(r / (parity.OPERATOR_TOL * s) for r, s in zip(residuals, scales, strict=True)) < 1e-2
     (seen,) = _run_node(NODE_PROGRAM, [view])
     assert [frame["accelResidual"] for frame in seen["frames"]] == residuals
 
