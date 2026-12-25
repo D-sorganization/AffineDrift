@@ -10,6 +10,8 @@ Contracts:
   including for drafts, so an unpublished or private path fails the build early.
 * ``guid`` is never recomputed: the manifest declares it and the builder refuses a value that
   is not ``urn:affinedrift:podcast:<lesson_id>``, so a title correction cannot move it.
+* ``lesson_id`` is unique across the manifest; a repeated id would put two episodes behind the
+  same guid and the same hosted-audio key, so the loader refuses it (#6275).
 """
 
 from __future__ import annotations
@@ -231,7 +233,22 @@ def load_episodes(path: Path) -> tuple[Episode, ...]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, list) or not raw:
         raise FeedError(f"{path}: expected a non-empty list of episodes")
-    return tuple(_parse_episode(entry, index) for index, entry in enumerate(raw))
+    episodes = tuple(_parse_episode(entry, index) for index, entry in enumerate(raw))
+    _require_unique_lesson_ids(path, episodes)
+    return episodes
+
+
+def _require_unique_lesson_ids(path: Path, episodes: Sequence[Episode]) -> None:
+    """Refuse a manifest that names one lesson twice.
+
+    A ``lesson_id`` fixes the guid, the bucket object key and the released date, so two
+    entries sharing one would both claim a lesson the feed can only publish once.
+    """
+    seen: set[str] = set()
+    for episode in episodes:
+        if episode.lesson_id in seen:
+            raise FeedError(f"{path}: duplicate lesson_id: {episode.lesson_id}")
+        seen.add(episode.lesson_id)
 
 
 def _require_public(episode: Episode, allowlist: SourceAllowlist) -> None:

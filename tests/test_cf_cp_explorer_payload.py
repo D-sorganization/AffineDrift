@@ -16,7 +16,11 @@ from typing import Any
 import pytest
 
 from scripts.build_cf_cp_explorer_payload import main as wrapper_main
-from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION, BundleVerificationError
+from scripts.verify_reproducibility_bundle import (
+    BUNDLE_SCHEMA_VERSION,
+    BundleVerificationError,
+    manifest_sha256,
+)
 from src.tools.build_cf_cp_explorer_payload import (
     EXPLORER_SCHEMA,
     ExplorerPayloadError,
@@ -85,12 +89,14 @@ def _bundle(
 
 def _pin(root: Path, name: str = "approved_bundle_pin.json", **over: Any) -> Path:
     """Write an owner approval pin, optionally mutated to model a different bundle."""
+    manifest = root / "bundle" / "bundle_manifest.json"
     body: dict[str, Any] = {
         "schema_version": PIN_SCHEMA_VERSION,
         "bundle_id": BUNDLE_ID,
         "protocol_id": PROTOCOL_ID,
         "source_repository": SOURCE_REPO,
         "source_commit": SOURCE_COMMIT,
+        "manifest_sha256": manifest_sha256(manifest.parent),
     }
     body.update(over)
     pin_path = root / name

@@ -35,6 +35,9 @@ _OPERATOR_TOL: Final[float] = 1e-12  # also the total-energy, preload and switch
 INITIAL_PRELOAD_TOL_J: Final[float] = _OPERATOR_TOL  # public name for the teaching builder
 _POWER_RESIDUAL_TOL_W: Final[float] = 1e-11
 _ENERGY_CLOSURE_TOL_J: Final[float] = 1e-9
+# Public names for consumers that must apply these exact limits and flags.
+OPERATOR_TOL, POWER_RESIDUAL_TOL_W = _OPERATOR_TOL, _POWER_RESIDUAL_TOL_W
+ENERGY_CLOSURE_TOL_J, VIEWER_FLAGS = _ENERGY_CLOSURE_TOL_J, _VIEWER_FLAGS
 
 
 class LedgerParityContractError(ValueError):
@@ -143,10 +146,10 @@ def _require_mapping(mapping: Mapping[str, object], name: str) -> Mapping[str, o
     return value
 
 
-def _peak_gap(row: Mapping[str, object], total: str, lhs: str, rhs: str) -> float:
-    """Return ``||row[total] - (row[lhs] + row[rhs])||_inf`` over equal-length operands."""
-    gap = np.subtract(row[total], np.add(row[lhs], row[rhs]))  # type: ignore[call-overload]
-    return float(np.max(np.abs(gap)))
+def _accel_gap(row: Mapping[str, Any], total: str, left: str) -> tuple[float, float]:
+    """Return the residual of ``row[total] = row[left] + zvcf`` and its row-scaled bound."""
+    gap, bound = rlc.acceleration_closure(row[total], row[left], row["zvcf"], _OPERATOR_TOL)
+    return float(gap), float(bound)
 
 
 def _total_energy(row: Mapping[str, object]) -> float:
@@ -178,13 +181,13 @@ def _normalize_row(raw: Mapping[str, object]) -> LedgerRow:
 
 def _check_row_closure(row: LedgerRow) -> LedgerRow:
     """Enforce INV-LRP-01: operator split, total-energy, power and energy closure."""
-    accel = _peak_gap(vars(row), "a_total", "ztcf", "zvcf")
-    if accel > _OPERATOR_TOL:
+    accel, accel_bound = _accel_gap(vars(row), "a_total", "ztcf")
+    if not accel <= accel_bound:
         raise _fail(f"frame {row.frame_idx}: a_total != ztcf + zvcf closure ({accel:.3e})")
     if abs(row.accel_residual - accel) > _OPERATOR_TOL:
         raise _fail(f"frame {row.frame_idx}: accel_residual disagrees with recomputed {accel}")
-    zvcp_gap = _peak_gap(vars(row), "zvcp", "zvbl", "zvcf")
-    if zvcp_gap > _OPERATOR_TOL:
+    zvcp_gap, zvcp_bound = _accel_gap(vars(row), "zvcp", "zvbl")
+    if not zvcp_gap <= zvcp_bound:
         raise _fail(f"frame {row.frame_idx}: zvcp != zvbl + zvcf closure ({zvcp_gap:.3e})")
     if abs(row.total_energy_J - _total_energy(vars(row))) > _OPERATOR_TOL:
         raise _fail(f"frame {row.frame_idx}: total_energy_J closure violated")
@@ -247,7 +250,7 @@ def _project_row(frame_idx: int, columns: _Columns, meta: Mapping[str, Any]) -> 
     raw["contact_convention"] = meta["contact_convention"]
     raw["is_post_switch"] = columns["time_s"][frame_idx] >= meta["switch_time_s"] - _OPERATOR_TOL
     typed = vars(_normalize_row(raw))  # derive closures only from type-checked operands
-    accel = _peak_gap(typed, "a_total", "ztcf", "zvcf")
+    accel, _ = _accel_gap(typed, "a_total", "ztcf")
     return validate_ledger_row(
         typed | {"accel_residual": accel, "total_energy_J": _total_energy(typed)}
     )

@@ -30,6 +30,12 @@
           "pattern": "M\\\\ddot\\s*q\\+h\\+G",
           "rule": "equation of motion uses uppercase G for the gravity load",
           "fix": "lowercase g or g(q) for the gravity generalized-force vector per NOTATION.md"
+        },
+        {
+          "pattern": "=G\\((?:\\\\bm\\{x\\}|x),c\\)",
+          "rule": "delivery map written as the control-affine input map G in Ch. 25",
+          "fix": "\\mathcal{D}(\\bm{x},c) for the delivery map; G(x) is the control-affine input map per NOTATION.md (pog-d F3, Refs #5597)",
+          "paths": ["articles/The_Physics_of_Golf/*/ch25_*"]
         }
       ]
     },
@@ -258,6 +264,63 @@
           "pattern": "\\\\delta_k=r_k\\+\\\\gamma V\\(s_\\{k\\+1\\}\\)-V\\(s_k\\),\\\\qquad 0\\\\leq\\\\gamma<1",
           "rule": "temporal-difference error uses the superseded k-index form",
           "fix": "\\delta_t=R_{t+1}+\\gamma V(\\chi_{t+1})-V(\\chi_t) with 0\\leq\\gamma\\leq1 and a complete-episode or discounting assumption for \\gamma=1 per NOTATION.md"
+        }
+      ]
+    },
+    {
+      "id": "spin-loft-sigma-l",
+      "symbol": "sigma_L",
+      "tex": "$\\sigma_L$",
+      "shape": "scalar",
+      "meaning": "Spin loft angle in Ch. 31 launch geometry.",
+      "frame": "task",
+      "source_anchor": "/pages/notation.html#pog-multibody-symbols",
+      "notation_witness": "Spin loft angle",
+      "forbidden_roles": ["state-transition-matrix"],
+      "forbidden_patterns": [
+        {
+          "pattern": "\\\\Phi\\s*=\\s*\\\\arccos",
+          "rule": "spin loft written with the state-transition matrix symbol Phi in Ch. 31",
+          "fix": "\\sigma_L=\\arccos(n^T\\hat v) for spin loft; \\Phi(T,s) is the state-transition matrix per NOTATION.md (pog-d F1, Refs #5597)",
+          "paths": ["articles/The_Physics_of_Golf/*/ch31_*"]
+        }
+      ]
+    },
+    {
+      "id": "contact-event-psi",
+      "symbol": "psi",
+      "tex": "$\\psi$",
+      "shape": "scalar function",
+      "meaning": "Contact event function psi(x,t)=0 in Ch. 31.",
+      "frame": "task",
+      "source_anchor": "/pages/notation.html#pog-multibody-symbols",
+      "notation_witness": "Contact event function",
+      "forbidden_roles": ["gravity-load"],
+      "forbidden_patterns": [
+        {
+          "pattern": "(?<![A-Za-z_\\\\])g\\(x\\(T\\)\\)\\s*=\\s*0",
+          "rule": "contact event written with the gravity symbol g in Ch. 31",
+          "fix": "\\psi(x(T))=0 for the contact event; lowercase g is reserved for the gravity generalized force per NOTATION.md (pog-d F1, Refs #5597)",
+          "paths": ["articles/The_Physics_of_Golf/*/ch31_*"]
+        }
+      ]
+    },
+    {
+      "id": "wind-v-w",
+      "symbol": "v_w",
+      "tex": "$v_w$",
+      "shape": "vector field",
+      "meaning": "Wind velocity field in Ch. 31 air-relative velocity.",
+      "frame": "inertial",
+      "source_anchor": "/pages/notation.html#pog-multibody-symbols",
+      "notation_witness": "Wind velocity field",
+      "forbidden_roles": ["face-weight"],
+      "forbidden_patterns": [
+        {
+          "pattern": "v_r=v_B-w\\(",
+          "rule": "wind velocity written as the face weight w in Ch. 31",
+          "fix": "v_r=v_B-v_w(r_B,t) for air-relative velocity; w_{\\mathrm{face}} is the empirical face/path weight per NOTATION.md (pog-d F1, Refs #5597)",
+          "paths": ["articles/The_Physics_of_Golf/*/ch31_*"]
         }
       ]
     }

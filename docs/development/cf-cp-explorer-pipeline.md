@@ -37,20 +37,21 @@ differs by stage, so read each `main` docstring rather than assuming:
   verifier, an absent bundle or pin and a malformed pin return 2; a well-formed pin
   that names a different bundle returns 1.
 
-The bundle verifier, ingest and the claim gate decode every JSON document with
-`parse_strict_json` in `scripts/verify_reproducibility_bundle.py`, which refuses a
-key repeated at any depth, naming the key and the file, instead of keeping one of
-the values; an integer too large for a float64 is refused wherever a stage needs a
-number.
+The bundle verifier, ingest, the claim gate and the mount verifier decode every
+JSON document with `parse_strict_json` in
+`scripts/verify_reproducibility_bundle.py`, which refuses a key repeated at any
+depth, naming the key and the file, instead of keeping one of the values; an
+integer too large for a float64 is refused wherever a stage needs a number.
 
 ## What Each Stage Guarantees
 
 1. **Ingest.** `ingest_bundle` runs the #5916 verifier
    (`scripts/verify_reproducibility_bundle.py`) on the staged bundle, then requires
-   the bundle identity, protocol and upstream repository and commit to equal the
-   owner-approved pin. The default locations are `DEFAULT_BUNDLE_ROOT` and
-   `DEFAULT_PIN_PATH` in the same module; neither is staged on `main` yet, so the
-   stage currently refuses with `BundleNotIngestedError`.
+   the SHA-256 of the manifest file's bytes, and then the bundle identity, protocol
+   and upstream repository and commit, to equal the owner-approved pin. The default
+   locations are `DEFAULT_BUNDLE_ROOT` and `DEFAULT_PIN_PATH` in the same module;
+   neither is staged on `main` yet, so the stage currently refuses with
+   `BundleNotIngestedError`.
 2. **Claim gate.** `verify_claim_evidence_gate` locks every published claim to the
    bundle manifest digest and upstream commit, checks numeric parity against the
    bundle's evidence, checks the Holm-corrected inference binding, and rejects
@@ -90,9 +91,12 @@ assume more than exists:
   agrees with itself, not that it came from the owner-pinned bundle. Ingest, payload
   projection and the mount verifier check the pin. The claim gate on its own does
   not: it binds claims to a verified UpstreamDrift bundle, approved or not.
-- **The pin holds no digest.** It names the bundle identifier, protocol, repository
-  and commit (`PIN_FIELDS`), not the manifest SHA-256. The claim manifest carries that
-  digest, but nothing ties the digest to the owner's approval.
+- **The pin is not signed.** It names the manifest SHA-256 beside the bundle
+  identifier, protocol, repository and commit (`PIN_FIELDS`), so a bundle whose
+  manifest bytes differ is refused, and the manifest lists the SHA-256 of every
+  artifact. The approval itself is still a file in the repository: no stage
+  cryptographically verifies who wrote or approved it, so it is only as strong as
+  the review that guards changes to it.
 - **No stage checks the scientific acceptance limits.** No stage computes or compares
   a hub speed floor, a kappa floor, a CP angle tolerance, work closure or attrition.
   For H2 claims only, the claim gate reads the bundle's own `passed` flag and `budget`

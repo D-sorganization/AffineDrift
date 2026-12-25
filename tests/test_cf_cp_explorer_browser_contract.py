@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import copy
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -18,6 +17,7 @@ from typing import Any
 import pytest
 
 from src.tools.build_cf_cp_explorer_payload import ExplorerPayloadError, assert_explorer_payload
+from tests.helpers.node import require_node
 
 pytestmark = [pytest.mark.unit, pytest.mark.headless_safe]
 
@@ -70,9 +70,7 @@ def test_python_contract_gives_the_pinned_verdict(
 
 def test_browser_contract_gives_the_pinned_verdicts() -> None:
     """A document Python refuses must never be displayed by the browser."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node is unavailable; Jest runs the same cases")
+    node = require_node("node is unavailable; Jest runs the same cases")
     result = subprocess.run(
         [node, "-e", NODE_PROGRAM],
         input=json.dumps([_edited_payload(edits) for _, _, edits in CASES]),

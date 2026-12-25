@@ -202,4 +202,8 @@ def test_committed_registry_ships_the_gate_rules() -> None:
         r"\\delta_k=r_k\+\\gamma V\(s_\{k\+1\}\)-V\(s_k\),\\qquad 0\\leq\\gamma<1",
         r"Bu\+p(?![A-Za-z_])|\+h-p(?![A-Za-z_])",
         r"\(0,\s*-g\)",
+        r"=G\((?:\\bm\{x\}|x),c\)",
+        r"\\Phi\s*=\s*\\arccos",
+        r"(?<![A-Za-z_\\])g\(x\(T\)\)\s*=\s*0",
+        r"v_r=v_B-w\(",
     }

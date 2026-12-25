@@ -150,4 +150,15 @@ describe('comparisonRows', () => {
       expect(Math.sign(parseFloat(differenceLabel))).toBe(Math.sign(value));
     }
   });
+
+  test.each([
+    [1e307, 1, '+1e+309%'],
+    [-1.25e307, 1, '-1.25e+309%'],
+    [1e307, -1, '+1e+309%'],
+    [1e308, 10, '+1e+309%'],
+  ])('never renders Infinity%% when relative_difference * 100 overflows (%p vs %p)', (cf, cp, expected) => {
+    const row = rowFor(cf, cp);
+    expect(row.relativeLabel).toBe(expected);
+    expect(row.relativeLabel).not.toMatch(/Infinity|NaN/i);
+  });
 });

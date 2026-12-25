@@ -5,9 +5,9 @@ the evidence, and AffineDrift ingests exactly one bundle that passes the #5916
 verifier at a pinned UpstreamDrift commit. This module is that gate. It invents
 no scientific value: every number it returns was checksum-verified inside the
 bundle and is additionally refused unless the bundle matches a small
-owner-approved pin file (JSON with exactly ``PIN_FIELDS``; defaults
-``DEFAULT_BUNDLE_ROOT`` / ``DEFAULT_PIN_PATH``). Until both are staged, it fails
-closed.
+owner-approved pin file (JSON with exactly ``PIN_FIELDS``, including the SHA-256
+of the approved manifest bytes; defaults ``DEFAULT_BUNDLE_ROOT`` /
+``DEFAULT_PIN_PATH``). Until both are staged, it fails closed.
 
 The CLI lives in ``scripts/ingest_morad_cf_cp_bundle.py``.
 """
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,12 +26,21 @@ from scripts.pinned_https import require_commit_sha
 from scripts.verify_reproducibility_bundle import (
     BundleVerificationError,
     load_manifest,
+    manifest_sha256,
     parse_strict_json,
     verify_bundle_dir,
 )
 
-PIN_SCHEMA_VERSION = "affinedrift.morad-bundle-pin/v1"
-PIN_FIELDS = ("schema_version", "bundle_id", "protocol_id", "source_repository", "source_commit")
+PIN_SCHEMA_VERSION = "affinedrift.morad-bundle-pin/v2"
+PIN_FIELDS = (
+    "schema_version",
+    "bundle_id",
+    "protocol_id",
+    "source_repository",
+    "source_commit",
+    "manifest_sha256",
+)
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BUNDLE_ROOT = REPO_ROOT / "data" / "morad_cf_cp" / "bundle"
 DEFAULT_PIN_PATH = REPO_ROOT / "data" / "morad_cf_cp" / "approved_bundle_pin.json"
@@ -60,6 +70,7 @@ class ApprovedBundlePin:
     protocol_id: str
     source_repository: str
     source_commit: str
+    manifest_sha256: str
 
 
 @dataclass(frozen=True)
@@ -93,12 +104,21 @@ def _pin_text(value: object, label: str) -> str:
     return value
 
 
+def _pin_digest(value: object, label: str) -> str:
+    """Return a 64-character lowercase hex SHA-256, or refuse the malformed field."""
+    text = _pin_text(value, label)
+    if not _SHA256_HEX.fullmatch(text):
+        raise PinValidationError(f"pin field '{label}' must be 64 lowercase hex characters")
+    return text
+
+
 def load_pin(pin_path: Path) -> ApprovedBundlePin:
     """Read the owner approval pin.
 
     Pre: ``pin_path`` exists. Raises ``PinValidationError`` unless it is an
     object with exactly ``PIN_FIELDS`` (none repeated), non-empty string values, the pinned
-    ``schema_version``, and a full 40-character lowercase ``source_commit``.
+    ``schema_version``, a full 40-character lowercase ``source_commit``, and a
+    64-character lowercase hex ``manifest_sha256``.
     """
     try:
         text = pin_path.read_text(encoding="utf-8")
@@ -107,15 +127,14 @@ def load_pin(pin_path: Path) -> ApprovedBundlePin:
     raw = parse_strict_json(text, f"pin file {pin_path}", PinValidationError)
     if not isinstance(raw, dict):
         raise PinValidationError("pin must be a JSON object")
+    if raw.get("schema_version") != PIN_SCHEMA_VERSION:
+        raise PinValidationError(f"pin schema_version must be {PIN_SCHEMA_VERSION!r}")
     unknown = sorted(set(raw) - set(PIN_FIELDS))
     if unknown:
         raise PinValidationError(f"pin has unknown fields: {unknown}")
     missing = sorted(set(PIN_FIELDS) - set(raw))
     if missing:
         raise PinValidationError(f"pin is missing fields: {missing}")
-    version = _pin_text(raw["schema_version"], "schema_version")
-    if version != PIN_SCHEMA_VERSION:
-        raise PinValidationError(f"pin schema_version must be {PIN_SCHEMA_VERSION!r}")
     try:
         commit = require_commit_sha(_pin_text(raw["source_commit"], "source_commit"))
     except ValueError as error:
@@ -125,6 +144,7 @@ def load_pin(pin_path: Path) -> ApprovedBundlePin:
         protocol_id=_pin_text(raw["protocol_id"], "protocol_id"),
         source_repository=_pin_text(raw["source_repository"], "source_repository"),
         source_commit=commit,
+        manifest_sha256=_pin_digest(raw["manifest_sha256"], "manifest_sha256"),
     )
 
 
@@ -150,7 +170,9 @@ def ingest_bundle(bundle_root: Path, *, pin_path: Path = DEFAULT_PIN_PATH) -> Mo
     """Return the authoritative facts of the pinned CF/CP bundle, or fail closed.
 
     Post: every returned number was verified by ``verify_bundle_dir`` against
-    in-bundle evidence, and the bundle identity equals the owner pin.
+    in-bundle evidence, and the manifest digest and bundle identity equal the
+    owner pin. The digest is checked first, so a manifest that differs in both
+    is reported as a digest mismatch.
     Raises ``BundleNotIngestedError`` when nothing is staged yet,
     ``PinValidationError`` for a malformed pin, ``BundleVerificationError`` for
     divergent bundle bytes, and ``ProvenanceMismatchError`` for a clean bundle
@@ -162,6 +184,7 @@ def ingest_bundle(bundle_root: Path, *, pin_path: Path = DEFAULT_PIN_PATH) -> Mo
         raise BundleNotIngestedError(f"no approved CF/CP bundle pin at {pin_path}")
     pin = load_pin(pin_path)
     report = verify_bundle_dir(bundle_root)
+    _require_pinned("manifest sha256", manifest_sha256(bundle_root), pin.manifest_sha256)
     manifest = load_manifest(bundle_root)
     _require_pinned("bundle_id", report.bundle_id, pin.bundle_id)
     _require_pinned("protocol_id", str(manifest["protocol_id"]), pin.protocol_id)

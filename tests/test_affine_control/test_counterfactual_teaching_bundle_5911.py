@@ -7,10 +7,12 @@ import dataclasses
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from scripts import generate_counterfactual_teaching_bundle as cli
+from src.affine_control import counterfactual_teaching_bundle as teaching
 from src.affine_control.counterfactual_bundle_v2 import validate_counterfactual_bundle
 from src.affine_control.counterfactual_teaching_bundle import (
     REPO_ROOT,
@@ -25,8 +27,10 @@ from src.affine_control.rollout_ledger_conservation import (
     RolloutLedgerError,
     verify_rollout_ledger_conservation,
 )
+from src.affine_control.shaft_flex_ledger_parity import _OPERATOR_TOL, INITIAL_PRELOAD_TOL_J
 
-# Pinned literal of the existing ledger-parity preload tolerance: loosening it must fail here.
+# Literal ledger-parity preload tolerance. The energy assertions below use it directly; the
+# exported limits are tied to it only by test_preload_tolerance_value_is_pinned.
 _PRELOAD_TOL_J = 1e-12
 
 
@@ -230,6 +234,41 @@ def test_zero_preload_needs_a_zero_shaft_angle(tmp_path: Path) -> None:
     assert _first_sample_elastic_J(_build_with(tmp_path, 0.0, 0.0)) == 0.0
     with pytest.raises(TeachingBundleSettingsError, match="0.024"):
         _build_with(tmp_path, 0.0, 0.02)
+
+
+def test_preload_tolerance_value_is_pinned() -> None:
+    """Changing the limit needs the fleet's tolerance-change evidence (measurements on an issue)."""
+    assert INITIAL_PRELOAD_TOL_J == _OPERATOR_TOL == _PRELOAD_TOL_J
+
+
+@pytest.mark.parametrize("multiple", [-2.0, -0.5, 0.5, 2.0])
+def test_builder_preload_gate_limit_from_both_sides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, multiple: float
+) -> None:
+    """A first-sample gap inside the limit builds; one outside it is refused."""
+    declared_J = load_teaching_bundle_settings().initial_preload_J
+    stiffness = load_teaching_bundle_settings().plant.k_shaft_Nm_per_rad
+    # dE/dq_shaft at zero angle is -k * theta_p, so this angle stores declared_J + the gap.
+    slope = -stiffness * _preload_angle(declared_J)
+    shaft_rad = multiple * INITIAL_PRELOAD_TOL_J / slope
+    first_samples_J: list[float] = []
+    integrate = teaching.integrate_counterfactual_rollout
+
+    def _recording(**kwargs: Any) -> Any:
+        rollout = integrate(**kwargs)
+        first_samples_J.append(rollout["rollout_ledger"]["shaft_elastic_J"][0])
+        return rollout
+
+    monkeypatch.setattr(teaching, "integrate_counterfactual_rollout", _recording)
+    inside = abs(multiple) < 1.0
+    if inside:
+        _build_with(tmp_path, declared_J, shaft_rad)
+    else:
+        with pytest.raises(TeachingBundleSettingsError, match="first-sample shaft elastic"):
+            _build_with(tmp_path, declared_J, shaft_rad)
+    gap_J = first_samples_J[0] - declared_J
+    assert (abs(gap_J) <= INITIAL_PRELOAD_TOL_J) is inside
+    assert gap_J / INITIAL_PRELOAD_TOL_J == pytest.approx(multiple, rel=1e-2)
 
 
 def test_cli_writes_the_gated_bundle(tmp_path: Path) -> None:

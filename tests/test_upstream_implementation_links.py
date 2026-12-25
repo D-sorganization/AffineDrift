@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 from email.message import Message
 from pathlib import Path
@@ -87,6 +88,12 @@ def test_missing_remote_path_is_reported() -> None:
 
 @pytest.mark.integration
 def test_ledger_remote_paths_exist_at_pin() -> None:
+    # Live network by design; opt-in only (Refs #6355). In the standard
+    # suite a throttled raw.githubusercontent.com host turned this into a
+    # 120s timeout flake (AD 6348 attempt 1). The checker CLI
+    # (scripts/check_upstream_implementation_links.py) is the live gate.
+    if os.environ.get("AFFINEDRIFT_LIVE_REMOTE_TESTS") != "1":
+        pytest.skip("live remote check; set AFFINEDRIFT_LIVE_REMOTE_TESTS=1 to run")
     document = bridge.load_ledger(LEDGER)
     findings = bridge.verify_remote_paths(document)
     assert findings == [], "\n".join(findings)
@@ -215,6 +222,36 @@ def test_persistent_rate_limit_is_reported_as_unreachable_not_missing() -> None:
     assert len(findings) == 1
     assert "unreachable" in findings[0]
     assert "missing remote path" not in findings[0]
+
+
+@pytest.mark.unit
+def test_persistent_throttle_stops_after_bounded_unreachable_streak() -> None:
+    """Refs #6355: a throttled host must not cost attempts x every ledger path.
+
+    AD 6348 attempt 1 (run 51684759680) slept through the 120s pytest timeout
+    retrying dozens of 503 paths one by one. The streak breaker bounds the
+    total requests and says so in the findings instead of listing each path.
+    """
+    document = {
+        "bridges": [
+            {
+                "id": "throttled",
+                "commit": "a" * 40,
+                "paths": [f"src/p{i}.py" for i in range(20)],
+            }
+        ]
+    }
+    calls: list[str] = []
+
+    def unavailable(_commit: str, path: str) -> None:
+        calls.append(path)
+        raise urllib.error.HTTPError(path, 503, "Service Unavailable", Message(), None)
+
+    findings = bridge.verify_remote_paths(document, fetch_path=unavailable, retry_delay=0.0)
+
+    assert len(calls) == bridge.REMOTE_FETCH_ATTEMPTS * bridge.REMOTE_UNREACHABLE_LIMIT
+    assert len(findings) == bridge.REMOTE_UNREACHABLE_LIMIT + 1
+    assert "stopped" in findings[-1]
 
 
 @pytest.mark.unit

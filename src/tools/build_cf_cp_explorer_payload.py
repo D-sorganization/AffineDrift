@@ -115,9 +115,31 @@ def _assert_relative(value: object, metric: str, difference: float, cp_value: fl
         return
     relative = _require_number(value, f"relative difference for metric {metric!r}")
     expected = difference / abs(cp_value)
+    if not math.isfinite(expected):
+        raise ExplorerPayloadError(f"metric {metric!r} expected relative difference is not finite")
     if not math.isclose(relative, expected, rel_tol=FLOAT_REL_TOL):
         raise ExplorerPayloadError(
             f"metric {metric!r} relative difference {relative} contradicts {expected}"
+        )
+
+
+def _assert_difference(
+    metric: str,
+    difference: float,
+    values: dict[str, float],
+    tolerances: dict[str, float],
+) -> None:
+    """Refuse a difference that overflows float64 or exceeds a finite combined tolerance."""
+    expected = values["cf"] - values["cp"]
+    if not math.isfinite(expected):
+        raise ExplorerPayloadError(f"metric {metric!r} expected cf-cp is not finite")
+    combined_tolerance = tolerances["cf"] + tolerances["cp"]
+    if not math.isfinite(combined_tolerance):
+        raise ExplorerPayloadError(f"metric {metric!r} combined tolerance is not finite")
+    gap = abs(difference - expected)
+    if not math.isfinite(gap) or gap > combined_tolerance:
+        raise ExplorerPayloadError(
+            f"metric {metric!r} difference {difference} contradicts cf-cp {expected}"
         )
 
 
@@ -148,11 +170,7 @@ def _assert_comparison(entry: object, declared: dict[str, tuple[float, float, st
             )
         values[regime], tolerances[regime] = value, tolerance
     difference = _require_number(row.get("difference"), f"difference for metric {metric!r}")
-    expected = values["cf"] - values["cp"]
-    if abs(difference - expected) > tolerances["cf"] + tolerances["cp"]:
-        raise ExplorerPayloadError(
-            f"metric {metric!r} difference {difference} contradicts cf-cp {expected}"
-        )
+    _assert_difference(metric, difference, values, tolerances)
     _assert_relative(row.get("relative_difference"), metric, difference, values["cp"])
     return metric
 
@@ -213,17 +231,24 @@ def _require_unique_names(results: Sequence[DeclaredResult]) -> None:
 
 
 def _comparison(metric: str, cf: DeclaredResult, cp: DeclaredResult) -> dict[str, Any]:
-    """Build one CF/CP comparison row, rejecting pairs with different units."""
+    """Build one CF/CP comparison row, rejecting mismatched units or float64 overflow."""
     if cf.unit != cp.unit:
         raise ExplorerPayloadError(f"metric '{metric}' pairs different units")
+    if not math.isfinite(cf.absolute_tolerance + cp.absolute_tolerance):
+        raise ExplorerPayloadError(f"metric '{metric}' combined tolerance is not finite")
     difference = cf.value - cp.value
+    if not math.isfinite(difference):
+        raise ExplorerPayloadError(f"metric '{metric}' difference is not finite")
+    relative = None if cp.value == 0 else difference / abs(cp.value)
+    if relative is not None and not math.isfinite(relative):
+        raise ExplorerPayloadError(f"metric '{metric}' relative difference is not finite")
     return {
         "metric": metric,
         "cf": _row_summary(cf),
         "cp": _row_summary(cp),
         "unit": cf.unit,
         "difference": difference,
-        "relative_difference": None if cp.value == 0 else difference / abs(cp.value),
+        "relative_difference": relative,
     }
 
 

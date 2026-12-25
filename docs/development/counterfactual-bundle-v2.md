@@ -50,7 +50,7 @@ claims muscle intent.
 | `E_dot` | number array | Rate of change of `E_mech`; must equal `P_joint - P_diss + P_ext`. |
 | `P_joint` | number array | Power delivered by the joint inputs. |
 | `P_diss` | number array | Dissipated power; never negative (passivity). |
-| `P_ext` | number array | Power from external loads. |
+| `P_ext` | number array | Power from external loads. Under `frozen_reaction` it is the power of the held wall reaction, and zero before the switch. Verified with a `plant`, it must equal that power at every sample; without a `plant`, any nonzero value is refused. |
 | `u_ref` | number matrix | Reference input history. |
 | `u_rollout` | number matrix | Rollout input history; must equal `u_ref` exactly (matched input). |
 | `x_ref_0` | number array | Reference initial state. |
@@ -72,7 +72,10 @@ claims muscle intent.
 | Schema gate | `src/affine_control/counterfactual_bundle_v2.py` | `validate_counterfactual_bundle` | `CounterfactualBundleSchemaError` |
 | Ledger conservation | `src/affine_control/rollout_ledger_conservation.py` | `verify_rollout_ledger_conservation` | `RolloutLedgerError` |
 | Ledger row parity | `src/affine_control/shaft_flex_ledger_parity.py` | `verify_ledger_rollout_parity` | `LedgerParityContractError` |
+| Ledger view projection | `src/affine_control/counterfactual_ledger_view.py` | `project_ledger_view` | `LedgerViewProjectionError` |
+| Ledger view CLI | `scripts/generate_counterfactual_ledger_view.py` | `main` | — |
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
+| Instantaneous Ledger presenter | `js/counterfactual-ledger-ui.js` | `mountInstantaneousLedger` | — |
 | Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
 <!-- cfb-v2-stages:end -->
 
@@ -84,6 +87,16 @@ The stages work as follows:
 - **CLI:** `python -m scripts.generate_counterfactual_teaching_bundle --out bundle.json`
   writes a bundle only after both gates pass. It exits 1 on any contract failure.
 - **Ledger rows:** these follow `schemas/shaft_flex_ledger_row_v1.schema.json`.
+- **Ledger view projection:** `project_ledger_view` turns a teaching bundle that passed both
+  gates into the ledger-only input of `validateLedgerViewV2`. The Matched Rollout projection is
+  deliberately absent: a bundle carries no branch rollouts, and the plotted quantity, its unit
+  and the branch dynamics await an owner decision. `computeRolloutCursor` throws on this view.
+  The view also declares `acceleration_unit`, which is `rad/s^2` for the teaching plant because
+  both its coordinates are angles in radians. The browser refuses a view with a missing or
+  unknown unit, and the presenter shows the declared one. The full v2 bundle schema is
+  unchanged and has no such field.
+- **Ledger view CLI:** `python -m scripts.generate_counterfactual_ledger_view --out view.json`
+  atomically writes that view; it exits 1 and writes nothing on any contract failure.
 - **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.
   It throws on any contract deviation and labels every view
   "Model-conditioned · Matched-input u(t)".
@@ -102,13 +115,38 @@ of the following:
 | --- | --- | --- |
 | REQ-5911-E1/E2 | Required fields present, shapes consistent, values finite and real | `RolloutContractError` |
 | INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity | `EnergyConservationError` |
-| INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; zero drift when `lossless` | `EnergyConservationError` |
+| INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; with a `plant`, a `frozen_reaction` multiplier is rebuilt from the recorded switch state, charged as exact work, and must reproduce `P_ext` within 1e-11 W; without a `plant`, a `frozen_reaction` bundle with nonzero `P_ext` is refused as unverifiable; zero drift when `lossless` | `EnergyConservationError`; `RolloutContractError` for the missing `plant` |
 | INV-5911-E4 | `W_impulse_J` rebuilt within 1e-9 J from the recorded `contact_force_N` history, and each event step replayed with the kernel integrator from its recorded start state so state, `E_mech` and removed work must match; the replayed interval is excluded from the quadrature balance (needs the `plant` argument; a recorded force without one is refused) | `EnergyConservationError` |
 | INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
+
+### Acceleration Closure Bound
+
+The acceleration checks compare each row (sample) with its own bound (#6361):
+`residual <= tol * max(1, s)`. Here `s` is the largest absolute entry of the row's three
+operands, and the floor of 1 is 1 rad/s². Round-off grows with the accelerations, so a fixed
+limit refused correct bundles at high load. Reported residuals stay in raw rad/s².
+
+| Check | `tol` | Where |
+| --- | --- | --- |
+| `a_total = ztcf + zvcf` | 1e-11 | Ledger conservation |
+| `a_zv_full = zvbl + zvcf` (single gravity count) | 1e-12 | Ledger conservation |
+| `a_total = ztcf + zvcf` and `zvcp = zvbl + zvcf` | 1e-12 | Ledger row parity, view projection and view-model |
+
+Power, energy, preload, replay and time tolerances are absolute and do not scale.
+
+This bound has a known limit. When `ztcf` and `zvcf` nearly cancel in one coordinate, a small
+relative error in that small `a_total` entry can pass. At 200 N·m, one row has
+1070.0 − 1070.7 = −0.69 rad/s²; a relative change of 1e-9 there is 7e-10 rad/s², below the
+1.07e-9 bound. The same relative change to a row's largest `a_total` entry is refused unless
+the whole `a_total` cancels to under a thousandth of `s` (a hundredth for the 1e-11 check). One
+extra gravity count, tens of rad/s², is refused. The largest clean round-off in the random
+states sampled for #6361 was 2.4e-14 of `s`, 41 times below the 1e-12 bound. Tests pin both
+the bound and this limit.
 
 ## Not Yet Delivered
 
 WP-3's rendered page is not on `main` yet. That means the OJS views that embed the
 view-model, with light/dark renders at 1280 px and 390×844, and the UpstreamDrift
 flexible-shaft bundles they would display. Until it lands, no article shows these
-views, and nothing here is a measured swing.
+views, and nothing here is a measured swing. The Instantaneous Ledger
+presenter exists but is not yet mounted on any page.

@@ -10,7 +10,8 @@ the two suites red instead of shipping a silently divergent explorer.
 
 Regeneration (never hand-edit the payload): materialize ``bundle`` into a
 directory with evidence files serialized as ``json.dumps(document,
-sort_keys=True)``, run ``src.tools.build_cf_cp_explorer_payload
+sort_keys=True)``, set ``bundle.pin.manifest_sha256`` to the SHA-256 of the
+materialized ``bundle_manifest.json``, run ``src.tools.build_cf_cp_explorer_payload
 .build_explorer_payload`` over it, embed the result as ``payload``, then set
 ``rows`` to ``comparisonRows(payload)`` from ``js/cf-cp-explorer.js`` under
 node and re-serialize the whole document with two-space indent and sorted keys.
