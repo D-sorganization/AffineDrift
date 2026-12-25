@@ -123,3 +123,28 @@ def test_non_path_arguments_raise_contract_error(tmp_path: Path, bad_path: Any) 
         gate.verify_claim_evidence_gate(bad_path, claims_path)
     with pytest.raises(gate.ClaimContractError, match="Path"):
         gate.verify_claim_evidence_gate(bundle, bad_path)
+
+
+@pytest.mark.parametrize(
+    "canonical_summary",
+    [
+        "Pointwise ZVCF (`zvcf/2`) Names the Control Operand",
+        "Pointwise ZVCF (control) components.",
+        "The ZVCF (Zero-Velocity Counterfactual) effect.",
+    ],
+)
+def test_canonical_zvcf_prose_is_accepted(tmp_path: Path, canonical_summary: str) -> None:
+    bundle, claims, claims_path = _fixture(tmp_path)
+    claims["claims"][0]["summary"] = canonical_summary
+    _save(claims_path, claims)
+    report = gate.verify_claim_evidence_gate(bundle, claims_path)
+    assert report.claim_count >= 1
+
+
+@pytest.mark.parametrize("retired_token", ["ZVCF(q)", "zvcf(q)", "ZVCF/1", "ZVCF / 1", "zvcf/1"])
+def test_retired_unary_zvcf_tokens_still_rejected(tmp_path: Path, retired_token: str) -> None:
+    bundle, claims, claims_path = _fixture(tmp_path)
+    claims["claims"][0]["summary"] = f"Legacy {retired_token} call."
+    _save(claims_path, claims)
+    with pytest.raises(gate.ClaimHygieneError):
+        gate.verify_claim_evidence_gate(bundle, claims_path)

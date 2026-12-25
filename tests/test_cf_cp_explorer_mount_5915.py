@@ -369,3 +369,20 @@ def test_non_utf8_settings_file_fails_closed_as_contract_error(tmp_path: Path) -
     path.write_bytes(b"\xff\xfe")
     with pytest.raises(mount.ExplorerMountContractError, match="UTF-8"):
         mount.load_result_rtol(path)
+
+
+@pytest.mark.parametrize(
+    "canonical_label",
+    [
+        "Pointwise ZVCF (`zvcf/2`) Names the Control Operand",
+        "Pointwise ZVCF (control) components.",
+        "The ZVCF (Zero-Velocity Counterfactual) effect.",
+    ],
+)
+def test_mount_accepts_canonical_zvcf_prose(tmp_path: Path, canonical_label: str) -> None:
+    bundle, claims_path, payload_path = _fixture(tmp_path)
+    claims_data = json.loads(claims_path.read_text(encoding="utf-8"))
+    claims_data["claims"][0]["summary"] = canonical_label
+    claims_path.write_text(json.dumps(claims_data), encoding="utf-8")
+    receipt = _mount(bundle, claims_path, payload_path)
+    _check(len(receipt.handoff_sha256) == 64, "canonical ZVCF prose must mount cleanly")
