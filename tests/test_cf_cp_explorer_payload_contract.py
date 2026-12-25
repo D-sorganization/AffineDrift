@@ -19,9 +19,11 @@ from src.tools.build_cf_cp_explorer_payload import (
     EXPLORER_SCHEMA,
     ExplorerPayloadError,
     assert_explorer_payload,
+    build_comparisons,
     serialize_payload,
     write_payload_text,
 )
+from src.tools.morad_cf_cp_bundle import DeclaredResult
 
 pytestmark = [pytest.mark.unit, pytest.mark.headless_safe]
 
@@ -283,3 +285,87 @@ def test_a_failed_write_leaves_the_existing_payload_untouched(
 def test_integer_too_large_for_a_float_is_refused_not_crashed(over: dict[str, Any]) -> None:
     with pytest.raises(ExplorerPayloadError, match="must be finite"):
         assert_explorer_payload(_payload(**over))
+
+
+@pytest.mark.parametrize(
+    ("cf_val", "cp_val", "cf_tol", "cp_tol", "diff", "rel", "message"),
+    [
+        pytest.param(
+            12.5,
+            11.0,
+            1e308,
+            1e308,
+            999999.0,
+            999999.0 / 11.0,
+            "tolerance",
+            id="combined-tolerance-overflow",
+        ),
+        pytest.param(
+            1e308,
+            -1e308,
+            1e308,
+            1e308,
+            0.0,
+            0.0,
+            "finite",
+            id="difference-and-tolerance-overflow",
+        ),
+        pytest.param(1e308, -1e308, 0.0, 0.0, 1e308, 1.0, "finite", id="difference-overflow"),
+        pytest.param(
+            1e308,
+            1e-10,
+            0.0,
+            0.0,
+            1e308,
+            0.0,
+            "relative",
+            id="relative-overflow-forged-zero",
+        ),
+    ],
+)
+def test_overflowing_intermediate_arithmetic_is_refused(
+    cf_val: float,
+    cp_val: float,
+    cf_tol: float,
+    cp_tol: float,
+    diff: float,
+    rel: float,
+    message: str,
+) -> None:
+    """Overflow in cf-cp, tol_cf+tol_cp, or diff/|cp| must never pass as inf <= inf."""
+    payload = _payload(
+        results=[
+            _result("cf_release_angle", cf_val, tolerance=cf_tol),
+            _result("cp_release_angle", cp_val, tolerance=cp_tol),
+        ],
+        comparisons=[
+            _row(
+                cf=_summary("cf_release_angle", cf_val, cf_tol),
+                cp=_summary("cp_release_angle", cp_val, cp_tol),
+                difference=diff,
+                relative_difference=rel,
+            )
+        ],
+    )
+    with pytest.raises(ExplorerPayloadError, match=message):
+        assert_explorer_payload(payload)
+
+
+@pytest.mark.parametrize(
+    ("cf_val", "cp_val", "cf_tol", "cp_tol", "message"),
+    [
+        pytest.param(1e308, -1e308, 0.0, 0.0, "difference", id="diff-overflow"),
+        pytest.param(1e308, 1e-10, 0.0, 0.0, "relative", id="relative-overflow"),
+        pytest.param(12.5, 11.0, 1e308, 1e308, "tolerance", id="tolerance-overflow"),
+    ],
+)
+def test_build_comparisons_refuses_overflowing_pairs(
+    cf_val: float, cp_val: float, cf_tol: float, cp_tol: float, message: str
+) -> None:
+    """Direct callers of build_comparisons never receive non-finite derived numbers."""
+    results = [
+        DeclaredResult("cf_m", cf_val, "deg", cf_tol, "e.json", "cf_m"),
+        DeclaredResult("cp_m", cp_val, "deg", cp_tol, "e.json", "cp_m"),
+    ]
+    with pytest.raises(ExplorerPayloadError, match=message):
+        build_comparisons(results)
