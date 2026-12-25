@@ -251,6 +251,27 @@ def tip_normal_velocities(
     return cast("Float64Array", np.einsum("ni,ni->n", _tip_jacobians(plant, q), v))
 
 
+def held_reaction_ledger(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u_switch: Float64Array,
+    initial_preload_J: float,
+) -> tuple[Float64Array, Float64Array]:
+    """Return the power and exact interval work of a ``frozen_reaction`` hold.
+
+    Row 0 of ``q`` and ``v`` is the switch sample, whose state and input set the
+    multiplier ``lambda`` held over all later rows. The per-row power is
+    ``-lambda * J v`` (W); because ``lambda`` is constant, the work over each
+    interval is exactly ``-lambda * delta x_tip`` (J).
+    """
+    multiplier = frozen_reaction_N(plant, q[0], v[0], u_switch, initial_preload_J)
+    tip_x = _tip_positions(plant, q)
+    power = cast("Float64Array", -multiplier * tip_normal_velocities(plant, q, v))
+    work = cast("Float64Array", -multiplier * np.diff(tip_x))
+    return power, work
+
+
 def _reaction(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
@@ -689,6 +710,7 @@ __all__ = [
     "PlanarShaftFlexPlant",
     "compute_instantaneous_operators",
     "frozen_reaction_N",
+    "held_reaction_ledger",
     "integrate_counterfactual_rollout",
     "normal_compliances",
     "recorded_energy",
