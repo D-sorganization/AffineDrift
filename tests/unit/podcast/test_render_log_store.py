@@ -417,3 +417,97 @@ def test_concurrent_writers_never_show_a_reader_a_partial_file(tmp_path: Path) -
     assert reads
     assert load_render_log(path) in (short, tall)
     assert not list(tmp_path.glob(f".{path.name}.*.tmp"))
+
+
+def test_save_renames_past_a_transient_reader_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.tools.podcast.render_log_store as store
+
+    path = tmp_path / "ep002.json"
+    previous = _log(tmp_path)
+    save_render_log(path, previous)
+    updated = replace(previous, retries=1)
+    real_replace = os.replace
+    holds = {"remaining": 2}
+    delays: list[float] = []
+    monkeypatch.setattr(store.time, "sleep", delays.append)
+
+    def locked_replace(source: Any, target: Any) -> None:
+        if holds["remaining"]:
+            holds["remaining"] -= 1
+            raise PermissionError(13, "Access is denied", str(target))
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", locked_replace)
+    save_render_log(path, updated)
+    assert load_render_log(path) == updated
+    assert delays == [pytest.approx(store.LOCK_RETRY_BASE_SECONDS * 2**n) for n in (0, 1)]
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_save_fails_closed_when_the_lock_never_clears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.tools.podcast.render_log_store as store
+
+    path = tmp_path / "ep002.json"
+    previous = _log(tmp_path)
+    save_render_log(path, previous)
+    before = path.read_bytes()
+    delays: list[float] = []
+    monkeypatch.setattr(store.time, "sleep", delays.append)
+
+    def always_locked(source: Any, target: Any) -> None:
+        raise PermissionError(13, "Access is denied", str(target))
+
+    monkeypatch.setattr(os, "replace", always_locked)
+    with pytest.raises(RenderError, match="cannot write"):
+        save_render_log(path, replace(previous, retries=1))
+    assert path.read_bytes() == before
+    assert len(delays) == store.LOCK_RETRY_ATTEMPTS - 1
+    assert all(later > earlier for earlier, later in zip(delays, delays[1:], strict=False))
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_load_retries_past_a_transient_writer_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.tools.podcast.render_log_store as store
+
+    path = tmp_path / "ep002.json"
+    log = _log(tmp_path)
+    save_render_log(path, log)
+    real_read_text = Path.read_text
+    holds = {"remaining": 2}
+    delays: list[float] = []
+    monkeypatch.setattr(store.time, "sleep", delays.append)
+
+    def locked_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == path and holds["remaining"]:
+            holds["remaining"] -= 1
+            raise PermissionError(13, "Access is denied", str(self))
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", locked_read_text)
+    assert load_render_log(path) == log
+    assert len(delays) == 2
+
+
+def test_load_fails_closed_when_the_lock_never_clears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.tools.podcast.render_log_store as store
+
+    path = tmp_path / "ep002.json"
+    save_render_log(path, _log(tmp_path))
+    delays: list[float] = []
+    monkeypatch.setattr(store.time, "sleep", delays.append)
+
+    def always_locked(self: Path, *args: Any, **kwargs: Any) -> str:
+        raise PermissionError(13, "Access is denied", str(self))
+
+    monkeypatch.setattr(Path, "read_text", always_locked)
+    with pytest.raises(RenderError, match="cannot read"):
+        load_render_log(path)
+    assert len(delays) == store.LOCK_RETRY_ATTEMPTS - 1

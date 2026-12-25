@@ -15,6 +15,9 @@ const CONTACT_CONVENTIONS = Object.freeze(['frozen_reaction', 'resolved_contact'
 const OPERATOR_SIGNATURES = Object.freeze({
   ztcf: 'ztcf/1', zvcf: 'zvcf/2', zvbl: 'zvbl/1', zvcp: 'zvcp/1',
 });
+// Machine token -> display label; the keys are the only units a ledger-only view may declare.
+const ACCELERATION_UNIT_LABELS = Object.freeze({ 'rad/s^2': 'rad/s²' });
+const ACCELERATION_UNITS = Object.freeze(Object.keys(ACCELERATION_UNIT_LABELS));
 const ROW_VECTOR_FIELDS = Object.freeze(['ztcf', 'zvcf', 'zvbl', 'zvcp', 'a_total']);
 const ROW_SCALAR_FIELDS = Object.freeze(['power_residual_W', 'energy_closure_residual_J']);
 const ROLLOUT_BRANCHES = Object.freeze(['full', 'ztcf', 'zvcf', 'zvbl']);
@@ -173,11 +176,18 @@ function validateBundleV2(rawBundle) {
     { ...view, rollouts: validateRollouts(raw.rollouts, view.time_s.length) });
 }
 
-/** Validate a ledger-only view (no `rollouts` key allowed); usable with computeLedgerFrame only. */
+/**
+ * Validate a ledger-only view, usable with computeLedgerFrame only. It must declare its
+ * `acceleration_unit` (the full bundle schema has no such field) and must not hold `rollouts`.
+ */
 function validateLedgerViewV2(rawView) {
   const raw = requirePlainObject(rawView, 'bundle');
   if ('rollouts' in raw) throw new RangeError('a ledger-only view must not contain rollouts');
-  return registerValidated(validateLedgerFields(raw));
+  return registerValidated({
+    ...validateLedgerFields(raw),
+    acceleration_unit: requireOneOf(
+      raw.acceleration_unit, ACCELERATION_UNITS, 'acceleration_unit'),
+  });
 }
 
 function requireValidatedBundle(bundle) {
@@ -293,5 +303,6 @@ function createLedgerRolloutController(rawBundle, { viewportWidth = 1280, theme 
 const CounterfactualLedgerRollout = {
   CONDITION_LABEL, validateBundleV2, validateLedgerViewV2, computeLedgerFrame,
   computeRolloutCursor, getResponsiveLayoutSpec, createLedgerRolloutController,
+  ACCELERATION_UNIT_LABELS,
 };
 if (typeof module !== 'undefined') module.exports = CounterfactualLedgerRollout;

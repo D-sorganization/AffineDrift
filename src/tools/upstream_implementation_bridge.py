@@ -144,6 +144,11 @@ FetchPath = Callable[[str, str], None]
 # Bounded retry for transient transport failures on the remote existence check.
 REMOTE_FETCH_ATTEMPTS = 3
 REMOTE_RETRY_DELAY_S = 2.0
+# Consecutive unreachable paths after which verification stops issuing
+# requests (Refs #6355). Without this bound a throttled host costs
+# REMOTE_FETCH_ATTEMPTS sleeps x every ledger path and sleeps through
+# caller timeouts (AD 6348 attempt 1, run 51684759680).
+REMOTE_UNREACHABLE_LIMIT = 5
 
 
 def _is_transient(error: BaseException) -> bool:
@@ -197,6 +202,7 @@ def verify_remote_paths(
     fetch = fetch_path or _default_fetch_path
     findings: list[str] = []
     seen: set[tuple[str, str]] = set()
+    consecutive_unreachable = 0
     for bridge in document["bridges"]:
         if not isinstance(bridge, dict):
             continue
@@ -212,6 +218,18 @@ def verify_remote_paths(
                 continue
             seen.add(key)
             finding = _fetch_with_retry(fetch, commit, path, retry_delay)
+            if "unreachable" in finding:
+                consecutive_unreachable += 1
+            else:
+                # Success or a definitive answer (e.g. 404): the host responded.
+                consecutive_unreachable = 0
             if finding:
                 findings.append(f"{bridge_id}: {finding} {path} at {commit[:8]}")
+            if consecutive_unreachable >= REMOTE_UNREACHABLE_LIMIT:
+                findings.append(
+                    "remote verification stopped after "
+                    f"{REMOTE_UNREACHABLE_LIMIT} consecutive unreachable paths "
+                    "(host throttled or timing out); remaining paths unchecked"
+                )
+                return findings
     return findings
