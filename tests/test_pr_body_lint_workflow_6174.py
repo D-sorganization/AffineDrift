@@ -42,16 +42,39 @@ def _check_script() -> str:
     return step["run"].replace("${{ github.event_name }}", "pull_request")
 
 
-def _run_check(cwd: Path) -> subprocess.CompletedProcess[str]:
+def test_workflow_runs_event_payload_cli_report_only() -> None:
+    """The workflow invokes the bounded event-payload CLI in report-only mode."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert 'python3 "$CHECKER" --event-path "$GITHUB_EVENT_PATH"' in text
+    assert '--target-repo "D-sorganization/AffineDrift" --report-only' in text
+    assert "scripts/check_pr_closes_link.py" in text
+    assert "src/tools/pr_closes_link_check.py" in text
+    assert "PR_BODY" not in text
+
+
+def _run_check(cwd: Path, event_dir: Path) -> subprocess.CompletedProcess[str]:
     bash = shutil.which("bash")
     if bash is None:
         pytest.skip("bash is unavailable")
+    probe = subprocess.run(
+        [bash, "-c", "CHECKER=scripts/check_pr_closes_link.py\necho $CHECKER"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    if probe.returncode != 0 or "scripts/check_pr_closes_link.py" not in probe.stdout:
+        pytest.skip("bash is a non-functional stub on this host")
+    event_path = event_dir / "event.json"
+    event_path.write_text(
+        '{"pull_request": {"number": 1, "title": "fix: example",'
+        ' "body": "Closes #6292", "head": {"ref": "fix/example"},'
+        ' "user": {"login": "someone"}, "labels": []}}',
+        encoding="utf-8",
+    )
     env = {
         "PATH": os.environ["PATH"],
-        "PR_TITLE": "fix: example",
-        "PR_BODY": "Closes #6292",
-        "PR_AUTHOR": "someone",
-        "PR_LABELS": "",
+        "GITHUB_EVENT_PATH": str(event_path),
     }
     return subprocess.run(
         [bash, "-c", _check_script()],
@@ -64,16 +87,16 @@ def _run_check(cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_missing_oracle_fails_with_explicit_message(tmp_path):
+def test_missing_oracle_fails_with_explicit_message(tmp_path: Path) -> None:
     """An absent checker is an infrastructure error, not a body violation (#6292)."""
-    result = _run_check(tmp_path)
+    result = _run_check(tmp_path, tmp_path)
     assert result.returncode == 1
     assert "::error title=Closes-Link Oracle Unavailable::" in result.stdout
     assert "not a PR body violation" in result.stdout
 
 
-def test_present_oracle_still_evaluates_body():
+def test_present_oracle_still_evaluates_body(tmp_path: Path) -> None:
     """The availability guard must not swallow the real verdict (#6292)."""
-    result = _run_check(WORKFLOW.parents[2])
+    result = _run_check(WORKFLOW.parents[2], tmp_path)
     assert result.returncode == 0, result.stderr
-    assert "reason=closing_link_present" in result.stderr
+    assert '"reason": "CLOSING_LINK_PRESENT"' in result.stdout
