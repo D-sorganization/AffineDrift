@@ -57,4 +57,4 @@ jobs:
             echo "::error title=Closes-Link Oracle Unavailable::$CHECKER is missing from the default-branch checkout; this is not a PR body violation."
             exit 1
           fi
-          python3 "$CHECKER" --event-path "$GITHUB_EVENT_PATH" --target-repo "D-sorganization/AffineDrift" --report-only
+          python3 "$CHECKER" --event-path "$GITHUB_EVENT_PATH" --target-repo "D-sorganization/AffineDrift" --report-only --event-name "${{ github.event_name }}"

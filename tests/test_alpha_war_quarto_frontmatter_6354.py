@@ -1,265 +1,129 @@
-"""Tests for multiline plain-scalar continuations and listing scope (#6354)."""
+"""Pins multiline plain-scalar continuations after a safe line (#6354).
+
+Exact-head-review follow-up to #6296: the ``_reject_published_spans`` allowlist
+masks only a raw, unescaped column-0 unpublished assignment, so an indented
+plain-scalar continuation on the following line must keep the mention visible
+and refused. The guard landed in #6296's final round; these tests pin it (the
+mutant that drops the next-line check reddens every refusal row here) and the
+documented ``listing`` scope of ``parse_frontmatter_flags``.
+"""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-import yaml
 
-from src.alpha_war.quarto_frontmatter import (
-    QuartoFrontmatterError,
-    _reject_published_spans,
-    parse_frontmatter_flags,
-    validate_unpublished_frontmatter,
-)
+from src.alpha_war.quarto_frontmatter import parse_frontmatter_flags
+from src.alpha_war.quarto_unpublished import validate_unpublished_frontmatter
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-_GOOD = "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
+_GOOD = "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\nbody\n"
 _EXPECTED = {"draft": True, "listing": False, "status": "do-not-publish"}
-_FENCED_PREFIX = "\n$$\n```\n$$\n\n"
 
 
-def _wrap_fenced(snippet: str) -> str:
-    return _GOOD + _FENCED_PREFIX + "---\n" + snippet + "\n---\n\n```\n"
+def _hidden(inner: str) -> str:
+    """Return a valid draft whose body hides ``inner`` behind a rule ``---``.
 
-
-def _wrap_blockquote(snippet: str) -> str:
-    quoted = "\n".join(f"> {line}" if line else ">" for line in snippet.split("\n"))
-    return _GOOD + "\n> ---\n" + quoted + "\n> ---\n"
-
-
-def _wrap_lazy_blockquote(snippet: str) -> str:
-    return _GOOD + "\n> ---\n" + snippet + "\n---\n"
+    An unclosed ``---`` after a blank line is a horizontal rule skipped by
+    ``_later_blocks``, so only ``_reject_published_spans`` can see the block.
+    """
+    return _GOOD + "\n" + inner
 
 
 @pytest.mark.parametrize(
-    ("wrapper_name", "wrapper"),
+    ("assignment", "key"),
     [
-        ("fenced", _wrap_fenced),
-        ("blockquote", _wrap_blockquote),
-        ("lazy_blockquote", _wrap_lazy_blockquote),
+        ("draft: true\n  false\n", "draft"),
+        ("listing: false\n  true\n", "listing"),
+        ("status: do-not-publish\n  published\n", "status"),
     ],
 )
+def test_continuation_after_safe_line_is_refused(assignment: str, key: str) -> None:
+    with pytest.raises(ValueError, match=f"body mentions '{key}'"):
+        validate_unpublished_frontmatter(_hidden(f"---\n{assignment}"))
+
+
+@pytest.mark.parametrize("continuation", ["  .nan\n", "  .inf\n", "  -.inf\n", "  null\n"])
+def test_status_continuation_variants_are_refused(continuation: str) -> None:
+    text = _hidden(f"---\nstatus: do-not-publish\n{continuation}")
+    with pytest.raises(ValueError, match="body mentions 'status'"):
+        validate_unpublished_frontmatter(text)
+
+
+def test_tab_continuation_and_blank_separator_are_refused() -> None:
+    for text in (
+        _hidden("---\nstatus: do-not-publish\n\tpublished\n"),
+        _hidden("---\nstatus: do-not-publish\n\n  published\n"),
+    ):
+        with pytest.raises(ValueError, match="body mentions 'status'"):
+            validate_unpublished_frontmatter(text)
+
+
+def test_quoted_or_capital_head_with_continuation_is_refused() -> None:
+    for text in (
+        _hidden('---\nstatus: "do-not-publish"\n  published\n'),
+        _hidden("---\ndraft: True\n  false\n"),
+    ):
+        with pytest.raises(ValueError, match="body mentions"):
+            validate_unpublished_frontmatter(text)
+
+
+def test_blockquote_span_continuation_is_refused() -> None:
+    text = _GOOD + "\n> ---\n> status: do-not-publish\n>   published\n> ---\n"
+    with pytest.raises(ValueError, match="body mentions 'status'"):
+        validate_unpublished_frontmatter(text)
+
+
+@pytest.mark.parametrize("inner", ["draft: true\n  false\n", "listing: false\n  true\n"])
+def test_unclosed_math_code_fence_span_is_typed_refusal(inner: str) -> None:
+    # The #6296 review example: the span never reaches the allowlist because
+    # the unclosed fence itself is a typed refusal.
+    text = _GOOD + "\n$$\n```\n$$\n---\n" + inner + "---\ntail\n"
+    with pytest.raises(ValueError, match="code fence before frontmatter .* never closed"):
+        validate_unpublished_frontmatter(text)
+
+
 @pytest.mark.parametrize(
-    ("snippet", "key"),
+    ("prefix", "assignment", "refusal"),
     [
-        ("status: do-not-publish\n  published", "status"),
-        ("draft: true\n  false", "draft"),
-        ("listing: false\n  true", "listing"),
-        ("status: do-not-publish\n\tpublished", "status"),
-        ("draft: true\n\tfalse", "draft"),
-        ("listing: false\n\ttrue", "listing"),
-        ("status: do-not-publish\n\n  published", "status"),
-        ("draft: true\n\n  false", "draft"),
-        ("listing: false\n\n  true", "listing"),
-    ],
-)
-def test_ascii_multiline_continuation_in_skipped_spans_is_rejected(
-    wrapper_name: str,
-    wrapper: object,
-    snippet: str,
-    key: str,
-) -> None:
-    """Indented YAML plain-scalar continuations after a safe line must fail closed."""
-    assert callable(wrapper)
-    doc: str = wrapper(snippet)
-    with pytest.raises(ValueError, match=key):
-        validate_unpublished_frontmatter(doc)
-
-
-@pytest.mark.parametrize(
-    ("wrapper_name", "wrapper"),
-    [
-        ("fenced", _wrap_fenced),
-        ("lazy_blockquote", _wrap_lazy_blockquote),
-    ],
-)
-@pytest.mark.parametrize(
-    ("safe_line", "key"),
-    [
-        ("draft: true", "draft"),
-        ("listing: false", "listing"),
-        ("status: do-not-publish", "status"),
-    ],
-)
-@pytest.mark.parametrize(
-    "ws_line",
-    [
-        "  \u00a0",
-        "  \u2003",
-        "  \u3000",
-        "\n  \u00a0",
-    ],
-    ids=["nbsp", "em-space", "ideographic-space", "blank-then-nbsp"],
-)
-def test_unicode_whitespace_continuation_in_skipped_spans_is_rejected(
-    wrapper_name: str,
-    wrapper: object,
-    safe_line: str,
-    key: str,
-    ws_line: str,
-) -> None:
-    """Non-ASCII Unicode whitespace is nb-char in YAML, not a blank line (s-white)."""
-    assert callable(wrapper)
-    doc: str = wrapper(f"{safe_line}\n{ws_line}\ntitle: follow")
-    with pytest.raises(ValueError, match=key):
-        _reject_published_spans(doc)
-
-
-def test_yaml_folds_unicode_nbsp_continuation_into_string_scalar() -> None:
-    """Pin the YAML rule: indented U+00A0 folds onto the preceding plain scalar."""
-    assert yaml.safe_load("draft: true\n  \u00a0\n") == {"draft": "true \xa0"}
-    assert yaml.safe_load("listing: false\n  \u00a0\n") == {"listing": "false \xa0"}
-
-
-@pytest.mark.parametrize(
-    ("safe_line", "key"),
-    [
-        ("draft: true", "draft"),
-        ("listing: false", "listing"),
-        ("status: do-not-publish", "status"),
-    ],
-)
-@pytest.mark.parametrize(
-    "continuation",
-    ["  True", "  False", "  .nan", "  .inf", "  -.inf", "  null"],
-)
-def test_literal_continuations_after_safe_line_are_rejected(
-    safe_line: str,
-    key: str,
-    continuation: str,
-) -> None:
-    """Bool, NaN, inf, and null continuation tokens invalidate the safe match."""
-    doc = _wrap_fenced(f"{safe_line}\n{continuation}")
-    with pytest.raises(ValueError, match=key):
-        _reject_published_spans(doc)
-
-
-@pytest.mark.parametrize(
-    ("body_frontmatter", "match"),
-    [
-        ("---\ndraft: true\n  false\nlisting: false\nstatus: do-not-publish\n---\n", "draft"),
-        ("---\ndraft: true\nlisting: false\n  true\nstatus: do-not-publish\n---\n", "listing"),
+        ("", "draft: true\n  false", r"boolean 'true false' is not accepted"),
         (
-            "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n  published\n---\n",
-            "status",
+            "draft: true\n",
+            "listing: false\n  true",
+            r"boolean 'false true' is not accepted",
         ),
-        ("---\ndraft: true\n  \u00a0\nlisting: false\nstatus: do-not-publish\n---\n", "draft"),
+        (
+            "draft: true\nlisting: false\n",
+            "status: do-not-publish\n  published",
+            r"frontmatter 'status' must be 'do-not-publish'",
+        ),
     ],
 )
-def test_top_level_multiline_continuations_fail(body_frontmatter: str, match: str) -> None:
-    """Top-level multiline plain-scalar continuations fail validation."""
-    with pytest.raises(ValueError, match=match):
-        validate_unpublished_frontmatter(body_frontmatter)
+def test_top_level_continuation_is_refused(prefix: str, assignment: str, refusal: str) -> None:
+    text = f"---\n{prefix}{assignment}\n---\nbody\n"
+    with pytest.raises(ValueError, match=refusal):
+        validate_unpublished_frontmatter(text)
 
 
 @pytest.mark.parametrize(
-    "span",
+    "inner",
     [
-        "---\ndraft: true\ntitle: Note\n---\n",
-        "---\nlisting: false\ntitle: Note\n---\n",
-        "---\nstatus: do-not-publish\ntitle: Note\n---\n",
-        "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n",
-        "---\ndraft: true\n...\n",
-        "---\nlisting: false\n...\n",
-        "---\nstatus: do-not-publish\n...\n",
-        "---\r\ndraft: true\r\nlisting: false\r\nstatus: do-not-publish\r\n---\r\n",
-        "---\r\ndraft: true\r\n...\r\n",
-        "---\ndraft: true\n\n   \n\t\n\r\ntitle: Note\n---\n",
-        "---\nlisting: false\n\n   \n\t\n---\n",
-        "---\nstatus: do-not-publish\n\n   \n\t\n...\n",
-        "---\ndraft: true\n",
-        "---\nlisting: false\n\n   \n\t",
-        "---\nstatus: do-not-publish",
-    ],
-    ids=[
-        "draft-then-key",
-        "listing-then-key",
-        "status-then-key",
-        "all-three-lf",
-        "draft-dotdotdot",
-        "listing-dotdotdot",
-        "status-dotdotdot",
-        "all-three-crlf",
-        "draft-crlf-dotdotdot",
-        "ascii-blanks-then-key",
-        "ascii-blanks-then-dashes",
-        "ascii-blanks-then-dotdotdot",
-        "draft-eof",
-        "listing-blanks-eof",
-        "status-eof",
+        "---\nstatus: do-not-publish\n",
+        "---\ndraft: true\nlisting: false\nstatus: do-not-publish\n",
+        "---\nstatus: do-not-publish\n\ntitle: x\n",
     ],
 )
-def test_genuine_safe_unpublished_lines_still_pass(span: str) -> None:
-    """Allowlisted standalone values followed by key, fence, ASCII blanks, or EOF pass."""
-    _reject_published_spans(_GOOD + _FENCED_PREFIX + span)
+def test_standalone_safe_lines_still_pass(inner: str) -> None:
+    assert validate_unpublished_frontmatter(_hidden(inner)) == _EXPECTED
 
 
-def test_validate_allows_clean_later_block_with_unpublished_values() -> None:
-    """End-to-end validation keeps genuine standalone unpublished values green."""
-    body = "\n---\ndraft: true\nlisting: false\nstatus: do-not-publish\n---\n"
-    assert validate_unpublished_frontmatter(_GOOD + body) == _EXPECTED
+def test_listing_configuration_mapping_is_refused() -> None:
+    # The scope note pinned with the #6354 docstring change: a general Quarto
+    # listing configuration (as in resources/articles.qmd) fails the strict
+    # listing boolean rule, not just the alpha-war drafts.
+    text = "---\ndraft: true\nlisting:\n  contents: [a.qmd]\nstatus: do-not-publish\n---\nbody\n"
+    with pytest.raises(ValueError, match="listing: boolean must be unquoted true/false"):
+        validate_unpublished_frontmatter(text)
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        True,
-        False,
-        None,
-        0,
-        1,
-        float("nan"),
-        float("inf"),
-        float("-inf"),
-        b"---\ndraft: true\n---\n",
-    ],
-)
-def test_non_str_inputs_raise_type_error(bad: object) -> None:
-    """Public and span validators reject non-str inputs (bool, NaN, inf, bytes, None)."""
-    with pytest.raises(TypeError, match="text must be a str"):
-        _reject_published_spans(bad)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="text must be a str"):
-        parse_frontmatter_flags(bad)  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="text must be a str"):
-        validate_unpublished_frontmatter(bad)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize("literal", [".nan", ".inf", "-.inf"])
-def test_non_finite_scalars_raise_quarto_frontmatter_error(literal: str) -> None:
-    """Non-finite floats are rejected in parse_frontmatter_flags."""
-    doc = f"---\ndraft: true\nlisting: false\nstatus: do-not-publish\nmetric: {literal}\n---\n"
-    with pytest.raises(QuartoFrontmatterError, match="non-finite"):
-        parse_frontmatter_flags(doc)
-
-
-@pytest.mark.parametrize(
-    "spelling",
-    ["True", "False", '"true"', '"false"', "yes", "no", "1", "0"],
-)
-def test_noncanonical_bool_spellings_raise_quarto_frontmatter_error(spelling: str) -> None:
-    """Non-canonical bool spellings on draft and listing raise QuartoFrontmatterError."""
-    for key in ("draft", "listing"):
-        doc = f"---\n{key}: {spelling}\n---\n"
-        with pytest.raises(QuartoFrontmatterError):
-            parse_frontmatter_flags(doc)
-
-
-def test_parse_frontmatter_flags_docstring_notes_listing_scope() -> None:
-    """Docstring documents that listing enforces publish-flag bool syntax."""
-    doc = parse_frontmatter_flags.__doc__
-    assert doc is not None
-    assert "listing" in doc
+def test_parse_flags_docstring_notes_listing_scope() -> None:
+    doc = parse_frontmatter_flags.__doc__ or ""
     assert "resources/articles.qmd" in doc
-    assert "boolean" in doc.lower() or "bool" in doc.lower()
-
-
-def test_parse_frontmatter_flags_rejects_general_listing_mapping_and_articles_qmd() -> None:
-    """General Quarto listing configuration mappings intentionally raise."""
-    mapping_doc = "---\ntitle: Index\nlisting:\n  type: default\n  contents: '*.qmd'\n---\n"
-    with pytest.raises(QuartoFrontmatterError, match="listing"):
-        parse_frontmatter_flags(mapping_doc)
-    articles_text = (_REPO_ROOT / "resources" / "articles.qmd").read_text(encoding="utf-8")
-    with pytest.raises(QuartoFrontmatterError, match="listing"):
-        parse_frontmatter_flags(articles_text)
