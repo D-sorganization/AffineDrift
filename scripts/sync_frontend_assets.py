@@ -34,6 +34,7 @@ CANONICAL_JS_NAMES = (
     "cf-cp-explorer.js",
     "cf-cp-explorer-ui.js",
     "counterfactual-ledger-rollout.js",
+    "counterfactual-ledger-ui.js",
     "dark-mode-toggle.js",
     "dataset-explorer.js",
     "dataset-explorer-ui.js",
