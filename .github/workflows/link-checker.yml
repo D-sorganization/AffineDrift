@@ -195,3 +195,12 @@ jobs:
 
       - name: Verify pinned UpstreamDrift code links
         run: PYTHONPATH=. python3 scripts/check_upstream_pinned_links.py --jobs 16
+
+      # #6355: the ledger and governed-article pins were verified only by live pytest
+      # probes, and those walk every pin, so they cannot fit CI's per-test timeout and
+      # now carry `requires_network`; their remote half runs here instead.
+      - name: Verify UpstreamDrift implementation bridge paths
+        run: PYTHONPATH=. python3 scripts/check_upstream_implementation_links.py
+
+      - name: Verify governed UpstreamDrift article paths
+        run: PYTHONPATH=. python3 scripts/check_upstream_article_ud_links.py

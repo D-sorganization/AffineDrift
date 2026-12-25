@@ -16,6 +16,7 @@ from typing import Any
 
 from scripts.pinned_https import (
     GITHUB_RAW_HOST,
+    PROBE_TIMEOUT_S,
     RETRYABLE_STATUS,
     read_pinned_https,
     require_commit_sha,
@@ -177,7 +178,7 @@ def _default_fetch_path(commit: str, path: str) -> None:
     normalized = path.lstrip("/")
     url = f"https://{GITHUB_RAW_HOST}/D-sorganization/UpstreamDrift/{commit}/{normalized}"
     # _fetch_with_retry owns the retry budget; a second layer would multiply the requests.
-    read_pinned_https(url, host=GITHUB_RAW_HOST, attempts=1)
+    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=PROBE_TIMEOUT_S, attempts=1)
 
 
 def verify_remote_paths(

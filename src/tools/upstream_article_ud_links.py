@@ -9,7 +9,12 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from scripts.pinned_https import GITHUB_RAW_HOST, read_pinned_https, require_commit_sha
+from scripts.pinned_https import (
+    GITHUB_RAW_HOST,
+    PROBE_TIMEOUT_S,
+    read_pinned_https,
+    require_commit_sha,
+)
 from src.tools.dbc_contracts import require
 
 SCHEMA = "affinedrift/upstream-article-link-pins/v2"
@@ -181,4 +186,4 @@ def verify_remote_paths(
 def _default_fetch(commit: str, repo_path: str) -> None:
     """Fetch one pinned UpstreamDrift object; raise when the path is missing."""
     url = _raw_url(commit, repo_path)
-    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=60.0)
+    read_pinned_https(url, host=GITHUB_RAW_HOST, timeout=PROBE_TIMEOUT_S)

@@ -92,6 +92,7 @@ def test_checker_cli_passes_skip_remote() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.requires_network
 def test_governed_remote_paths_exist() -> None:
     document = article_links.load_contract(CONTRACT)
     findings = article_links.verify_remote_paths(document)
