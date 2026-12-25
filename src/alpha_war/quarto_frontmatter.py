@@ -117,6 +117,7 @@ _SAFE_UNPUBLISHED_LINE_RE: Final[re.Pattern[str]] = re.compile(
 _SAFE_NEXT_LINE_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?:(?:---|\.\.\.)[ \t]*\r?$|[A-Za-z0-9_-]+[ \t]*:(?:[ \t\r]|$))"
 )
+_YAML_BLANK_LINE_RE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*\r?$")
 _MAX_NESTING_DEPTH: Final[int] = 32
 _BOM: Final[str] = "\ufeff"
 
@@ -582,11 +583,19 @@ def _decode_escape(match: re.Match[str]) -> str:
 
 
 def _is_safe_unpublished_line(lines: list[str], index: int) -> bool:
-    """True when ``lines[index]`` is a standalone unpublished assignment."""
+    """True when ``lines[index]`` is a standalone unpublished assignment.
+
+    A YAML plain scalar that continues onto an indented subsequent line folds
+    onto the preceding value and turns it into something else entirely (for
+    example ``"do-not-publish published"`` or ``"false \\xa0"``). Only genuine
+    YAML blank lines (ASCII space/tab ``s-white`` plus optional ``\\r``) are
+    skipped; non-ASCII Unicode whitespace is ``nb-char`` in YAML and fails
+    closed as a continuation.
+    """
     if _SAFE_UNPUBLISHED_LINE_RE.match(lines[index]) is None:
         return False
     for following in lines[index + 1 :]:
-        if following.strip():
+        if _YAML_BLANK_LINE_RE.match(following) is None:
             return _SAFE_NEXT_LINE_RE.match(following) is not None
     return True
 
@@ -597,8 +606,18 @@ def _reject_published_spans(text: str) -> None:
     Containers, fences, comments and YAML syntax are deliberately not modelled:
     deciding what Pandoc reads has repeatedly failed open. The only mention
     accepted is a raw, unescaped column-0 line spelling the unpublished value
-    and followed by another column-0 key, a closing fence, or EOF.
+    and followed by another column-0 key, a closing fence, or EOF. Indented
+    multiline plain-scalar continuations (including Unicode whitespace
+    ``nb-char`` lines) are rejected because YAML folds them into a different
+    scalar value.
+
+    Raises:
+        TypeError: ``text`` is not a ``str`` (bool included).
+        ValueError: the body mentions ``draft``, ``listing``, or ``status``
+            after a ``---`` line outside a standalone allowlisted value.
     """
+    if not isinstance(text, str):
+        raise TypeError(f"text must be a str, got {type(text).__name__}")
     stripped = text.removeprefix(_BOM)
     match = _FRONTMATTER_RE.match(stripped)
     body = stripped[match.end() if match else 0 :]
@@ -628,6 +647,10 @@ def parse_frontmatter_flags(text: str) -> dict[str, Any]:
     explicit ``!!bool true``/``!!bool false`` is a real bool and is accepted.
     Every occurrence of a ``draft``/``listing`` key is checked, including
     duplicates.
+
+    Scope: this parser enforces publish-flag boolean syntax on ``listing``,
+    so general Quarto listing-configuration mappings (such as
+    ``resources/articles.qmd``) intentionally raise ``QuartoFrontmatterError``.
 
     Raises:
         TypeError: ``text`` is not a ``str`` (bool included).
