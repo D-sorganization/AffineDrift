@@ -32,8 +32,13 @@ _CONTENT_RANGE = re.compile(r"bytes 0-1/([0-9]+)")
 _POSITIVE_INTEGER = re.compile(r"[1-9][0-9]*")
 
 
-def _hosted_audio_error(url: str, length: int, session: requests.Session) -> str | None:
-    """Return why the hosted file does not match the feed, or ``None`` if it does."""
+def hosted_audio_error(url: str, length: int, session: requests.Session) -> str | None:
+    """Return why the hosted file does not match the feed, or ``None`` if it does.
+
+    This is the repository's one podcast audio verifier: the deploy gate below and
+    ``src.tools.podcast.r2_store`` both call it, so a bucket object is never judged by two
+    implementations that could disagree about what "verified" means.
+    """
     try:
         with session.get(
             url,
@@ -87,13 +92,13 @@ def check_feed(xml: str, session: requests.Session) -> list[str]:
         elif mime != AUDIO_TYPE:
             error = f"enclosure type must be {AUDIO_TYPE}, got {mime!r}"
         else:
-            error = _hosted_audio_error(url, int(length), session)
+            error = hosted_audio_error(url, int(length), session)
         if error:
             errors.append(f"item {number} ({url}): {error}")
     return errors
 
 
-def _retrying_session() -> requests.Session:
+def retrying_session() -> requests.Session:
     """Return a session that rides out brief network and server failures."""
     session = requests.Session()
     retry = Retry(total=3, backoff_factor=1, status_forcelist=(429, 500, 502, 503, 504))
@@ -107,7 +112,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--feed", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        with _retrying_session() as session:
+        with retrying_session() as session:
             errors = check_feed(args.feed.read_text(encoding="utf-8"), session)
     except (OSError, ValueError) as exc:
         logger.error("Cannot check podcast feed %s: %s", args.feed, exc)
