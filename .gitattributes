@@ -12,6 +12,7 @@
 *.yaml text eol=lf
 *.json text eol=lf
 *.qmd text eol=lf
+*.xml text eol=lf
 *.css text eol=lf
 *.scss text eol=lf
 *.html text eol=lf
@@ -36,3 +37,6 @@
 *.ttf binary
 *.otf binary
 *.eot binary
+# ZIP containers already hash identically on every host; the declaration pins
+# that against future heuristics (AffineDrift #6365).
+*.npz binary
