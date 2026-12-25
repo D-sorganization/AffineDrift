@@ -92,9 +92,14 @@ class TestPart4Rules:
 
     def test_committed_registry_scopes_the_count_rule_to_part4(self) -> None:
         scoped = [rule for rule in _committed_rules() if rule.paths]
+        ch31_glob = "articles/The_Physics_of_Golf/*/ch31_*"
         assert [rule.paths for rule in scoped] == [
+            ("articles/The_Physics_of_Golf/*/ch25_*",),  # Ch. 25 delivery map (pog-d F3)
             ("articles/The_Physics_of_Golf/*",),  # Ch. 10 gravity vector (0,-g_0)
             (PART4_GLOB,),
+            (ch31_glob,),  # Ch. 31 spin loft sigma_L (pog-d F1)
+            (ch31_glob,),  # Ch. 31 contact event psi (pog-d F1)
+            (ch31_glob,),  # Ch. 31 wind v_w (pog-d F1)
         ]
 
 
