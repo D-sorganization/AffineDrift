@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from src.affine_control import shaft_flex_ledger_parity as parity
+from src.affine_control import shaft_flex_plant
 from src.affine_control.counterfactual_ledger_view import (
     LedgerViewProjectionError,
     project_ledger_view,
@@ -59,7 +60,8 @@ process.stdout.write(JSON.stringify(views.map((raw) => {
   const view = LR.validateLedgerViewV2(raw);
   let refusal = null;
   try { LR.computeRolloutCursor(view, 0); } catch (error) { refusal = error.message; }
-  return { refusal, frames: raw.time_s.map((_, idx) => LR.computeLedgerFrame(view, idx)) };
+  return { refusal, unit: view.acceleration_unit, units: Object.keys(LR.ACCELERATION_UNIT_LABELS),
+    frames: raw.time_s.map((_, idx) => LR.computeLedgerFrame(view, idx)) };
 })));
 """
 
@@ -78,6 +80,7 @@ def test_projection_maps_every_field_from_the_bundle(bundles: dict[str, Payload]
     bundle = bundles["default"]
     view: Payload = project_ledger_view(bundle, plant=PLANT)
     added = {"coordinate_frame", "claims_muscle_intent", "time_s", "ledger_rows"}
+    added |= {"acceleration_unit"}
     assert set(view) == {*COPIED_HEADER} | added
     assert {name: view[name] for name in COPIED_HEADER} == {n: bundle[n] for n in COPIED_HEADER}
     assert view["coordinate_frame"] == parity.COORDINATE_FRAME
@@ -95,6 +98,14 @@ def test_projection_maps_every_field_from_the_bundle(bundles: dict[str, Payload]
             "power_residual_W": bundle["E_dot"][k] - net,
             "energy_closure_residual_J": energy[k],
         }
+
+
+def test_projection_declares_the_plants_acceleration_unit(bundles: dict[str, Payload]) -> None:
+    for bundle in bundles.values():
+        view = project_ledger_view(bundle, plant=PLANT)
+        assert view["acceleration_unit"] == shaft_flex_plant.GENERALIZED_ACCELERATION_UNIT
+        assert "acceleration_unit" not in bundle
+    assert shaft_flex_plant.GENERALIZED_ACCELERATION_UNIT == "rad/s^2"
 
 
 def test_projection_is_deterministic_and_detached(bundles: dict[str, Payload]) -> None:
@@ -200,5 +211,7 @@ def test_browser_accepts_every_projected_frame(bundles: dict[str, Payload]) -> N
     )
     for view, seen in zip(views, json.loads(result.stdout), strict=True):
         assert "ledger-only" in seen["refusal"]
+        assert seen["unit"] == shaft_flex_plant.GENERALIZED_ACCELERATION_UNIT
+        assert shaft_flex_plant.GENERALIZED_ACCELERATION_UNIT in seen["units"]
         for row, frame in zip(view["ledger_rows"], seen["frames"], strict=True):
             assert {name: frame[JS_NAMES.get(name, name)] for name in row} == row

@@ -15,6 +15,7 @@ function makeLedgerView(overrides = {}) {
   return {
     schema_version: 'affinedrift.counterfactual-bundle/v2',
     coordinate_frame: 'z_up_rh',
+    acceleration_unit: 'rad/s^2',
     source_kind: 'teaching',
     contact_convention: 'frozen_reaction',
     switch_time_s: 0.05,
@@ -87,8 +88,8 @@ function expectFrameShown(idx, raw) {
     'Total Acceleration': frame.aTotal.map(String),
   });
   expect(tableRows(1)).toEqual({
-    'Acceleration Closure': [String(frame.accelResidual), 'Unit Not Declared'],
-    'ZVCP Closure': [String(frame.zvcpResidual), 'Unit Not Declared'],
+    'Acceleration Closure': [String(frame.accelResidual), 'rad/s²'],
+    'ZVCP Closure': [String(frame.zvcpResidual), 'rad/s²'],
     'Power Closure': [String(frame.powerResidualW), 'W'],
     'Energy Closure': [String(frame.energyClosureResidualJ), 'J'],
   });
@@ -125,11 +126,9 @@ describe('valid ledger view', () => {
     expect(control.value).toBe('1');
   });
 
-  test.each(['teaching', 'upstreamdrift'])('asserts no acceleration unit for a %s view', (kind) => {
+  test.each(['teaching', 'upstreamdrift'])('shows the declared acceleration unit for a %s view', (kind) => {
     mountInstantaneousLedger(container, makeLedgerView({ source_kind: kind }));
-    expect(container.textContent).not.toMatch(/rad|m\/s/);
-    expect(tableRows(1)['Acceleration Closure'][1]).toBe('Unit Not Declared');
-    expect(container.querySelector('caption').textContent).toBe('Ledger Terms (Unit Not Declared)');
+    expect(container.querySelector('caption').textContent).toBe('Ledger Terms (rad/s²)');
   });
 
   test('labels the control and scopes every table header', () => {
@@ -159,6 +158,8 @@ describe('fails closed', () => {
     ['null document', null], ['empty document', {}],
     ['missing preload', makeLedgerView({ initial_preload_J: undefined })],
     ['missing convention', makeLedgerView({ contact_convention: undefined })],
+    ['missing acceleration unit', makeLedgerView({ acceleration_unit: undefined })],
+    ['unknown acceleration unit', makeLedgerView({ acceleration_unit: 'm/s^2' })],
     ['a full bundle', makeLedgerView({ rollouts: {} })],
     ['non-finite term', forgedView(1, 'zvcf', [Number.NaN, 0.45])],
   ])('on an invalid document: %s', (_name, raw) => {
@@ -192,6 +193,13 @@ describe('fails closed', () => {
     slider().max = '99';
     scrubTo(7);
     expectFailClosed(controller, messageOf(() => expectedFrame(7)));
+  });
+
+  test('names the missing unit and shows no ledger value', () => {
+    const { acceleration_unit: _omitted, ...raw } = makeLedgerView();
+    const controller = mountInstantaneousLedger(container, raw);
+    expectFailClosed(controller, 'acceleration_unit must be one of: rad/s^2');
+    expect(container.querySelectorAll('table, td, dd, input')).toHaveLength(0);
   });
 
   test('clears an earlier valid view', () => {

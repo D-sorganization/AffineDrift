@@ -13,8 +13,6 @@
     ? require('./counterfactual-ledger-rollout') : CounterfactualLedgerRollout;
 
   const TITLE = 'Instantaneous Ledger';
-  // The view contract declares no acceleration unit, so none is asserted for any source.
-  const UNDECLARED_UNIT = 'Unit Not Declared';
   const TERMS = Object.freeze([
     ['ZTCF', 'ztcf'], ['ZVCF', 'zvcf'], ['ZVBL', 'zvbl'], ['ZVCP', 'zvcp'],
     ['Total Acceleration', 'aTotal'],
@@ -81,6 +79,7 @@
     const readout = el('p');
     readout.setAttribute('aria-live', 'polite');
     const tables = el('div');
+    const unit = VIEW_MODEL.ACCELERATION_UNIT_LABELS[view.acceleration_unit];
     const root = el('section', {}, el('h3', {}, TITLE), el('p', {}, VIEW_MODEL.CONDITION_LABEL),
       contextList(view), el('label', {}, 'Frame Index', control), readout, tables);
     root.setAttribute('aria-label', TITLE);
@@ -89,7 +88,7 @@
       show(frame) {
         control.value = String(frame.frameIdx);
         readout.textContent = readoutText(frame);
-        tables.replaceChildren(...frameTables(frame, UNDECLARED_UNIT));
+        tables.replaceChildren(...frameTables(frame, unit));
       },
     };
   }
