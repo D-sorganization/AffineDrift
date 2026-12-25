@@ -8,7 +8,6 @@ Exit status: 0 when every claim is bound to the verified bundle, 1 on a gate fai
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import re
@@ -115,9 +114,7 @@ def _load_verified_bundle_index(bundle_dir: Path) -> dict[str, Any]:
     if source["repository"] != UPSTREAM_REPOSITORY:
         raise ClaimBundleLockError(f"bundle source must be {UPSTREAM_REPOSITORY}")
     return {
-        "manifest_sha256": hashlib.sha256(
-            (bundle_dir / bundle_verifier.MANIFEST_NAME).read_bytes()
-        ).hexdigest(),
+        "manifest_sha256": bundle_verifier.manifest_sha256(bundle_dir),
         "commit": source["commit"],
         "artifacts": {entry["path"]: entry["sha256"] for entry in manifest["artifacts"]},
         "root": bundle_dir,

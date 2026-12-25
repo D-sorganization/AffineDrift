@@ -15,7 +15,11 @@ from typing import Any
 
 import pytest
 
-from scripts.verify_reproducibility_bundle import BUNDLE_SCHEMA_VERSION, BundleVerificationError
+from scripts.verify_reproducibility_bundle import (
+    BUNDLE_SCHEMA_VERSION,
+    BundleVerificationError,
+    verify_bundle_dir,
+)
 from src.tools.morad_cf_cp_bundle import (
     PIN_SCHEMA_VERSION,
     ApprovedBundlePin,
@@ -33,7 +37,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.headless_safe]
 CSV = b"player,club,peak_force_n\npro,driver,12.5\n"
 METRICS = json.dumps({"peak_force_n": 12.5}, indent=2).encode("utf-8")
 PIN_COMMIT = "a" * 40
-OLD_PIN_VERSION = "affinedrift.morad-bundle-pin/v0"
+OLD_PIN_VERSION = "affinedrift.morad-bundle-pin/v1"
+NO_BUNDLE_DIGEST = hashlib.sha256(b"no bundle staged").hexdigest()
 
 
 def _sha(data: bytes) -> str:
@@ -83,12 +88,15 @@ def _bundle(tmp_path: Path, **over: Any) -> Path:
 
 
 def _pin(tmp_path: Path, name: str = "approved_bundle_pin.json", **over: Any) -> Path:
+    """Write a pin; its digest is that of the bundle staged at ``tmp_path / "bundle"``."""
+    manifest = tmp_path / "bundle" / "bundle_manifest.json"
     base: dict[str, Any] = {
         "schema_version": PIN_SCHEMA_VERSION,
         "bundle_id": "morad-cf-cp-run-001",
         "protocol_id": "morad-cf-cp",
         "source_repository": "D-sorganization/UpstreamDrift",
         "source_commit": PIN_COMMIT,
+        "manifest_sha256": _sha(manifest.read_bytes()) if manifest.is_file() else NO_BUNDLE_DIGEST,
     }
     base.update(over)
     pin_path = tmp_path / name
@@ -148,6 +156,14 @@ def test_non_finite_declared_result_never_becomes_a_fact(tmp_path: Path, literal
         pytest.param(lambda p: p.update(source_commit="deadbeef"), id="short-commit"),
         pytest.param(lambda p: p.update(protocol_id=""), id="empty-protocol"),
         pytest.param(lambda p: p.pop("bundle_id"), id="missing-field"),
+        pytest.param(lambda p: p.pop("manifest_sha256"), id="missing-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256="A" * 64), id="uppercase-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256="a" * 63), id="short-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256="a" * 65), id="long-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256="g" * 64), id="non-hex-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256="a" * 64 + "\n"), id="newline-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256=int("1" * 64)), id="non-string-digest"),
+        pytest.param(lambda p: p.update(manifest_sha256=""), id="empty-digest"),
     ],
 )
 def test_invalid_pin_fails_closed(
@@ -155,9 +171,13 @@ def test_invalid_pin_fails_closed(
 ) -> None:
     pin_path = _pin(tmp_path)
     pin_body = json.loads(pin_path.read_text(encoding="utf-8"))
+    before = dict(pin_body)
     mutation(pin_body)
+    changed = {k for k in before | pin_body if before.get(k) != pin_body.get(k)}
     pin_path.write_text(json.dumps(pin_body, indent=2), encoding="utf-8")
-    with pytest.raises(PinValidationError):
+    with pytest.raises(
+        PinValidationError, match={"source_commit": "commit SHA"}.get(field := changed.pop(), field)
+    ):
         load_pin(pin_path)
 
 
@@ -177,13 +197,70 @@ def test_bundle_diverging_from_the_approved_pin_is_refused(
 ) -> None:
     bundle = _bundle(tmp_path, **manifest_over)
     pin_path = _pin(tmp_path, **pin_over)
-    with pytest.raises(ProvenanceMismatchError):
+    with pytest.raises(ProvenanceMismatchError, match="approved") as caught:
         ingest_bundle(bundle, pin_path=pin_path)
+    assert "manifest sha256" not in str(caught.value)
+
+
+def _restage_changed_result(bundle: Path) -> None:
+    """Change the declared value and its evidence together, keeping the bundle clean."""
+    metrics = json.dumps({"peak_force_n": 13.0}, indent=2).encode("utf-8")
+    (bundle / "results" / "metrics.json").write_bytes(metrics)
+    manifest = _manifest()
+    manifest["artifacts"][1] = _art("results/metrics.json", metrics, "result")
+    manifest["declared_results"][0]["value"] = 13.0
+    (bundle / "bundle_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+
+def _reserialize_manifest(bundle: Path) -> None:
+    """Rewrite the same parsed manifest with different whitespace."""
+    manifest_path = bundle / "bundle_manifest.json"
+    before = manifest_path.read_text(encoding="utf-8")
+    manifest_path.write_text(json.dumps(json.loads(before)), encoding="utf-8")
+    assert manifest_path.read_text(encoding="utf-8") != before
+
+
+@pytest.mark.parametrize(
+    "restage",
+    [_restage_changed_result, _reserialize_manifest],
+    ids=["changed-result", "whitespace-only"],
+)
+def test_manifest_bytes_other_than_the_pinned_digest_are_refused(
+    tmp_path: Path, restage: Callable[[Path], None]
+) -> None:
+    """Same bundle_id, protocol, repository and commit; only the manifest bytes differ."""
+    bundle = _bundle(tmp_path)
+    pin_path = _pin(tmp_path)
+    approved = load_pin(pin_path).manifest_sha256
+    restage(bundle)
+    staged = _sha((bundle / "bundle_manifest.json").read_bytes())
+    assert verify_bundle_dir(bundle).bundle_id == "morad-cf-cp-run-001"
+    with pytest.raises(ProvenanceMismatchError, match="manifest sha256") as caught:
+        ingest_bundle(bundle, pin_path=pin_path)
+    assert staged in str(caught.value) and approved in str(caught.value)
+    assert main(["--bundle-dir", str(bundle), "--pin-file", str(pin_path)]) == 1
+
+
+def test_digest_mismatch_is_reported_before_identity_mismatches(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path, bundle_id="other")
+    pin_path = _pin(tmp_path, manifest_sha256=NO_BUNDLE_DIGEST)
+    with pytest.raises(ProvenanceMismatchError, match="manifest sha256"):
+        ingest_bundle(bundle, pin_path=pin_path)
+
+
+def test_version_one_pin_is_refused(tmp_path: Path) -> None:
+    """The old five-field pin approves no bytes, so there is no fallback for it."""
+    pin_path = _pin(tmp_path, schema_version=OLD_PIN_VERSION)
+    body = json.loads(pin_path.read_text(encoding="utf-8"))
+    del body["manifest_sha256"]
+    pin_path.write_text(json.dumps(body), encoding="utf-8")
+    with pytest.raises(PinValidationError, match="schema_version must be .*pin/v2"):
+        ingest_bundle(_bundle(tmp_path), pin_path=pin_path)
 
 
 def test_load_pin_returns_the_typed_approval(tmp_path: Path) -> None:
     assert load_pin(_pin(tmp_path, bundle_id="b-2")) == ApprovedBundlePin(
-        "b-2", "morad-cf-cp", "D-sorganization/UpstreamDrift", PIN_COMMIT
+        "b-2", "morad-cf-cp", "D-sorganization/UpstreamDrift", PIN_COMMIT, NO_BUNDLE_DIGEST
     )
 
 

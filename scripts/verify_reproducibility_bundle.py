@@ -146,6 +146,15 @@ def load_manifest(bundle_root: Path) -> dict[str, Any]:
     return _mapping(parse_strict_json(data, str(manifest_path)), "bundle manifest")
 
 
+def manifest_sha256(bundle_dir: Path) -> str:
+    """Return the SHA-256 hex digest of the raw manifest bytes exactly as stored.
+
+    Pre: ``bundle_dir`` holds ``MANIFEST_NAME``. No parsing or re-serialisation happens,
+    so two manifests with equal content and different bytes have different digests.
+    """
+    return hashlib.sha256((bundle_dir / MANIFEST_NAME).read_bytes()).hexdigest()
+
+
 def validate_against_schema(manifest: dict[str, Any], schema_path: Path) -> None:
     """Fail closed when the manifest does not match the governed bundle schema."""
     if not schema_path.is_file():
