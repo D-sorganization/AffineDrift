@@ -15,6 +15,7 @@ from scripts.verify_reproducibility_bundle import (
     BundleVerificationError,
     digest_matches_declared,
     main,
+    manifest_sha256,
     verify_bundle_dir,
 )
 
@@ -149,3 +150,12 @@ def test_cli_reports_success_then_failures(
     _tamper_file(root, manifest)
     assert main([str(root)]) == 1
     assert "ERROR:" in capsys.readouterr().err
+
+
+def test_manifest_sha256_hashes_the_stored_manifest_bytes(tmp_path: Path) -> None:
+    root, manifest = _bundle(tmp_path)
+    manifest_path = root / "bundle_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    assert manifest_sha256(root) == _sha(manifest_path.read_bytes())
+    manifest_path.write_bytes(manifest_path.read_bytes() + b"\n")
+    assert manifest_sha256(root) == _sha(manifest_path.read_bytes())
