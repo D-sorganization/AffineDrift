@@ -8,7 +8,15 @@
       "comparisons.0.relative_difference": 0.1409090909090909
     },
     "unpaired-result-without-a-row": { "results.8.name": "cf_only_metric" },
-    "bare-prefix-is-not-a-pair": { "results.8.name": "cf_" }
+    "bare-prefix-is-not-a-pair": { "results.8.name": "cf_" },
+    "large-finite-relative-difference": {
+      "results.0.value": 1e307,
+      "results.4.value": 1.0,
+      "comparisons.0.cf.value": 1e307,
+      "comparisons.0.cp.value": 1.0,
+      "comparisons.0.difference": 1e307,
+      "comparisons.0.relative_difference": 1e307
+    }
   },
   "rejected": {
     "wrong-schema": { "schema": "affinedrift/other/v1" },
@@ -76,6 +84,42 @@
         "unit": "deg"
       }
     },
-    "missing-paired-rows": { "comparisons": [] }
+    "missing-paired-rows": { "comparisons": [] },
+    "relative-overflow-forged-zero": {
+      "results.0.value": 1e308,
+      "results.4.value": 1e-10,
+      "comparisons.0.cf.value": 1e308,
+      "comparisons.0.cp.value": 1e-10,
+      "comparisons.0.difference": 1e308,
+      "comparisons.0.relative_difference": 0.0
+    },
+    "combined-tolerance-overflow": {
+      "results.0.absolute_tolerance": 1e308,
+      "results.4.absolute_tolerance": 1e308,
+      "comparisons.0.cf.absolute_tolerance": 1e308,
+      "comparisons.0.cp.absolute_tolerance": 1e308,
+      "comparisons.0.difference": 999999.0,
+      "comparisons.0.relative_difference": 90909.0
+    },
+    "difference-and-tolerance-overflow": {
+      "results.0.value": 1e308,
+      "results.0.absolute_tolerance": 1e308,
+      "results.4.value": -1e308,
+      "results.4.absolute_tolerance": 1e308,
+      "comparisons.0.cf.value": 1e308,
+      "comparisons.0.cf.absolute_tolerance": 1e308,
+      "comparisons.0.cp.value": -1e308,
+      "comparisons.0.cp.absolute_tolerance": 1e308,
+      "comparisons.0.difference": 0.0,
+      "comparisons.0.relative_difference": 0.0
+    },
+    "difference-overflow": {
+      "results.0.value": 1e308,
+      "results.4.value": -1e308,
+      "comparisons.0.cf.value": 1e308,
+      "comparisons.0.cp.value": -1e308,
+      "comparisons.0.difference": 1e308,
+      "comparisons.0.relative_difference": 1.0
+    }
   }
 }

@@ -69,9 +69,14 @@ function assertRelative(row, cpValue) {
   }
   requireNumber(relative, `relative difference for ${row.metric}`);
   const expected = row.difference / Math.abs(cpValue);
-  const limit = FLOAT_REL_TOL * Math.max(Math.abs(relative), Math.abs(expected));
   requireThat(
-    Math.abs(relative - expected) <= limit,
+    Number.isFinite(expected),
+    `expected relative difference for ${row.metric} must be finite`,
+  );
+  const limit = FLOAT_REL_TOL * Math.max(Math.abs(relative), Math.abs(expected));
+  const gap = Math.abs(relative - expected);
+  requireThat(
+    Number.isFinite(gap) && gap <= limit,
     `relative difference for ${row.metric} contradicts its values`,
   );
 }
@@ -83,9 +88,13 @@ function assertComparison(entry, declared) {
   const cf = citedResult(row, 'cf', declared);
   const cp = citedResult(row, 'cp', declared);
   requireNumber(row.difference, `difference for ${metric}`);
+  const expected = cf.value - cp.value;
+  requireThat(Number.isFinite(expected), `expected difference for ${metric} must be finite`);
+  const combinedTol = cf.absolute_tolerance + cp.absolute_tolerance;
+  requireThat(Number.isFinite(combinedTol), `combined tolerance for ${metric} must be finite`);
+  const gap = Math.abs(row.difference - expected);
   requireThat(
-    Math.abs(row.difference - (cf.value - cp.value))
-      <= cf.absolute_tolerance + cp.absolute_tolerance,
+    Number.isFinite(gap) && gap <= combinedTol,
     `difference for ${metric} contradicts its values`,
   );
   assertRelative(row, cp.value);
@@ -136,6 +145,14 @@ function withSign(value, text) {
   return value > 0 ? `+${text}` : text;
 }
 
+/** Format a finite relative difference as a percentage without overflowing to Infinity%. */
+function percentText(relative) {
+  const percent = relative * 100;
+  if (Number.isFinite(percent)) return nonzeroText(percent, 1);
+  const [mantissa, exponent] = String(relative).split('e');
+  return `${mantissa}e+${Number(exponent) + 2}`;
+}
+
 /** Format a declared value with its declared unit; the unit is never guessed.
  * Two decimals, or two significant digits where those would show a nonzero value
  * as zero (see nonzeroText).
@@ -162,7 +179,7 @@ function comparisonRows(payload) {
       differenceLabel: withSign(row.difference, formatValue(row.difference, row.unit)),
       relativeLabel:
         typeof relative === 'number'
-          ? `${withSign(relative, nonzeroText(relative * 100, 1))}%`
+          ? `${withSign(relative, percentText(relative))}%`
           : 'n/a',
     };
   });
