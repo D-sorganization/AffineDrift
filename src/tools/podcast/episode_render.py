@@ -34,6 +34,7 @@ class BoundEpisode:
     bindings: tuple[PassageBinding, ...]
 
     def __post_init__(self) -> None:
+        """Refuse a non-script or bindings that do not match the script one-to-one."""
         _expect(self.script, episode_script.EpisodeScript, "script")
         try:
             episode_script.render_review(self.script, self.bindings)
@@ -50,6 +51,7 @@ class RenderTargets:
     log_path: Path
 
     def __post_init__(self) -> None:
+        """Refuse non-Path values or overlapping artifact paths."""
         paths = [
             _expect(getattr(self, name), Path, name).resolve()
             for name in ("review_path", "audio_path", "log_path")
@@ -66,6 +68,7 @@ class RenderOptions:
     max_retries: int = 2
 
     def __post_init__(self) -> None:
+        """Validate host voices and retry budget, freezing the voice mapping."""
         object.__setattr__(self, "voices", MappingProxyType(tts_render._valid_voices(self.voices)))
         object.__setattr__(
             self, "max_retries", tts_render._valid_count(self.max_retries, "max_retries")
