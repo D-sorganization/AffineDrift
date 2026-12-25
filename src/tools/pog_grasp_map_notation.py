@@ -79,11 +79,13 @@ _KNOWN_RULES: Final[frozenset[str]] = frozenset(r.rule_id for r in RULES)
 
 
 def _require(condition: bool, message: str) -> None:
+    """Raise ``NotationContractError`` when ``condition`` is false."""
     if not condition:
         raise NotationContractError(message)
 
 
 def _sort_key(finding: NotationFinding) -> tuple[str, int, str]:
+    """Return the deterministic (path, line, rule_id) ordering key."""
     return finding.path, finding.line, finding.rule_id
 
 
@@ -98,6 +100,7 @@ class DeferredPin:
     reason: str = op.DEFERRAL_REASON
 
     def __post_init__(self) -> None:
+        """Validate pin metadata, SHA-256 hex digest and rule membership."""
         _require(isinstance(self.path, str) and bool(self.path.strip()), "pin path required")
         hex_ok = len(self.sha256) == SHA256_HEX_LEN and set(self.sha256) <= _HEX
         _require(isinstance(self.sha256, str) and hex_ok, "pin sha256 must be 64 lowercase hex")
@@ -142,6 +145,7 @@ class GraspMapReport:
     deferred: tuple[NotationFinding, ...]
 
     def __post_init__(self) -> None:
+        """Reject non-tuple, unsorted or undeclared deferred entries."""
         declared = {(pin.path, rid) for pin in DEFERRED_SOURCES for rid in pin.rules}
         for name, items in (("findings", self.findings), ("deferred", self.deferred)):
             _require(isinstance(items, tuple), f"GraspMapReport {name} must be a tuple")
@@ -162,6 +166,7 @@ def rule_ids() -> tuple[str, ...]:
 
 
 def _mask_lines(text: str) -> list[str]:
+    """Blank YAML frontmatter and fenced code while preserving 1-based line numbers."""
     kept: list[str] = []
     in_fm = in_fence = False
     fence_run = ""
@@ -219,6 +224,7 @@ def audit_chapter_text(chapter_name: str, text: object) -> tuple[NotationFinding
 def _pin_result(
     pin: DeferredPin | None, digest: str, hits: Sequence[NotationFinding]
 ) -> tuple[list[NotationFinding], list[NotationFinding]]:
+    """Classify findings for one file against its optional byte-pinned deferral."""
     if pin is None:
         return list(hits), []
     if digest == pin.sha256 and len(hits) == pin.occurrences:
@@ -230,6 +236,7 @@ def _pin_result(
 
 
 def _iter_sources(root: Path, floor: int) -> Iterator[tuple[str, str, str]]:
+    """Yield (relative_posix, utf8_text, sha256) for every judged PoG source."""
     for d in (QUARTO_DIR, CHAPTERS_DIR):
         _require((root / d).is_dir(), f"missing chapter directory: {root / d}")
     files = sorted(
