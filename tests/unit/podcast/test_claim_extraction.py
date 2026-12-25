@@ -102,6 +102,33 @@ def test_refuses_a_page_with_no_quotable_claim(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        "Shaft modes stay in the fuller balance of @eq-appendix_com.",
+        "The _declared_ ZTCF model holds the plant fixed for this comparison.",
+        "The ZTCF model keeps __bold__ emphasis in the quoted text.",
+    ],
+)
+def test_quotes_refuse_quarto_cross_references_and_emphasis(text: str) -> None:
+    """A cross-reference, citation or emphasis mark is markup, not prose a voice can read."""
+    assert ce.quotable_sentences(text, 8) == ()
+    assert ce.carries_markup(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The ZTCF model holds a_b fixed for this whole comparison run.",
+        "The ZTCF model holds the usga-stimp-roll/1 constant for this run.",
+    ],
+)
+def test_identifiers_survive_the_markup_filter(text: str) -> None:
+    """An underscore inside an identifier is not emphasis, so the sentence is still quoted."""
+    assert ce.quotable_sentences(text, 8) == (text,)
+    assert not ce.carries_markup(text)
+
+
+@pytest.mark.parametrize(
     ("limits", "match"),
     [
         ({"min_words": True}, "min_words must be an int"),
@@ -192,3 +219,16 @@ def test_real_allowlist_quotes_only_verbatim_article_prose() -> None:
     bindings = bind_passages(script, REPO)
 
     assert [binding.status for binding in bindings] == ["verified"] * len(claims)
+
+
+@pytest.mark.integration
+def test_no_allowlisted_article_hands_the_reviewer_markup() -> None:
+    """Uncapped over the real allowlist, no candidate carries markup a voice would read."""
+    claims = ce.extract_claims(
+        REPO, load_allowlist(ALLOWLIST), ce.ExtractionLimits(max_claims=1000)
+    )
+
+    assert len(claims) > 50, f"expected the full article set, got {len(claims)} candidates"
+    marked = [claim.ref for claim in claims if ce.carries_markup(claim.passage)]
+
+    assert not marked

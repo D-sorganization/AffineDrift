@@ -29,6 +29,10 @@ from src.tools.podcast.source_passages import PassageError, site_source_path, so
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 # Markdown and TeX a spoken voice would read out literally, so never quoted as a claim.
 _MARKUP = "*`[]<>|${}"
+# A Quarto cross-reference or citation label, e.g. ``@eq-appendix_com`` or ``@smith2019``.
+CROSS_REFERENCE = re.compile(r"@[A-Za-z0-9_-]")
+# Pandoc emphasis: an underscore run bounding the word, unlike the one inside ``a_b``.
+_EMPHASIS = re.compile(r"(?<!\w)_{1,}(?=\S).*?(?<=\S)_{1,}(?!\w)")
 _TERMINAL = ".!?"
 # Smallest values the contract admits: a 4-word quote and a one-claim budget.
 _MINIMUM = {"min_words": 4, "max_claims": 1}
@@ -66,6 +70,16 @@ def carries_anchor(sentence: str) -> bool:
     return any(needs_cue(part) for part in parts) or bool(SYMBOL.search(sentence))
 
 
+def carries_markup(sentence: str) -> bool:
+    """Return whether ``sentence`` holds markup or TeX a voice would read out literally."""
+    _require_text("sentence", sentence)
+    return (
+        any(mark in sentence for mark in _MARKUP)
+        or CROSS_REFERENCE.search(sentence) is not None
+        or _EMPHASIS.search(sentence) is not None
+    )
+
+
 def _require_text(name: str, value: object) -> None:
     """Raise ``ExtractionError`` unless ``value`` is a non-empty string."""
     if not isinstance(value, str) or not value.strip():
@@ -84,7 +98,7 @@ def quotable_sentences(text: str, min_words: int) -> tuple[str, ...]:
         sentence = sentence.strip()
         if len(sentence.split()) < min_words or not sentence[0].isalpha():
             continue
-        if sentence[-1] not in _TERMINAL or any(mark in sentence for mark in _MARKUP):
+        if sentence[-1] not in _TERMINAL or carries_markup(sentence):
             continue
         if carries_anchor(sentence):
             sentences.append(sentence)
