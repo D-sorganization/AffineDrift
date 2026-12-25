@@ -153,44 +153,40 @@ def _sync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
-def save_render_log(path: Path, log: RenderLog) -> None:
-    """Write ``log`` to ``path`` atomically and durably, validating it fully beforehand.
-
-    The body goes to a sibling temp file that is renamed over ``path``, so a concurrent
-    reader sees the previous record whole or the new record whole, never a half file. The
-    temp file is fsynced before the rename and the directory after it, so a crash cannot
-    leave an empty or short record under the final name. On Windows the rename (and a
-    reader's open) can be briefly denied while the other side holds the file, so the
-    rename is retried within :func:`_run_past_file_locks`. A failure up to and including
-    the rename keeps the previous record; a failed directory sync raises with the new
-    record already in place but not confirmed durable.
-    """
-    text = render_log_to_json(log)
+def write_atomic_bytes(path: Path, data: bytes, *, label: str = "render log") -> None:
+    """Write ``data`` to ``path`` via fsynced sibling temp file, lock-retried rename, dir sync."""
+    if not isinstance(path, Path):
+        raise RenderError(f"{label} path must be a Path, got {path!r}")
+    if not isinstance(data, bytes):
+        raise RenderError(f"{label} payload must be bytes, got {type(data).__name__}")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temp_name = tempfile.mkstemp(
             dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
         )
     except OSError as error:
-        raise RenderError(f"cannot write render log {path}: {error}") from error
+        raise RenderError(f"cannot write {label} {path}: {error}") from error
     temp_path = Path(temp_name)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         _run_past_file_locks(lambda: os.replace(temp_path, path))
     except OSError as error:
-        raise RenderError(f"cannot write render log {path}: {error}") from error
+        raise RenderError(f"cannot write {label} {path}: {error}") from error
     finally:
         with contextlib.suppress(OSError):
             temp_path.unlink(missing_ok=True)
     try:
         _sync_directory(path.parent)
     except OSError as error:
-        raise RenderError(
-            f"render log {path} written but not confirmed durable: {error}"
-        ) from error
+        raise RenderError(f"{label} {path} written but not confirmed durable: {error}") from error
+
+
+def save_render_log(path: Path, log: RenderLog) -> None:
+    """Write ``log`` to ``path`` atomically and durably, validating it fully beforehand."""
+    write_atomic_bytes(path, render_log_to_json(log).encode("utf-8"), label="render log")
 
 
 def _segment_from(payload: object, position: int) -> SegmentLog:
