@@ -34,6 +34,7 @@ from src.affine_control.shaft_flex_ledger_parity import (
     POWER_RESIDUAL_TOL_W,
     VIEWER_FLAGS,
 )
+from src.affine_control.shaft_flex_plant import GENERALIZED_ACCELERATION_UNIT
 
 __all__ = ["LedgerViewProjectionError", "project_ledger_view"]
 
@@ -121,6 +122,7 @@ def project_ledger_view(
     return {
         **{name: source[name] for name in _HEADER_FIELDS},
         "coordinate_frame": COORDINATE_FRAME,
+        "acceleration_unit": GENERALIZED_ACCELERATION_UNIT,
         "claims_muscle_intent": VIEWER_FLAGS["claims_muscle_intent"],
         "time_s": source["t"],
         "ledger_rows": rows,

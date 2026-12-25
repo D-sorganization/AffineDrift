@@ -91,6 +91,10 @@ The stages work as follows:
   gates into the ledger-only input of `validateLedgerViewV2`. The Matched Rollout projection is
   deliberately absent: a bundle carries no branch rollouts, and the plotted quantity, its unit
   and the branch dynamics await an owner decision. `computeRolloutCursor` throws on this view.
+  The view also declares `acceleration_unit`, which is `rad/s^2` for the teaching plant because
+  both its coordinates are angles in radians. The browser refuses a view with a missing or
+  unknown unit, and the presenter shows the declared one. The full v2 bundle schema is
+  unchanged and has no such field.
 - **Ledger view CLI:** `python -m scripts.generate_counterfactual_ledger_view --out view.json`
   atomically writes that view; it exits 1 and writes nothing on any contract failure.
 - **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.

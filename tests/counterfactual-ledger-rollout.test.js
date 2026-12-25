@@ -4,6 +4,7 @@ const path = require('path');
 const {
   CONDITION_LABEL, validateBundleV2, validateLedgerViewV2, computeLedgerFrame,
   computeRolloutCursor, getResponsiveLayoutSpec, createLedgerRolloutController,
+  ACCELERATION_UNIT_LABELS,
 } = require('../js/counterfactual-ledger-rollout.js');
 
 const LABEL = 'Model-conditioned · Matched-input u(t)';
@@ -178,7 +179,7 @@ describe('AC-5911-VM-04 matched rollout cursor and controller', () => {
 describe('ledger-only view (rollouts absent)', () => {
   const makeLedgerView = (overrides = {}) => {
     const { rollouts: _omitted, ...view } = makeValidBundle(overrides);
-    return view;
+    return { acceleration_unit: 'rad/s^2', ...view };
   };
 
   test('yields the same ledger frames as the full bundle and no rollout cursor', () => {
@@ -196,6 +197,30 @@ describe('ledger-only view (rollouts absent)', () => {
     expect(() => validateLedgerViewV2({ ...makeLedgerView(), rollouts: value }))
       .toThrow(/rollouts/);
   });
+
+  test('carries the declared acceleration unit, which has a frozen display label', () => {
+    expect(validateLedgerViewV2(makeLedgerView()).acceleration_unit).toBe('rad/s^2');
+    expect(ACCELERATION_UNIT_LABELS).toEqual({ 'rad/s^2': 'rad/s²' });
+    expect(Object.isFrozen(ACCELERATION_UNIT_LABELS)).toBe(true);
+  });
+
+  test.each([
+    undefined, null, 1, '', 'm/s^2', 'rad/s²', 'toString', ['rad/s^2'],
+  ])('refuses acceleration_unit %j', (value) => {
+    expect(() => validateLedgerViewV2(makeLedgerView({ acceleration_unit: value })))
+      .toThrow(new RangeError('acceleration_unit must be one of: rad/s^2'));
+  });
+
+  test('refuses a view without the acceleration_unit key', () => {
+    const { acceleration_unit: _omitted, ...view } = makeLedgerView();
+    expect(() => validateLedgerViewV2(view)).toThrow(/acceleration_unit/);
+  });
+
+  test.each([{}, { acceleration_unit: 'rad/s^2' }, { acceleration_unit: 'm/s^2' }])(
+    'a full bundle neither requires nor exposes the unit: %j', (extra) => {
+      expect(validateBundleV2(makeValidBundle(extra))).toEqual(validateBundleV2(makeValidBundle()));
+      expect(validateBundleV2(makeValidBundle(extra))).not.toHaveProperty('acceleration_unit');
+    });
 
   test('keeps the shared checks and never passes for a full bundle', () => {
     expect(() => validateLedgerViewV2(null)).toThrow(/bundle/);
