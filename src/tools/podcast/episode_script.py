@@ -65,7 +65,7 @@ def _require_text(where: str, **fields: object) -> None:
             raise ScriptError(f"{where}: {name} must be valid Unicode text")
 
 
-def _needs_cue(token: str) -> bool:
+def needs_cue(token: str) -> bool:
     """Return whether a spoken voice cannot be expected to read ``token`` unaided."""
     if ACRONYM.fullmatch(token) or token in UNITS or "_" in token or "/" in token:
         return True
@@ -112,7 +112,7 @@ def _uncued(text: str, cues: tuple[tuple[str, str], ...]) -> set[str]:
     for token in TOKEN.findall(text):
         # Identifiers are cued whole; a hyphenated word ("GPS-based") is judged by its parts.
         parts = [token] if "/" in token or "_" in token else token.split("-")
-        hard.update(part for part in parts if _needs_cue(part))
+        hard.update(part for part in parts if needs_cue(part))
     missing = {
         item for item in hard if not any(whole_token_pattern(item).search(key) for key in written)
     }
