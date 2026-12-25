@@ -313,10 +313,12 @@ def test_view_limits_scale_with_the_row(
 ) -> None:
     """#6361: the gap at ``1e-12 * max(1, s)`` projects; the next float is refused by row.
 
-    The other rows reach 837 rad/s^2, so the floor case also shows that they lend it nothing.
+    Uses the post-switch ``frozen-held`` bundle (``switch_time_s = 0.0``) so synthetic row 5
+    tests the view's own 1e-12 gate rather than the pre-switch plant operator anchor (#6362);
+    its other rows reach 296 rad/s^2, so the floor case still shows they lend it nothing.
     """
     at_bound, above = rows.limits(kind, 1e-12)
-    payload = copy.deepcopy(bundles["default"])
+    payload = copy.deepcopy(bundles["frozen-held"])
     rows.put_row(payload, 5, rows.channels(total, kind, at_bound))
     project_ledger_view(payload, plant=PLANT)
     rows.put_row(payload, 5, rows.channels(total, kind, above))

@@ -18,6 +18,7 @@ from numpy.typing import ArrayLike, NDArray
 from src.affine_control.shaft_flex_counterfactuals import (
     CONTACT_HOLD,
     PlanarShaftFlexPlant,
+    compute_instantaneous_operators,
     held_reaction_ledger,
     normal_compliances,
     recorded_energy,
@@ -62,6 +63,18 @@ _WORK_ENERGY_TOL: Final[float] = 1e-9
 _REPLAY_STATE_TOL: Final[float] = 1e-9
 _LOSSLESS_DRIFT_TOL: Final[float] = 1e-11
 _MIN_ACCEL_SCALE: Final[float] = 1.0  # rad/s^2; below it a closure tolerance is absolute
+OPERATOR_RECOMPUTE_TOL: Final[float] = _ACCEL_CLOSURE_TOL  # row-scaled per #6361/#6362
+PLANT_OPERATOR_CHECK_ID: Final[str] = "plant_operator_recompute"
+STATUS_VERIFIED: Final[str] = "VERIFIED"
+STATUS_IDENTITIES_ONLY: Final[str] = "IDENTITIES_ONLY"
+_OPERATOR_CHANNEL_MAP: Final[tuple[tuple[str, str], ...]] = (
+    ("ztcf", "ztcf_1"),
+    ("zvcf", "zvcf_2"),
+    ("zvbl", "zvbl_1"),
+    ("zvcp", "zvcp_1"),
+    ("a_total", "qddot_total"),
+    ("a_zv_full", "zvcp_1"),
+)
 
 
 class RolloutLedgerError(RuntimeError):
@@ -90,7 +103,10 @@ class RolloutEnergyReport:
 
     ``ok`` is ``True`` only when every contract closed; violations raise instead.
     ``max_impulse_work_err_J`` is 0.0 on the plantless path, which cannot rebuild
-    the impulse ledger.
+    the impulse ledger. ``operators_recomputed`` is ``True`` (and
+    ``verification_status`` is ``"VERIFIED"``) only when a ``plant`` was given and
+    at least one wall-free sample had its operators recomputed against it; otherwise
+    ``verification_status`` is ``"IDENTITIES_ONLY"``.
     """
 
     ok: bool
@@ -100,6 +116,11 @@ class RolloutEnergyReport:
     max_lossless_drift_J: float
     max_u_diff: float
     max_impulse_work_err_J: float
+    operators_recomputed: bool = False
+    operator_samples_recomputed: int = 0
+    max_operator_recompute_err: float = 0.0
+    checks_run: tuple[str, ...] = ()
+    verification_status: str = STATUS_IDENTITIES_ONLY
 
 
 def _require(payload: Mapping[str, object], name: str) -> object:
@@ -611,45 +632,91 @@ def energy_closure_residuals_J(
     return cast("list[float]", residuals.tolist())
 
 
+def _pre_switch_sample_count(total_samples: int, switch_index: int) -> int:
+    """Return wall-free sample count (all samples if switch is at the end, else ``< switch``)."""
+    return total_samples if switch_index >= total_samples - 1 else switch_index
+
+
+def _check_plant_operators(
+    payload: Mapping[str, object],
+    fields: _Channels,
+    plant: PlanarShaftFlexPlant,
+    switch_index: int,
+) -> tuple[int, float]:
+    """Recompute wall-free operators from *plant* within the #6361 row-scaled bound (#6362)."""
+    count = _pre_switch_sample_count(len(fields["t"]), switch_index)
+    if count == 0:
+        return 0, 0.0
+    preload_J = float(np.asarray(payload["initial_preload_J"]))
+    q_rows, v_rows, u_rows = fields["q"], fields["v"], fields["u_ref"]
+    zeros = np.zeros(q_rows.shape[1], dtype=np.float64)
+    worst = 0.0
+    for k in range(count):
+        try:
+            expected = compute_instantaneous_operators(
+                plant, q_rows[k], v_rows[k], u_rows[k], preload_J
+            )
+        except ValueError as exc:
+            raise RolloutContractError(
+                f"plant operator recomputation precondition failed: {exc}"
+            ) from exc
+        for channel, op_key in _OPERATOR_CHANNEL_MAP:
+            res_arr, bound_arr = acceleration_closure(
+                fields[channel][k], expected[op_key], zeros, OPERATOR_RECOMPUTE_TOL
+            )
+            residual, bound = float(res_arr), float(bound_arr)
+            if not residual <= bound:
+                raise EnergyConservationError(
+                    f"plant operator recomputation failed for channel {channel} at sample {k}: "
+                    f"residual {residual} rad/s^2 exceeds {bound}"
+                )
+            worst = max(worst, residual)
+    return count, worst
+
+
 def verify_rollout_ledger_conservation(
     payload: Mapping[str, object], *, plant: PlanarShaftFlexPlant | None = None
 ) -> RolloutEnergyReport:
     """Verify one #5911 v2 rollout ledger, failing closed on any contract violation.
 
-    With ``plant`` the cumulative balance is recomputed from the fundamental
-    records under the declared zero-order hold and the impulse ledger is
-    rebuilt from the recorded force history; without it the legacy node-power
-    trapezoid path runs and any recorded force, impulse work or nonzero
-    ``frozen_reaction`` ``P_ext`` is rejected, because none of them can be
-    verified independently from the payload alone.
-
-    Args:
-        payload: an ``affinedrift.counterfactual-bundle/v2`` rollout document.
-        plant: the shaft-flex plant geometry backing ``payload``, when known.
-    Returns:
-        RolloutEnergyReport: residuals, each inside its declared tolerance.
-    Raises:
-        RolloutLedgerError: RolloutContractError or LegacyWriteForbiddenError for a
-            REQ-5911-E1/E2 breach, RolloutStackingError for INV-5911-E3, and
-            EnergyConservationError for an INV-5911-E1/E2 residual over tolerance.
+    With ``plant``, wall-free operators (``t < switch_time_s``, or all samples when
+    ``switch_time_s`` is at the end) are recomputed via
+    :func:`compute_instantaneous_operators` within the row-scaled #6361 bound, the
+    work-energy balance uses the declared zero-order hold, and impulses are rebuilt
+    from the force history. Without ``plant``, operator channels are not recomputed
+    (``verification_status == "IDENTITIES_ONLY"``) and contact forces, impulse work,
+    or nonzero ``frozen_reaction`` ``P_ext`` are refused.
     """
+    if plant is not None and not isinstance(plant, PlanarShaftFlexPlant):
+        raise RolloutContractError("plant must be a PlanarShaftFlexPlant")
     _validate_header(payload)
     fields = _load_bundle(payload)
     input_diff = _check_anti_stacking(payload, fields)
     accel_err, power_err = _check_instantaneous(fields)
-    impulse_events, impulse_err = _resolve_impulse_ledger(fields, plant)
     switch_index = _switch_index(payload, fields)
-    held_work = None
+    impulse_events, impulse_err = _resolve_impulse_ledger(fields, plant)
+    held_work: NDArray[np.float64] | None = None
+    operator_samples, operator_err = 0, 0.0
+    checks = ["header", "anti_stacking", "instantaneous_identities"]
     if plant is None:
         _require_no_held_reaction(payload, fields)
     else:
         held_work = _held_reaction_work(payload, fields, plant, switch_index)
-    if plant is not None and impulse_events is not None:
-        replay_err = _verify_contact_events(payload, fields, plant, switch_index, impulse_events)
-        impulse_err = max(impulse_err, replay_err)
+        operator_samples, operator_err = _check_plant_operators(
+            payload, fields, plant, switch_index
+        )
+        if operator_samples > 0:
+            checks.append(PLANT_OPERATOR_CHECK_ID)
+        if impulse_events is not None:
+            impulse_err = max(
+                impulse_err,
+                _verify_contact_events(payload, fields, plant, switch_index, impulse_events),
+            )
     residuals = _cumulative_residuals(fields, plant, switch_index, impulse_events, held_work)
     work_err, drift = _check_cumulative(fields, residuals)
     _check_lossless_limit(payload, fields, drift)
+    checks.append("cumulative_work_energy")
+    recomputed = operator_samples > 0
     return RolloutEnergyReport(
         ok=True,
         max_accel_closure_err=accel_err,
@@ -658,4 +725,9 @@ def verify_rollout_ledger_conservation(
         max_lossless_drift_J=drift,
         max_u_diff=input_diff,
         max_impulse_work_err_J=impulse_err,
+        operators_recomputed=recomputed,
+        operator_samples_recomputed=operator_samples,
+        max_operator_recompute_err=operator_err,
+        checks_run=tuple(checks),
+        verification_status=STATUS_VERIFIED if recomputed else STATUS_IDENTITIES_ONLY,
     )
