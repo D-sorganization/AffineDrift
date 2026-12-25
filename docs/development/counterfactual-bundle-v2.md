@@ -75,6 +75,7 @@ claims muscle intent.
 | Ledger view projection | `src/affine_control/counterfactual_ledger_view.py` | `project_ledger_view` | `LedgerViewProjectionError` |
 | Ledger view CLI | `scripts/generate_counterfactual_ledger_view.py` | `main` | — |
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
+| Instantaneous Ledger presenter | `js/counterfactual-ledger-ui.js` | `mountInstantaneousLedger` | — |
 | Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
 <!-- cfb-v2-stages:end -->
 
@@ -119,4 +120,5 @@ of the following:
 WP-3's rendered page is not on `main` yet. That means the OJS views that embed the
 view-model, with light/dark renders at 1280 px and 390×844, and the UpstreamDrift
 flexible-shaft bundles they would display. Until it lands, no article shows these
-views, and nothing here is a measured swing.
+views, and nothing here is a measured swing. The Instantaneous Ledger
+presenter exists but is not yet mounted on any page.
