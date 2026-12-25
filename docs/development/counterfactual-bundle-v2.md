@@ -73,6 +73,7 @@ claims muscle intent.
 | Ledger conservation | `src/affine_control/rollout_ledger_conservation.py` | `verify_rollout_ledger_conservation` | `RolloutLedgerError` |
 | Ledger row parity | `src/affine_control/shaft_flex_ledger_parity.py` | `verify_ledger_rollout_parity` | `LedgerParityContractError` |
 | Ledger view projection | `src/affine_control/counterfactual_ledger_view.py` | `project_ledger_view` | `LedgerViewProjectionError` |
+| Ledger view CLI | `scripts/generate_counterfactual_ledger_view.py` | `main` | — |
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
 | Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
 <!-- cfb-v2-stages:end -->
@@ -89,6 +90,8 @@ The stages work as follows:
   gates into the ledger-only input of `validateLedgerViewV2`. The Matched Rollout projection is
   deliberately absent: a bundle carries no branch rollouts, and the plotted quantity, its unit
   and the branch dynamics await an owner decision. `computeRolloutCursor` throws on this view.
+- **Ledger view CLI:** `python -m scripts.generate_counterfactual_ledger_view --out view.json`
+  atomically writes that view; it exits 1 and writes nothing on any contract failure.
 - **View-model:** the view-model in `js/counterfactual-ledger-rollout.js` is DOM-free.
   It throws on any contract deviation and labels every view
   "Model-conditioned · Matched-input u(t)".
