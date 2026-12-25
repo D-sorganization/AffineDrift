@@ -20,6 +20,7 @@ from src.alpha_war.quarto_unpublished_graph import (
 )
 from src.alpha_war.quarto_unpublished_names import (
     _bound_names,
+    _replaceable,
     _shadowed_copiers,
 )
 from src.alpha_war.quarto_unpublished_taint import (
@@ -281,6 +282,7 @@ def _collect_leak_sites(
     leak_site: dict[str, ast.AST] = {}
     module = LocalMarks(None, tree, state)
     helpers = [(name, fn, LocalMarks(name, fn, state)) for name, fns in defs.items() for fn in fns]
+    untrusted = _replaceable(tree)
     before: tuple[int, ...] = ()
     while before != state.size():
         before = state.size()
@@ -292,6 +294,11 @@ def _collect_leak_sites(
             marks.flow_out()
             state.filled[name] |= marks.filled
             _collect_leakers(name, fn, marks, leak_site, graph)
+        # A replaced helper runs code the taint never read: fail closed.
+        for marks in (module, *(marks for _, _, marks in helpers)):
+            for name, call in marks.replaced_calls(untrusted):
+                state.leakers.add(name)
+                leak_site.setdefault(name, call)
         # An instance that stored a constructor argument holds it.
         for class_name, fns in targets.constructors.items():
             if any(state.filled[fn.name] & {arg.arg for arg in fn.args.args[:1]} for fn in fns):

@@ -294,6 +294,13 @@ def _roots(expr: ast.AST) -> set[str]:
     return set()
 
 
+def _mentions(expr: ast.AST) -> set[str]:
+    """Return every name and ``.attr`` mark written anywhere inside ``expr``."""
+    nodes = list(ast.walk(expr))
+    names = {node.id for node in nodes if isinstance(node, ast.Name)}
+    return names | {f".{node.attr}" for node in nodes if isinstance(node, ast.Attribute)}
+
+
 def _variadic(scope: ast.AST) -> list[ast.arg]:
     """Return the ``*args``/``**kwargs`` parameters of ``scope``."""
     if not isinstance(scope, _FUNCTIONS):
@@ -548,8 +555,11 @@ class LocalMarks:
                 if isinstance(target, ast.Name) and target.id == func.id:
                     self._fill(_roots(value))
             return False
-        roots = _roots(func.value) if isinstance(func, ast.Attribute) else set()
-        roots -= self.state.inert
+        if not isinstance(func, ast.Attribute):
+            # A computed callee may be a method of anything it mentions.
+            self._fill(_mentions(func))
+            return False
+        roots = _mentions(func.value) - self.state.inert
         if not roots - _CONTAINER_TYPES:  # ``list.append(box, d)``, ``heapq.heappush(box, d)``
             return False
         self._fill(roots)
@@ -611,6 +621,14 @@ class LocalMarks:
                 tainted[fn.name] |= names
                 if any(map(self.spreads, _operands(call))):
                     tainted[fn.name] |= {f"{kind}{name}" for name in names for kind in "*+"}
+
+    def replaced_calls(self, untrusted: Collection[int]) -> Iterator[tuple[str, ast.Call]]:
+        """Yield calls handing a live object to a helper that may be replaced."""
+        for call, _ in self.calls:
+            if any(map(self.exposes, _operands(call))):
+                for fn in self.state.calls.named(call.func) + self._handed_over(call):
+                    if id(fn) in untrusted:
+                        yield fn.name, call
 
     def _handed_over(self, call: ast.Call) -> list[FunctionNode]:
         """Return helpers passed next to a live argument, as ``map(scan, [d])`` does.

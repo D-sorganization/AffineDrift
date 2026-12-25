@@ -139,3 +139,31 @@ def _shadowed_copiers(tree: ast.AST) -> set[str]:
     if _dynamic_namespace_shadow(nodes):
         return set(_COPIERS)
     return {name for node in nodes for name in _bound_names(node) if name in _COPIERS}
+
+
+_KEEPING_DECORATORS: Final = frozenset({"classmethod", "staticmethod"})
+
+
+def _replaceable(tree: ast.AST) -> set[int]:
+    """Return ids of functions whose name may come to run other code.
+
+    That is a decorator other than the unshadowed ``classmethod``/``staticmethod``
+    builtins, or an assignment to the function's name (``scan = wrap(scan)``).
+    """
+    nodes = list(ast.walk(tree))
+    trusted = _KEEPING_DECORATORS - {name for node in nodes for name in _rebound_names(node)}
+    assigned = {
+        node.id for node in nodes if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+    return {
+        id(node)
+        for node in nodes
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and (
+            node.name in assigned
+            or any(
+                not (isinstance(item, ast.Name) and item.id in trusted)
+                for item in node.decorator_list
+            )
+        )
+    }
