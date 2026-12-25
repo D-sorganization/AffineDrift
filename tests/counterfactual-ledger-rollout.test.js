@@ -142,6 +142,61 @@ describe('AC-5911-VM-03 instantaneous ledger frame', () => {
   });
 });
 
+describe('#6361 acceleration closure bound: 1e-12 * max(1, largest operand of the row)', () => {
+  // The leading entry [total, left, zvcf] sets the row scale; the second entry is the gap.
+  // Every value and bound is exact in float64. ulp is the spacing of doubles at the bound.
+  const KINDS = {
+    'total-1024': [1024, 512, 512, 1024], 'left-1024': [512, 1024, -512, 1024],
+    'zvcf-1024': [512, -512, 1024, 1024], floor: [0.5, 0.25, 0.25, 1],
+  };
+  const closureRow = (field, kind, gap) => {
+    const [total, left, zvcf] = KINDS[kind];
+    const row = { zvcf: [zvcf, 0], ztcf: [0, 0], zvbl: [0, 0], a_total: [zvcf, 0], zvcp: [zvcf, 0] };
+    row[field === 'a_total' ? 'ztcf' : 'zvbl'] = [left, 0];
+    return { ...row, [field]: [total, gap] };
+  };
+  const bundleWith = (rowsByIndex) => {
+    const raw = makeValidBundle();
+    Object.entries(rowsByIndex).forEach(([idx, row]) => Object.assign(raw.ledger_rows[idx], row));
+    return validateBundleV2(raw);
+  };
+  const nextUp = (value) => value + 2 ** (Math.floor(Math.log2(value)) - 52);
+  const CHECKS = [['a_total', /\(acceleration\)/], ['zvcp', /\(zvcp\)/]];
+
+  test.each(CHECKS.flatMap(([field, error]) => Object.keys(KINDS).map((k) => [field, k, error])))(
+    '%s, %s row: the bound passes and the next float is refused', (field, kind, error) => {
+      const bound = 1e-12 * KINDS[kind][3];
+      expect(nextUp(bound)).toBeGreaterThan(bound);
+      const residual = field === 'a_total' ? 'accelResidual' : 'zvcpResidual';
+      const at = bundleWith({ 0: closureRow(field, kind, bound) });
+      expect(computeLedgerFrame(at, 0)[residual]).toBe(bound);
+      const above = bundleWith({ 0: closureRow(field, kind, nextUp(bound)) });
+      expect(() => computeLedgerFrame(above, 0)).toThrow(error);
+    });
+
+  test.each(CHECKS)('a large %s row does not loosen a small one', (field, error) => {
+    const bundle = bundleWith({
+      0: closureRow(field, 'total-1024', 1e-11), 2: closureRow(field, 'floor', 1e-11),
+    });
+    expect(computeLedgerFrame(bundle, 0).frameIdx).toBe(0);
+    expect(() => computeLedgerFrame(bundle, 2)).toThrow(error);
+  });
+
+  // Documented limit: ztcf and zvcf nearly cancel in entry 1 (tau = 200 N m, row 138), so a
+  // 1e-9 relative change there stays under the row's bound; on the largest entry it does not.
+  test('a 1e-9 relative change is refused on the largest entry, not on a cancelling one', () => {
+    const zvcf = [1033.4814985117014, -1070.692405294368];
+    const seeded = (a_total) => bundleWith({ 0: {
+      a_total, zvcf, ztcf: [-339.6783379885339, 1070.006461175031], zvbl: [0, 0], zvcp: zvcf,
+    } });
+    const [large, small] = [693.8031605231673, -0.6859441193365936];
+    const frame = computeLedgerFrame(seeded([large, small * (1 + 1e-9)]), 0);
+    expect(frame.accelResidual).toBeGreaterThan(6e-10);
+    expect(() => computeLedgerFrame(seeded([large * (1 + 1e-9), small]), 0))
+      .toThrow(/\(acceleration\)/);
+  });
+});
+
 describe('AC-5911-VM-04 matched rollout cursor and controller', () => {
   test('cursor carries isolated branches and bundle context', () => {
     const cursor = computeRolloutCursor(validateBundleV2(makeValidBundle()), 2);
