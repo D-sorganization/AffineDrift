@@ -26,16 +26,11 @@ from types import ModuleType
 from typing import cast
 
 MAX_PR_NUMBER = 9_999_999
-MAX_ISSUE_NUMBER = 2_147_483_647
 MAX_PAYLOAD_BYTES = 1_048_576
 MAX_DEPTH = 32
 MAX_LABELS = 100
 ADVISORY_LINE_LIMIT = 500
 DEFAULT_TARGET_REPO = "D-sorganization/AffineDrift"
-_TARGET_PATTERN = r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9A-Za-z_]*"
-_CLOSING_RE = re.compile(
-    rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+({_TARGET_PATTERN})", re.IGNORECASE
-)
 _REASON_MAP = {
     "exempt_prefix": "EXEMPT_PREFIX",
     "not_feat_or_fix": "NOT_ENFORCED",
@@ -145,22 +140,23 @@ def _require_labels(value: object) -> tuple[str, ...]:
 def _scan(text: str, repo: str) -> tuple[tuple[int, ...], tuple[str, ...]]:
     """Split closing targets into valid refs and foreign-org mismatches.
 
-    Per #6174 a ``D-sorganization``-qualified target counts for any repo in
-    the org; only a foreign owner is a mismatch (a tally, never a veto when
-    a valid link is present -- the shared engine owns pass/fail).
+    The declaration grammar (keyword, colon spacing, target lists and target
+    validity) is the shared engine's, so the tallies cannot drift from the
+    verdict. A declaration led by an invalid member contributes no refs. A
+    foreign owner is a mismatch tally, never a veto when a valid link exists.
     """
     org = repo.split("/", 1)[0].lower()
-    closing: list[int] = []
+    closing: dict[int, None] = {}
     cross: list[str] = []
-    for found in _CLOSING_RE.finditer(text):
-        token = found.group(1)
-        owner_repo, _, digits = token.partition("#")
-        token_org = owner_repo.split("/", 1)[0].lower() if owner_repo else org
-        if owner_repo and token_org != org:
-            cross.append(token)
-        elif digits.isdecimal() and 1 <= int(digits) <= MAX_ISSUE_NUMBER:
-            if int(digits) not in closing:
-                closing.append(int(digits))
+    for found in _SHARED._CLOSING_RE.finditer(text):
+        members = _SHARED._declaration_members(found.group(1))
+        counts = bool(members) and _SHARED._valid_target(members[0])
+        for token in members:
+            owner_repo, _, digits = token.partition("#")
+            if owner_repo and owner_repo.split("/", 1)[0].lower() != org:
+                cross.append(token)
+            elif counts and _SHARED._valid_target(token):
+                closing[int(digits)] = None
     return tuple(closing), tuple(cross)
 
 

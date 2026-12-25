@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
 
+from scripts.check_pr_closes_link import main as cli_main
 from src.tools.pr_closes_link_check import (
     ClosesLinkContractError,
     ClosesLinkRequest,
+    ClosesLinkVerdict,
     evaluate_pr_closes_link,
     evaluate_pr_event_payload,
 )
@@ -25,7 +28,7 @@ def _eval(
     labels: object = (),
     author: str = "",
     event_name: str = "pull_request",
-) -> object:
+) -> ClosesLinkVerdict:
     """Build the single request object (DbC: >4 inputs travel as one record)."""
     request = ClosesLinkRequest(
         pr_number=pr_number,  # type: ignore[arg-type]
@@ -124,6 +127,7 @@ def test_forged_records_bypasses_and_empty_bodies_fail_closed(
     v = _eval(pr_number=99, title=title, body=body, head_ref=head_ref)
     _check(v.passed is False, f"Bypass unexpectedly passed: {v}")
     _check(v.reason == expected_reason, f"Expected {expected_reason}, got {v.reason}")
+    _check(v.closing_refs == (), f"Fabricated closing refs: {v.closing_refs}")
 
 
 @pytest.mark.parametrize(
@@ -149,7 +153,7 @@ def test_dbc_rejects_bool_int_none_and_non_string_inputs(
     pr_number: object, title: object, body: object, head_ref: object, labels: object
 ) -> None:
     with pytest.raises(ClosesLinkContractError):
-        _eval(pr_number, title, body, head_ref, labels=labels)  # type: ignore[arg-type]
+        _eval(pr_number, title, body, head_ref, labels=labels)
 
 
 def test_deeply_nested_and_cyclic_json_payloads_fail_closed() -> None:
@@ -190,3 +194,42 @@ def test_runtime_modules_contain_zero_assert_and_zero_print() -> None:
             )
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 _check(node.func.id != "print", f"Forbidden print() in {rel}:{node.lineno}")
+
+
+@pytest.mark.parametrize(
+    ("body", "refs"),
+    [
+        ("Closes #1, #2 and #3", (1, 2, 3)),
+        ("Closes : #1", (1,)),
+        ("Closes #0, #2", ()),
+    ],
+)
+def test_closing_refs_follow_the_shared_grammar(body: str, refs: tuple[int, ...]) -> None:
+    v = _eval(30, "feat: x", body, "feat/x")
+    _check(v.closing_refs == refs, f"Expected {refs}, got {v.closing_refs}")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        b"\xff\xfe",
+        b"NaN",
+        b"{}",
+        json.dumps(
+            {"pull_request": {"number": 1, "title": "feat: x", "head": {"ref": "feat/x"}}}
+        ).encode(),
+    ],
+)
+def test_cli_report_only_never_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: bytes | None
+) -> None:
+    event = tmp_path / "event.json"
+    if content is not None:
+        event.write_bytes(content)
+    args = ["--event-path", str(event)]
+    _check(cli_main([*args, "--report-only"]) == 0, "report-only must exit 0")
+    output = capsys.readouterr()
+    _check("::warning" in output.err, f"Missing warning: {output.err}")
+    _check(str(tmp_path) not in output.out, "event path leaked into the record")
+    _check(cli_main([*args, "--enforce"]) in {1, 2}, "enforce must still fail")

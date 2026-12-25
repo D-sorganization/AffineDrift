@@ -3,6 +3,7 @@
 Reads a GitHub event payload, emits canonical JSON (``allow_nan=False``)
 on stdout, and returns 0 (pass/exempt/merge_group/report-only warning),
 1 (enforced policy violation), or 2 (contract violation, fail-closed).
+``--report-only`` never blocks: violations of either kind warn and exit 0.
 """
 
 from __future__ import annotations
@@ -42,26 +43,34 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _fail_contract(error: str, report_only: bool) -> int:
+    """Record a contract violation; report-only warns (0), otherwise fail closed (2)."""
+    record = {"error": error, "passed": False}
+    sys.stdout.write(json.dumps(record, allow_nan=False, sort_keys=True) + "\n")
+    logger.error("closes-link contract violation: %s", error)
+    if not report_only:
+        return 2
+    sys.stderr.write("::warning title=Closes-Link Check (Report-Only)::CONTRACT_VIOLATION\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point: 0 pass/report-only, 1 enforced violation, 2 contract error."""
+    """CLI entry point: 0 pass/report-only, 1 violation, 2 contract error (not report-only)."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = _build_parser().parse_args(argv)
     evaluator = _load_evaluator()
     error_cls = cast("type[Exception]", evaluator.ClosesLinkContractError)
     evaluate = cast("object", evaluator.evaluate_pr_event_payload)
     try:
-        verdict = evaluate(Path(args.event_path).read_text(encoding="utf-8"), args.target_repo, args.event_name)  # type: ignore[operator]
+        payload = Path(args.event_path).read_text(encoding="utf-8")
+        verdict = evaluate(payload, args.target_repo, args.event_name)  # type: ignore[operator]
         record = cast("dict[str, object]", verdict.to_dict())
     except error_cls as exc:
-        record = {"error": str(exc), "passed": False}
-        sys.stdout.write(json.dumps(record, allow_nan=False, sort_keys=True) + "\n")
-        logger.error("closes-link contract violation: %s", exc)
-        return 2
-    except OSError as exc:
-        record = {"error": str(exc), "passed": False}
-        sys.stdout.write(json.dumps(record, allow_nan=False, sort_keys=True) + "\n")
-        logger.error("closes-link event payload unreadable: %s", exc)
-        return 2
+        return _fail_contract(str(exc), args.report_only)
+    except (OSError, UnicodeDecodeError) as exc:
+        # Never echo the local event path back into the record.
+        detail = getattr(exc, "strerror", None) or type(exc).__name__
+        return _fail_contract(f"event payload unreadable: {detail}", args.report_only)
     sys.stdout.write(json.dumps(record, allow_nan=False, sort_keys=True) + "\n")
     if bool(verdict.passed):
         return 0
