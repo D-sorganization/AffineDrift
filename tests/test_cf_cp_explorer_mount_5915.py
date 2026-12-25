@@ -311,3 +311,44 @@ def test_relative_drift_is_bounded_by_the_configured_rtol() -> None:
     beyond = LARGE_VALUE * (1.0 + 2.0 * mount.RESULT_RTOL)
     with pytest.raises(mount.ExplorerMountDriftError):
         mount._number_drift(beyond, LARGE_VALUE, "beyond")
+
+
+#: (id, text in the valid payload, ambiguous or unrepresentable replacement, refusal)
+UNREADABLE_PAYLOADS = [
+    ("repeated_top", "{", '{"bundle_id": "other-bundle", ', "repeats"),
+    ("repeated_nested", '"value": 0.42', '"value": 9.9, "value": 0.42', "repeats"),
+    ("int_past_digit_limit", "0.42", "1" * 5000, "not valid JSON"),
+]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "match"),
+    [case[1:] for case in UNREADABLE_PAYLOADS],
+    ids=[case[0] for case in UNREADABLE_PAYLOADS],
+)
+def test_payload_without_one_reading_is_a_contract_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], old: str, new: str, match: str
+) -> None:
+    paths = _fixture(tmp_path)
+    paths[2].write_text(json.dumps(_payload()).replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(mount.ExplorerMountContractError, match=match):
+        _mount(*paths)
+    argv = [*_argv(*paths), "--pin-file", str(tmp_path / PIN_NAME)]
+    _check(mount.main(argv) == 2, "an unreadable payload must exit 2")
+    _check(not capsys.readouterr().out, "refusal goes to stderr only")
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ('{"result_rtol": 0.5, "result_rtol": 1e-12}', "repeats"),
+        ('{"result_rtol": 1' + "0" * 400 + "}", "result_rtol"),
+        ("[]", "JSON object"),
+    ],
+    ids=["repeated", "int_past_float64", "not_object"],
+)
+def test_settings_without_one_reading_fail_closed(tmp_path: Path, text: str, match: str) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(mount.ExplorerMountContractError, match=match):
+        mount.load_result_rtol(path)
