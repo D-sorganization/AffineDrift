@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Allowed tracked files at the repository root
 ALLOWED_TRACKED_ROOT_FILES: frozenset[str] = frozenset(
     {
+        # Agent search exclusions for verified-superseded docs (#6395).
         ".agyignore",
         ".cursorignore",
         ".dockerignore",
