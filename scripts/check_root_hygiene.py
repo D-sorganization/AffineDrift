@@ -17,6 +17,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # Allowed tracked files at the repository root
 ALLOWED_TRACKED_ROOT_FILES: frozenset[str] = frozenset(
     {
+        ".agyignore",
+        ".cursorignore",
         ".dockerignore",
         ".env.example",
         ".gitattributes",
@@ -25,6 +27,7 @@ ALLOWED_TRACKED_ROOT_FILES: frozenset[str] = frozenset(
         ".gitleaksignore",
         ".htmlvalidate.json",
         ".htmlvalidateignore",
+        ".ignore",
         ".nojekyll",
         ".pre-commit-config.yaml",
         ".pre-commit-hooks.yaml",
