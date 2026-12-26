@@ -231,7 +231,7 @@ def _validate_structure(value: object, depth: int, ancestors: set[int]) -> None:
     if isinstance(value, float) and not math.isfinite(value):
         raise ClosesLinkContractError("event payload contains a non-finite number")
     if isinstance(value, Mapping):
-        children: tuple[object, ...] = tuple(value.values())
+        children: tuple[object, ...] = (*value.keys(), *value.values())
     elif isinstance(value, (list, tuple, set, frozenset)):
         children = tuple(value)
     else:
@@ -264,14 +264,37 @@ def _payload_object(payload: object) -> Mapping[str, object]:
     return cast("Mapping[str, object]", parsed)
 
 
-def _request_labels(pr: Mapping[str, object]) -> tuple[object, ...]:
-    """Extract label names (objects with ``name`` or bare values) fail-closed."""
+def _request_labels(pr: Mapping[str, object]) -> tuple[str, ...]:
+    """Extract label names (objects with ``name`` or bare strings) fail-closed."""
     raw = pr.get("labels", ())
-    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
-        return tuple(
-            item["name"] if isinstance(item, Mapping) and "name" in item else item for item in raw
-        )
-    return (raw,)
+    if isinstance(raw, (str, bytes, bytearray)) or not isinstance(raw, Sequence):
+        raise ClosesLinkContractError("labels must be a sequence of at most 100 items")
+    if len(raw) > MAX_LABELS:
+        raise ClosesLinkContractError("labels must be a sequence of at most 100 items")
+    extracted = tuple(
+        item["name"] if isinstance(item, Mapping) and "name" in item else item for item in raw
+    )
+    return _require_labels(extracted)
+
+
+def _request_author(pr: Mapping[str, object]) -> str:
+    """Extract ``pull_request.user.login`` fail-closed; absent/null normalizes to ''."""
+    user = pr.get("user")
+    if user is None:
+        return ""
+    if not isinstance(user, Mapping):
+        raise ClosesLinkContractError("pull_request.user must be a mapping or null")
+    login = user.get("login")
+    if login is None:
+        return ""
+    return _require_str("author", login, non_empty=False)
+
+
+def _resolve_event_name(obj: Mapping[str, object], default_event: str) -> str:
+    """Return validated embedded ``event_name`` when present, else ``default_event``."""
+    if "event_name" not in obj or obj["event_name"] is None:
+        return default_event
+    return _require_str("event_name", obj["event_name"], non_empty=True)
 
 
 def evaluate_pr_event_payload(
@@ -281,18 +304,18 @@ def evaluate_pr_event_payload(
 ) -> ClosesLinkVerdict:
     """Evaluate a GitHub event payload (JSON text/bytes or mapping) fail-closed.
 
-    Caps payload size and nesting depth, rejects ``NaN``/``Infinity``
-    constants and reference cycles, then delegates to
-    :func:`evaluate_pr_closes_link` with the extracted PR fields. Note the
-    1 MiB cap bounds serialized JSON input; an in-process mapping is
-    bounded by the depth/cycle guards instead.
+    Preconditions: ``payload`` is bounded UTF-8 JSON (<= 1 MiB) or a cyclic-free,
+    finite-valued mapping (depth <= 32); ``pull_request.labels`` is a bounded
+    sequence (never a bare string); ``pull_request.user`` is absent/null or a
+    mapping whose ``login`` is absent/null or a NUL-free string; an embedded
+    ``event_name`` (when present and non-null) is a non-empty NUL-free string.
+    Postconditions: returns a :class:`ClosesLinkVerdict` recomputed by the
+    shared checker, or raises :class:`ClosesLinkContractError`.
     """
     repo = _require_repo(target_repo)
     event = _require_str("event_name", event_name, non_empty=True)
     obj = _payload_object(payload)
-    embedded = obj.get("event_name")
-    if isinstance(embedded, str) and embedded.strip():
-        event = embedded
+    event = _resolve_event_name(obj, event)
     pr = obj.get("pull_request")
     if event == "merge_group":
         number = _require_pr_number(pr.get("number", 1)) if isinstance(pr, Mapping) else 1
@@ -300,15 +323,14 @@ def evaluate_pr_event_payload(
     if not isinstance(pr, Mapping):
         raise ClosesLinkContractError("event payload must contain a pull_request object")
     head = pr.get("head")
-    user = pr.get("user")
     body = pr.get("body")
     request = ClosesLinkRequest(
         pr_number=_require_pr_number(pr.get("number")),
         title=cast(str, pr.get("title")),
         body="" if body is None else cast(str, body),
         head_ref=cast(str, head.get("ref") if isinstance(head, Mapping) else None),
-        labels=cast("tuple[str, ...]", _request_labels(pr)),
-        author=cast(str, (user.get("login") if isinstance(user, Mapping) else None) or ""),
+        labels=_request_labels(pr),
+        author=_request_author(pr),
         event_name=event,
         target_repo=repo,
     )
