@@ -250,3 +250,25 @@ def test_recompute_rollout_operators_dbc_preconditions(
     )
     with pytest.raises(ValueError, match=pattern):
         recompute_rollout_operators(**(base | kwargs))
+
+
+@pytest.mark.parametrize("boolean", [True, False, np.bool_(True)])
+@pytest.mark.parametrize("channel", ["q", "v", "u"])
+def test_mixed_boolean_numeric_matrix_is_rejected(boolean: Any, channel: str) -> None:
+    from src.affine_control.contact_branch_operators import _finite_matrix
+
+    with pytest.raises(ValueError, match="bool"):
+        _finite_matrix(channel, [[0.0, boolean], [1.0, 0.0]])
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.int64, np.uint64])
+def test_finite_numeric_matrix_values_are_unchanged(dtype: Any) -> None:
+    from src.affine_control.contact_branch_operators import _finite_matrix
+
+    original = np.array([[0, 1], [2, 3]], dtype=dtype)
+    snapshot = original.copy()
+    result = _finite_matrix("q", original)
+    np.testing.assert_array_equal(result, snapshot)
+    np.testing.assert_array_equal(original, snapshot)
+    if dtype is np.float64 and result is not original:
+        pytest.fail("float64 arrays must pass through untouched")
