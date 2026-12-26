@@ -15,7 +15,7 @@ from scripts.podcast import generate_episode as ge
 from src.tools.podcast import gemini_draft as gd
 from src.tools.podcast import script_draft as sd
 from src.tools.podcast.allowlist import SourceAllowlist
-from src.tools.podcast.episode_script import Claim, ScriptError
+from src.tools.podcast.episode_script import HOSTS, REQUIRED_KEYS, Claim, ScriptError
 
 pytestmark = pytest.mark.unit
 KEY, MODEL = "gemini-draft-secret-0123456789", "gemini-2.5-flash"
@@ -102,11 +102,52 @@ def test_config_and_env_guards_enforce_contracts_and_hide_key() -> None:
             call()
 
 
-def test_build_request_validates_inputs_and_embeds_claims() -> None:
+def test_build_request_declares_nested_schema_and_gate_rules() -> None:
     req = gd.build_request(LID, (CLAIM,))
-    assert req["generationConfig"]["responseMimeType"] == "application/json"
-    p = req["contents"][0]["parts"][0]["text"]
-    assert all(t in p for t in (LID, REF, CLAIM.passage, "ZTCF", "ZVCF", "usga-stimp-roll/1"))
+    cfg = req["generationConfig"]
+    assert cfg["responseMimeType"] == "application/json"
+    schema = cfg["responseSchema"]
+    assert schema["type"] == "OBJECT" and set(schema["properties"]) == REQUIRED_KEYS
+    assert set(schema["required"]) == REQUIRED_KEYS
+    cue_item = schema["properties"]["pronunciation_cues"]["items"]
+    assert set(cue_item["properties"]) == {"written", "spoken"}
+    assert set(cue_item["required"]) == {"written", "spoken"}
+    claim_item = schema["properties"]["claims"]["items"]
+    assert set(claim_item["properties"]) == {"ref", "text", "source", "passage"}
+    assert set(claim_item["required"]) == {"ref", "text", "source", "passage"}
+    turn_item = schema["properties"]["turns"]["items"]
+    assert set(turn_item["properties"]) == {"speaker", "text", "claims"}
+    assert set(turn_item["required"]) == {"speaker", "text"}
+    assert turn_item["properties"]["speaker"]["enum"] == list(HOSTS)
+    assert turn_item["properties"]["claims"]["type"] == "ARRAY"
+    prompt = req["contents"][0]["parts"][0]["text"]
+    expected = (
+        LID,
+        REF,
+        CLAIM.passage,
+        "ZTCF",
+        "ZVCF",
+        "usga-stimp-roll/1",
+        "written",
+        "spoken",
+        "speaker",
+        "text",
+        "claims",
+        "ref",
+        "source",
+        "passage",
+        "only claims cited",
+        "every listed cue",
+        "cite every listed claim",
+    )
+    assert all(token in prompt for token in expected)
+    schema["required"].clear()
+    assert set(
+        gd.build_request(LID, (CLAIM,))["generationConfig"]["responseSchema"]["required"]
+    ) == (REQUIRED_KEYS)
+
+
+def test_build_request_validates_inputs() -> None:
     for call, match in (
         (lambda: gd.build_request(True, (CLAIM,)), "lesson_id"),  # type: ignore[arg-type]
         (lambda: gd.build_request("bad", (CLAIM,)), "lesson_id"),
@@ -135,7 +176,14 @@ def test_draft_posts_with_header_key_and_refuses_bad_replies() -> None:
         (_resp(200, json.dumps({"candidates": []})), "no candidate"),
         (_resp(200, json.dumps({"candidates": [{}, {}]})), "more than one"),
         (_resp(200, _cand("{}", "MAX_TOKENS")), "finishReason"),
-        (_resp(200, json.dumps({"candidates": [{"content": {}}]})), "no text"),
+        (
+            _resp(200, json.dumps({"candidates": [{"content": {"parts": [{"text": "{}"}]}}]})),
+            "finishReason",
+        ),
+        (
+            _resp(200, json.dumps({"candidates": [{"content": {}, "finishReason": "STOP"}]})),
+            "no text",
+        ),
         (_resp(200, _cand("   ")), "empty"),
         (_resp(200, _cand("{not-json")), "not valid JSON"),
         (_resp(200, _cand("[1, 2]")), "JSON object"),

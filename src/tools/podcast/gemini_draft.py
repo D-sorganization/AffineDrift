@@ -90,6 +90,41 @@ def load_config(env: Mapping[str, str] | None = None) -> GeminiDraftConfig:
     return GeminiDraftConfig(api_key=source[_KEY_VAR], model=source[_MODEL_VAR])
 
 
+def _obj_schema(properties: dict[str, Any], required: tuple[str, ...]) -> dict[str, Any]:
+    """Return one Gemini OpenAPI-subset OBJECT schema node."""
+    return {"type": "OBJECT", "properties": properties, "required": list(required)}
+
+
+def _response_schema() -> dict[str, Any]:
+    """Return the structured-output schema matching ``episode_script``'s exact keys."""
+    text: dict[str, str] = {"type": "STRING"}
+    cues = _obj_schema({"written": text, "spoken": text}, ("written", "spoken"))
+    claims = _obj_schema(
+        {"ref": text, "text": text, "source": text, "passage": text},
+        ("ref", "text", "source", "passage"),
+    )
+    turns = _obj_schema(
+        {
+            "speaker": {"type": "STRING", "enum": list(HOSTS)},
+            "text": text,
+            "claims": {"type": "ARRAY", "items": text},
+        },
+        ("speaker", "text"),
+    )
+    return _obj_schema(
+        {
+            "lesson_id": text,
+            "title": text,
+            "learning_objective": text,
+            "recall_question": text,
+            "pronunciation_cues": {"type": "ARRAY", "items": cues},
+            "claims": {"type": "ARRAY", "items": claims},
+            "turns": {"type": "ARRAY", "items": turns},
+        },
+        tuple(sorted(REQUIRED_KEYS)),
+    )
+
+
 def build_request(lesson_id: str, claims: tuple[Claim, ...]) -> dict[str, Any]:
     """Build a JSON-mode ``generateContent`` request body grounded strictly in ``claims``."""
     if not isinstance(lesson_id, str) or LESSON_ID.fullmatch(lesson_id) is None:
@@ -99,13 +134,24 @@ def build_request(lesson_id: str, claims: tuple[Claim, ...]) -> dict[str, Any]:
     claims_json = json.dumps(claims_mapping(claims), ensure_ascii=False)
     prompt = (
         f"Draft a two-host podcast episode JSON object for lesson_id={lesson_id!r}.\n"
-        f"Exact keys: {sorted(REQUIRED_KEYS)}. Alternate speakers {HOSTS[0]!r}/{HOSTS[1]!r}.\n"
-        "Include one single-line learning_objective, one single-line recall_question ending '?', "
-        "and pronunciation_cues for equations/units/acronyms/identifiers "
-        "(e.g. ZTCF, ZVCF, usga-stimp-roll/1).\n"
-        f"Copy ref, source, and passage verbatim from these claims:\n{claims_json}"
+        f"Top-level exact keys: {sorted(REQUIRED_KEYS)}. All string fields must be single-line; "
+        "recall_question must end with '?'.\n"
+        "pronunciation_cues: non-empty list of {written, spoken} objects (distinct spoken form, "
+        "unique written) for every equation, unit, acronym, or identifier in turns "
+        "(e.g. ZTCF, ZVCF, usga-stimp-roll/1); every listed cue must appear in at least one turn.\n"
+        "claims: non-empty list of {ref, text, source, passage} objects copying ref, source, and "
+        "passage verbatim from the candidates below with a concise single-line text; include only "
+        "claims cited by at least one turn.\n"
+        f"turns: non-empty list of {{speaker, text, claims}} objects (claims is an optional list "
+        f"of cited ref strings from claims); strictly alternate speaker between {HOSTS[0]!r} and "
+        f"{HOSTS[1]!r} so both speak, and cite every listed claim.\n"
+        f"Candidate claims:\n{claims_json}"
     )
-    gen_cfg = {"responseMimeType": "application/json", "temperature": DRAFT_TEMPERATURE}
+    gen_cfg = {
+        "responseMimeType": "application/json",
+        "responseSchema": _response_schema(),
+        "temperature": DRAFT_TEMPERATURE,
+    }
     return {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": gen_cfg}
 
 
@@ -120,7 +166,7 @@ def _parse_reply(payload: object) -> dict[str, Any]:
         raise GeminiDraftError("Gemini draft reply returned more than one candidate")
     first = candidates[0] if isinstance(candidates[0], dict) else {}
     reason = first.get("finishReason")
-    if reason is not None and reason != "STOP":
+    if reason != "STOP":
         raise GeminiDraftError(f"Gemini draft did not finish cleanly (finishReason {reason!r})")
     content = first.get("content")
     parts = content.get("parts") if isinstance(content, dict) else None
