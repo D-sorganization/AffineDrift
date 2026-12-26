@@ -132,6 +132,48 @@ test('fails closed on malformed JSON', () => {
   expect(rows()).toHaveLength(0);
 });
 
+test.each([
+  [
+    'duplicate top-level key',
+    `${JSON.stringify(PAYLOAD).slice(0, -1)},"bundle_id":"forged"}`,
+  ],
+  [
+    'duplicate nested value key',
+    JSON.stringify(PAYLOAD).replace('"value":12.5', '"value":999,"value":12.5'),
+  ],
+  [
+    'unicode-escaped duplicate key',
+    JSON.stringify(PAYLOAD).replace('"value":12.5', '"value":999,"\\u0076alue":12.5'),
+  ],
+  [
+    'float64-overflowing number in extra field',
+    `${JSON.stringify(PAYLOAD).slice(0, -1)},"overflow":1e400}`,
+  ],
+])('fails closed on embedded JSON with %s', (_label, rawJson) => {
+  document.getElementById('cfcp-payload').textContent = rawJson;
+
+  UI.mountExplorer(document);
+
+  expect(status().dataset.state).toBe('error');
+  expect(rows()).toHaveLength(0);
+  expect(document.getElementById('cfcp-provenance').textContent).toBe('');
+});
+
+test('fails closed as error when embedded payload is literal JSON null', () => {
+  document.getElementById('cfcp-payload').textContent = 'null';
+
+  const controller = UI.mountExplorer(document);
+
+  expect(status().dataset.state).toBe('error');
+  expect(controller.getState().state).toBe('error');
+  expect(rows()).toHaveLength(0);
+  expect(document.getElementById('cfcp-provenance').textContent).toBe('');
+
+  controller.setPayload(null);
+  expect(status().dataset.state).toBe('closed');
+  expect(controller.getState().state).toBe('closed');
+});
+
 test('renders metric names as text, never as markup', () => {
   const hostile = JSON.stringify(PAYLOAD)
     .replaceAll('release_angle', '<img src=x onerror=\\"boom()\\">');

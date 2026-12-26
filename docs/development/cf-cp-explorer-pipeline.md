@@ -41,7 +41,10 @@ The bundle verifier, ingest, the claim gate and the mount verifier decode every
 JSON document with `parse_strict_json` in
 `scripts/verify_reproducibility_bundle.py`, which refuses a key repeated at any
 depth, naming the key and the file, instead of keeping one of the values; an
-integer too large for a float64 is refused wherever a stage needs a number.
+integer too large for a float64 is refused wherever a stage needs a number. In
+the browser, `js/cf-cp-explorer-ui.js` decodes the embedded payload through
+`parseStrictJson` in `js/cf-cp-explorer.js` with the same duplicate-key and
+float64-overflow refusals.
 
 ## What Each Stage Guarantees
 
@@ -78,9 +81,11 @@ integer too large for a float64 is refused wherever a stage needs a number.
    differences one; a nonzero number that this would round to zero is shown with two
    significant digits instead (`0.0040 rad`), so only an exact zero reads as zero.
 6. **Browser DOM binding.** `mountExplorer` reads the embedded
-   `script[type="application/json"]` payload. With no payload it shows the closed
-   state; a payload that is not JSON, or that the view model rejects, shows the
-   error state. Both states show no numbers.
+   `script[type="application/json"]` payload via `parseStrictJson`. With an absent
+   or blank payload element it shows the closed state; a payload that is not
+   strict JSON (including duplicate keys or float64-overflowing numbers), literal
+   `null`, or a document the view model rejects shows the error state. Both
+   states show no numbers.
 
 ## Known Gaps
 
