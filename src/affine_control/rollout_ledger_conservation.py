@@ -15,10 +15,11 @@ from typing import Final, cast
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from src.affine_control.contact_branch_operators import recompute_rollout_operators
 from src.affine_control.shaft_flex_counterfactuals import (
     CONTACT_HOLD,
+    ContactConvention,
     PlanarShaftFlexPlant,
-    compute_instantaneous_operators,
     held_reaction_ledger,
     normal_compliances,
     recorded_energy,
@@ -67,13 +68,13 @@ OPERATOR_RECOMPUTE_TOL: Final[float] = _ACCEL_CLOSURE_TOL  # row-scaled per #636
 PLANT_OPERATOR_CHECK_ID: Final[str] = "plant_operator_recompute"
 STATUS_VERIFIED: Final[str] = "VERIFIED"
 STATUS_IDENTITIES_ONLY: Final[str] = "IDENTITIES_ONLY"
-_OPERATOR_CHANNEL_MAP: Final[tuple[tuple[str, str], ...]] = (
-    ("ztcf", "ztcf_1"),
-    ("zvcf", "zvcf_2"),
-    ("zvbl", "zvbl_1"),
-    ("zvcp", "zvcp_1"),
-    ("a_total", "qddot_total"),
-    ("a_zv_full", "zvcp_1"),
+_OPERATOR_CHANNELS: Final[tuple[str, ...]] = (
+    "ztcf",
+    "zvcf",
+    "zvbl",
+    "zvcp",
+    "a_total",
+    "a_zv_full",
 )
 
 
@@ -104,9 +105,10 @@ class RolloutEnergyReport:
     ``ok`` is ``True`` only when every contract closed; violations raise instead.
     ``max_impulse_work_err_J`` is 0.0 on the plantless path, which cannot rebuild
     the impulse ledger. ``operators_recomputed`` is ``True`` (and
-    ``verification_status`` is ``"VERIFIED"``) only when a ``plant`` was given and
-    at least one wall-free sample had its operators recomputed against it; otherwise
-    ``verification_status`` is ``"IDENTITIES_ONLY"``.
+    ``verification_status`` is ``"VERIFIED"``) whenever a ``plant`` was given and
+    all rollout samples had their wall-free and contact-branch operators recomputed
+    against it; without a ``plant``, ``verification_status`` is
+    ``"IDENTITIES_ONLY"``.
     """
 
     ok: bool
@@ -632,37 +634,36 @@ def energy_closure_residuals_J(
     return cast("list[float]", residuals.tolist())
 
 
-def _pre_switch_sample_count(total_samples: int, switch_index: int) -> int:
-    """Return wall-free sample count (all samples if switch is at the end, else ``< switch``)."""
-    return total_samples if switch_index >= total_samples - 1 else switch_index
-
-
 def _check_plant_operators(
     payload: Mapping[str, object],
     fields: _Channels,
     plant: PlanarShaftFlexPlant,
     switch_index: int,
 ) -> tuple[int, float]:
-    """Recompute wall-free operators from *plant* within the #6361 row-scaled bound (#6362)."""
-    count = _pre_switch_sample_count(len(fields["t"]), switch_index)
-    if count == 0:
-        return 0, 0.0
+    """Recompute wall-free and contact-branch operators from *plant* (#5911, #6362)."""
     preload_J = float(np.asarray(payload["initial_preload_J"]))
-    q_rows, v_rows, u_rows = fields["q"], fields["v"], fields["u_ref"]
-    zeros = np.zeros(q_rows.shape[1], dtype=np.float64)
+    convention = cast("ContactConvention", payload["contact_convention"])
+    try:
+        expected = recompute_rollout_operators(
+            plant,
+            fields["q"],
+            fields["v"],
+            fields["u_ref"],
+            initial_preload_J=preload_J,
+            switch_index=switch_index,
+            contact_convention=convention,
+        )
+    except ValueError as exc:
+        raise RolloutContractError(
+            f"plant operator recomputation precondition failed: {exc}"
+        ) from exc
+    count = len(fields["t"])
+    zeros = np.zeros(fields["q"].shape[1], dtype=np.float64)
     worst = 0.0
     for k in range(count):
-        try:
-            expected = compute_instantaneous_operators(
-                plant, q_rows[k], v_rows[k], u_rows[k], preload_J
-            )
-        except ValueError as exc:
-            raise RolloutContractError(
-                f"plant operator recomputation precondition failed: {exc}"
-            ) from exc
-        for channel, op_key in _OPERATOR_CHANNEL_MAP:
+        for channel in _OPERATOR_CHANNELS:
             res_arr, bound_arr = acceleration_closure(
-                fields[channel][k], expected[op_key], zeros, OPERATOR_RECOMPUTE_TOL
+                fields[channel][k], expected[channel][k], zeros, OPERATOR_RECOMPUTE_TOL
             )
             residual, bound = float(res_arr), float(bound_arr)
             if not (np.isfinite(residual) and np.isfinite(bound)):
@@ -684,13 +685,14 @@ def verify_rollout_ledger_conservation(
 ) -> RolloutEnergyReport:
     """Verify one #5911 v2 rollout ledger, failing closed on any contract violation.
 
-    With ``plant``, wall-free operators (``t < switch_time_s``, or all samples when
-    ``switch_time_s`` is at the end) are recomputed via
-    :func:`compute_instantaneous_operators` within the row-scaled #6361 bound, the
-    work-energy balance uses the declared zero-order hold, and impulses are rebuilt
-    from the force history. Without ``plant``, operator channels are not recomputed
-    (``verification_status == "IDENTITIES_ONLY"``) and contact forces, impulse work,
-    or nonzero ``frozen_reaction`` ``P_ext`` are refused.
+    With ``plant``, all rollout samples (both wall-free ``t < switch_time_s`` and
+    post-switch ``frozen_reaction`` / ``resolved_contact`` contact-branch samples)
+    are recomputed via :func:`recompute_rollout_operators` within the row-scaled
+    #6361 bound, the work-energy balance uses the declared zero-order hold, and
+    impulses are rebuilt from the force history. Without ``plant``, operator
+    channels are not recomputed (``verification_status == "IDENTITIES_ONLY"``) and
+    contact forces, impulse work, or nonzero ``frozen_reaction`` ``P_ext`` are
+    refused.
     """
     if plant is not None and not isinstance(plant, PlanarShaftFlexPlant):
         raise RolloutContractError("plant must be a PlanarShaftFlexPlant")
