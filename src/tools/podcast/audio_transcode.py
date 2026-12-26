@@ -292,6 +292,8 @@ class FfmpegMp3Transcoder:
             "pipe:0",
             "-map_metadata",
             "-1",
+            "-id3v2_version",
+            "0",
             "-write_xing",
             "0",
             "-c:a",
@@ -324,6 +326,11 @@ class FfmpegMp3Transcoder:
             raise AudioTranscodeError(f"ffmpeg failed to launch ({type(error).__name__})") from None
         if result.returncode != 0:
             raise AudioTranscodeError(f"ffmpeg MP3 transcode exited with code {result.returncode}")
+        if result.stdout.startswith(_MP3_ID3_PREFIX):
+            raise AudioTranscodeError(
+                "ffmpeg prefixed the MP3 with an ID3v2 tag, so consecutive turns would not "
+                "concatenate as headerless MP3 frames"
+            )
         if not is_valid_mp3_bytes(result.stdout):
             raise AudioTranscodeError("ffmpeg returned invalid or empty MP3 output")
         return result.stdout

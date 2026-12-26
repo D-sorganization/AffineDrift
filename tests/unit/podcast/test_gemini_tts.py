@@ -271,8 +271,7 @@ def test_permanent_provider_statuses_refuse_without_a_second_request(status: int
 @pytest.mark.parametrize(
     "blip",
     [
-        requests.ConnectionError("closed"),
-        requests.Timeout("slow"),
+        requests.exceptions.ConnectionError("closed"),
         requests.exceptions.ChunkedEncodingError("short"),
     ],
 )
@@ -280,6 +279,25 @@ def test_a_network_blip_before_a_full_reply_is_retryable(blip: Exception) -> Non
     synth, _, _ = bound([blip])
     with pytest.raises(TransientSynthesisError):
         speak(synth)
+
+
+def test_a_timeout_is_not_retried_because_the_audio_may_already_be_billed() -> None:
+    """Retrying a read timeout can pay twice for one turn, so it must be a loud refusal."""
+    synth, session, _ = bound([requests.Timeout("slow"), made(200, audio_body())])
+    with pytest.raises(GeminiTtsError, match="may already be billed"):
+        speak(synth)
+    assert len(session.calls) == 1
+
+
+def test_a_failed_transcode_still_names_the_amount_already_billed() -> None:
+    class Boom(FakeTranscoder):
+        def encode_mp3(self, pcm: PcmAudio) -> bytes:
+            raise AudioTranscodeError("ffmpeg MP3 transcode exited with code 1")
+
+    synth, _, _ = bound([made(200, audio_body())], transcoder=Boom())
+    with pytest.raises(GeminiTtsError, match="failed after billing about") as caught:
+        speak(synth)
+    assert "0.024450" in str(caught.value) and "exited with code 1" in str(caught.value)
 
 
 def test_a_transport_loop_is_not_mistaken_for_a_transient_failure() -> None:

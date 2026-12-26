@@ -160,6 +160,8 @@ def test_ffmpeg_transcoder_builds_deterministic_command_and_encodes() -> None:
         "pipe:0",
         "-map_metadata",
         "-1",
+        "-id3v2_version",
+        "0",
         "-write_xing",
         "0",
         "-c:a",
@@ -196,6 +198,11 @@ def test_ffmpeg_transcoder_refuses_bad_config_and_encoder_failures() -> None:
     def bad_out(cmd: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(cmd, 0, stdout=b"not-mp3", stderr=b"")
 
+    def tagged_out(cmd: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout=b"ID3\x04\x00TSSELavc" + MP3_FRAME, stderr=b""
+        )
+
     def boom(cmd: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
         raise subprocess.TimeoutExpired(cmd, 5.0)
 
@@ -205,6 +212,7 @@ def test_ffmpeg_transcoder_refuses_bad_config_and_encoder_failures() -> None:
     for runner, match in [
         (fail_rc, "exited with code 1"),
         (bad_out, "invalid or empty MP3"),
+        (tagged_out, "ID3v2 tag"),
         (boom, "timed out"),
         (missing, "failed to launch"),
     ]:

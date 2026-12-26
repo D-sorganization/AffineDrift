@@ -49,8 +49,9 @@ GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 API_KEY_HEADER = "x-goog-api-key"
 TTS_TIMEOUT_SECONDS = 120.0
 TRANSIENT_STATUSES = (429, 500, 502, 503, 504)
+# requests.Timeout is deliberately absent: the audio may already have been generated and billed, so
+# retrying a timeout can pay for the same turn twice. Only a request that never completed is retried.
 RETRYABLE_ERRORS = (
-    requests.Timeout,
     requests.exceptions.ConnectionError,
     requests.exceptions.ChunkedEncodingError,
 )
@@ -302,6 +303,11 @@ class GeminiTtsSynthesizer:
                 allow_redirects=False,
             ) as answer:
                 status, text = answer.status_code, answer.text
+        except requests.Timeout as error:
+            raise GeminiTtsError(
+                f"Gemini TTS did not answer within {self.config.timeout_seconds}s; refusing to retry "
+                f"because the turn may already be billed ({type(error).__name__})"
+            ) from None
         except RETRYABLE_ERRORS as error:
             raise TransientSynthesisError(
                 f"Gemini TTS request failed before answering ({type(error).__name__})"
@@ -335,10 +341,14 @@ class GeminiTtsSynthesizer:
         payload = self._reply(build_request(text, voice))
         raw_audio, declared = _decoded_audio(_candidate_parts(payload.get("candidates")))
         cost_usd = _cost(payload, self.config)
-        pcm = decode_gemini_audio(raw_audio, declared)
-        mp3 = self.transcoder.encode_mp3(pcm)
-        if not is_valid_mp3_bytes(mp3):
-            raise GeminiTtsError("MP3 transcoder did not return valid MP3 bytes")
+        try:
+            mp3 = self.transcoder.encode_mp3(decode_gemini_audio(raw_audio, declared))
+            if not is_valid_mp3_bytes(mp3):
+                raise GeminiTtsError("MP3 transcoder did not return valid MP3 bytes")
+        except Exception as error:
+            raise GeminiTtsError(
+                f"Gemini TTS turn failed after billing about {cost_usd:.6f} USD: {error}"
+            ) from None
         return SynthesisOutcome(audio=mp3, cost_usd=cost_usd)
 
 
