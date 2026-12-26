@@ -18,17 +18,18 @@ const EX = typeof module !== 'undefined' ? require('./cf-cp-explorer') : globalT
 
 const NOT_INGESTED = 'No approved CF/CP bundle has been ingested, so the explorer stays closed.';
 const NO_PAIRS = 'The approved bundle has no paired CF/CP results to compare.';
+const NO_PAYLOAD = Symbol('no-payload');
 
 function byId(doc, id) {
   return doc.getElementById(id);
 }
 
-/** Parse the embedded payload; absent or blank means nothing was ingested. */
+/** Parse the embedded payload strictly; absent or blank means nothing was ingested. */
 function readPayload(doc) {
   const element = byId(doc, 'cfcp-payload');
-  if (!element) return null;
+  if (!element) return NO_PAYLOAD;
   const text = element.textContent.trim();
-  return text ? JSON.parse(text) : null;
+  return text ? EX.parseStrictJson(text) : NO_PAYLOAD;
 }
 
 /** Describe the verified bundle; the payload contract requires every field used here. */
@@ -78,8 +79,8 @@ function emptyState(doc, state, message) {
 }
 
 /** Render one payload; returns the frozen state reported by the controller. */
-function renderPayload(doc, payload) {
-  if (payload === null) return emptyState(doc, 'closed', NOT_INGESTED);
+function renderPayload(doc, payload, {allowNullClose = true} = {}) {
+  if (allowNullClose && payload === null) return emptyState(doc, 'closed', NOT_INGESTED);
   let models;
   try {
     models = EX.comparisonRows(payload);
@@ -115,7 +116,10 @@ function mountExplorer(doc) {
     const state = emptyState(doc, 'error', `Explorer payload is not JSON: ${error.message}`);
     return registerController(win, doc, state);
   }
-  return registerController(win, doc, renderPayload(doc, payload));
+  const initial = payload === NO_PAYLOAD
+    ? emptyState(doc, 'closed', NOT_INGESTED)
+    : renderPayload(doc, payload, {allowNullClose: false});
+  return registerController(win, doc, initial);
 }
 
 const CfCpExplorerUi = {mountExplorer};
