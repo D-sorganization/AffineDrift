@@ -59,6 +59,40 @@ def test_head_and_ball_speed_u_tokens_trigger_both_rules() -> None:
     assert mod.audit_chapter_text("ch13_interdisciplinary.qmd", colliding.replace("u_", "v_")) == ()
 
 
+@pytest.mark.parametrize(
+    "form", ("$u_{h,0}=45$", "$u_{h,\\max}$", "$u_{\\rm h,0}$", "$u_{\\text{h},0}$")
+)
+def test_comma_subscript_head_forms_trigger_guard(form: str) -> None:
+    hits = mod.audit_chapter_text("ch13_interdisciplinary.qmd", f"Speed {form} here.\n")
+    assert [h.rule_id for h in hits] == [HEAD_RULE], form
+
+
+@pytest.mark.parametrize(
+    "line,expected",
+    (
+        ("$u_{b,0}$", [mod.BALL_SPEED_U_RULE.rule_id]),
+        ("$u_{\\text{head}}$", [HEAD_RULE]),
+        ("$u_{\\text{ball}}$", [mod.BALL_SPEED_U_RULE.rule_id]),
+        ("$\\mathbf{u}_h$", [HEAD_RULE]),
+        ("$\\mathbf{u}_{h}$", [HEAD_RULE]),
+        ("$M\\mathbf{u}_{b,1}$", [mod.BALL_SPEED_U_RULE.rule_id]),
+    ),
+)
+def test_text_wrapped_and_mathbf_head_ball_forms_trigger_guard(line: str, expected: list) -> None:
+    hits = mod.audit_chapter_text("ch13_interdisciplinary.qmd", f"Term {line} here.\n")
+    assert [h.rule_id for h in hits] == expected, line
+
+
+def test_partial_rename_of_pinned_source_still_expires_and_flags(tmp_path: Path) -> None:
+    root = _copy_tree(tmp_path)
+    p0 = root / mod.DEFERRED_SOURCES[0].path
+    p0.write_text(p0.read_text(encoding="utf-8").replace("u_h", "u_{h,0}"), encoding="utf-8")
+    report = mod.audit_repo_slice(root, min_sources=FIXTURE_MIN)
+    assert not report.passed
+    rule_ids = [f.rule_id for f in report.findings]
+    assert "pog-deferral-expired" in rule_ids and HEAD_RULE in rule_ids
+
+
 def test_editing_pinned_source_expires_pin_and_rename_clears_it(tmp_path: Path) -> None:
     root = _copy_tree(tmp_path)
     p0 = root / mod.DEFERRED_SOURCES[0].path

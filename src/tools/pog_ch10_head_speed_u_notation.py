@@ -35,13 +35,16 @@ _FM_DELIM, _FENCE_OPEN = re.compile(r"^(?:---|\.\.\.)$"), re.compile(r"^(`{3,}|~
 _CHAPTER_ID, _HEX = re.compile(r"^(ch\d+[a-z]?)(?:_|$)"), frozenset("0123456789abcdef")
 _FIX: Final[str] = r"use v_{h,0}/v_{b,0}; NOTATION.md:204 reserves u for declared control"
 _LOGGER = logging.getLogger(__name__)
-_U_PRE: Final[str] = r"(?:(?<![A-Za-z\\])|(?<=_[A-Za-z0-9]))u\s*_\s*"
-_HEAD_PAT: Final[str] = (
-    _U_PRE + r"(?:h(?![A-Za-z0-9_])|\{\s*(?:h|head|\\(?:rm|mathrm)\s*\{?\s*(?:h|head)\s*\}?)\s*\})"
-)
-_BALL_PAT: Final[str] = (
-    _U_PRE + r"(?:b(?![A-Za-z0-9_])|\{\s*(?:b|ball|\\(?:rm|mathrm)\s*\{?\s*(?:b|ball)\s*\}?)\s*\})"
-)
+_U_PRE: Final[str] = r"(?:(?<![A-Za-z\\])|(?<=_[A-Za-z0-9]))u\s*\}?\s*_\s*"
+
+
+def _speed_pat(plain: str, words: str) -> str:
+    """Build one impact-speed collision tail: bare glyph or braced/macro-wrapped word."""
+    return rf"(?:{plain}(?![A-Za-z0-9_])|\{{\s*(?:{plain}|{words}|\\(?:rm|mathrm|text)\s*\{{?\s*(?:{plain}|{words})\s*\}}?)(?:,[^{{}}]*)?\s*\}})"
+
+
+_HEAD_PAT: Final[str] = _U_PRE + _speed_pat("h", "head")
+_BALL_PAT: Final[str] = _U_PRE + _speed_pat("b", "ball")
 HEAD_SPEED_U_RULE: Final[op.GlyphRule] = op.GlyphRule(
     "pog-u-head-speed-collision", re.compile(_HEAD_PAT), "head speed u_h collision", _FIX
 )
