@@ -1,7 +1,8 @@
 """Prepare and render the reviewable two-host script for a podcast episode (#6275, deliverable 1).
 
-``--render`` spends money, so it runs only on an approved review file and only through the TTS
-provider the environment configures (see ``src.tools.podcast.gemini_tts``).
+``--draft`` and ``--render`` spend provider credits, so they run only through the providers the
+environment configures (``src.tools.podcast.gemini_draft`` and ``src.tools.podcast.gemini_tts``),
+and ``--render`` requires an approved review file.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.tools.podcast import episode_render, gemini_tts, script_draft
+from src.tools.podcast import episode_render, gemini_draft, gemini_tts, script_draft
 from src.tools.podcast.allowlist import load_allowlist
 from src.tools.podcast.claim_extraction import ExtractionLimits
 from src.tools.podcast.episode_script import ScriptError, load_script, render_review
@@ -27,6 +28,11 @@ RENDER_LOGS = ROOT / "podcast" / "render_logs"
 def _environment_synthesizer() -> Synthesizer | None:
     """Return the configured TTS provider or ``None`` when unconfigured."""
     return gemini_tts.provider_from_environment()
+
+
+def _environment_drafter() -> script_draft.ScriptDrafter | None:
+    """Return the configured script drafter provider or ``None`` when unconfigured."""
+    return gemini_draft.provider_from_environment()
 
 
 def _run_render_mode(
@@ -63,6 +69,8 @@ def _run_draft_mode(args: argparse.Namespace, drafter: script_draft.ScriptDrafte
     try:
         if not args.lesson_id:
             raise ScriptError("--lesson-id is required for --draft")
+        if drafter is None:
+            drafter = _environment_drafter()
         if drafter is None:
             raise ScriptError("no script drafter provider configured; refusing to draft")
         targets = script_draft.DraftTargets(
