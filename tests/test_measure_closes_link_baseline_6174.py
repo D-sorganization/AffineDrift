@@ -246,6 +246,53 @@ def test_forged_pass_and_reason_fields_are_ignored_and_recomputed() -> None:
     assert report.adoption_rate == Decimal("0.0000")
 
 
+# -- bot login shapes: gh's ``app/<name>`` must mean what the gate's ``<name>[bot]`` means
+
+
+def test_app_slash_bot_login_is_exempt_like_the_same_bot_in_bracket_form() -> None:
+    """``gh pr list --json author`` emits ``app/dependabot``; the gate judges ``dependabot[bot]``."""
+    records = [
+        _pr(
+            1,
+            "fix(deps): bump x",
+            body="none",
+            author={"login": "app/dependabot", "is_bot": True},
+        ),
+        _pr(2, "fix(deps): bump y", body="none", author="dependabot[bot]"),
+    ]
+    report = measure_closes_link_baseline(records)
+    assert (report.enforced_total, report.exempt_total) == (0, 2)
+    assert report.adoption_rate is None and report.meets_target is None
+
+
+def test_app_login_normalisation_covers_every_listed_bot_and_no_other_app() -> None:
+    """Only the gate's own bot list is exempt; an unlisted App PR stays enforced."""
+    records = [
+        _pr(1, "fix(deps): bump", body="none", author={"login": "app/renovate"}),
+        _pr(
+            2,
+            "feat: adopt",
+            body="no link here",
+            author={"login": "app/d-sorgcodexagent", "is_bot": True},
+        ),
+    ]
+    report = measure_closes_link_baseline(records)
+    assert (report.enforced_total, report.exempt_total) == (1, 1)
+    assert report.missing_link_total == 1
+    assert report.adoption_rate == Decimal("0.0000")
+
+
+def test_parse_records_normalises_the_app_login_to_the_bracket_form() -> None:
+    (record,) = parse_records([_pr(1, author={"login": "app/dependabot"})])
+    assert record.author == "dependabot[bot]"
+
+
+@pytest.mark.parametrize("author", ["app/", "app/ ", "app/dependabot[bot]", "app/a/b"])
+def test_an_unexpected_app_login_is_refused_rather_than_guessed(author: object) -> None:
+    with pytest.raises(BaselineContractError, match="author"):
+        parse_records([_pr(1, author=author)])
+
+
 # -- numeric contract: exact, finite, never a binary float -------------------
 
 

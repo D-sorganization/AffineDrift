@@ -31,6 +31,7 @@ MAX_PR_NUMBER = 9_999_999
 MAX_TITLE_LEN = 1024
 MAX_BODY_LEN = 262_144
 MAX_LABELS = 256
+_APP_LOGIN_PREFIX = "app/"
 _ADOPTED = "closing_link_present"
 _WAIVED = "closes_waiver_label"
 _REFS_ONLY = "refs_only_without_waiver"
@@ -130,14 +131,30 @@ def _require_labels(value: object, number: int) -> tuple[str, ...]:
     return tuple(names)
 
 
+def _normalise_app_login(login: str, number: int) -> str:
+    """Map gh's ``app/<name>`` App login to the ``<name>[bot]`` form the gate sees."""
+    if not login.startswith(_APP_LOGIN_PREFIX):
+        return login
+    name = login[len(_APP_LOGIN_PREFIX) :].strip()
+    if not name or any(char in name for char in "[]/"):
+        raise BaselineContractError(f"record {number}: author.login must name one App")
+    return f"{name}[bot]"
+
+
 def _author_of(record: Mapping[str, object], number: int) -> str:
-    """Accept ``author`` as a login string or GitHub's ``{'login': ...}`` object."""
+    """Accept ``author`` as a login string or GitHub's ``{'login': ...}`` object.
+
+    ``gh pr list --json author`` reports App PRs as ``app/<name>`` while the
+    gate's event payload carries ``<name>[bot]``, so the App form is normalised
+    before the shared parser judges it; otherwise a bot ``fix`` PR lands in the
+    enforced denominator and the baseline drifts from the gate.
+    """
     raw = record.get("author", "")
     if isinstance(raw, Mapping):
         if raw.get("login") is None:
             raise BaselineContractError(f"record {number}: author mapping must carry a login")
-        return _require_str("author.login", raw["login"])
-    return _require_str("author", raw, allow_none=True)
+        return _normalise_app_login(_require_str("author.login", raw["login"]), number)
+    return _normalise_app_login(_require_str("author", raw, allow_none=True), number)
 
 
 def _record_from(item: object, position: int) -> PrRecord:
