@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+  # The podcast feed withholds episodes dated after the day it is built on, so the
+  # next episode only appears when the site is rebuilt. main can stay untouched for
+  # days, which would silently stall the daily release (#6275).
+  schedule:
+    - cron: "30 6 * * *" # Daily, 06:30 UTC
   workflow_dispatch:
 
 concurrency:
@@ -351,3 +356,29 @@ jobs:
           name: live-public-site-verification-${{ github.sha }}
           path: artifacts/public-site-verification/
           retention-days: 30
+
+  # #6275 deliverable 3 publishes one approved episode per day from a 1-week pre-reviewed
+  # queue. `scripts/podcast/check_queue.py` measures that runway; this job is what runs it.
+  # It depends on `deploy`, never the reverse, so a thinning queue turns the daily run red
+  # without holding back the episode that is already due.
+  podcast-queue:
+    timeout-minutes: 10
+    if: github.repository == 'D-sorganization/AffineDrift'
+    runs-on: ${{ vars.RUNNER_TARGET == 'local' && 'd-sorg-fleet' || 'ubuntu-latest' }}
+    needs: deploy
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install queue manifest dependencies
+        run: python3 -m pip install pyyaml pydantic
+
+      - name: Check the pre-reviewed release queue
+        env:
+          PYTHONPATH: .
+        run: python3 -m scripts.podcast.check_queue --as-of "$(date -u +%F)"
