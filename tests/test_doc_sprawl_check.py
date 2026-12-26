@@ -91,3 +91,66 @@ def test_dbc_rejects_invalid_inputs(tmp_path: Path) -> None:
     bad_pol.write_text('{"allowed_root_markdown": [true]}', encoding="utf-8")
     with pytest.raises(mod.DocSprawlContractError):
         mod.load_policy(bad_pol)
+
+
+TEMP_NOTE = "docs/development/pilot-temp-note.md"
+TODAY = date(2026, 12, 25)
+
+
+def _rules(text: str, *, today: date = TODAY) -> list[str]:
+    """Return the rule ids the metadata check reports for a temporary-note body."""
+    policy = mod.load_policy(POLICY_PATH)
+    return [f.rule for f in mod.check_temp_note_metadata(TEMP_NOTE, text, policy, today=today)]
+
+
+def test_metadata_accepts_bold_and_inline_banner_forms() -> None:
+    """Bold, blockquoted and mid-line banner metadata parse exactly as this pilot writes them."""
+    forms = (
+        "# Note\n\n**Owner:** Dieter (D-sorganization)\n**Review Date:** 2027-01-01\n",
+        "# Note\n\n> **Owner:** Dieter (D-sorganization)\n> **Review Date:** 2027-01-01\n",
+        "> **Status: Superseded** (pilot #6395) · **Owner:** Dieter (D-sorganization)"
+        " · **Review Date:** 2027-01-01\n",
+    )
+    for text in forms:
+        assert _rules(text) == [], text
+
+
+def test_metadata_expiry_and_placeholder_values_still_warn() -> None:
+    """Banner dates still expire; an empty owner or a non-ISO date still counts as missing."""
+    banner = (
+        "> **Status: Superseded** · **Owner:** Dieter (D-sorganization)"
+        " · **Review Date:** 2026-01-05\n"
+    )
+    assert _rules(banner) == ["temp_note_review_due"]
+    empty_owner = "# Note\n\n**Owner:** \n**Review Date:** 2027-01-01\n"
+    assert _rules(empty_owner) == ["temp_note_missing_owner"]
+    vague_date = "# Note\n\n**Owner:** Dieter\n**Review Date:** after the audit\n"
+    assert _rules(vague_date) == ["temp_note_missing_review_date"]
+
+
+def test_ignore_safety_catches_globs_and_basename_rules() -> None:
+    """Globs and basename rules that can hide protected docs warn; exact superseded dirs do not."""
+    policy = mod.load_policy(POLICY_PATH)
+    for pattern in ("docs/**", "*.md", "adr/", "REFERENCES.md", "**/SPEC.md"):
+        assert mod.check_ignore_safety([pattern], policy), pattern
+    for safe in ("docs/development/adversarial-review/2026-10-16/", "docs/development/archive/"):
+        assert mod.check_ignore_safety([safe], policy) == [], safe
+
+
+def test_cli_scans_repo_ignore_files(tmp_path: Path) -> None:
+    """The CLI enforces ignore-safety against the repo exclusion files, not only unit tests."""
+    (tmp_path / ".ignore").write_text("adr/\n", encoding="utf-8")
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts/check_doc_sprawl.py"),
+        "--repo-root",
+        str(tmp_path),
+        "--policy",
+        str(POLICY_PATH),
+        "--paths",
+    ]
+    warn = subprocess.run([*cmd, "--warn-only"], capture_output=True, text=True, check=False)
+    assert warn.returncode == 0
+    assert "::warning file=.ignore::" in warn.stdout
+    strict = subprocess.run([*cmd, "--strict"], capture_output=True, text=True, check=False)
+    assert strict.returncode == 1

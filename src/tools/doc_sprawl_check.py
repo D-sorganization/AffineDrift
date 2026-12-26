@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import math
 import re
@@ -12,9 +13,15 @@ from pathlib import Path, PurePosixPath
 
 MAX_POLICY_BYTES = 131_072
 HEADER_SCAN_LINES = 25
-_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_OWNER_RE = re.compile(r"^(?:>\s*)?(?:\*\*)?owner(?:\*\*)?\s*:\s*(.+?)\s*$", re.I)
-_REVIEW_RE = re.compile(r"^(?:>\s*)?(?:\*\*)?review[ _-]?date(?:\*\*)?\s*:\s*(.+?)\s*$", re.I)
+METADATA_FIELD_SEP = "·"
+GLOB_CHARS = "*?["
+IGNORE_FILE_NAMES = (".ignore", ".cursorignore", ".agyignore")
+_METADATA_NOISE_RE = re.compile(r"[*`]")
+# The superseded banners this pilot introduces carry Owner and Review Date after a
+# middot separator on one line, so metadata is read from anywhere in the line.
+_ISO_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_OWNER_RE = re.compile(r"(?<![\w-])owner\s*:\s*(.+)", re.I)
+_REVIEW_RE = re.compile(r"(?<![\w-])review[\s_-]*date\b\s*:\s*(.+)", re.I)
 
 
 class DocSprawlContractError(ValueError):
@@ -115,18 +122,26 @@ def check_root_markdown(
     return out
 
 
+def _metadata_value(pattern: re.Pattern[str], line: str) -> str | None:
+    """Return the separator-bounded value of a metadata key, or None when absent or empty."""
+    match = pattern.search(_METADATA_NOISE_RE.sub("", line).strip())
+    if match is None:
+        return None
+    value = match.group(1).split(METADATA_FIELD_SEP)[0]
+    return value.strip().strip("'\"") or None
+
+
 def _extract_metadata(content: str) -> tuple[str | None, date | None]:
     """Extract owner and ISO review_date from top metadata lines."""
     owner, rdate = None, None
     for line in content.splitlines()[:HEADER_SCAN_LINES]:
-        s = line.strip()
-        if owner is None and (m := _OWNER_RE.match(s)):
-            owner = m.group(1).strip().strip("'\"") or None
-        if rdate is None and (m := _REVIEW_RE.match(s)):
-            tok = m.group(1).strip().strip("'\"").split()[0].strip("`")
-            if _ISO_RE.match(tok):
+        if owner is None:
+            owner = _metadata_value(_OWNER_RE, line)
+        if rdate is None and (stamp := _metadata_value(_REVIEW_RE, line)):
+            token = _ISO_RE.search(stamp)
+            if token is not None:
                 try:
-                    rdate = date.fromisoformat(tok)
+                    rdate = date.fromisoformat(token.group(0))
                 except ValueError:
                     rdate = None
     return owner, rdate
@@ -155,10 +170,26 @@ def check_temp_note_metadata(
     return out
 
 
+def _rule_hides_path(norm: str, rel: str) -> bool:
+    """Return True when a normalized gitignore rule can hide the protected path."""
+    if not norm:
+        return False
+    if any(char in norm for char in GLOB_CHARS):
+        if fnmatch.fnmatch(rel, norm) or fnmatch.fnmatch(rel, f"{norm}/**"):
+            return True
+        tail = norm.rsplit("/", 1)[-1]
+        if not tail or "**" in tail:
+            return False
+        return fnmatch.fnmatch(PurePosixPath(rel).name, tail)
+    if "/" in norm:
+        return rel == norm or rel.startswith(f"{norm}/")
+    return norm in PurePosixPath(rel).parts
+
+
 def check_ignore_safety(
     ignore_lines: Sequence[str], policy: DocSprawlPolicy
 ) -> list[SprawlFinding]:
-    """Ensure ignore patterns do not hide protected active documentation paths."""
+    """Ensure ignore patterns, including globs, cannot hide protected active documentation."""
     if not isinstance(policy, DocSprawlPolicy):
         raise DocSprawlContractError("policy must be a DocSprawlPolicy")
     out: list[SprawlFinding] = []
@@ -166,10 +197,29 @@ def check_ignore_safety(
         rule = raw.strip()
         if rule.startswith(("#", "!")):
             continue
-        norm = rule.lstrip("/")
+        norm = rule.rstrip("/").lstrip("/")
         for prot in policy.protected_never_exclude:
-            if prot == norm or prot.startswith(norm):
-                out.append(SprawlFinding("ignore_hides_protected_doc", prot, f"Hides {prot}"))
+            if _rule_hides_path(norm, normalize_repo_path(prot)):
+                out.append(
+                    SprawlFinding("ignore_hides_protected_doc", prot, f"'{rule}' hides {prot}")
+                )
+    return out
+
+
+def check_repo_ignore_files(repo_root: Path, policy: DocSprawlPolicy) -> list[SprawlFinding]:
+    """Warn when a committed agent-exclusion file can hide a protected documentation path."""
+    if not isinstance(repo_root, Path) or not repo_root.is_dir():
+        raise DocSprawlContractError(f"repo_root must be a directory: {repo_root}")
+    out: list[SprawlFinding] = []
+    for name in IGNORE_FILE_NAMES:
+        ignore_file = repo_root / name
+        if not ignore_file.is_file():
+            continue
+        lines = ignore_file.read_text(encoding="utf-8", errors="replace").splitlines()
+        out.extend(
+            SprawlFinding(finding.rule, name, finding.message)
+            for finding in check_ignore_safety(lines, policy)
+        )
     return out
 
 
@@ -185,6 +235,7 @@ def evaluate_paths(
         raise DocSprawlContractError(f"repo_root must be a directory: {repo_root}")
     paths, cur = _req_seq("changed_paths", changed_paths), _req_date(today)
     out = check_root_markdown(paths, policy)
+    out.extend(check_repo_ignore_files(repo_root, policy))
     for raw in paths:
         rel = normalize_repo_path(raw)
         if (target := repo_root / rel).is_file():
