@@ -40,21 +40,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--policy", type=Path, default=ROOT / "config" / "doc_sprawl_policy.json")
     p.add_argument("--base-ref", type=str, default=None)
     p.add_argument("--paths", nargs="*", default=None)
-    mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--warn-only", action="store_true", default=False)
-    mode.add_argument("--strict", action="store_true", default=False)
+    p.add_argument("--warn-only", action="store_true", default=False)
+    p.add_argument("--strict", action="store_true", default=False)
     args = p.parse_args(argv)
     mod = _load_checker()
     try:
         policy = mod.load_policy(args.policy)
         targets = (
-            list(args.paths)
+            args.paths
             if args.paths is not None
             else (_added_paths(args.repo_root, args.base_ref) if args.base_ref else [])
         )
-        findings = mod.evaluate_paths(
-            args.repo_root, targets, policy, today=datetime.now(UTC).date()
-        )
+        today = datetime.now(UTC).date()
+        findings = mod.evaluate_paths(args.repo_root, targets, policy, today=today)
     except (mod.DocSprawlContractError, subprocess.CalledProcessError) as exc:
         sys.stderr.write(f"DOC-SPRAWL CONTRACT ERROR: {exc}\n")
         return 2
