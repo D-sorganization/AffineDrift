@@ -72,6 +72,33 @@ def test_note_with_owner_and_future_review_date_is_silent(tmp_path: Path) -> Non
     assert note_metadata_warnings(tmp_path, today=TODAY) == ()
 
 
+def test_note_with_bold_colon_metadata_is_silent(tmp_path: Path) -> None:
+    _write(
+        tmp_path / NOTES_DIR / "bold-colon-note.md",
+        "# Valid Note\n\n- **Owner:** lane-e2e-6395\n- **Review date:** 2027-06-25\n",
+    )
+
+    assert note_metadata_warnings(tmp_path, today=TODAY) == ()
+
+
+@pytest.mark.parametrize(
+    ("body", "expected_rule"),
+    [
+        ("# Blank Owner\n\n- **Owner:**\n- **Review date:** 2027-06-25\n", "note-owner"),
+        ("# Blank Owner\n\n- **Owner**:\n- **Review date**: 2027-06-25\n", "note-owner"),
+        ("# Blank Date\n\n- **Owner:** lane-e2e-6395\n- **Review date:**\n", "note-review-date"),
+    ],
+)
+def test_note_with_blank_metadata_value_is_warned(
+    tmp_path: Path, body: str, expected_rule: str
+) -> None:
+    _write(tmp_path / NOTES_DIR / "blank-field.md", body)
+
+    warnings = note_metadata_warnings(tmp_path, today=TODAY)
+
+    assert [warning.rule for warning in warnings] == [expected_rule]
+
+
 def test_note_missing_an_owner_is_warned(tmp_path: Path) -> None:
     _write(tmp_path / NOTES_DIR / "no-owner.md", "# Note\n\n- **Review date**: 2027-06-01\n")
 

@@ -36,7 +36,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTES_DIR = "docs/development/notes"
 
 _METADATA_RE = re.compile(
-    r"^[\s>*_-]*(?P<key>owner|review[ _]date|review[ _]by)\s*\**\s*:\s*(?P<value>\S.*?)\s*$",
+    r"^[ \t>*_-]*(?P<key>owner|review[ _]date|review[ _]by)"
+    r"[ \t]*[*_]*[ \t]*:[ \t]*[*_]*[ \t]*(?P<value>[^\r\n]*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -68,9 +69,12 @@ def _note_metadata(text: str) -> dict[str, str]:
     """Extract the declared note metadata without trusting field order or markup."""
     metadata: dict[str, str] = {}
     for match in _METADATA_RE.finditer(text):
+        value = match.group("value").strip(" \t*_")
+        if not value:
+            continue
         key = match.group("key").lower()
         canonical = "owner" if key == "owner" else "review date"
-        metadata.setdefault(canonical, match.group("value").strip().rstrip("*").strip())
+        metadata.setdefault(canonical, value)
     return metadata
 
 
