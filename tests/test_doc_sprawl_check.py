@@ -23,17 +23,13 @@ SUPERSEDED = (
 SUCCESSOR_DIR = "docs/development/technical-scientific-audit/2026-12-22/"
 
 
-def test_superseded_adversarial_review_docs_marked_in_place() -> None:
-    """Marked superseded docs keep their paths and declare status, owner, and successor."""
+def test_superseded_docs_and_ignore_safety() -> None:
+    """Superseded docs declare metadata in place; ignore files exclude them and keep active docs."""
+    policy = mod.load_policy(POLICY_PATH)
     tokens = ("Status: Superseded", "Owner:", "Superseded By:", SUCCESSOR_DIR)
     for rel in SUPERSEDED:
         header = "\n".join((ROOT / rel).read_text(encoding="utf-8").splitlines()[:20])
         assert all(tok in header for tok in tokens), f"Missing banner fields in {rel}"
-
-
-def test_ignore_files_exclude_superseded_and_keep_active_docs() -> None:
-    """Agent/search ignore files exclude superseded snapshots and never hide protected docs."""
-    policy = mod.load_policy(POLICY_PATH)
     assert (ROOT / "docs/development/motion-measurement/REFERENCES.md").is_file()
     assert (ROOT / "docs/development/historical-docs-search.md").is_file()
     for name in (".cursorignore", ".agyignore", ".ignore"):
@@ -44,17 +40,12 @@ def test_ignore_files_exclude_superseded_and_keep_active_docs() -> None:
     assert mod.check_ignore_safety(["docs/development/motion-measurement/"], policy)
 
 
-def test_root_markdown_allowlist_violation_and_valid() -> None:
-    """Unallowlisted root .md files trigger a warning; allowlisted root files pass."""
+def test_root_markdown_and_temp_note_fixtures() -> None:
+    """Allowlist, valid/violation fixtures, and expiry-review warning behave as contracted."""
     policy = mod.load_policy(POLICY_PATH)
     assert mod.check_root_markdown(["README.md", "SPEC.md", "docs/development/a.md"], policy) == []
     got = [(f.rule, f.path, f.severity) for f in mod.check_root_markdown(["SCRATCH.md"], policy)]
     assert got == [("root_markdown_sprawl", "SCRATCH.md", "warning")]
-
-
-def test_temp_note_fixtures_valid_violation_and_expiry() -> None:
-    """Fixture notes validate owner/review_date presence and warn without deleting on expiry."""
-    policy = mod.load_policy(POLICY_PATH)
     valid_text = (FIXTURES / "valid_note.md").read_text(encoding="utf-8")
     bad_text = (FIXTURES / "missing_metadata_note.md").read_text(encoding="utf-8")
     note = "docs/development/pilot-temp-note.md"
@@ -79,17 +70,19 @@ def test_cli_warn_only_and_strict_modes(tmp_path: Path) -> None:
     cmd += ["--paths", *paths]
     warn = subprocess.run([*cmd, "--warn-only"], capture_output=True, text=True, check=False)
     assert warn.returncode == 0 and "::warning file=UNLISTED.md::" in warn.stdout
-    assert "::warning file=docs/development/bad.md::" in warn.stdout
-    assert "good.md" not in warn.stdout
-    strict = subprocess.run([*cmd, "--strict"], capture_output=True, text=True, check=False)
-    assert strict.returncode == 1
+    assert (
+        "::warning file=docs/development/bad.md::" in warn.stdout and "good.md" not in warn.stdout
+    )
+    assert (
+        subprocess.run([*cmd, "--strict"], capture_output=True, text=True, check=False).returncode
+        == 1
+    )
 
 
 def test_dbc_rejects_invalid_inputs(tmp_path: Path) -> None:
     """DbC guards reject bool, NaN, inf, NUL, wrong types, and invalid policy payloads."""
     policy = mod.load_policy(POLICY_PATH)
-    bad_inputs = (True, 123, float("nan"), float("inf"), "README.md", ["a\x00b.md"], [float("nan")])
-    for bad in bad_inputs:
+    for bad in (True, 123, float("nan"), float("inf"), "README.md", ["a\x00b.md"], [float("nan")]):
         with pytest.raises(mod.DocSprawlContractError):
             mod.check_root_markdown(bad, policy)  # type: ignore[arg-type]
     with pytest.raises(mod.DocSprawlContractError):

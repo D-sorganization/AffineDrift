@@ -42,6 +42,7 @@ class SprawlFinding:
 
 
 def _req_str(name: str, value: object, *, allow_empty: bool = False) -> str:
+    """Validate a NUL-free string, rejecting NaN/inf and wrong types."""
     if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
         raise DocSprawlContractError(f"{name} must not be NaN/inf")
     if not isinstance(value, str) or "\x00" in value:
@@ -52,12 +53,14 @@ def _req_str(name: str, value: object, *, allow_empty: bool = False) -> str:
 
 
 def _req_seq(name: str, value: object) -> tuple[str, ...]:
+    """Validate a non-string sequence of strings."""
     if isinstance(value, (str, bytes, bool)) or not isinstance(value, Sequence):
         raise DocSprawlContractError(f"{name} must be a sequence of strings")
     return tuple(_req_str(f"{name}[{i}]", item) for i, item in enumerate(value))
 
 
 def _req_date(value: object) -> date | None:
+    """Validate an optional datetime.date (rejecting bools)."""
     if value is not None and (isinstance(value, bool) or type(value) is not date):
         raise DocSprawlContractError("today must be datetime.date or None")
     return value
@@ -112,6 +115,7 @@ def check_root_markdown(
 
 
 def _extract_metadata(content: str) -> tuple[str | None, date | None]:
+    """Extract owner and ISO review_date from top metadata lines."""
     owner, rdate = None, None
     for line in content.splitlines()[:HEADER_SCAN_LINES]:
         s = line.strip()
