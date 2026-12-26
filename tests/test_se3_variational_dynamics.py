@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 from scipy.linalg import expm
@@ -19,6 +21,7 @@ from src.tools.se3_variational import (
     right_jacobian_se3,
     right_jacobian_se3_inverse,
     se3_adjoint_time_derivative,
+    transform_se3_state_transition_matrix,
     transform_se3_variational_matrix,
     validate_se3,
     vee_se3,
@@ -134,6 +137,116 @@ def test_matrix_inputs_fail_closed() -> None:
         lambda: adjoint_se3(np.eye(3)),
         lambda: transform_se3_variational_matrix(np.zeros((5, 5)), g, xi),
         lambda: transform_se3_variational_matrix(np.full((6, 6), np.inf), g, xi),
+    ):
+        with pytest.raises(ValueError):
+            call()
+
+
+# ---------------------------------------------------------------------------
+# Phi(t,s): the finite-interval propagator between trivialisations (slice 5, #5186).
+# ---------------------------------------------------------------------------
+
+
+def _trajectory(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """A pose and a constant body twist; the flow is ``g(tau) = g0 exp_se3(xi tau)``."""
+    return exp_se3(_twist(rng, 1.1)), _twist(rng, 0.9)
+
+
+def _rk4_flow6(
+    a_of_t: Callable[[float], np.ndarray],
+    start: float,
+    stop: float,
+    steps: int,
+) -> np.ndarray:
+    """Integrate ``dPhi/dt = A(t) Phi`` in R^6 with ``Phi(start) = I`` by classic RK4."""
+    phi = np.eye(6)
+    h = (stop - start) / steps
+    for k in range(steps):
+        t = start + k * h
+        k1 = a_of_t(t) @ phi
+        k2 = a_of_t(t + 0.5 * h) @ (phi + 0.5 * h * k1)
+        k3 = a_of_t(t + 0.5 * h) @ (phi + 0.5 * h * k2)
+        k4 = a_of_t(t + h) @ (phi + h * k3)
+        phi = phi + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+    return phi
+
+
+def test_constant_twist_spatial_propagator_is_identity() -> None:
+    """Body ``exp(-ad_xi (t-s))`` moves to the identity, the ``Phi`` mate of ``A_s = 0``.
+
+    Analytic on both sides, so this pins the rule at the round-off floor instead of at a
+    finite-difference budget.
+    """
+    rng = np.random.default_rng(51870)
+    g0, xi = _trajectory(rng)
+    start, stop = 0.2, 1.4
+    body = np.asarray(expm(-ad_se3(xi) * (stop - start)))
+    spatial = transform_se3_state_transition_matrix(
+        body, g0 @ exp_se3(xi * stop), g0 @ exp_se3(xi * start)
+    )
+    np.testing.assert_allclose(spatial, np.eye(6), rtol=0.0, atol=1e-12)
+    single_endpoint = transform_se3_state_transition_matrix(
+        body, g0 @ exp_se3(xi * stop), g0 @ exp_se3(xi * stop)
+    )
+    assert float(np.max(np.abs(single_endpoint - np.eye(6)))) > 0.1
+
+
+def test_state_transition_endpoint_rule_matches_the_spatial_flow() -> None:
+    """The endpoint rule and an independent RK4 flow of ``A_s(t)`` agree on SE(3).
+
+    ``A_b`` varies in time, so neither side has a closed form; agreement to the RK4 floor
+    is the evidence that ``T`` belongs at *both* ends of a finite-interval propagator.
+    """
+    rng = np.random.default_rng(51871)
+    g0, xi = _trajectory(rng)
+    wobble = rng.normal(size=(6, 6))
+    start, stop = 0.0, 0.8
+
+    def body_linearisation(tau: float) -> np.ndarray:
+        return -ad_se3(xi) + 0.25 * np.sin(2.0 * tau) * wobble
+
+    cached: dict[float, np.ndarray] = {}
+
+    def spatial_linearisation(tau: float) -> np.ndarray:
+        """Pushed ``A_s`` on the RK4 grid, cached so each stage costs one evaluation."""
+        if tau not in cached:
+            pose = g0 @ exp_se3(xi * tau)
+            ad_g = adjoint_se3(pose)
+            rate = se3_adjoint_time_derivative(pose, xi)
+            cached[tau] = (rate + ad_g @ body_linearisation(tau)) @ np.linalg.inv(ad_g)
+        return cached[tau]
+
+    body_flow = _rk4_flow6(body_linearisation, start, stop, 160)
+    rule = transform_se3_state_transition_matrix(
+        body_flow, g0 @ exp_se3(xi * stop), g0 @ exp_se3(xi * start)
+    )
+    spatial_flow = _rk4_flow6(spatial_linearisation, start, stop, 160)
+    np.testing.assert_allclose(rule, spatial_flow, rtol=0.0, atol=1e-9)
+    coarse_rule = transform_se3_state_transition_matrix(
+        _rk4_flow6(body_linearisation, start, stop, 40),
+        g0 @ exp_se3(xi * stop),
+        g0 @ exp_se3(xi * start),
+    )
+    assert float(np.max(np.abs(coarse_rule - spatial_flow))) > float(
+        np.max(np.abs(rule - spatial_flow))
+    )
+
+
+def test_state_transition_matrix_inputs_fail_closed() -> None:
+    """Pre: ``Phi`` is a finite 6x6 matrix and both poses are in SE(3)."""
+    rng = np.random.default_rng(51872)
+    g0, xi = _trajectory(rng)
+    pose = g0 @ exp_se3(xi * 0.5)
+    sheared = pose.copy()
+    sheared[0, 1] += 1e-3
+    reflected = pose @ np.diag([-1.0, 1.0, 1.0, 1.0])
+    nan_matrix = np.eye(6)
+    nan_matrix[2, 4] = np.nan
+    for call in (
+        lambda: transform_se3_state_transition_matrix(np.zeros((5, 5)), pose, pose),
+        lambda: transform_se3_state_transition_matrix(nan_matrix, pose, pose),
+        lambda: transform_se3_state_transition_matrix(np.eye(6), sheared, pose),
+        lambda: transform_se3_state_transition_matrix(np.eye(6), pose, reflected),
     ):
         with pytest.raises(ValueError):
             call()

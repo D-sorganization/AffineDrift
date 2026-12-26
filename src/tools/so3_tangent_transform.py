@@ -142,6 +142,47 @@ def chart_pushforward_matrix(
     return cast(Mat3, (transform_dot + transform @ linearisation_x) @ transform_inv)
 
 
+def _square_matrix(value: object, name: str, order: int | None = None) -> NDArray[np.float64]:
+    """Return a finite square matrix, optionally of a fixed ``order``, or raise ``ValueError``."""
+    matrix = np.asarray(value, dtype=np.float64)
+    if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
+        raise ValueError(f"{name} must be a square matrix")
+    if order is not None and matrix.shape[0] != order:
+        raise ValueError(f"{name} must be an {order}x{order} matrix")
+    if not np.isfinite(matrix).all():
+        raise ValueError(f"{name} must contain only finite entries")
+    return matrix
+
+
+def state_transition_chart_change(
+    phi_x: object,
+    transform_t: object,
+    transform_s: object,
+) -> NDArray[np.float64]:
+    """Move a finite-interval propagator between charts: ``Phi_y = T_t Phi_x T_s^-1``.
+
+    A propagator is a two-point object, so it carries the chart differential at each
+    endpoint and no ``T_dot``; the ``T_dot`` term of :func:`chart_pushforward_matrix` is
+    exactly the ``t -> s`` derivative of this rule.
+
+    Pre: ``phi_x`` is a finite square matrix and both chart maps are finite, square, of
+    its order and invertible.  A singular differential, such as an Euler pushforward at
+    gimbal lock, raises ``ValueError``.
+    Post: ``Phi_x(s,s) = I`` gives ``Phi_y(s,s) = I`` to round-off, and the result
+    composes over an intermediate time as ``Phi_y(t,r) = Phi_y(t,s) Phi_y(s,r)``.
+    """
+    flow = _square_matrix(phi_x, "phi_x")
+    order = flow.shape[0]
+    charts = (
+        _square_matrix(transform_t, "transform_t", order),
+        _square_matrix(transform_s, "transform_s", order),
+    )
+    for name, chart in zip(("transform_t", "transform_s"), charts, strict=True):
+        if np.linalg.matrix_rank(chart) < order:
+            raise ValueError(f"{name} must be an invertible chart differential")
+    return (charts[0] @ flow) @ np.linalg.inv(charts[1])
+
+
 def body_to_spatial_omega(rotation: Mat3, omega_body: Vec3) -> Vec3:
     """Map body-frame angular velocity to spatial coordinates."""
     return rotation @ omega_body
