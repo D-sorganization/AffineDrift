@@ -362,6 +362,12 @@ jobs:
       - name: Verify Repository Root Hygiene
         # Allowlist of tracked root-level files (#4128; wired by #4126, RM #1507).
         run: python3 scripts/check_root_hygiene.py
+      - name: Documentation Sprawl Audit (warning-only)
+        # Reversible pilot (#6395): reports new root-level Markdown and development
+        # notes without an owner or review date. It deletes and hides nothing, so it
+        # reports without blocking until a measured rollout asks for --strict.
+        continue-on-error: true
+        run: python3 scripts/check_doc_sprawl.py
       - name: Verify GitHub Actions pinning
         run: python3 scripts/check_workflow_action_pins.py
       - name: Security Input Sanitization Audit (SEC-001)
