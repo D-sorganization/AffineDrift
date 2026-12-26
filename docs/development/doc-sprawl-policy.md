@@ -63,13 +63,21 @@ durable document, or retire it.
 
 ## Warning-Only CI
 
-`python3 scripts/check_doc_sprawl.py` reports both rules and exits zero, so it never blocks a
+`python3 scripts/check_doc_sprawl.py` reports all three rules and exits zero, so it never blocks a
 merge. It runs in the static-checks job with `continue-on-error: true`. `--strict` makes the same
 audit blocking and is available for a later, measured rollout.
 
 The blocking `python3 scripts/check_root_hygiene.py` gate keeps its allowlist as the single source
 of truth for root-level files; the sprawl audit imports that allowlist rather than restating it,
 so a root file that one gate allows can never be warned about by the other.
+
+The ignore-safety guard inspects `.cursorignore`, `.agyignore` and `.ignore` (when present) live
+from disk and warns if any exact path, basename or glob rule can hide protected active
+documentation (`docs/adr/`, `docs/development/doc-sprawl-policy.md`,
+`docs/development/motion-measurement/REFERENCES.md`,
+`docs/development/technical-scientific-audit/2026-12-22/README.md`, `SPEC.md`, `NOTATION.md`,
+`PARAMETERS.md`, or any file inside a protected directory). Because `ci-standard.yml` only
+path-ignores `LICENSE` and `.gitignore`, edits to exclusion files automatically trigger this guard.
 
 ## Post-Pilot Measurement
 
