@@ -137,6 +137,33 @@ def test_ignore_safety_catches_globs_and_basename_rules() -> None:
         assert mod.check_ignore_safety([safe], policy) == [], safe
 
 
+def test_ignore_safety_catches_files_inside_protected_dirs() -> None:
+    """Rules that hide a single file under a protected directory warn, too."""
+    policy = mod.load_policy(POLICY_PATH)
+    hiding = (
+        "docs/adr/0001-markerless-mocap-publication-boundary.md",
+        "**/0001-*.md",
+        "docs/development/motion-measurement/*.md",
+    )
+    for pattern in hiding:
+        findings = mod.check_ignore_safety([pattern], policy, repo_root=ROOT)
+        assert findings, pattern
+        assert all(f.rule == "ignore_hides_protected_doc" for f in findings)
+    assert mod.check_ignore_safety(["docs/adr/README-other.md"], policy, repo_root=ROOT) == []
+    leak = mod.check_ignore_safety(
+        ["docs/development/motion-measurement/*.md"], policy, repo_root=ROOT
+    )
+    assert all("docs/adr/" not in f.message for f in leak), [f.message for f in leak]
+
+
+def test_doc_sprawl_workflow_watches_the_exclusion_files() -> None:
+    """The warning-only workflow must run when an exclusion file changes, or its guard never fires."""
+    text = (ROOT / ".github" / "workflows" / "doc-sprawl-check.yml").read_text(encoding="utf-8")
+    paths_block = text.split("paths:", 1)[1].split("]", 1)[0]
+    for name in mod.IGNORE_FILE_NAMES:
+        assert name in paths_block, name
+
+
 def test_cli_scans_repo_ignore_files(tmp_path: Path) -> None:
     """The CLI enforces ignore-safety against the repo exclusion files, not only unit tests."""
     (tmp_path / ".ignore").write_text("adr/\n", encoding="utf-8")

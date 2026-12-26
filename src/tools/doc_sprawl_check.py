@@ -177,8 +177,8 @@ def _rule_hides_path(norm: str, rel: str) -> bool:
     if any(char in norm for char in GLOB_CHARS):
         if fnmatch.fnmatch(rel, norm) or fnmatch.fnmatch(rel, f"{norm}/**"):
             return True
-        tail = norm.rsplit("/", 1)[-1]
-        if not tail or "**" in tail:
+        dir_part, _, tail = norm.rpartition("/")
+        if dir_part.strip("*/") or not tail or "**" in tail:
             return False
         return fnmatch.fnmatch(PurePosixPath(rel).name, tail)
     if "/" in norm:
@@ -186,22 +186,44 @@ def _rule_hides_path(norm: str, rel: str) -> bool:
     return norm in PurePosixPath(rel).parts
 
 
+def _protected_paths(policy: DocSprawlPolicy, repo_root: Path | None) -> list[tuple[str, str]]:
+    """Return (declared entry, concrete path) pairs that no exclusion rule may hide.
+
+    A directory entry also protects every file currently inside it, so a rule naming
+    one of those files is reported and not only a rule naming the directory itself.
+    """
+    pairs = [(prot, normalize_repo_path(prot)) for prot in policy.protected_never_exclude]
+    if repo_root is None or not repo_root.is_dir():
+        return pairs
+    for entry in policy.protected_never_exclude:
+        rel = normalize_repo_path(entry)
+        if not entry.endswith("/") or not (repo_root / rel).is_dir():
+            continue
+        for child in sorted((repo_root / rel).rglob("*")):
+            if child.is_file():
+                pairs.append((entry, child.relative_to(repo_root).as_posix()))
+    return pairs
+
+
 def check_ignore_safety(
-    ignore_lines: Sequence[str], policy: DocSprawlPolicy
+    ignore_lines: Sequence[str], policy: DocSprawlPolicy, *, repo_root: Path | None = None
 ) -> list[SprawlFinding]:
     """Ensure ignore patterns, including globs, cannot hide protected active documentation."""
     if not isinstance(policy, DocSprawlPolicy):
         raise DocSprawlContractError("policy must be a DocSprawlPolicy")
+    if repo_root is not None and not isinstance(repo_root, Path):
+        raise DocSprawlContractError("repo_root must be a Path or None")
     out: list[SprawlFinding] = []
+    targets = _protected_paths(policy, repo_root)
     for raw in _req_seq("ignore_lines", [ln for ln in ignore_lines if ln.strip()]):
         rule = raw.strip()
         if rule.startswith(("#", "!")):
             continue
         norm = rule.rstrip("/").lstrip("/")
-        for prot in policy.protected_never_exclude:
-            if _rule_hides_path(norm, normalize_repo_path(prot)):
+        for entry, concrete in targets:
+            if _rule_hides_path(norm, concrete):
                 out.append(
-                    SprawlFinding("ignore_hides_protected_doc", prot, f"'{rule}' hides {prot}")
+                    SprawlFinding("ignore_hides_protected_doc", entry, f"'{rule}' hides {concrete}")
                 )
     return out
 
@@ -218,7 +240,7 @@ def check_repo_ignore_files(repo_root: Path, policy: DocSprawlPolicy) -> list[Sp
         lines = ignore_file.read_text(encoding="utf-8", errors="replace").splitlines()
         out.extend(
             SprawlFinding(finding.rule, name, finding.message)
-            for finding in check_ignore_safety(lines, policy)
+            for finding in check_ignore_safety(lines, policy, repo_root=repo_root)
         )
     return out
 
