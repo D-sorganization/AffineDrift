@@ -50,7 +50,10 @@ API_KEY_HEADER = "x-goog-api-key"
 TTS_TIMEOUT_SECONDS = 120.0
 TRANSIENT_STATUSES = (429, 500, 502, 503, 504)
 # requests.Timeout is deliberately absent: the audio may already have been generated and billed, so
-# retrying a timeout can pay for the same turn twice. Only a request that never completed is retried.
+# retrying a timeout can pay for the same turn twice. ConnectionError and ChunkedEncodingError stay
+# retryable because requests also raises them for a failure before the provider is reached, but a
+# reply that truncates after billing raises the same two types, so a retried turn can be paid for
+# twice; the per-turn retry budget bounds that exposure rather than removing it.
 RETRYABLE_ERRORS = (
     requests.exceptions.ConnectionError,
     requests.exceptions.ChunkedEncodingError,

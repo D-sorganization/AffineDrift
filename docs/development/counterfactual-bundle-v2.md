@@ -66,6 +66,7 @@ claims muscle intent.
 | Stage | File | Entry point | Fails closed with |
 | --- | --- | --- | --- |
 | Shaft-flex kernel | `src/affine_control/shaft_flex_counterfactuals.py` | `integrate_counterfactual_rollout` | — |
+| Contact-branch operator recompute | `src/affine_control/contact_branch_operators.py` | `recompute_rollout_operators` | — |
 | Plant and rigid-body terms | `src/affine_control/shaft_flex_plant.py` | `PlanarShaftFlexPlant` | — |
 | Teaching bundle builder | `src/affine_control/counterfactual_teaching_bundle.py` | `build_teaching_bundle` | `TeachingBundleSettingsError` |
 | Teaching bundle CLI | `scripts/generate_counterfactual_teaching_bundle.py` | `main` | — |
@@ -114,7 +115,7 @@ of the following:
 | Contract | Check | Raised on failure |
 | --- | --- | --- |
 | REQ-5911-E1/E2 | Required fields present, shapes consistent, values finite and real | `RolloutContractError` |
-| INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity; with a `plant`, wall-free operator channels are recomputed against `compute_instantaneous_operators` (#6362) | `EnergyConservationError` |
+| INV-5911-E1 | Instantaneous closure `a_total = ztcf + zvcf`, single gravity count, power-rate closure, passivity; with a `plant`, all wall-free and contact-branch operator channels are recomputed against `recompute_rollout_operators` (#5911, #6362) | `EnergyConservationError` |
 | INV-5911-E2 | Cumulative work-energy balance under the declared `zero_order` hold, including `W_impulse_J`; with a `plant`, a `frozen_reaction` multiplier is rebuilt from the recorded switch state, charged as exact work, and must reproduce `P_ext` within 1e-11 W; without a `plant`, a `frozen_reaction` bundle with nonzero `P_ext` is refused as unverifiable; zero drift when `lossless` | `EnergyConservationError`; `RolloutContractError` for the missing `plant` |
 | INV-5911-E4 | `W_impulse_J` rebuilt within 1e-9 J from the recorded `contact_force_N` history, and each event step replayed with the kernel integrator from its recorded start state so state, `E_mech` and removed work must match; the replayed interval is excluded from the quadrature balance (needs the `plant` argument; a recorded force without one is refused) | `EnergyConservationError` |
 | INV-5911-E3 | No stacking, identical `u`, identical initial state | `RolloutStackingError` |
@@ -131,24 +132,28 @@ limit refused correct bundles at high load. Reported residuals stay in raw rad/s
 | `a_total = ztcf + zvcf` | 1e-11 | Ledger conservation |
 | `a_zv_full = zvbl + zvcf` (single gravity count) | 1e-12 | Ledger conservation |
 | `a_total = ztcf + zvcf` and `zvcp = zvbl + zvcf` | 1e-12 | Ledger row parity, view projection and view-model |
-| Plant operator recomputation (`ztcf`, `zvcf`, `zvbl`, `zvcp`, `a_total`, `a_zv_full`) | 1e-11 | Ledger conservation (with `plant`, wall-free samples) |
+| Plant operator recomputation (`ztcf`, `zvcf`, `zvbl`, `zvcp`, `a_total`, `a_zv_full`) | 1e-11 | Ledger conservation (with `plant`, all rollout samples) |
 
 ### Plant Operator Recomputation Coverage
 
 Internal acceleration identities alone cannot catch a bundle that moves gravity
-consistently from `ztcf` into `zvcf`, `zvcp` and `a_zv_full` (#6362). When
-`verify_rollout_ledger_conservation` is given a `plant`, it recomputes the six
-acceleration channels with `compute_instantaneous_operators(plant, q, v, u_ref, initial_preload_J)`
-within the row-scaled `1e-11 * max(1, s)` bound:
+consistently from `ztcf` into `zvcf`, `zvcp` and `a_zv_full` (#6362) or drops a
+contact-branch reaction or projection after `switch_time_s` (#5911). When
+`verify_rollout_ledger_conservation` is given a `plant`, it recomputes all six
+acceleration channels across every sample with `recompute_rollout_operators`
+(which shares the single `evaluate_sample_operators` evaluator with
+`compute_instantaneous_operators`) within the row-scaled `1e-11 * max(1, s)` bound:
 
-- **Recomputed samples:** every sample strictly before the wall can act (`t < switch_time_s`),
-  and every sample of the rollout when `switch_time_s` lies at the last sample (where the
-  whole rollout is wall-free).
-- **Not yet recomputed:** samples at or after `switch_time_s` when the switch precedes the
-  last sample, because the contact-branch active mask and multipliers are not stored in the
-  bundle (contact-branch operator recomputation is a separate follow-up).
-- **Without a `plant` (or with zero pre-switch samples):** operator channels are not
-  recomputed. `RolloutEnergyReport.operators_recomputed` is `False`,
+- **Wall-free samples:** every sample strictly before the wall can act
+  (`t < switch_time_s`), and every sample of the rollout when `switch_time_s` lies
+  at the last sample.
+- **Contact-branch samples (`t >= switch_time_s` when switching before the end):**
+  rebuilt deterministically from the recorded trajectory and switch state — the
+  held wall multiplier for `frozen_reaction`, and the per-sample unilateral
+  multiplier and active mask for `resolved_contact` (carrying the final step's
+  contact state to the terminal sample, matching the kernel).
+- **Without a `plant`:** operator channels are not recomputed.
+  `RolloutEnergyReport.operators_recomputed` is `False`,
   `operator_samples_recomputed` is `0`, `plant_operator_recompute` is absent from
   `checks_run`, and `verification_status` is `IDENTITIES_ONLY` rather than `VERIFIED`.
 

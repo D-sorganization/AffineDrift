@@ -31,7 +31,6 @@ from src.affine_control.rollout_ledger_conservation import (
     verify_rollout_ledger_conservation,
 )
 from src.affine_control.shaft_flex_counterfactuals import compute_instantaneous_operators
-from tests.helpers import accel_closure as rows
 from tests.helpers.node import require_node
 
 Payload = dict[str, Any]
@@ -306,21 +305,52 @@ def test_high_load_seeds_are_refused_by_every_gate(high_load: Payload, seed: str
     assert f"({messages[2]})" in refusals[k]
 
 
-@pytest.mark.parametrize("kind", rows.ROWS)
+@pytest.mark.parametrize("kind", ["total-dominant", "left-dominant", "zvcf-dominant", "floor"])
 @pytest.mark.parametrize(("total", "label"), [("a_total", "acceleration"), ("zvcp", "zvcp")])
-def test_view_limits_scale_with_the_row(
-    bundles: dict[str, Payload], total: str, label: str, kind: str
-) -> None:
-    """#6361: the gap at ``1e-12 * max(1, s)`` projects; the next float is refused by row.
-
-    Uses the post-switch ``frozen-held`` bundle (``switch_time_s = 0.0``) so synthetic row 5
-    tests the view's own 1e-12 gate rather than the pre-switch plant operator anchor (#6362);
-    its other rows reach 296 rad/s^2, so the floor case still shows they lend it nothing.
-    """
-    at_bound, above = rows.limits(kind, 1e-12)
-    payload = copy.deepcopy(bundles["frozen-held"])
-    rows.put_row(payload, 5, rows.channels(total, kind, at_bound))
-    project_ledger_view(payload, plant=PLANT)
-    rows.put_row(payload, 5, rows.channels(total, kind, above))
-    with pytest.raises(LedgerViewProjectionError, match=f"row 5: {label}"):
-        project_ledger_view(payload, plant=PLANT)
+def test_view_limits_scale_with_the_row(total: str, label: str, kind: str) -> None:
+    """#6361/#5911: genuine rows pass at ``<= 1e-12 * max(1, s)`` and fail just above it."""
+    override: dict[str, object] = (
+        {
+            "q0_rad": (-math.pi / 2, 0.0),
+            "v0_rad_s": (6.0, 0.0),
+            "tau_Nm": (0.0, 0.0),
+            "initial_preload_J": 0.0,
+        }
+        if kind == "floor"
+        else {
+            "tau_Nm": (-200.0, -40.0),
+            "contact_convention": "frozen_reaction",
+            "switch_time_s": 0.0125,
+        }
+    )
+    base = build_teaching_bundle(dataclasses.replace(SETTINGS, **override))
+    left_name = "ztcf" if total == "a_total" else "zvbl"
+    comps = base["ledger_components"]
+    target_rows = base[total] if total in base else comps[total]
+    mt, ml, mz = (
+        np.max(np.abs(np.asarray(arr, dtype=np.float64)), axis=1)
+        for arr in (target_rows, comps[left_name], comps["zvcf"])
+    )
+    preds = {
+        "total-dominant": (mt > ml) & (mt > mz) & (mt > 5.0),
+        "left-dominant": (ml > mt) & (ml > mz) & (ml > 5.0),
+        "zvcf-dominant": (mz > mt) & (mz > ml) & (mz > 5.0),
+        "floor": np.maximum.reduce([mt, ml, mz]) < 1.0,
+    }
+    idx = int(np.flatnonzero(preds[kind])[0])
+    bound = parity.OPERATOR_TOL * float(max(1.0, mt[idx], ml[idx], mz[idx]))
+    entry = int(np.argmin(np.abs(target_rows[idx])))
+    exact = float(comps[left_name][idx][entry]) + float(comps["zvcf"][idx][entry])
+    at_val = exact + bound
+    if abs(at_val - exact) > bound:
+        at_val = math.nextafter(at_val, exact)
+    above_val = math.nextafter(at_val, math.inf)
+    assert abs(at_val - exact) <= bound < abs(above_val - exact)
+    for value, should_fail in ((at_val, False), (above_val, True)):
+        out = copy.deepcopy(base)
+        (out[total] if total in out else out["ledger_components"][total])[idx][entry] = value
+        if should_fail:
+            with pytest.raises(LedgerViewProjectionError, match=f"row {idx}: {label}"):
+                project_ledger_view(out, plant=PLANT)
+        else:
+            project_ledger_view(out, plant=PLANT)

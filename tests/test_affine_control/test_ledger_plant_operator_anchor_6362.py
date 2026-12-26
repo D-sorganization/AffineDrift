@@ -113,12 +113,7 @@ def test_quoted_load_cases_verify_genuine_and_reject_gravity_move(case_name: str
     assert report.operators_recomputed is True
     assert report.verification_status == STATUS_VERIFIED
     assert PLANT_OPERATOR_CHECK_ID in report.checks_run
-    expected_n = (
-        len(bundle["t"])
-        if settings.switch_time_s >= settings.t_end_s - 1e-11
-        else int(np.searchsorted(np.asarray(bundle["t"]), settings.switch_time_s - 1e-11))
-    )
-    assert report.operator_samples_recomputed == expected_n
+    assert report.operator_samples_recomputed == len(bundle["t"])
 
     forged = _move_gravity(bundle, settings.plant)
     _assert_identities_hold(forged)
@@ -129,8 +124,8 @@ def test_quoted_load_cases_verify_genuine_and_reject_gravity_move(case_name: str
     assert isinstance(caught.value.__cause__, EnergyConservationError)
 
 
-def test_no_plant_and_zero_preswitch_never_report_verified() -> None:
-    """Without a plant (or with switch at t[0]), operator channels are not recomputed."""
+def test_no_plant_reports_identities_only_while_t0_switch_verifies_with_plant() -> None:
+    """Without a plant, operators are not recomputed; with a plant, t=0 switch verifies all rows."""
     bundle = build_teaching_bundle(DEFAULTS)
     for payload in (bundle, _move_gravity(bundle, PLANT)):
         report = verify_rollout_ledger_conservation(payload, plant=None)
@@ -146,10 +141,12 @@ def test_no_plant_and_zero_preswitch_never_report_verified() -> None:
         switch_time_s=0.0,
         contact_convention="frozen_reaction",
     )
-    held = verify_rollout_ledger_conservation(build_teaching_bundle(start_switch), plant=PLANT)
-    assert held.operators_recomputed is False and held.operator_samples_recomputed == 0
-    assert held.verification_status == STATUS_IDENTITIES_ONLY
-    assert PLANT_OPERATOR_CHECK_ID not in held.checks_run
+    start_bundle = build_teaching_bundle(start_switch)
+    held = verify_rollout_ledger_conservation(start_bundle, plant=PLANT)
+    assert held.operators_recomputed is True
+    assert held.operator_samples_recomputed == len(start_bundle["t"])
+    assert held.verification_status == STATUS_VERIFIED
+    assert PLANT_OPERATOR_CHECK_ID in held.checks_run
 
 
 @pytest.mark.parametrize("scale", [1e-6, 0.01, 2.5])

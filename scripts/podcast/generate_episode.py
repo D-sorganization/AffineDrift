@@ -10,9 +10,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from src.tools.podcast import episode_render, gemini_tts
+from src.tools.podcast import episode_render, gemini_tts, script_draft
 from src.tools.podcast.allowlist import load_allowlist
-from src.tools.podcast.episode_script import load_script, render_review
+from src.tools.podcast.claim_extraction import ExtractionLimits
+from src.tools.podcast.episode_script import ScriptError, load_script, render_review
 from src.tools.podcast.source_passages import bind_passages
 from src.tools.podcast.tts_render import RenderError, Synthesizer
 
@@ -57,10 +58,34 @@ def _run_render_mode(
     return 0
 
 
-def main(argv: list[str] | None = None, *, synthesizer: Synthesizer | None = None) -> int:
-    """Write/check the review document, or render/verify an approved episode."""
+def _run_draft_mode(args: argparse.Namespace, drafter: script_draft.ScriptDrafter | None) -> int:
+    """Execute ``--draft``, failing closed when no provider is configured or any check fails."""
+    try:
+        if not args.lesson_id:
+            raise ScriptError("--lesson-id is required for --draft")
+        if drafter is None:
+            raise ScriptError("no script drafter provider configured; refusing to draft")
+        targets = script_draft.DraftTargets(
+            args.script, args.output or REVIEWS / f"{args.lesson_id}.md", args.overwrite
+        )
+        limits = ExtractionLimits(min_words=args.min_words, max_claims=args.max_claims)
+        context = script_draft.DraftContext(load_allowlist(args.allowlist), ROOT, limits)
+        script_draft.draft_episode_script(args.lesson_id, drafter, targets, context)
+    except (ValueError, OSError) as exc:
+        print(f"{args.script}: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    synthesizer: Synthesizer | None = None,
+    drafter: script_draft.ScriptDrafter | None = None,
+) -> int:
+    """Write/check the review document, or draft/render/verify an episode."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("script", type=Path, help="episode script YAML to gate and render")
+    parser.add_argument("script", type=Path, help="episode script YAML to gate, draft, or render")
     parser.add_argument("--allowlist", type=Path, default=ALLOWLIST, help="public source allowlist")
     parser.add_argument("--output", type=Path, default=None, help="review markdown path")
     parser.add_argument("--audio-output", type=Path, default=None, help="rendered MP3 path")
@@ -68,11 +93,18 @@ def main(argv: list[str] | None = None, *, synthesizer: Synthesizer | None = Non
     parser.add_argument("--host-a-voice", default=None, help="TTS voice id for host_a")
     parser.add_argument("--host-b-voice", default=None, help="TTS voice id for host_b")
     parser.add_argument("--max-retries", type=int, default=2, help="per-turn TTS retry budget")
+    parser.add_argument("--lesson-id", default=None, help="lesson id for --draft")
+    parser.add_argument("--min-words", type=int, default=8, help="shortest claim quote for --draft")
+    parser.add_argument("--max-claims", type=int, default=10, help="claim budget for --draft")
+    parser.add_argument("--overwrite", action="store_true", help="overwrite existing script YAML")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="verify review freshness, write nothing")
+    mode.add_argument("--draft", action="store_true", help="draft script from allowlisted claims")
     mode.add_argument("--render", action="store_true", help="render approved script via TTS")
     mode.add_argument("--verify-render", action="store_true", help="re-verify review, log, audio")
     args = parser.parse_args(argv)
+    if args.draft:
+        return _run_draft_mode(args, drafter)
     episode = load_script(args.script, load_allowlist(args.allowlist))
     bindings = bind_passages(episode, ROOT)
     if args.render or args.verify_render:

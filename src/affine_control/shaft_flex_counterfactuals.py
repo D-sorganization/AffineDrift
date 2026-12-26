@@ -415,7 +415,7 @@ def _integrate_states(
 
 def _solve_rows(mass: Float64Array, rhs: Float64Array) -> Float64Array:
     """Solve the batched system ``mass[i] x[i] = rhs[i]`` for row vectors."""
-    return np.linalg.solve(mass, rhs[..., None])[..., 0]
+    return cast("Float64Array", np.linalg.solve(mass, rhs[..., None])[..., 0])
 
 
 def _project_bias(
@@ -446,7 +446,7 @@ def _project_bias(
     return projected
 
 
-def _sample_bundle(
+def evaluate_sample_operators(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
     v: Float64Array,
@@ -548,7 +548,7 @@ def _assemble_outputs(
     contact_convention: ContactConvention,
 ) -> dict[str, object]:
     """Assemble the trajectory, energy ledger and v2 bundle channels."""
-    channels = _sample_bundle(
+    channels = evaluate_sample_operators(
         plant, q, v, u, multipliers, active, theta_preload, contact_convention
     )
     mechanical = channels["kinetic"] + channels["gravity"] + channels["elastic"]
@@ -614,6 +614,21 @@ def _assemble_outputs(
     }
 
 
+preload_angle_rad = _preload_angle
+
+
+def contact_multiplier_N(
+    plant: PlanarShaftFlexPlant,
+    q: Float64Array,
+    v: Float64Array,
+    u: Float64Array,
+    initial_preload_J: float,
+    wall_x: float,
+) -> float:
+    """Return the unilateral wall multiplier ``lambda >= 0`` for ``x_tip(q) <= wall_x``."""
+    return _contact_multiplier(plant, q, v, u, _preload_angle(plant, initial_preload_J), wall_x)
+
+
 def compute_instantaneous_operators(
     plant: PlanarShaftFlexPlant,
     q: Float64Array,
@@ -628,7 +643,7 @@ def compute_instantaneous_operators(
     control-preserved zero-velocity evaluation ``zvbl_1 + zvcf_2`` (ADR-0062).
     Raises ``ValueError`` on a malformed vector or an invalid preload.
     """
-    channels = _sample_bundle(
+    channels = evaluate_sample_operators(
         plant,
         np.atleast_2d(_finite_vector("q", q)),
         np.atleast_2d(_finite_vector("v", v)),
@@ -709,10 +724,13 @@ __all__ = [
     "ContactConvention",
     "PlanarShaftFlexPlant",
     "compute_instantaneous_operators",
+    "contact_multiplier_N",
+    "evaluate_sample_operators",
     "frozen_reaction_N",
     "held_reaction_ledger",
     "integrate_counterfactual_rollout",
     "normal_compliances",
+    "preload_angle_rad",
     "recorded_energy",
     "replay_contact_step",
     "tip_normal_velocities",
