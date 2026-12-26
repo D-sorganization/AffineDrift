@@ -193,6 +193,58 @@ def test_cli_render_verify_and_fail_closed_gates(
     assert "audio" in capsys.readouterr().err.lower()
 
 
+def _render_flags(sp: Path, t: er.RenderTargets, root: Path, host_b_voice: str) -> list[str]:
+    return [
+        str(sp),
+        f"--allowlist={root / 'allowlist.yaml'}",
+        f"--output={t.review_path}",
+        f"--audio-output={t.audio_path}",
+        f"--log-output={t.log_path}",
+        "--host-a-voice=va",
+        f"--host-b-voice={host_b_voice}",
+    ]
+
+
+def test_cli_refuses_one_voice_for_both_hosts_without_spending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The render CLI is where an operator types the voices, so it must fail before any call.
+
+    #6275 deliverable 1 asks for multi-speaker TTS; passing one voice twice would otherwise pay
+    the provider for an episode whose two hosts are indistinguishable on air.
+    """
+    _, sp, t = _setup(tmp_path, approve=False)
+    monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+    for variable in gemini_tts.GEMINI_ENV_VARS:
+        monkeypatch.delenv(variable, raising=False)
+    synth = FakeSynth()
+    assert (
+        generate_episode.main(
+            [*_render_flags(sp, t, tmp_path, "va"), "--render"], synthesizer=synth
+        )
+        == 1
+    )
+    assert synth.calls == [] and "distinct" in capsys.readouterr().err.lower()
+    assert not t.audio_path.exists() and not t.log_path.exists()
+
+
+def test_cli_verify_render_refuses_a_collapsed_voice_mapping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, sp, t = _setup(tmp_path)
+    monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+    for variable in gemini_tts.GEMINI_ENV_VARS:
+        monkeypatch.delenv(variable, raising=False)
+    assert (
+        generate_episode.main(
+            [*_render_flags(sp, t, tmp_path, "vb"), "--render"], synthesizer=FakeSynth()
+        )
+        == 0
+    )
+    assert generate_episode.main([*_render_flags(sp, t, tmp_path, "va"), "--verify-render"]) == 1
+    assert "distinct" in capsys.readouterr().err.lower()
+
+
 GEMINI_ENV = {
     "GEMINI_API_KEY": "cli-test-gemini-key-value",
     "GEMINI_TTS_MODEL": "gemini-2.5-flash-preview-tts",

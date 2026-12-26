@@ -2,7 +2,8 @@
 
 The reviewable script (``episode_script``) is what a human approves; this module is the
 render that may spend money only after that approval. A provider synthesizer is injected
-(one ``synthesize`` call per turn, routed by speaker to its voice), pronunciation cues are
+(one ``synthesize`` call per turn, routed by speaker to its voice, and the two hosts must be
+routed to distinct voices or the render is refused), pronunciation cues are
 applied longest-first so ``ZTCF target`` wins over ``ZTCF``, transient failures retry a
 bounded number of times, and every attempt is counted in a deterministic ``RenderLog``.
 ``verify_render_log`` recomputes the expected segments and totals from the script and the
@@ -110,7 +111,14 @@ def _valid_count(value: object, name: str) -> int:
 
 
 def _valid_voices(voices: object) -> dict[str, str]:
-    """Return ``voices`` as a mapping of exactly the two hosts to non-empty voice ids."""
+    """Return ``voices`` as a mapping of exactly the two hosts to distinct voice ids.
+
+    Two hosts sharing one voice id is not a multi-speaker episode (#6275 deliverable 1): the
+    script gate already forces the turns to alternate, so the audio would read as one narrator
+    while every record still claimed two hosts. Provider voice ids are matched case and
+    whitespace-insensitively because that is how the prebuilt voice names are canonicalised, so
+    ``Kore`` and ``kore`` are the same voice and must not pass as two.
+    """
     if not isinstance(voices, Mapping) or set(voices) != set(HOSTS):
         raise RenderError(f"voices must map exactly the hosts {HOSTS}, got {voices!r}")
     checked: dict[str, str] = {}
@@ -119,6 +127,10 @@ def _valid_voices(voices: object) -> dict[str, str]:
         if not isinstance(voice, str) or not voice.strip():
             raise RenderError(f"voices: {host} voice id must be a non-empty string")
         checked[host] = voice
+    if len({voice.strip().casefold() for voice in checked.values()}) != len(HOSTS):
+        raise RenderError(
+            f"voices must give {', '.join(HOSTS)} distinct voice ids, got {checked!r}"
+        )
     return checked
 
 

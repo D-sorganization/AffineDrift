@@ -141,6 +141,7 @@ def test_exhausted_retries_raise_render_error(tmp_path: Path) -> None:
         ({**VOICES, "host_c": "voice-c"}, 1, "voices"),
         ({"host_a": "", "host_b": "voice-b"}, 1, "voices"),
         ({"host_a": True, "host_b": "voice-b"}, 1, "voices"),
+        ({"host_a": "voice-a", "host_b": "voice-a"}, 1, "voices"),
         ("voice-a", 1, "voices"),
     ],
 )
@@ -149,6 +150,35 @@ def test_render_rejects_bad_contract_inputs(
 ) -> None:
     with pytest.raises(RenderError, match=match):
         render_episode(_script(tmp_path), FakeSynth(), voices=voices, max_retries=max_retries)
+
+
+@pytest.mark.parametrize(
+    "voices",
+    [
+        {"host_a": "Kore", "host_b": "Kore"},
+        {"host_a": "Kore", "host_b": "kore"},
+        {"host_a": "Kore", "host_b": " Kore "},
+    ],
+)
+def test_render_refuses_one_shared_voice_for_both_hosts(
+    tmp_path: Path, voices: dict[str, str]
+) -> None:
+    """Deliverable 1 asks for multi-speaker TTS, so one voice for both hosts is not a render.
+
+    The script gate already forces the two hosts to alternate, so a shared voice yields audio
+    that reads as a single narrator while every record still claims a two-host episode.
+    """
+    synth = FakeSynth()
+    with pytest.raises(RenderError, match="distinct"):
+        render_episode(_script(tmp_path), synth, voices=voices)
+    assert synth.calls == []
+
+
+def test_verify_render_log_refuses_a_collapsed_voice_mapping(tmp_path: Path) -> None:
+    script = _script(tmp_path)
+    log = render_episode(script, FakeSynth(), voices=VOICES).log
+    with pytest.raises(RenderError, match="distinct"):
+        verify_render_log(script, log, voices={"host_a": "voice-a", "host_b": "voice-a"})
 
 
 @pytest.mark.parametrize(
