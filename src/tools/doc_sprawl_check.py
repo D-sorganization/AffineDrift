@@ -90,12 +90,10 @@ def load_policy(policy_path: Path) -> DocSprawlPolicy:
     if not isinstance(data, dict):
         raise DocSprawlContractError("Policy root must be a JSON object")
     exempt = _req_seq("temporary_note_exempt_paths", data.get("temporary_note_exempt_paths", []))
-    return DocSprawlPolicy(
-        frozenset(_req_seq("allowed_root_markdown", data.get("allowed_root_markdown"))),
-        _req_seq("temporary_note_prefixes", data.get("temporary_note_prefixes")),
-        frozenset(exempt),
-        _req_seq("protected_never_exclude", data.get("protected_never_exclude", [])),
-    )
+    allowed = frozenset(_req_seq("allowed_root_markdown", data.get("allowed_root_markdown")))
+    prefixes = _req_seq("temporary_note_prefixes", data.get("temporary_note_prefixes"))
+    protected = _req_seq("protected_never_exclude", data.get("protected_never_exclude", []))
+    return DocSprawlPolicy(allowed, prefixes, frozenset(exempt), protected)
 
 
 def check_root_markdown(
@@ -108,9 +106,12 @@ def check_root_markdown(
     for raw in _req_seq("changed_paths", changed_paths):
         rel = normalize_repo_path(raw)
         p = PurePosixPath(rel)
-        if len(p.parts) == 1 and p.suffix.lower() == ".md":
-            if rel not in policy.allowed_root_markdown:
-                out.append(SprawlFinding("root_markdown_sprawl", rel, f"Unallowlisted root: {rel}"))
+        if (
+            len(p.parts) == 1
+            and p.suffix.lower() == ".md"
+            and rel not in policy.allowed_root_markdown
+        ):
+            out.append(SprawlFinding("root_markdown_sprawl", rel, f"Unallowlisted root: {rel}"))
     return out
 
 
@@ -186,8 +187,10 @@ def evaluate_paths(
     out = check_root_markdown(paths, policy)
     for raw in paths:
         rel = normalize_repo_path(raw)
-        target = repo_root / rel
-        if target.is_file():
-            text = target.read_text(encoding="utf-8", errors="replace")
-            out.extend(check_temp_note_metadata(rel, text, policy, today=cur))
+        if (target := repo_root / rel).is_file():
+            out.extend(
+                check_temp_note_metadata(
+                    rel, target.read_text(encoding="utf-8", errors="replace"), policy, today=cur
+                )
+            )
     return out
