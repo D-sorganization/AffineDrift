@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 from collections.abc import Callable
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 import yaml
 
 from scripts.podcast import generate_episode
 from src.tools.podcast import episode_render as er
+from src.tools.podcast import gemini_tts
 from src.tools.podcast.allowlist import SourceAllowlist
 from src.tools.podcast.episode_script import load_script, render_review
 from src.tools.podcast.render_log_store import write_atomic_bytes
@@ -165,6 +169,8 @@ def test_cli_render_verify_and_fail_closed_gates(
 ) -> None:
     _, sp, t = _setup(tmp_path, approve=False)
     monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+    for variable in gemini_tts.GEMINI_ENV_VARS:
+        monkeypatch.delenv(variable, raising=False)
     base = [str(sp), f"--allowlist={tmp_path / 'allowlist.yaml'}", f"--output={t.review_path}"]
     flags = [
         *base,
@@ -185,3 +191,103 @@ def test_cli_render_verify_and_fail_closed_gates(
     t.audio_path.write_bytes(t.audio_path.read_bytes()[:-1])
     assert generate_episode.main([*flags, "--verify-render"]) == 1
     assert "audio" in capsys.readouterr().err.lower()
+
+
+GEMINI_ENV = {
+    "GEMINI_API_KEY": "cli-test-gemini-key-value",
+    "GEMINI_TTS_MODEL": "gemini-2.5-flash-preview-tts",
+    "GEMINI_TTS_INPUT_USD_PER_MTOKEN": "0.50",
+    "GEMINI_TTS_OUTPUT_USD_PER_MTOKEN": "10.00",
+}
+MP3_SYNC = b"\xff\xfb\x90\x00"
+
+
+class FakeGeminiHttp(requests.Session):
+    """Speak each turn in real PCM audio/L16 bytes with input and output token usage."""
+
+    def __init__(self, chunks: tuple[bytes, ...]) -> None:
+        super().__init__()
+        self.chunks, self.calls = list(chunks), []
+
+    def post(self, url: str, **kwargs: Any) -> requests.Response:
+        self.calls.append({"url": url, **kwargs})
+        part = {
+            "inlineData": {
+                "mimeType": "audio/L16;codec=pcm;rate=24000",
+                "data": base64.b64encode(self.chunks.pop(0)).decode("ascii"),
+            }
+        }
+        usage = {"promptTokenCount": 1000, "candidatesTokenCount": 5000, "totalTokenCount": 6000}
+        payload = {
+            "candidates": [{"content": {"parts": [part]}, "finishReason": "STOP"}],
+            "usageMetadata": usage,
+        }
+        answer = requests.Response()
+        answer.status_code = 200
+        answer._content = json.dumps(payload).encode("utf-8")
+        answer.raw = BytesIO()
+        return answer
+
+
+class FakeCliTranscoder:
+    """Deterministic MP3 encoder seam for CLI rendering tests."""
+
+    def encode_mp3(self, pcm: Any) -> bytes:
+        return MP3_SYNC + pcm.pcm_bytes
+
+
+def _gemini_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[list[str], er.RenderTargets]:
+    _, sp, t = _setup(tmp_path)
+    monkeypatch.setattr(generate_episode, "ROOT", tmp_path)
+    for variable, value in GEMINI_ENV.items():
+        monkeypatch.setenv(variable, value)
+    flags = [
+        str(sp),
+        f"--allowlist={tmp_path / 'allowlist.yaml'}",
+        f"--output={t.review_path}",
+        f"--audio-output={t.audio_path}",
+        f"--log-output={t.log_path}",
+        "--host-a-voice=Kore",
+        "--host-b-voice=Puck",
+    ]
+    return flags, t
+
+
+def test_cli_render_binds_the_gemini_provider_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No synthesizer is injected: the CLI must reach for the configured Gemini provider."""
+    args, t = _gemini_cli(tmp_path / "render", monkeypatch)
+    http = FakeGeminiHttp((b"\x01\x00\x02\x00", b"\x03\x00\x04\x00"))
+    monkeypatch.setattr(gemini_tts, "_new_session", lambda: http)
+    monkeypatch.setattr(gemini_tts, "_new_transcoder", lambda: FakeCliTranscoder())
+    assert generate_episode.main([*args, "--render"]) == 0
+    assert (
+        t.audio_path.read_bytes() == MP3_SYNC + b"\x01\x00\x02\x00" + MP3_SYNC + b"\x03\x00\x04\x00"
+    )
+    assert len(http.calls) == 2
+    voices = [
+        c["json"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]
+        for c in http.calls
+    ]
+    assert voices == [{"voiceName": "Kore"}, {"voiceName": "Puck"}]
+    assert all(GEMINI_ENV["GEMINI_API_KEY"] not in c["url"] for c in http.calls)
+    logged = json.loads(t.log_path.read_text(encoding="utf-8"))
+    expected_total = 2 * ((1000 * 0.50 + 5000 * 10.00) / 1_000_000)
+    assert logged["total_cost_usd"] == pytest.approx(expected_total)
+    assert generate_episode.main([*args, "--verify-render"]) == 0
+
+
+def test_cli_render_refuses_a_half_configured_environment_without_spending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args, t = _gemini_cli(tmp_path / "half", monkeypatch)
+    monkeypatch.delenv("GEMINI_TTS_MODEL")
+    opened: list[str] = []
+    monkeypatch.setattr(gemini_tts, "_new_session", lambda: opened.append("session"))
+    assert generate_episode.main([*args, "--render"]) == 1
+    assert not t.audio_path.exists() and not t.log_path.exists() and opened == []
+    printed = capsys.readouterr().err
+    assert "GEMINI_TTS_MODEL" in printed and GEMINI_ENV["GEMINI_API_KEY"] not in printed
