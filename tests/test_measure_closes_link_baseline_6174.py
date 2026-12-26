@@ -166,11 +166,84 @@ def test_an_empty_sample_is_refused_rather_than_reporting_zero() -> None:
 
 
 @pytest.mark.parametrize(
-    "target", [0, -1, 1.5, TARGET_ADOPTION_RATE * 2, True, "0.75", Decimal("0.00001")]
+    "target",
+    [
+        0,
+        -1,
+        1.5,
+        TARGET_ADOPTION_RATE * 2,
+        True,
+        "0.75",
+        Decimal("0.00001"),
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+    ],
 )
 def test_target_rate_must_be_a_finite_number_in_the_unit_interval(target: object) -> None:
     with pytest.raises(BaselineContractError, match="target_rate"):
         measure_closes_link_baseline([_pr()], target_rate=target)  # type: ignore[arg-type]
+
+
+# -- review regressions (#6400): fail-open coercion, rounding, unreadable input --
+
+
+@pytest.mark.parametrize("payload", [None, 123, 0, True, False, {}, {"number": 1}, "[]", "feat"])
+def test_non_list_payload_raises_the_contract_error_not_a_typeerror(payload: object) -> None:
+    """Valid JSON that is not a list must fail closed, never coerce or traceback."""
+    with pytest.raises(BaselineContractError, match="list"):
+        measure_closes_link_baseline(payload)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("literal", ["null", "123", "true", "{}", '"[]"'])
+def test_cli_exits_two_on_non_list_json(tmp_path: Path, literal: str) -> None:
+    broken = tmp_path / "nl.json"
+    broken.write_text(literal, encoding="utf-8")
+    out = io.StringIO()
+    with redirect_stdout(out):
+        assert cli_main(["--json-path", str(broken)]) == 2
+    assert "list" in json.loads(out.getvalue())["error"]
+
+
+def test_a_missing_or_directory_json_path_exits_two(tmp_path: Path) -> None:
+    for path in (str(tmp_path / "absent.json"), str(tmp_path)):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            assert cli_main(["--json-path", path]) == 2
+        assert "unreadable" in json.loads(out.getvalue())["error"]
+
+
+def test_rounding_never_turns_a_miss_into_a_pass() -> None:
+    """2 of 3 is 0.6666.., which quantises to 0.6667: it must not satisfy a 0.6667 target."""
+    records = [_pr(1, "feat: a"), _pr(2, "feat: b"), _pr(3, "feat: c", body="none")]
+    report = measure_closes_link_baseline(records, target_rate=Decimal("0.6667"))
+    assert report.adoption_rate == Decimal("0.6667")
+    assert report.meets_target is False
+    assert report.recommendation == "keep-report-only"
+
+
+def test_an_exact_target_still_passes_despite_truncation() -> None:
+    """2 of 3 genuinely equals a 2/3 target; truncation must not manufacture a miss."""
+    records = [_pr(1, "feat: a"), _pr(2, "feat: b"), _pr(3, "feat: c", body="none")]
+    report = measure_closes_link_baseline(records, target_rate=Decimal(2) / Decimal(3))
+    assert report.meets_target is True
+    assert report.recommendation == "owner-review-flip"
+
+
+def test_forged_pass_and_reason_fields_are_ignored_and_recomputed() -> None:
+    """Verdicts always come from the shared parser, never from the dump's own claims."""
+    forged = {
+        **_pr(1, "feat: a", body="no link at all"),
+        "passed": True,
+        "reason": "closing_link_present",
+        "adoption_rate": "1.0000",
+    }
+    report = measure_closes_link_baseline([forged])
+    assert report.enforced_total == 1 and report.closing_link_total == 0
+    assert report.missing_link_total == 1
+    assert report.adoption_rate == Decimal("0.0000")
 
 
 # -- numeric contract: exact, finite, never a binary float -------------------

@@ -172,7 +172,7 @@ def parse_records(payload: object) -> tuple[PrRecord, ...]:
     string, null or login mapping. A malformed sample never becomes a number: a
     partial measurement is more dangerous than no measurement.
     """
-    if not isinstance(payload, list):
+    if isinstance(payload, (str, bytes, bytearray)) or not isinstance(payload, Sequence):
         raise BaselineContractError("payload must be a list of PR records")
     if len(payload) > MAX_RECORDS:
         raise BaselineContractError(f"payload must be a list of at most {MAX_RECORDS} records")
@@ -185,6 +185,37 @@ def parse_records(payload: object) -> tuple[PrRecord, ...]:
     return tuple(records)
 
 
+def _validate_target_rate(target_rate: object) -> tuple[Decimal, Decimal]:
+    """Return ``(exact, quantised)`` for a target, refusing non-finite or out-of-range."""
+    if isinstance(target_rate, bool) or not isinstance(target_rate, (int, float, Decimal)):
+        raise BaselineContractError("target_rate must be a finite number in (0, 1]")
+    exact = Decimal(str(target_rate))
+    if not exact.is_finite() or not Decimal(0) < exact <= Decimal(1):
+        raise BaselineContractError("target_rate must be a finite decimal in (0, 1]")
+    target = _quantize(exact)
+    if target <= Decimal(0):
+        raise BaselineContractError(f"target_rate must survive {RATE_PRECISION} precision")
+    return exact, target
+
+
+def _verdict_of(record: PrRecord) -> str:
+    """Ask the single shared parser for this record's reason, never trusting the dump."""
+    try:
+        verdict = _SHARED.evaluate_closes_link(
+            title=record.title,
+            body=record.body,
+            labels=record.labels,
+            author=record.author,
+            event_name="pull_request",
+        )
+    except Exception as exc:  # a shared-engine refusal is our refusal
+        raise BaselineContractError(f"record {record.number}: {exc}") from exc
+    reason = str(verdict.reason)
+    if reason not in _ENFORCED_REASONS and reason not in _EXEMPT_REASONS:
+        raise BaselineContractError(f"record {record.number}: unknown reason {reason!r}")
+    return reason
+
+
 def measure_closes_link_baseline(
     records: Sequence[object],
     target_rate: Decimal | float = TARGET_ADOPTION_RATE,
@@ -195,48 +226,30 @@ def measure_closes_link_baseline(
     ``target_rate`` a finite number in ``(0, 1]``. ``enforced_total`` counts only
     PRs the gate applies to (feat/fix, non-bot, non-exempt title);
     ``adoption_rate`` is ``closing_link_total / enforced_total`` at four decimal
-    places or ``None``; ``recommendation`` is advice, never a gate change.
+    places or ``None``; ``meets_target`` compares the unrounded ratio, so rounding
+    can never turn a miss into a pass; ``recommendation`` is advice, not a change.
     """
-    if isinstance(target_rate, bool) or not isinstance(target_rate, (int, float, Decimal)):
-        raise BaselineContractError("target_rate must be a finite number in (0, 1]")
-    exact = Decimal(str(target_rate))
-    if not exact.is_finite() or not Decimal(0) < exact <= Decimal(1):
-        raise BaselineContractError("target_rate must be a finite decimal in (0, 1]")
-    target = _quantize(exact)
-    if target <= Decimal(0):
-        raise BaselineContractError(f"target_rate must survive {RATE_PRECISION} precision")
-    parsed = parse_records(list(records))
+    exact, target = _validate_target_rate(target_rate)
+    parsed = parse_records(records)
     if not parsed:
         raise BaselineContractError("records must be a non-empty list of PR records")
 
     tally = dict.fromkeys(_ENFORCED_REASONS, 0)
     exempt = 0
     for record in parsed:
-        try:
-            verdict = _SHARED.evaluate_closes_link(
-                title=record.title,
-                body=record.body,
-                labels=record.labels,
-                author=record.author,
-                event_name="pull_request",
-            )
-        except Exception as exc:  # a shared-engine refusal is our refusal
-            raise BaselineContractError(f"record {record.number}: {exc}") from exc
-        reason = str(verdict.reason)
+        reason = _verdict_of(record)
         if reason in tally:
             tally[reason] += 1
-        elif reason in _EXEMPT_REASONS:
-            exempt += 1
         else:
-            raise BaselineContractError(f"record {record.number}: unknown reason {reason!r}")
-
+            exempt += 1
     enforced = sum(tally.values())
     adopted = tally[_ADOPTED]
     rate = _quantize(Decimal(adopted) / Decimal(enforced)) if enforced else None
-    meets = None if rate is None else rate >= target
+    # Exact scale comparison: 2/3 quantises to 0.6667 but must not pass a 0.6667 target.
+    meets = None if not enforced else Decimal(adopted) >= exact * Decimal(enforced)
     advice = (
         "insufficient-sample"
-        if rate is None
+        if meets is None
         else ("owner-review-flip" if meets else "keep-report-only")
     )
     return BaselineReport(
@@ -278,8 +291,16 @@ def render_report(report: BaselineReport) -> str:
 
 
 def _read_payload(path: str) -> object:
-    """Read JSON from ``path`` (``-`` means stdin) as UTF-8, BOM tolerated."""
-    raw = sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes()
+    """Read JSON from ``path`` (``-`` means stdin) as UTF-8, BOM tolerated.
+
+    An unreadable path is a contract violation, not a traceback; the local path is
+    never echoed back into the record, only the OS reason.
+    """
+    try:
+        raw = sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes()
+    except OSError as exc:
+        detail = getattr(exc, "strerror", None) or type(exc).__name__
+        raise BaselineContractError(f"payload unreadable: {detail}") from exc
     try:
         return json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
