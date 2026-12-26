@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 from pathlib import Path
 
 import pytest
 
 from scripts.check_pr_closes_link import main as cli_main
 from src.tools.pr_closes_link_check import (
+    MAX_PAYLOAD_BYTES,
     ClosesLinkContractError,
     ClosesLinkRequest,
     ClosesLinkVerdict,
@@ -233,3 +235,98 @@ def test_cli_report_only_never_blocks(
     _check("::warning" in output.err, f"Missing warning: {output.err}")
     _check(str(tmp_path) not in output.out, "event path leaked into the record")
     _check(cli_main([*args, "--enforce"]) in {1, 2}, "enforce must still fail")
+
+
+def _pr_event(**overrides: object) -> dict[str, object]:
+    """Build a minimal pull_request event mapping for DbC payload tests."""
+    pr: dict[str, object] = {
+        "number": 6174,
+        "title": "feat: harden event payload contract",
+        "body": "Closes #6174",
+        "head": {"ref": "feat/affinedrift-6174-live"},
+        "user": {"login": "octocat"},
+        "labels": [],
+    }
+    pr.update(overrides)
+    return {"pull_request": pr}
+
+
+@pytest.mark.parametrize(
+    "bad_labels",
+    [
+        "closes-waiver",
+        "",
+        b"closes-waiver",
+        True,
+        123,
+        {"name": "closes-waiver"},
+        None,
+    ],
+)
+def test_event_payload_rejects_string_labels_waiver_bypass(bad_labels: object) -> None:
+    """Non-sequence labels (especially str 'closes-waiver') must fail closed."""
+    payload = _pr_event(body="Summary only", labels=bad_labels)
+    with pytest.raises(ClosesLinkContractError):
+        evaluate_pr_event_payload(payload, target_repo="D-sorganization/AffineDrift")
+
+
+@pytest.mark.parametrize(
+    "bad_user",
+    [
+        {"login": False},
+        {"login": 0},
+        {"login": []},
+        False,
+        123,
+        "dependabot[bot]",
+    ],
+)
+def test_event_payload_rejects_wrong_type_user_and_falsy_login(bad_user: object) -> None:
+    """Wrong-type user or falsy non-string login must raise, never coerce to ''."""
+    payload = _pr_event(user=bad_user)
+    with pytest.raises(ClosesLinkContractError):
+        evaluate_pr_event_payload(payload, target_repo="D-sorganization/AffineDrift")
+
+
+@pytest.mark.parametrize("null_user", [None, {"login": None}])
+def test_event_payload_accepts_null_user_or_null_login(null_user: object) -> None:
+    """Absent or null GitHub user/login normalizes cleanly to empty author."""
+    verdict = evaluate_pr_event_payload(
+        _pr_event(user=null_user), target_repo="D-sorganization/AffineDrift"
+    )
+    _check(verdict.passed is True and verdict.reason == "CLOSING_LINK_PRESENT", f"{verdict}")
+
+
+@pytest.mark.parametrize("bad_event", [False, 123, "", "   ", "pull_request\x00"])
+def test_event_payload_rejects_invalid_embedded_event_name(bad_event: object) -> None:
+    """An embedded event_name present in the payload must be a valid non-empty str."""
+    payload = _pr_event()
+    payload["event_name"] = bad_event
+    with pytest.raises(ClosesLinkContractError):
+        evaluate_pr_event_payload(payload, target_repo="D-sorganization/AffineDrift")
+
+
+@pytest.mark.parametrize("bad_key", [math.nan, math.inf, -math.inf])
+def test_event_payload_rejects_non_finite_mapping_keys(bad_key: float) -> None:
+    """In-process mappings carrying NaN/Infinity keys must fail closed."""
+    payload: dict[object, object] = {
+        "pull_request": _pr_event()["pull_request"],
+        bad_key: "sentinel",
+    }
+    with pytest.raises(ClosesLinkContractError):
+        evaluate_pr_event_payload(payload, target_repo="D-sorganization/AffineDrift")
+
+
+def test_cli_bounds_event_file_read_to_payload_cap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CLI reads at most MAX_PAYLOAD_BYTES + 1 bytes so oversize files hit size cap."""
+    oversize = tmp_path / "oversize.json"
+    oversize.write_bytes(b"{" + b" " * MAX_PAYLOAD_BYTES + b"\xff\xfe")
+    code = cli_main(["--event-path", str(oversize), "--enforce"])
+    record = json.loads(capsys.readouterr().out)
+    _check(code == 2, f"Expected exit 2, got {code}")
+    _check(
+        record["error"] == f"event payload exceeds {MAX_PAYLOAD_BYTES} bytes",
+        f"Unbounded read hit decode error before size cap: {record}",
+    )
