@@ -1,8 +1,5 @@
 # Adversarial Technical Review — December 2, 2026
 
-> **Status: Superseded** (preserved in place for stable links; pilot #6395) · **Owner:** Dieter (D-sorganization) · **Review Date:** 2026-12-25
-> **Superseded By:** [`docs/development/technical-scientific-audit/2026-12-22/README.md`](../../technical-scientific-audit/2026-12-22/README.md) ([`prior-findings-status.md`](../../technical-scientific-audit/2026-12-22/prior-findings-status.md)) · **Historical Search:** [`historical-docs-search.md`](../../historical-docs-search.md)
-
 The completed source-review package indexes **56 numbered observations**, including **five high-priority findings**. Counts include related occurrences and terminology defects; they are not a count of independent failed models. Historical objections and provisional external-rule questions are excluded from the numbered index. All findings remain available for independent peer review.
 
 The five priorities are TH-01/02 (flexible-pendulum inertia and energy), BIO-04 (muscle length-rate sign), TP-01 (floating-base frame/order contract), and GMB01 (printed fixed-base gravity initialization). See the domain reports for scope: several defects affect prose or a draft while the corresponding implementation is correct.

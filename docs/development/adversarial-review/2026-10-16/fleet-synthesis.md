@@ -1,8 +1,5 @@
 # Fleet Synthesis — What the Four Reviews Say Together (2026-10-16)
 
-> **Status: Superseded** (preserved in place for stable links; pilot #6395) · **Owner:** Dieter (D-sorganization) · **Review Date:** 2026-12-25
-> **Superseded By:** [`docs/development/technical-scientific-audit/2026-12-22/README.md`](../../technical-scientific-audit/2026-12-22/README.md) ([`prior-findings-status.md`](../../technical-scientific-audit/2026-12-22/prior-findings-status.md)) · **Historical Search:** [`historical-docs-search.md`](../../historical-docs-search.md)
-
 This page is identical in all four repositories (UpstreamDrift, Tools, Tools_Private, AffineDrift). It is the
 "global review of programming approach" that was asked for: not another finding list, but the handful of habits that
 produced most of the findings, and the alternative habit for each. Per-repo detail lives in the sibling `README.md`

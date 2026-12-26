@@ -1,8 +1,5 @@
 # Adversarial Review — AffineDrift (2026-10-16)
 
-> **Status: Superseded** (preserved in place for stable links; pilot #6395) · **Owner:** Dieter (D-sorganization) · **Review Date:** 2026-12-25
-> **Superseded By:** [`docs/development/technical-scientific-audit/2026-12-22/README.md`](../../technical-scientific-audit/2026-12-22/README.md) ([`prior-findings-status.md`](../../technical-scientific-audit/2026-12-22/prior-findings-status.md)) · **Historical Search:** [`historical-docs-search.md`](../../historical-docs-search.md)
-
 > An adversarial review assumes the code is wrong until shown otherwise. Every finding below cites a file and line
 > that the reviewer read. Findings are **proposals**: each page carries a draft PR title, a pitch for why the change
 > earns its place in the queue, and a PR body you can paste. Nothing here was changed in the code itself.

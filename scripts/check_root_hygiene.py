@@ -28,7 +28,6 @@ ALLOWED_TRACKED_ROOT_FILES: frozenset[str] = frozenset(
         ".gitleaksignore",
         ".htmlvalidate.json",
         ".htmlvalidateignore",
-        ".ignore",
         ".nojekyll",
         ".pre-commit-config.yaml",
         ".pre-commit-hooks.yaml",

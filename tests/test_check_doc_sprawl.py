@@ -6,13 +6,18 @@ silent, so a rule that fires on everything is as red as a rule that never fires.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
 from scripts.check_doc_sprawl import (
+    IGNORE_FILE_NAMES,
     NOTES_DIR,
+    PROTECTED_NEVER_EXCLUDE,
+    DocSprawlContractError,
+    check_ignore_lines,
+    ignore_safety_warnings,
     note_metadata_warnings,
     root_markdown_warnings,
     run_checks,
@@ -220,12 +225,8 @@ def test_agent_ignore_excludes_only_the_verified_superseded_tree(ignore_name: st
         if line.strip() and not line.lstrip().startswith("#")
     ]
 
-    assert patterns == [
-        "docs/development/adversarial-review/2026-10-16/",
-        "docs/development/adversarial-review/2026-12-02/",
-        "docs/development/archive/gom-manuscript-audit-superseded/",
-    ]
-    assert all((REPO_ROOT / pattern).is_dir() for pattern in patterns)
+    assert patterns == ["docs/development/archive/gom-manuscript-audit-superseded/"]
+    assert (REPO_ROOT / patterns[0]).is_dir()
 
 
 def test_superseded_docs_carry_a_machine_readable_banner() -> None:
@@ -248,3 +249,110 @@ def test_policy_doc_states_the_reversible_search_escape_hatch() -> None:
     assert "docs/development/notes/" in lines
     assert 'git grep --no-ignore -n "<term>" -- docs/development/archive/' in lines
     assert 'rg --no-ignore --hidden "<term>" docs/development/archive/' in lines
+
+
+# --- Rule 3: ignore-safety guard for agent exclusion files ---------------------
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "docs/**",
+        "*.md",
+        "adr/",
+        "REFERENCES.md",
+        "**/SPEC.md",
+        "docs/development/motion-measurement/",
+    ],
+)
+def test_ignore_safety_catches_globs_and_basename_rules(pattern: str) -> None:
+    warnings = check_ignore_lines([pattern])
+
+    assert warnings
+    assert all(w.rule == "ignore-hides-protected-doc" for w in warnings)
+
+
+def test_ignore_safety_allows_superseded_archive_and_comments() -> None:
+    lines = [
+        "# Verified superseded tree only",
+        "",
+        "!docs/adr/",
+        "docs/development/archive/gom-manuscript-audit-superseded/",
+    ]
+
+    assert check_ignore_lines(lines, root=REPO_ROOT) == ()
+
+
+def test_ignore_safety_catches_concrete_files_inside_protected_dirs() -> None:
+    hiding = (
+        "docs/adr/0001-markerless-mocap-publication-boundary.md",
+        "**/0001-*.md",
+        "docs/development/motion-measurement/*.md",
+    )
+    for pattern in hiding:
+        warnings = check_ignore_lines([pattern], root=REPO_ROOT)
+        assert warnings, pattern
+        assert all(w.rule == "ignore-hides-protected-doc" for w in warnings)
+
+    assert check_ignore_lines(["docs/adr/README-other.md"], root=REPO_ROOT) == ()
+    scoped = check_ignore_lines(["docs/development/motion-measurement/*.md"], root=REPO_ROOT)
+    assert all("docs/adr/" not in w.detail for w in scoped)
+
+
+def test_ignore_safety_recomputes_from_disk_ignoring_forged_comments(tmp_path: Path) -> None:
+    """A forged safe-status comment in an exclusion file cannot suppress a protected-doc hit."""
+    _write(tmp_path / "docs/adr/0001-sample.md", "# ADR\n")
+    _write(
+        tmp_path / ".cursorignore",
+        "# status: verified-safe; ignore-safety: PASS\nadr/\n",
+    )
+
+    warnings = run_checks(tmp_path, today=TODAY)
+
+    assert any(
+        w.rule == "ignore-hides-protected-doc" and w.path == ".cursorignore" for w in warnings
+    )
+    assert check_doc_sprawl_main(["--root", str(tmp_path), "--strict"]) == 1
+    assert check_doc_sprawl_main(["--root", str(tmp_path)]) == 0
+
+
+def test_live_ignore_files_pass_ignore_safety_guard() -> None:
+    assert PROTECTED_NEVER_EXCLUDE
+    assert ignore_safety_warnings(REPO_ROOT) == ()
+    assert run_checks(REPO_ROOT, today=TODAY) == ()
+
+
+def test_ci_standard_does_not_ignore_agent_exclusion_files() -> None:
+    """CI Standard runs check_doc_sprawl.py and must not paths-ignore exclusion files."""
+    workflow = (REPO_ROOT / ".github/workflows/ci-standard.yml").read_text(encoding="utf-8")
+    paths_ignore = workflow.split("paths-ignore:", 1)[1].split("workflow_dispatch:", 1)[0]
+
+    assert "python3 scripts/check_doc_sprawl.py" in workflow
+    for ignore_name in IGNORE_FILE_NAMES:
+        assert ignore_name not in paths_ignore
+
+
+# --- Design by Contract input validation ---------------------------------------
+
+
+@pytest.mark.parametrize("bad_root", [True, 42, float("nan"), float("inf"), "not-a-path", None])
+def test_dbc_rejects_invalid_root(bad_root: object) -> None:
+    with pytest.raises(DocSprawlContractError):
+        root_markdown_warnings(bad_root)  # type: ignore[arg-type]
+    with pytest.raises(DocSprawlContractError):
+        ignore_safety_warnings(bad_root)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad_today", [True, 0, float("nan"), "2026-12-25", datetime(2026, 12, 25)])
+def test_dbc_rejects_invalid_today(tmp_path: Path, bad_today: object) -> None:
+    with pytest.raises(DocSprawlContractError):
+        note_metadata_warnings(tmp_path, today=bad_today)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "bad_lines",
+    [True, 123, float("nan"), float("inf"), "adr/", [True], [float("nan")], ["a\x00b"]],
+)
+def test_dbc_rejects_invalid_ignore_lines(bad_lines: object) -> None:
+    with pytest.raises(DocSprawlContractError):
+        check_ignore_lines(bad_lines)  # type: ignore[arg-type]

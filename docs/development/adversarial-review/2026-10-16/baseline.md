@@ -1,8 +1,5 @@
 # Mechanical Baseline — AffineDrift (2026-10-16)
 
-> **Status: Superseded** (preserved in place for stable links; pilot #6395) · **Owner:** Dieter (D-sorganization) · **Review Date:** 2026-12-25
-> **Superseded By:** [`docs/development/technical-scientific-audit/2026-12-22/README.md`](../../technical-scientific-audit/2026-12-22/README.md) ([`prior-findings-status.md`](../../technical-scientific-audit/2026-12-22/prior-findings-status.md)) · **Historical Search:** [`historical-docs-search.md`](../../historical-docs-search.md)
-
 Every tracked Python file was scanned. This page is evidence for the review, not a finding list; the reviewer
 decided which of these matter and wrote those up as findings.
 

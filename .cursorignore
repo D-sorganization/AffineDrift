@@ -1,4 +1,9 @@
-# Reversible exclusions for verified superseded docs (#6395); see docs/development/historical-docs-search.md
-docs/development/adversarial-review/2026-10-16/
-docs/development/adversarial-review/2026-12-02/
+# Cursor agent search exclusions (reversible documentation-sprawl pilot, #6395).
+#
+# Only verified-superseded documentation is excluded. Every entry names a path
+# whose documents carry a "> **Superseded (date, Refs #N):**" banner and a
+# successor pointer; nothing active, cited or unique-rationale lives below it.
+# Delete a line (or this file) to restore default search -- the exclusion is
+# the only thing removed, never the document. See docs/development/doc-sprawl-policy.md
+# for the explicit historical search commands.
 docs/development/archive/gom-manuscript-audit-superseded/
