@@ -144,9 +144,12 @@ def _float_array(name: str, value: object) -> NDArray[np.float64]:
     """Coerce *value* to a finite float64 array, rejecting bool, complex and ragged data."""
     try:
         raw = np.asarray(value)
+        elements = np.asarray(value, dtype=object)
     except (TypeError, ValueError) as exc:  # ragged or non-coercible input
         raise RolloutContractError(f"{name} must be a numeric array") from exc
-    if raw.dtype.kind not in "fiu":
+    if raw.dtype.kind not in "fiu" or any(
+        isinstance(item, (bool, np.bool_)) for item in elements.flat
+    ):
         raise RolloutContractError(f"{name} must be real numeric data, not bool or complex")
     array = np.asarray(raw, dtype=np.float64)
     if not bool(np.all(np.isfinite(array))):

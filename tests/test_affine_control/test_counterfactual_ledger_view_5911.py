@@ -354,3 +354,26 @@ def test_view_limits_scale_with_the_row(total: str, label: str, kind: str) -> No
                 project_ledger_view(out, plant=PLANT)
         else:
             project_ledger_view(out, plant=PLANT)
+
+
+@pytest.mark.parametrize("boolean", [True, False, np.bool_(True)])
+@pytest.mark.parametrize("nested", [False, True])
+def test_mixed_boolean_numeric_ledger_is_rejected(boolean: Any, nested: bool) -> None:
+    from src.affine_control.rollout_ledger_conservation import _float_array
+
+    values = [[0.0, boolean], [1.0, 0.0]] if nested else [0.0, boolean]
+    with pytest.raises(RolloutContractError, match="bool"):
+        _float_array("E_dot", values)
+
+
+@pytest.mark.parametrize("dtype", [np.float64, np.int64, np.uint64])
+def test_finite_numeric_ledger_values_are_unchanged(dtype: Any) -> None:
+    from src.affine_control.rollout_ledger_conservation import _float_array
+
+    original = np.array([0, 1, 2], dtype=dtype)
+    snapshot = original.copy()
+    result = _float_array("E_dot", original)
+    np.testing.assert_array_equal(result, snapshot)
+    np.testing.assert_array_equal(original, snapshot)
+    if dtype is np.float64 and result is not original:
+        pytest.fail("float64 arrays must pass through untouched")

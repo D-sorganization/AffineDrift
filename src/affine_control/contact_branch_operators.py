@@ -23,9 +23,16 @@ _CONVENTIONS: Final[tuple[str, str]] = ("frozen_reaction", "resolved_contact")
 _CHANNELS: Final[tuple[str, ...]] = ("ztcf", "zvcf", "zvbl", "zvcp", "a_total", "a_zv_full")
 
 
+class MixedBooleanNumericError(ValueError):
+    """Raised when a numeric matrix contains boolean elements."""
+
+
 def _finite_matrix(name: str, value: object) -> Float64Array:
     """Return *value* as a finite float64 ``(N >= 2, 2)`` matrix (DbC precondition)."""
     raw = np.asarray(value)
+    elements = np.asarray(value, dtype=object)
+    if any(isinstance(item, (bool, np.bool_)) for item in elements.flat):
+        raise MixedBooleanNumericError(f"{name} must be real numeric data, not bool")
     if raw.dtype.kind not in "fiu":
         raise ValueError(f"{name} must be real numeric data")
     array = np.asarray(raw, dtype=np.float64)
