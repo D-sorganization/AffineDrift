@@ -1,0 +1,27 @@
+{
+  "schema_version": "affinedrift.directional-torque-authority-stage1/v1",
+  "protocol_id": "ad-protocol-directional-torque-authority-001",
+  "title": "Directional Torque Authority Stage-1 Preregistration",
+  "stage": 1,
+  "track_issue": 6401,
+  "state": "concept",
+  "empirical_status": "unavailable",
+  "stage2_publication_allowed": false,
+  "protocol_revision": "b700e58941205af6f673f13ebbffcd30f8cca9d8",
+  "null_model": {
+    "kind": "geometric-moment-arm",
+    "declaration": "A prescribed net joint torque pulse applied through the frozen geometric moment arm of the declared model, with no activation dynamics, no reflex feedback, and no contact redistribution.",
+    "null_result_policy": "A directional torque effect that fails to exceed the geometric moment-arm null prediction by the pinned dead-zone margin is recorded as null and published as null; a null does not retract the Stage-1 mechanics and does not authorize a coaching or clinical claim."
+  },
+  "pinned_artifacts": [
+    {
+      "path": "data/research_protocols/directional_torque_authority/thresholds.json",
+      "sha256": "426abe0d25c75b036a52dca319cd28859f1de847462e8a9070ecec42c76aaa91"
+    }
+  ],
+  "real_swing_ud_commits": [],
+  "unavailable_boundaries": [
+    "No real-human swing atlas revision is registered, so no empirical directional torque effect is claimed at Stage 1.",
+    "Stage 2 publication requires the frozen protocol revision to be an ancestor of every registered real-swing UpstreamDrift revision."
+  ]
+}
