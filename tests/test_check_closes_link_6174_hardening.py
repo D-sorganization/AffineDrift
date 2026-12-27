@@ -22,12 +22,11 @@ import pytest
 
 from scripts.check_closes_link import MAX_BODY_LEN, evaluate_closes_link, sanitize_markdown
 from shared_scripts.changes_fragment import load_fragment
+from tests.helpers.fragment_collation import assert_collated_devlog_entry_is_terminal
 
-FRAGMENT = (
-    Path(__file__).resolve().parents[1]
-    / "changes"
-    / "6174-enforce-closes-link-gate-semantics-strip.md"
-)
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SPEC_PATH = REPO_ROOT / "SPEC.md"
+FRAGMENT = REPO_ROOT / "changes" / "6174-enforce-closes-link-gate-semantics-strip.md"
 
 
 def _evaluate(body):
@@ -130,6 +129,17 @@ def test_a_target_list_led_by_a_valid_target_still_passes():
 
 def test_change_fragment_describes_the_waiver_as_an_exemption():
     """The fragment feeds the SPEC.md row, so it must match the live semantics."""
+    if not FRAGMENT.is_file():
+        assert_collated_devlog_entry_is_terminal(REPO_ROOT, 6174)
+        spec_rows = [
+            line
+            for line in SPEC_PATH.read_text(encoding="utf-8").splitlines()
+            if "| #6218 |" in line and "#6174" in line
+        ]
+        assert len(spec_rows) == 1, f"expected one #6218/#6174 SPEC.md row, got {spec_rows}"
+        assert "waiver needs Refs" not in spec_rows[0]
+        assert "closes-waiver" in spec_rows[0]
+        return
     summary = load_fragment(FRAGMENT).summary
     assert "waiver needs Refs" not in summary
     assert "closes-waiver" in summary

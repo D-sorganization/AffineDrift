@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.helpers.fragment_collation import assert_collated_devlog_entry_is_terminal
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GOM = REPO_ROOT / "articles" / "The_Geometry_of_Motion"
 
@@ -55,6 +57,9 @@ def test_ch07_states_the_bias_split() -> None:
 
 
 def test_fragment_claims_only_the_chapter_editions() -> None:
+    if not FRAGMENT.is_file():
+        assert_collated_devlog_entry_is_terminal(REPO_ROOT, 5602)
+        return
     fragment = _read(FRAGMENT)
     assert "issue: 5602" in fragment
     declared = fragment.split("paths:", 1)[1].splitlines()[0]
