@@ -232,6 +232,311 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-27 | #6396 | Warning-only documentation-sprawl audit, agent search exclusions and reversible superseded markers for the doc-sprawl pilot |
+| 2026-12-27 | #6397 | Add live ignore-safety guard and Design-by-Contract validation to scripts/check_doc_sprawl.py |
+| 2026-12-27 | #6369 | Cleared both pre-push reds that blocked every origin/main sync: the MORAD ingest CLI now reports through logging (no-print-in-src green on shipped content, pinned by a config-driven scan test), and .gitattributes pins *.xml eol=lf plus *.npz binary so bound claim-audit digests are host-stable (pinned by a ledger-driven EOL test). |
+| 2026-12-27 | #6367 | Recompute wall-free #5911 ledger operators from plant in rollout_ledger_conservation |
+| 2026-12-27 | #6363 | Scale the #5911 ledger acceleration-closure bounds with each row's largest acceleration (Python gates and browser), so correct high-load bundles are no longer refused |
+| 2026-12-27 | #6357 | Share one probe timeout for live UpstreamDrift link checks, mark the live probes requires_network, and run the remote checks on the weekly link-checker schedule. |
+| 2026-12-27 | #6356 | Bound live remote fetches in upstream-link checks: stop after 5 consecutive transient failures, fetch duplicates once, and gate live tests behind AFFINEDRIFT_LIVE_REMOTE_TESTS=1 |
+| 2026-12-27 | #6377 | Pin multiline plain-scalar continuation refusals in _reject_published_spans and document parse_frontmatter_flags listing scope (#6354) |
+| 2026-12-27 | #6378 | Harden _reject_published_spans against multiline plain-scalar continuations (including non-ASCII Unicode whitespace) and document parse_frontmatter_flags listing scope (#6354) |
+| 2026-12-27 | #6341 | Added the mid-span frozen-reaction probe harness and tests pinning the #6346 verifier fix |
+| 2026-12-27 | #6344 | Accept honest mid-span frozen-reaction switches and fine time grids in the rollout work-energy verifier: held work is exact, quadrature weights are origin-independent, and P_ext must match the held reaction |
+| 2026-12-27 | #6346 | Accept honest mid-span frozen-reaction switches in the rollout ledger verifier by rebuilding the held reaction from the plant and switch state, and refuse any P_ext that disagrees with it |
+| 2026-12-27 | #6324 | fix(alpha-war): reject quoted draft/listing bools in frontmatter parser (#6310) |
+| 2026-12-27 | #6307 | Port verdict-level test depth from superseded #6125 to the shared-oracle unpublished guard |
+| 2026-12-27 | #6309 | Port #6125's unpublished-guard test depth onto main's shared Quarto oracle delegation: 108 vectors pinning oracle agreement, divergence-pinned glob shapes, live sitemap-escape answers, taint refusals, frontmatter strictness; Refs #6305 without closing (retirement half open). |
+| 2026-12-27 | #6331 | quarto_unpublished frontmatter: BOM/CRLF handling, column-0 closing fence (---/...), empty-vs-absent block distinction, duplicate-key and non-finite refusals, pinned by tests/test_alpha_war_quarto_frontmatter_6303.py (Refs #6303) |
+| 2026-12-27 | #6299 | Reconcile the DL-#5917 and DL-#6039 change fragments so collation no longer creates a shipped entry that a later fragment tries to reopen |
+| 2026-12-27 | #6302 | Alpha War unpublished guard delegates to shared quarto_render_scope oracle, keeping only the taint flow check |
+| 2026-12-27 | #6294 | Run the closes-link check from the default-branch script and report a missing checker explicitly |
+| 2026-12-27 | #6295 | Pin the sitemap exec oracle's refusal of a symlink inside its root that targets a script outside it. |
+| 2026-12-27 | #6288 | Run PR Body Lint on pull_request so it can start; update the trust-boundary test |
+| 2026-12-27 | #6286 | Sitemap exec oracle refuses scripts outside its root, passes an allowlisted environment and pins the child cwd to the root. |
+| 2026-12-27 | #6284 | Volume I Chapter 3 notebook links (Colab and GitHub) now open the measured superposition notebook merged in #6252 |
+| 2026-12-27 | #6278 | Share one relative-path guard between the render-glob and bib-path checks and reject render globs Path.glob cannot parse |
+| 2026-12-27 | #6370 | Wire approval-gated episode rendering and stored audio/log verification into scripts/podcast/generate_episode.py via src/tools/podcast/episode_render.py; fail closed on missing/stale reviews, unconfigured TTS provider, or forged render logs and audio files. Concrete Gemini TTS provider binding, R2 upload, store submission and flipping ep001 to approved remain open on #6275. |
+| 2026-12-27 | #6279 | Verify hosted podcast audio (HTTPS, byte ranges, exact length) before the site deploys |
+| 2026-12-27 | #6359 | Route podcast R2 audio verification through one shared probe and refuse duplicate lesson ids |
+| 2026-12-27 | #6394 | Publish the daily podcast on its own clock: deploy-website.yml now also triggers on a daily schedule, because the feed withholds episodes dated after the build day and main can stay untouched for days, and a new podcast-queue job runs scripts/podcast/check_queue.py after the site deploys so a thinning pre-reviewed queue turns the run red without holding back the episode that is due today. release_queue.releases_started makes the runway obligation start at the first approval, and check_queue refuses a negative or non-integer --min-days. Live R2 provisioning, flipping ep001 to approved and store submission remain open on #6275. |
+| 2026-12-27 | #6353 | Publish and read episode render logs past transient Windows file locks |
+| 2026-12-27 | #6300 | Release queued podcast episodes one per day in alternating series: the deployed feed withholds future-dated episodes, and scripts/podcast/check_queue.py reports whether a week is queued. |
+| 2026-12-27 | #6381 | Add immutable Cloudflare R2 SigV4 MP3 uploader (src/tools/podcast/r2_upload.py) and verified-render CLI (scripts/podcast/upload_episode.py) with post-upload byte-range verification via verify_hosted_audio. Concrete Gemini TTS provider binding, live R2 bucket provisioning, store submission and flipping ep001 to approved remain open on #6275. |
+| 2026-12-27 | #6345 | Podcast passage binding refuses regions it cannot classify (nested code fences, comments opening after inline code) and no longer quotes mid-document YAML metadata blocks |
+| 2026-12-27 | #6304 | Gate the reviewable two-host podcast episode script: src/tools/podcast/episode_script.py enforces alternating two-host dialogue, spoken-form cues for acronyms, identifiers, digit-letter mixes, math symbols and a listed set of units, single-line rendered fields, a cited allowlisted source per claim, one objective and one recall question, and a deterministic review render; scripts/podcast/generate_episode.py renders or freshness-checks it. Gemini drafting, multi-speaker TTS render with cost logging, pages/podcast.qmd player and store submission remain open on #6275. |
+| 2026-12-27 | #6373 | Extract passage-level claim candidates from the allowlisted articles, refusing markdown, TeX, Quarto cross-reference and emphasis markup; the candidate's own underscore inside an identifier is still quoted |
+| 2026-12-27 | #6398 | Enforce the multi-speaker clause of deliverable 1 in tts_render._valid_voices: two hosts routed to one TTS voice is refused instead of rendering an episode that sounds like a single narrator while every record still claims two hosts. The voice map is checked at the one shared chokepoint used by render_episode, verify_render_log, episode_render.RenderOptions and render_log_store.verify_stored_render_log, so scripts/podcast/generate_episode.py --render, --verify-render and scripts/podcast/upload_episode.py all fail before any paid provider call, and case or whitespace variants of one prebuilt voice name such as Kore and kore count as the same voice. Live R2 provisioning, flipping ep001 to approved and store submission remain open on #6275. |
+| 2026-12-27 | #6388 | Add src/tools/podcast/script_draft.py and --draft mode in scripts/podcast/generate_episode.py so extracted allowlisted claims flow through an injected ScriptDrafter provider seam into a validated, passage-bound two-host script YAML and review markdown; verify_drafted_script recomputes claim grounding, pronunciation-cue gating, passage binding, and review freshness from disk. Concrete Gemini drafter/TTS bindings, live R2 provisioning, store submission, and flipping ep001 to approved remain open on #6275. |
+| 2026-12-27 | #6387 | Bind the concrete Gemini multi-speaker TTS provider to the podcast render seam: src/tools/podcast/gemini_tts.py sends one generateContent request per approved turn in that host's prebuilt voice (120 s timeout), recomputes cost from both promptTokenCount and candidatesTokenCount against declared input and output USD prices per million tokens, refuses any reply missing usage or token counts, never retries a request timeout because the audio may already be billed, and decodes real Gemini audio/L16 PCM or audio/wav replies into publishable MP3 frames via the tested src/tools/podcast/audio_transcode.py transcoder seam, naming the amount already billed when a decode or encode fails after payment; the ffmpeg command now carries -id3v2_version 0 and an ID3v2-prefixed encoder output is refused so consecutive turns concatenate as headerless MP3 frames; scripts/podcast/generate_episode.py --render builds the provider from GEMINI_API_KEY, GEMINI_TTS_MODEL, GEMINI_TTS_INPUT_USD_PER_MTOKEN, and GEMINI_TTS_OUTPUT_USD_PER_MTOKEN, fails fast before spending if ffmpeg is absent or the environment is half-configured, and never echoes keys or response bodies. Live rendering of ep001, R2 bucket provisioning and store submission remain open on #6275. |
+| 2026-12-27 | #6332 | Bind podcast script claims to verbatim passages of their allowlisted article sources |
+| 2026-12-27 | #6392 | Bind the concrete Gemini script-drafter provider (src/tools/podcast/gemini_draft.py) to the ScriptDrafter seam in scripts/podcast/generate_episode.py --draft, validating environment config, hiding API keys from repr/URLs/errors, refusing malformed/truncated replies, and documenting GEMINI_SCRIPT_MODEL in .env.example. |
+| 2026-12-27 | #6325 | Publish the feed-driven podcast web player: pages/podcast.qmd renders the episode list from podcast/feed.xml at read time and js/podcast-player.js refuses every record the feed builder refuses (non-https audio, a non-audio/mpeg type, a byte length that is not a canonical positive integer within the safe-integer range, a repeated guid, an item with zero or two enclosures), so no episode is authored on the page; the page ships a subscribe path for readers without JavaScript. Store submission to Apple Podcasts Connect and Spotify, and the hosted R2 audio itself, remain open on #6275. |
+| 2026-12-27 | #6338 | Add src/tools/podcast/render_log_store.py so an approved episode's cost/retry RenderLog is written as deterministic JSON and read back only through boundary validation (bool is not an int, NaN/Infinity refused, indices run 1..n, no missing or extra keys); verify_stored_render_log recomputes the verdict from the script and host voices via tts_render.verify_render_log, so a forged record with a wrong voice, spoken text, identity, index or a total that disagrees with its segments fails closed. Per-segment cost and byte count remain unverified provider data. Gemini provider binding, R2 upload, store submission and flipping ep001 to approved remain open on #6275. |
+| 2026-12-27 | #6322 | Render approved two-host podcast scripts to MP3-ready audio chunks with a per-episode cost/retry log: src/tools/podcast/tts_render.py applies pronunciation cues longest-first, routes each turn to its host voice through an injected synthesizer, retries transient provider failures a bounded number of times, and verify_render_log rejects a wrong voice, index or spoken text and totals that disagree with their segments (per-segment cost and byte count are provider data and are not independently verified). A concrete Gemini provider binding, pages/podcast.qmd player, R2 publishing and store submission remain open on #6275. |
+| 2026-12-27 | #6289 | Add the podcast episode manifest, its JSON Schema, and a deterministic RSS 2.0 + Apple Podcasts feed builder; only approved episodes with hosted audio render, every source must pass the public allowlist, and rebuilds are byte-identical. |
+| 2026-12-27 | #6276 | Add the fail-closed public source allowlist for the podcast pipeline |
+| 2026-12-27 | #6273 | Add Coit PGA strokes-gained and golf course layouts Zenodo preview datasets (#6272) |
+| 2026-12-27 | #6296 | Add typed Quarto frontmatter YAML errors so malformed later metadata blocks raise instead of being skipped |
+| 2026-12-27 | #6271 | Pin every #5923 width-budget guard to CPU time by re-running each one under a stalled wall clock |
+| 2026-12-27 | #6266 | Time the #5923 width-budget tests in CPU time so runner stalls no longer evict PRs from the merge queue |
+| 2026-12-27 | #6260 | Declare all seventeen authors of the seth2018opensim OpenSim overview paper in references/affine-drift.bib, add Joy P. Ku between Michael A. Sherman and Scott L. Delp, and re-sign the neural-timing-feedback claim-audit review whose bib evidence moved |
+| 2026-12-27 | #6257 | Declare the pinned matplotlib build the core-theory figure freshness gate is reproducible on, attribute mismatches on other builds to build drift, and raise the pyproject floor to the pin |
+| 2026-12-27 | #6263 | Run the bibliography author- and citation-parity gates in CI so a published value the sources do not declare fails the build (AD-L-04) |
+| 2026-12-27 | #6267 | Retire the fabricated block2007control book that no catalogue holds, after Crossref, OpenLibrary and OpenAlex lookups (AD-L-01) |
+| 2026-12-27 | #6261 | declare every published citation field of the shared bibliography records in its source and gate citation parity (AD-L-04) |
+| 2026-12-27 | #6258 | declare every published bibliography author list in its source and gate author parity (AD-L-04) |
+| 2026-12-27 | #6297 | Declare 31 published bibliography records in data/bibliography.yaml after matching each DOI against Crossref, and test that published DOI records have a source (AD-L-04) |
+| 2026-12-27 | #6254 | Aligned the public bibliography with verified sources (AD-L-01/AD-L-04): removed 11 CrossRef-unmatched entries, corrected 5 to their verified DOI records, fixed 2 invented author lists, and shrank both quality budgets. |
+| 2026-12-27 | #6252 | Vol1 Ch3 notebook measures the real superposition residuals by RK4 instead of plotting a polynomial; core-theory figures are checked against their pinned series and --check detects stale SVGs |
+| 2026-12-27 | #6249 | Scale the drift-control sandbox club's centre-of-mass distance and inertia with the club length and mass sliders, reject a COM beyond the tip, and pin the geometry corners in the parity fixture. |
+| 2026-12-27 | #6246 | Check ZTCF drift and total acceleration against an independent constrained block solve so reversed or scaled drift fails |
+| 2026-12-27 | #6256 | Bound the null-space ZTCF invariance residual relative to the load scale so valid large-load systems pass |
+| 2026-12-27 | #6248 | Reconcile #6243 with the staleness gate already merged in #6247: a refreshed digest marks the route review stale and --check fails until the route is reviewed again |
+| 2026-12-27 | #6247 | A claim-audit digest refresh no longer launders the review it invalidated: a signed review whose evidence bytes moved is marked review_state=stale, the inventory gate fails while it is, and refreshing again cannot clear it. |
+| 2026-12-27 | #6250 | Expire pip-audit exceptions on their expiry date and require the ledger's advisory to be the GHSA id its url names |
+| 2026-12-27 | #6240 | Carry the unfixed Pillow CVE as one documented, expiring pip-audit exception so the blocking dependency audit stops reddening every branch |
+| 2026-12-27 | #6383 | make security now audits requirements.txt through the pip-audit exception ledger, and a guard test refuses any audit entry point that bypasses it |
+| 2026-12-27 | #6281 | Expire the Pillow CVE-2026-137940 pip-audit exception on 2027-01-04, matching the other fleet waivers |
+| 2026-12-27 | #6235 | Bind citation registry symbol source_anchor to upstream_sha and reject inverted line ranges |
+| 2026-12-27 | #6227 | Regenerate requirements-docker.lock and refresh the pypdf pin assertion for the weekly-deps bump |
+| 2026-12-27 | #6230 | Pin every payload-bound validator with a non-vacuous table and refuse a cycle before charging the node budget, so cycle refusals stay distinguishable from width refusals. |
+| 2026-12-27 | #6226 | Cap _reject_bool nesting depth at 100 to prevent raw RecursionError on cyclic or deeply nested inputs (F1) and use atan2 plus canonical largest-magnitude component positive sign extraction at 180 deg in _helical_axial_deg (F2) (Refs #5408) |
+| 2026-12-27 | #6221 | Seed the collate-changes Python tool cache from the runner cache and announce incomplete seeds (#6222) |
+| 2026-12-27 | #6220 | Pin that a shared-diamond evidence-ledger payload is charged linearly against MAX_PAYLOAD_NODES, so revisited nodes cannot multiply the walk's total visits. |
+| 2026-12-27 | #6231 | Require citation-registry symbol provenance and bound the container walk node budget |
+| 2026-12-27 | #6228 | Pin citation parity rule codes (undefined symbol, equation id drift, unit drift, path escape) with valid controls |
+| 2026-12-27 | #6311 | Close self-returning helper residuals (alias, rebind-to-copy, cyclic, typed depth contract) in the Alpha War sitemap guard |
+| 2026-12-27 | #6229 | Replace the file-local AST sitemap guard in src/tools/quarto_render_scope.sitemap_content_dirs with an exec oracle: single-literal bodies stay static, everything else runs in an isolated interpreter so all six mutation escapes (map-of-append, lambda arg, functools.reduce, instance attr, setattr, imported mutator) plus augassign/append/rebind/alias now report the import-time dirs and undecidable scripts fail closed; the oracle tags its answer with a per-call random nonce (secrets.token_hex) and accepts exactly one nonce line as the last non-empty output, refusing duplicates, trailing output and non-zero exits; the scanned script shares the interpreter, so deliberately hostile forgeries are out of scope (documented; #6211 rates them non-blocking) and the timeout error no longer echoes the runner source; 22 new tests. |
+| 2026-12-27 | #6217 | Walk the evidence-ledger cycle/depth guard by abstract container interface so custom Sequence and Set payloads can no longer escape it, with an explicit MAX_PAYLOAD_NODES width budget that refuses over-wide caller containers instead of materialising them, a shared memoised twin whose recorded descendant depth is revalidated at every reuse so visit order cannot launder an over-deep path, one snapshot per caller container so a lazily produced or one-shot collection is never guarded on one read and consumed from another, a refusal of any array leaf whose member count exceeds the remaining node budget before its tuple exists so a wide array keeps exiting 2 instead of raising an uncaught MemoryError, and a separate MAX_PAYLOAD_MATERIALIZED_BYTES budget with identity memoisation so a binary leaf cannot dwarf its single counted node and one array referenced N times is copied once |
+| 2026-12-27 | #6270 | Add ABC-based evidence-ledger payload cycle/depth guard (affine_control.evidence_ledger_payload) with TDD tests incl. custom Sequence/Mapping, DAG, depth, NaN/inf |
+| 2026-12-27 | #6225 | Add repository anchor verifier (tgm_evidence_ledger_5923_anchors) for BibTeX line-range checks (quoted-brace aware), Quarto/sim registries with in-root render-glob rechecks and masked raw-text section reads, and caller-supplied chapter/page anchors failing closed with EXIT_CONTRACT_ERROR |
+| 2026-12-27 | #6233 | Refuse an absolute _quarto.yml render glob in the #6209 anchor loader so a config the walker cannot honour fails closed with AnchorVerificationError (EXIT_CONTRACT_ERROR) instead of leaking pathlib NotImplementedError on Linux or silently matching nothing on Windows |
+| 2026-12-27 | #6196 | Harden affine_control.so3_rotation_vector input coercion and angle unwrapping to fail closed with ValueError on nested booleans, non-real NumPy dtypes (timedelta64, datetime64, void, complex, object), cyclic sequences, and float64 step/accumulation overflow (#6195) |
+| 2026-12-27 | #6179 | docs(proximal-distal): cite Baek (2026) Study 2 on kinematic-sequence method sensitivity beside Marsan (2019) |
+| 2026-12-27 | #6375 | Wire pr-body-lint to the bounded event-payload closes-link CLI in report-only mode |
+| 2026-12-27 | #6199 | Run report-only closes-link check on trusted base script only (#6174 slice 3074) |
+| 2026-12-27 | #6202 | Reject verdict records missing a string reason in closes-link verifier |
+| 2026-12-27 | #6380 | Bind github.event_name in pr-body-lint CLI and harden merge_group/exempt workflow tests |
+| 2026-12-27 | #6389 | Close fail-open DbC gaps in closes-link event payload extraction and bound CLI event reads |
+| 2026-12-27 | #6218 | Enforce Closes-link gate semantics: strip non-counting markdown, strict target grammar, closes-waiver label is the exemption (#6174); Resolve closes-link fences, code spans and comments positionally: blockquotes stripped before the scan so quoted markers cannot swallow later author prose, indented closers close, longer closer runs close, comment markers inside code spans stay inert (single left-to-right scan); a captured target list stops at the first non-target character so trailing prose cannot invalidate a valid link, the pinned target contract refuses a glued ascii suffix (#6174abc), and exactly one grammar decides a declaration: the leading target is the one bound to the keyword (GitHub documents KEYWORD reference, repeated in full per issue), so a list led by an invalid member never passes, while rejected members are reported only as a fixed reason code plus a count, never as their text |
+| 2026-12-27 | #6183 | Adopt report-only closes-link check on feat/fix PRs (#6174 slice 2811) |
+| 2026-12-27 | #6340 | Add the bounded DbC closes-link event adapter delegating to the shared checker on main, report-only (#6174 slice 3074); preparatory, not yet wired into pr-body-lint |
+| 2026-12-27 | #6400 | Adds the #6174 closes-link adoption baseline measurer: a script that recomputes every merged-PR verdict through the one shared parser on main and reports the adoption rate the owner-gated flip-to-required step is waiting on. Measured on the 296 most recently merged PRs: 25.43% adopted (44 of 173 enforced), against the 75% target, and 106 enforced PRs carry Refs without the closes-waiver label - so flipping to required today would block most lanes. Report-only stays untouched; the measurer only advises. |
+| 2026-12-27 | #6120 | Add off-plane angular momentum transfer and non-coplanar body-segment loss article, RK4 verification kernel, and TDD tests |
+| 2026-12-27 | #6103 | Adopt Two-Schema Angular-Speed and Energy-Transfer Reporting Standard (src/core/two_schema_reporting.py, docs, tests) |
+| 2026-12-27 | #6091 | Regenerate Docker lockfile and update pypdf version assertion for weekly-deps bump (#6091) |
+| 2026-12-27 | #6085 | Integrate the wrist universal-joint numerical companion, ZTCF regime bounds and verified primary citations |
+| 2026-12-27 | #6080 | Add DbC physical-realizability guards (PSD, triangle inequality, Steiner parallel-axis) for spatial inertia tensors, with failing-first pytest coverage |
+| 2026-12-27 | #6072 | Correct the codemap docs/ description, map every tracked top-level directory, and test the map for drift |
+| 2026-12-27 | #6045 | Trim redundant post-merge push-to-main reruns from ci-standard.yml (th_4a45cb84153f) |
+| 2026-12-27 | #6041 | Add Fleet Critic review 2026-12-11: one-foot GRF plate overstatement, swing-phase contact scope, definitional zero-gravity/preload invariants (#6040) |
+| 2026-12-27 | #6042 | Resolve the five P1 notation follow-ups from PR 6037: all-chapter POG heading, g_0 scalar gravity, real heading anchors, concrete-index forbidden patterns, and .tex/.qmd parity tests. |
+| 2026-12-27 | #6048 | Anchor the Physics of Golf multibody notation heading and validate the registry rows against it |
+| 2026-12-27 | #6038 | Center the branding banner, add the latest-release badge, add a short Code section linking UpstreamDrift as the companion engine, and link datasets from the reading table. |
+| 2026-12-27 | #6034 | Add deterministic 1280x640 social preview and README banner generator |
+| 2026-12-27 | #6022 | Mark 23 development-log entries shipped whose listed pull requests have all merged. |
+| 2026-12-27 | #6154 | grf: two_foot_support_polygon hull so double-support CoP is gated against the combined foot region (Refs #5968) |
+| 2026-12-27 | #6326 | GRF support-polygon validators refuse self-crossing polygons |
+| 2026-12-27 | #6086 | GRF slice: re-derive the two-hand grip rank account and 6/5/3 closure ladder exactly in grip.py and split rank-deficient decoupling |
+| 2026-12-27 | #6090 | GRF slice: re-derive the articulated lower-loop rank account and the full base-leg-trunk-arm direct sum exactly in lower_loop.py, replacing the generic-rank numerical check in the article ledger |
+| 2026-12-27 | #6074 | GRF slice: re-derive @tbl-grf-foot-models exactly in contacts.py, pin each row to the article, and cross-link the module |
+| 2026-12-27 | #6321 | GRF rank-bundle verifier requires the article to cite the bundle upstream commit |
+| 2026-12-27 | #6318 | GRF rank-bundle verifier refuses a bundle that pins no input |
+| 2026-12-27 | #6149 | add SHA-256-pinned GRF rank-test reproducibility bundle and ADR-0001 figure provenance gate |
+| 2026-12-27 | #6315 | GRF rank bundle builds from the committed counts artifact and the verifier recomputes the one-sided verdict |
+| 2026-12-27 | #6323 | GRF provenance gate checks blame, commit and raw-host UpstreamDrift links for a pinned commit |
+| 2026-12-27 | #6061 | GRF slice: link the verification module and its artifacts from the article, cite article anchors from the module, and pin article/module/artifact agreement with cross-link invariant tests |
+| 2026-12-27 | #6207 | Add a clean-room DbC verifier for the upper/lower closed-loop GRF decoupling contract: upfront type/cycle/finite gates, L5/S1 signal-boundary isolation, centroidal Newton-Euler GRF observability, a sampled grip-nullspace basis check with rank-verified declared coverage, a two-sided L/R split audit that pins opposed foot-wrench alternatives, partition-closure checks with scale-safe (max-abs pre-scaled) residual norms so no verdict is ever derived from an overflowed float64 norm, and width budgets that refuse an over-wide container from its own size before copying it so a cheap to declare input cannot escape the typed contract as a raw MemoryError (#5968 Band 2). |
+| 2026-12-27 | #6330 | GRF headline table upper-loop column is pinned to the exact full-model count |
+| 2026-12-27 | #6320 | GRF generator writes and commits a SHA-pinned rank bundle of the heel-lift contact maps |
+| 2026-12-27 | #6374 | GRF gates unify bool/scalar validation and fail closed on wrench-split and polygon overflow |
+| 2026-12-27 | #6313 | GRF gates refuse text-typed numbers and cap the CoP and wrench-split tolerances |
+| 2026-12-27 | #6328 | GRF fixture selector table is re-derived exactly and pinned |
+| 2026-12-27 | #6173 | grf: Coulomb friction-cone gate for ground wrenches, and a contract error instead of recursion for opaque scalar inputs (Refs #5968) |
+| 2026-12-27 | #6155 | grf: check_wrench_split verifies the two-foot wrench sum and unilateral loading (Refs #5968) |
+| 2026-12-27 | #6056 | GRF article Slice 1: one-sided checks and lead/trail detector asymmetry, phase-local count caveats, per-table evidence ledger without the internal panel ID, and compliance conditioning on measured kinematics |
+| 2026-12-27 | #6169 | Document the double-support hull and wrench-split closure in the GRF article, with a test that recomputes its worked example |
+| 2026-12-27 | #6327 | GRF article detector-scene numbers are pinned to the constants the detectors run on |
+| 2026-12-27 | #6316 | GRF article and exact module state the trail-heel-lift lower-loop sequence 6, 5, 3, 0 with one contact model per foot |
+| 2026-12-27 | #6308 | Docs audit: correct GRF article claims that contradicted lower_loop.py, cop_bounds.py and the artifact generator, repair the articles README commands and front-matter recipe, and pin the mechanically checkable claims with tests |
+| 2026-12-27 | #6094 | Add the impulse-observability verification slice: angular impulse transport, shift-invariant pitch, the centre-of-pressure free-moment leak and the weight impulse. |
+| 2026-12-27 | #6201 | Add single-plate detector-asymmetry recompute verifier with forged-record rejection and report postconditions (Claim 4) |
+| 2026-12-27 | #6184 | Add pelvis-rooted loop decoupling and GRF observability gate |
+| 2026-12-27 | #6190 | Add offline article-to-evidence figure and equation crosscheck gate |
+| 2026-12-27 | #6186 | Add floating-base loop-decoupling observability and grip-block conditioning gate |
+| 2026-12-27 | #6128 | Add float64 oracle for upper/lower closed-loop multiplier decoupling and its falsifiable breakdowns |
+| 2026-12-27 | #6093 | Add CoP support-polygon bounds and Fz positivity gate |
+| 2026-12-27 | #6198 | Add contact-phase transition gate recomputing differential nullities across heel lift, toe contact, and trail swing |
+| 2026-12-27 | #6182 | Add Claim 4 single-plate feasibility and lead-vs-trail detector asymmetry verifier |
+| 2026-12-27 | #6076 | Add a content-lint regression test that locks zvcf/2, zvbl/1, and zvcp/1 in the Geometry of Motion glossaries, Chapter 7, and the pinned Chapter 7 erratum. |
+| 2026-12-27 | #6188 | Add WP-2 counterfactual physics audit gate (C02-27, CG-03, PR #5922 hold-lock) |
+| 2026-12-27 | #6203 | Add the immutable claim-to-citation evidence ledger and falsification verifier (tgm_evidence_ledger_5923): frozen schema, DbC pre-coercion guards, WP-1 access-parity and live #5923 rulings recomputed offline with deterministic exit codes |
+| 2026-12-27 | #6133 | Add TGM adverse-evidence auditor: adverse verdicts need full-text bib keys, hashed in-repo artifacts and excerpts of at most 25 words (WP-1 slice) |
+| 2026-12-27 | #6386 | Decode embedded CF/CP explorer JSON strictly in the browser (refusing duplicate keys, float64-overflowing numbers, and embedded null) and require top-level objects in assertExplorerPayload |
+| 2026-12-27 | #6364 | Fail closed on float64 overflow in CF/CP explorer payload difference, tolerance, and relative-difference checks across Python and JS, and prevent Infinity% percentage formatting |
+| 2026-12-27 | #6101 | CF/CP WP-6: derive the explorer payload only from the owner-pinned bundle and add the CLI that emits it |
+| 2026-12-27 | #6107 | Pin one CF/CP explorer payload document across the Python projector and the browser view model with paired pytest and Jest parity tests. |
+| 2026-12-27 | #6109 | Add the executable CF/CP explorer payload contract and strict JSON serialization for the WP-6 article gate |
+| 2026-12-27 | #6236 | Make the CF/CP explorer's browser check refuse every payload the Python contract refuses |
+| 2026-12-27 | #6337 | CF/CP explorer labels never show a nonzero value, difference or relative change as zero: numbers that fixed decimals would round to zero now show two significant digits. |
+| 2026-12-27 | #6087 | Bind the CF/CP explorer payload to a fail-closed DOM view and register the new JS module for deployment |
+| 2026-12-27 | #6065 | Add the fail-closed CF/CP explorer payload contract shared by the WP-6 article and OJS explorer |
+| 2026-12-27 | #6157 | Add the CF/CP explorer pipeline reference with a two-way doc-drift test |
+| 2026-12-27 | #6314 | Reproducibility bundle verifier refuses NaN, Infinity and overflowing numbers in manifests and evidence |
+| 2026-12-27 | #6360 | Pin the approved MORAD CF/CP bundle manifest SHA-256 (pin schema v2) and refuse ingest when the staged manifest bytes differ |
+| 2026-12-27 | #6336 | CF/CP explorer mount verifier refuses any bundle the owner approval pin does not name |
+| 2026-12-27 | #6384 | fix(cf-cp): harden claim-gate and mount hygiene quarantine, Holm p-value bounds, and strict DbC contracts |
+| 2026-12-27 | #6348 | fix(cf-cp): the explorer mount verifier refuses repeated JSON keys and unrepresentable numbers in its payload and settings |
+| 2026-12-27 | #6152 | Read-only verifier binding the CF/CP explorer payload to the claim-gated reproducibility bundle |
+| 2026-12-27 | #6343 | CF/CP bundle verifier, ingest pin and claim gate refuse repeated JSON keys at any depth, and oversized integers raise each stage's typed error |
+| 2026-12-27 | #6317 | Reproducibility bundle verifier refuses repeated declared-result names and repeated artifact paths |
+| 2026-12-27 | #6066 | Add the MORAD CF/CP bundle ingestion gate: pinned-bundle fail-closed facts for WP-6 |
+| 2026-12-27 | #6134 | Add fail-closed CF/CP claim-to-bundle evidence and CI/effect-size gate |
+| 2026-12-27 | #6319 | WP-2b impulse ledger: declared zero_order control hold, per-episode W_impulse_J rebuilt from the recorded contact force history, and the 1e-9 J closure across impacts, frozen-reaction switches and joint torques |
+| 2026-12-27 | #6347 | test: pin the shaft-flex ledger and teaching preload tolerances from both sides (tests only; no limit changed) |
+| 2026-12-27 | #6129 | Add the shaft-flex ledger row schema and ledger-to-rollout parity verifier |
+| 2026-12-27 | #6391 | Reject mixed boolean/numeric inputs before numeric coercion in #5911 contact-operator and rollout-ledger contracts |
+| 2026-12-27 | #6350 | Refuse plantless verification of a frozen-reaction bundle with nonzero P_ext instead of approximating the held work |
+| 2026-12-27 | #6333 | Refuse a teaching bundle whose declared initial preload is not its first-sample shaft elastic energy |
+| 2026-12-27 | #6385 | Recompute post-switch contact-branch #5911 ledger operators against plant in rollout_ledger_conservation |
+| 2026-12-27 | #6349 | Python-to-browser-JS contract probes now fail instead of skipping when node is missing on GitHub Actions. |
+| 2026-12-27 | #6172 | Add gravity counterfactual notation audit: z_up_rh sign gates, potential-gradient and power-duality residuals, single-gravity attribution, canonical SI units with Buckingham-Pi scaling parity, and NOTATION.md gravity-prose audit |
+| 2026-12-27 | #6358 | Declare the acceleration unit in the ledger-only view and require it in the browser validator |
+| 2026-12-27 | #6205 | Add immutable counterfactual bundle v2 schema and pure recomputed-verdict SHA-256 verifier |
+| 2026-12-27 | #6095 | Add the v2 counterfactual bundle schema and fail-closed validator for shaft-flex and gravity rollouts |
+| 2026-12-27 | #6105 | Add the deterministic float64 shaft-flex counterfactual kernel and energy ledger |
+| 2026-12-27 | #6156 | Add the settings-driven v2 teaching bundle builder and generator CLI (WP-2b) |
+| 2026-12-27 | #6351 | Add the Instantaneous Ledger DOM presenter over the validated v2 ledger view (fail-closed, no rollout curves) |
+| 2026-12-27 | #6170 | Add the counterfactual bundle v2 reference with a schema and pipeline drift test |
+| 2026-12-27 | #6185 | Add instantaneous ledger power-balance and shaft-preload partition gate (WP-2/WP-3) |
+| 2026-12-27 | #6151 | Add DOM-free counterfactual ledger/rollout view-model with fail-closed v2 validation and anti-stacking guard |
+| 2026-12-27 | #6352 | Add a gated, atomic CLI that exports the teaching ledger-only view as JSON |
+| 2026-12-27 | #6334 | Add a fail-closed Instantaneous-Ledger view projection of v2 teaching bundles and a ledger-only browser validator; the Matched Rollout projection stays absent pending an owner decision |
+| 2026-12-27 | #6089 | Add the float64 rollout ledger energy-conservation and anti-stacking verifier |
+| 2026-12-27 | #6035 | Pin shaft-flex preload and zero-gravity counterfactual numerical invariants |
+| 2026-12-27 | #6116 | Add read-only cross-book NOTATION/PARAMETERS validator (reserved-symbol, ADR-0062 versioned identifiers, raw registry link, constant parity) |
+| 2026-12-27 | #6024 | Record per-engine spatial Jacobian row order, constrained-provider implementers, and OpenSim drift control semantics on the pinned engine protocol page. |
+| 2026-12-27 | #6018 | Document the Checkpointable contract (signatures, StateCheckpoint shapes, checksum) on the UpstreamDrift engine protocol page. |
+| 2026-12-27 | #6025 | Mirror the Volume II uppercase input-map notation into the print chapters and pin web/print parity |
+| 2026-12-27 | #6055 | Split the Chapter 7 joint-space bias into h_v and h_g in both editions |
+| 2026-12-27 | #6053 | Rename the vol0 ch02 point-mass force law to F_ext so bare F is only the state vector field in both editions |
+| 2026-12-27 | #6077 | Use varrho and psi_k for discrete contraction symbols in Chapter 4 |
+| 2026-12-27 | #6017 | Correct transverse coordinate definition to z=E(t)^T delta x in maintained development logs; guard with regression test |
+| 2026-12-27 | #6028 | Partial slice of #5602: declare the local reuse of u, phi and xi in the Volume 0 rotation notes and pin the remaining findings with tests (Refs #5602, does not close it) |
+| 2026-12-27 | #6060 | Normalize Chapter 10 ABA spatial twist, wrench, inertia and parent-index symbols to NOTATION.md canonical set in the web and print editions |
+| 2026-12-27 | #6058 | Name the product-of-exponentials space screws xi_i in both editions of Volume 0 Chapter 9, reserving S_i for the joint motion subspace as NOTATION.md requires. |
+| 2026-12-27 | #6050 | Align Chapter 9 constrained acceleration symbols with Chapter 7 (a_0^c, B_a^c) in the web and print editions |
+| 2026-12-27 | #6043 | Add the Volume II control-affine notation note to the print intro and pin it with a parity test |
+| 2026-12-27 | #6075 | Chapter 3: distinguish the rolling angle from the chart, name the IK weights and damping so R stays an orientation and lambda stays the mobility dimension, use J_c for the Pfaffian constraint rows, and declare the chapter-local glyphs in a Notation Note; pin both editions with a notation test. |
+| 2026-12-27 | #6069 | Chapter 2: write the configuration manifold as mathcal Q (matching Chapter 3) and the motor inertia as J_m so neither collides with the task Jacobian J(q); pin both editions with a notation test. |
+| 2026-12-27 | #6019 | Correct the VAR-05 deferral reason in the Slack management article and guard the ZTCF fixture inventory against the chapters' published model description. |
+| 2026-12-27 | #6036 | Verify every pinned UpstreamDrift code permalink in prose, add a link check, and repair three broken Forward Dynamics Matching links. |
+| 2026-12-27 | #6013 | Add pinned UpstreamDrift implementation bridges for The Physics of Golf ch16 (muscle), ch29 (damping/friction) and ch30 (kinetic chain), wired into chapters via include fragments and covered by a new ledger test. |
+| 2026-12-27 | #6044 | Scan every reader surface for unpinned UpstreamDrift refs and pin the model-page links. |
+| 2026-12-27 | #6057 | Run the pinned UpstreamDrift link check from the weekly schedule and scan the repositories surface (#5601) |
+| 2026-12-27 | #6088 | Register the GoM state-space UpstreamDrift bridge in the ledger and reject any bridge include the ledger does not cover. |
+| 2026-12-27 | #6142 | Record U2: pin that the six cited AffineDrift-internal paths exist and are cited by their articles |
+| 2026-12-27 | #6031 | Point the Physics of Golf notation links at the rendered notation page instead of the unpublished NOTATION.md source |
+| 2026-12-27 | #6141 | PoG ch30b names UpstreamDrift loop_nullspace kkt_projector and constrained_acceleration as the constrained IAA operator (pog-d) |
+| 2026-12-27 | #6146 | PoG ch28 In UpstreamDrift callout names the suite impact model RigidBodyImpactModel (ImpactSolverAPI default) at the active pin (pog-c) |
+| 2026-12-27 | #6139 | PoG ch27/ch31 ZTCF sections: inline In UpstreamDrift notes with the pinned entry points and sign convention (pog-d) |
+| 2026-12-27 | #6070 | Bridge The Physics of Golf ch21 and ch22 to verified UpstreamDrift multibody, musculotendon, spatial-algebra and joint-modeling modules pinned at 27b6eead, with refreshed claim-audit evidence. |
+| 2026-12-27 | #6029 | Bridge The Physics of Golf ch18 (inverse dynamics) to the pinned UpstreamDrift RNEA and inverse-dynamics modules via an include fragment and ledger entry. |
+| 2026-12-27 | #6068 | Bridge The Physics of Golf ch17, ch19 and ch20 to verified UpstreamDrift musculotendon, aerodynamics and compliant-contact modules pinned at 27b6eead, with refreshed claim-audit evidence. |
+| 2026-12-27 | #6067 | Bridge The Physics of Golf ch15 and ch32 to pinned UpstreamDrift ground-reaction-force and putting-green modules via include fragments and ledger entries. |
+| 2026-12-27 | #6059 | Bridge The Physics of Golf ch08, ch10 and ch11 to pinned UpstreamDrift triple-pendulum, energy-ledger and flexible-shaft modules via include fragments and ledger entries. |
+| 2026-12-27 | #6136 | Bind The Physics of Golf ch06 UpstreamDrift code box to ztcf/1 and zvcf/2: pinned ztcf.py, ztcf_zvcf.py and counterfactuals.py entry points, the model-version-2.0 planar golf fixture, the rendered notation page, and a statement that the pinned zvcf_acceleration is the zvbl/1 baseline, not the zvcf/2 control operand. |
+| 2026-12-27 | #6097 | Verify the PoG ch06 and ch08 UpstreamDrift bridges at their pinned commits and name the verified ch06 entry points |
+| 2026-12-27 | #6073 | Bridge The Physics of Golf ch03 and ch09 to verified UpstreamDrift pendulum-dynamics, RK4, endpoint-Jacobian, constraint-solver and kinematics modules pinned at 27b6eead, with refreshed claim-audit evidence. |
+| 2026-12-27 | #6137 | Finding pog-c: extend the ch23 'In UpstreamDrift' callout with the pinned modules that implement the 20/14-DOF tree and grip closure, with a note that the count is not the chapter's nine-body bookkeeping. |
+| 2026-12-27 | #6054 | Point the ch06 TeX edition at the rendered notation page and name the verified RNE and constraint-force tests in the ch07 TeX edition (pog-a F9). |
+| 2026-12-27 | #6145 | Link green-simulation.qmd Tools claims to their lines at the audit pin, correct the stopping row to include the capture exit, and disclose the unopened explorer pin (ball F7) |
+| 2026-12-27 | #6106 | Harden pinned UpstreamDrift link validation and chapter code bridges |
+| 2026-12-27 | #6104 | Harden offline UpstreamDrift/Tools permalink validators and pin two floating Tools links (#5587 audit) |
+| 2026-12-27 | #6140 | GoM vol0 ch07-ch12 UpstreamDrift boxes state each chapter's 6-D ordering (finding gom-b) |
+| 2026-12-27 | #6052 | Bridge The Geometry of Motion vol0 ch02 state space to verified UpstreamDrift implementations with pinned links and refreshed claim-audit evidence. |
+| 2026-12-27 | #6023 | Bridge The Geometry of Motion chapters 1 and 3-6 to verified UpstreamDrift spatial-algebra, screw-theory and rotation modules pinned at 27b6eead. |
+| 2026-12-27 | #6098 | Bridge The Geometry of Motion ch08 to seven UpstreamDrift modules pinned at 27b6eead, naming the CRBA/RNEA, manipulability, coupled-shaft and iLQR entry points and stating the domains the suite does not implement. |
+| 2026-12-27 | #6100 | Bridge The Geometry of Motion ch04 and ch05 to the UpstreamDrift modules pinned at 27b6eead, naming the contraction/Floquet estimator, the finite-horizon iLQR gains, the centroidal and whole-body specializations, the analytic-derivative FDDP and direct-transcription backends, and stating the metric-synthesis, Riccati, Pontryagin and terminal-guarantee domains the suite does not implement. |
+| 2026-12-27 | #6110 | Bridge The Geometry of Motion ch03b (induced acceleration), ch06 (duality) and ch09 (parallel mechanisms) to UpstreamDrift modules pinned at 27b6eead. Each bridge states what the code does not implement: no Riccati solver behind the class named LQRController, no constraint term in the Pinocchio partition, and soft MuJoCo equality reactions. |
+| 2026-12-27 | #6115 | Bridge The Geometry of Motion ch02 (variational) and ch03 (superposition) to UpstreamDrift's RK4, Floquet, divergence-rate, energy-monitor and drift/control split modules pinned at 27b6eead; each bridge states the free-standing state-transition, adjoint, Lie-bracket and port-Hamiltonian routines the pin does not have, credits its finite-difference parameter sensitivity and symplectic steps, and states that the MuJoCo drift/control decomposer omits constraint, contact and passive forces. |
+| 2026-12-27 | #6113 | Bridge The Geometry of Motion ch01 (foundations) to UpstreamDrift's Lie-group, spatial-algebra, iLQR and contact modules pinned at 27b6eead; the bridge states the absent saltation, Lie bracket and parallel transport routines. |
+| 2026-12-27 | #6138 | Disclose in the shot-pattern asset manifest that the legacy study commit does not resolve and the copied assets' source paths are absent upstream (ball F7) |
+| 2026-12-27 | #6143 | ch07 companion-calculation UpstreamDrift links (rnea.py, aba.py, SCRIPT_ZVCF_GENERATOR.m) are governed remote paths (finding pog-a) |
+| 2026-12-27 | #6082 | Bridge The Physics of Golf ch04 and ch05 to pinned UpstreamDrift spatial-vector, inverse-dynamics and control-affine modules via include fragments and ledger entries. |
+| 2026-12-27 | #6092 | Bridge GoM ch07 counterfactuals to the pinned UpstreamDrift drift/control split, MuJoCo counterfactual analyzer and affine drift coupling. |
+| 2026-12-27 | #6144 | Finding ball: verify the impact-optimality page's Tools claims at dcd4b2ae and Tools #4785, #5431, #5523; correct the stale #5523 sentence (completed by PR #5576) and label the preset changes as expected, not measured. |
+| 2026-12-27 | #6135 | Add the Chapter 7 RNE cross-check code box linking rnea, aba and the spatial cross-product operators at the pinned UpstreamDrift commit |
+| 2026-12-27 | #6037 | Harmonise Physics of Golf reserved glyphs: COM distance r_i, gravitational acceleration g_0, and a declared N coordinate-rate map |
+| 2026-12-27 | #6187 | Replace overloaded A with K_{11}^{-1} for Ch. 5 free effective inertia |
+| 2026-12-27 | #6124 | PoG Part IV: path-scoped notation lint rules; Ch. 26 schedule count N_sched; B(x) input-map guard |
+| 2026-12-27 | #6237 | PoG Ch. 22 declares its universal-joint rate map as J_omega(alpha) instead of the reserved DCR weighting W, in both editions, with the #5597 pin extended to ch22 |
+| 2026-12-27 | #6161 | Physics of Golf Ch. 18 (body-weight scale, RNEA base-acceleration vector, and the club and distal COM wrench balances) and Ch. 30b write scalar gravity as g_0 (web and print); four notation-baseline permits removed |
+| 2026-12-27 | #6064 | Physics of Golf Chapters 5-7: g_0 for gravitational acceleration and I for COM inertia |
+| 2026-12-27 | #6238 | Physics of Golf Ch. 9, 10, 14 and 30b write the equation of motion, passive loads, gravity and constraint Jacobian with NOTATION.md symbols, and the notation lint rejects p as a passive load |
+| 2026-12-27 | #6119 | Physics of Golf Ch. 21 and Ch. 32 write scalar gravity as g_0 (web and print); four notation-baseline permits removed |
+| 2026-12-27 | #6114 | Physics of Golf Ch. 19/23: constraint Jacobian, inverse inertia and projected inverse inertia use NOTATION.md's J_c, K_c and H_M |
+| 2026-12-27 | #6063 | Part I gravity glyphs: g_0 for gravitational acceleration in Physics of Golf Chapters 1, 3 and 4 |
+| 2026-12-27 | #6062 | Name the Chapter 9b constraint Jacobian J_c in the Quarto and both print sources |
+| 2026-12-27 | #6026 | Harmonise Physics of Golf muscle and activation symbols (Ch. 12-18) with NOTATION.md |
+| 2026-12-27 | #6192 | Document the shared ch24/ch25 delta_t TD-error convention in NOTATION.md and lint the superseded k-index form via the symbol registry |
+| 2026-12-27 | #6181 | Harmonise PoG Ch. 30 and Glossary gravitational acceleration vector to g_0 (web and print), removing the remaining Physics of Golf baseline permits |
+| 2026-12-27 | #6030 | Harmonise Physics of Golf spine equation-of-motion symbols with NOTATION.md |
+| 2026-12-27 | #6108 | Harmonise Physics of Golf Ch. 10 generalized speeds v_i with the reserved control glyph u |
+| 2026-12-27 | #6368 | Adds src/tools/pog_constraint_operator_notation.py, a standalone Physics of Golf lint that keeps the constraint Jacobian J_c, its Schur complement K_c, the constrained operator H_M and the metric glyphs W/P_W free of the superseded A/K/P/W spellings (pog-a F8, pog-c F2, pog-d F2), judging web and print sources alike and pinning the four claim-audit-bound Ch. 6/Ch. 8 sources byte-for-byte so their deferred rename cannot rot. |
+| 2026-12-27 | #6379 | Guard the PoG COM-position c_i collision (pog-a F8): new src/tools/pog_com_position_c_notation.py pins Ch. 6 web+print byte-for-byte under their signed claim-audit routes and blocks the bias glyph c_i from naming a COM position vector in every other Physics of Golf source |
+| 2026-12-27 | #6306 | guard the chapter-local H symbols of Physics of Golf (Refs #5597) |
+| 2026-12-27 | #6376 | Adds src/tools/pog_gravity_moment_h_notation.py, a standalone Physics of Golf lint guarding NOTATION.md's lowercase h bias-load reservation against gravity first-moment constant h_i collisions (pog-a F8) across web and print chapters, byte-pinning the four claim-audit-bound Ch. 7/Ch. 8 sources, validating SI chain moments with relative tolerances, and recomputing verdicts against forged reports. |
+| 2026-12-27 | #6371 | Adds src/tools/pog_grasp_map_notation.py, a standalone Physics of Golf lint guarding NOTATION.md's uppercase G(x) input-map reservation against bare grasp-map G collisions (pog-b F4) across web and print chapters, byte-pinning the four claim-audit-bound Ch. 9/Ch. 18 sources and recomputing verdicts against forged reports. |
+| 2026-12-27 | #6382 | Adds src/tools/pog_ch14_eta_notation.py, a standalone Physics of Golf lint guarding against intra-chapter eta collisions between flexible-shaft modal coordinates and dimensionless impact energy fractions (pog-b F6) across web and print chapters, byte-pinning the claim-audit-bound Ch. 14 web/print pair, verifying collision energy-partition physics, and rejecting forged reports. |
+| 2026-12-27 | #6390 | Adds src/tools/pog_ch10_head_speed_u_notation.py, a standalone Physics of Golf lint guarding against pre-impact clubhead/ball speeds written with reserved control-input glyph u_h/u_b (pog-b F6) across web and print chapters, byte-pinning the claim-audit-bound Ch. 10 web/print pair, verifying the 1D collision energy/momentum account, and rejecting forged reports. |
+| 2026-12-27 | #6393 | Adds src/tools/pog_ch03_angle_map_a_notation.py, a standalone Physics of Golf lint guarding against the joint-to-absolute angle-map matrix A collision (pog-a F8) across web and print chapters, byte-pinning the claim-audit-bound Ch. 3 web/print pair, verifying virtual-work and congruence mass-matrix invariants, and rejecting forged reports. |
+| 2026-12-27 | #6366 | Adds src/tools/pog_free_moment_notation.py, a standalone math-span lint for the PoG free (contact couple) moment: pins the eight measured alias lines (ch14 mu_k, ch15 M_{C,z}, ch18 T_{rm free}) to exact digests, reserves M_{rm free} as the canonical glyph, keeps mu_k as the Ch. 32 friction coefficient, expires a moved pin, and pins the signed NOTATION.md digest so the declaration cannot be skipped; 46 tests including forged-record and python -O parity. |
+| 2026-12-27 | #6339 | Enforce PoG Ch. 25/31 reserved glyphs (delivery D, sigma_L, psi, v_w) in the notation registry lint |
+| 2026-12-27 | #6232 | Chapter 23 writes the quaternion coordinate-rate map as N(q), declared as such, in web and print, and its pin retires E(q). |
+| 2026-12-27 | #6312 | Adds src/tools/pog_ch29_damping_stability_notation.py, a standalone Ch. 29 lint that keeps uppercase G reserved for the control-affine input map and C for the Coriolis matrix in the linear perturbation model, and fails closed when the chapter loses its per-chapter declaration of Gamma (gyroscopic), D (frozen damping), G(x), C(q, q-dot) and xi versus the full state x. |
+| 2026-12-27 | #6329 | Adds src/tools/pog_ch21_euler_rate_map_notation.py, a Ch. 21 guard that measures the Euler-angle rate map written as a bare E (also the chapter's mechanical-energy symbol) against Ch. 22's J_omega, pins each measured line and digest, fails closed on any unpinned occurrence, and expires a pin when its line moves, changes or is fixed. |
+| 2026-12-27 | #6099 | Harmonise Physics of Golf Chapter 3 link masses m_i and COM distance r_i with NOTATION.md |
+| 2026-12-27 | #6189 | Add offline Part I notation checker for Physics of Golf chapters |
+| 2026-12-27 | #6291 | Adds src/tools/pog_ch10_ch24_27_notation.py, a standalone math-span lint that keeps uppercase G reserved for the control-affine input map, g for gravity, d for the sensorimotor delay, T_a for the activation time constant, R_t+1 for the shared TD reward and a stated episode condition for gamma at most 1, with 78 tests including numeric DbC guards and a checked deferral pin for the ch25 goal symbol. |
+| 2026-12-27 | #6020 | Expose the reserved symbol registry through the agent entry point and validate its links |
+| 2026-12-27 | #6027 | Emit TechArticle JSON-LD on the headless/agent entry page, citing its machine-readable contract and pinned UpstreamDrift sources |
+| 2026-12-27 | #6164 | Repoint the 30 reader-surface links that still target the raw NOTATION.md source at the rendered notation page, fix the one ../ count that escaped the repo root, remap the DCR fragment to the id Quarto actually publishes, and add a dead-anchor gate so a repointed link cannot silently 404. Lowers the raw-link ratchet from 32 to 2 (the two survivors are absolute GitHub permalinks that resolve). |
+| 2026-12-27 | #6132 | Add UpstreamDrift capability-to-onboarding gap manifest and read-only validator (slice 4) |
+| 2026-12-27 | #6158 | Add fail-closed ZTCF v2 fixture float64/rigid-model parity gate and repo-wide raw NOTATION.md link ratchet |
+| 2026-12-27 | #6204 | Add citation parity checker mapping UpstreamDrift equations constants and SHA-40 anchors to canonical definitions |
+| 2026-12-27 | #6147 | Add the NC-05 discrete LTV backward reachability Gramian contract to affine_control, with tests. |
+| 2026-12-27 | #6167 | Add the Wave 2 verification-batch validation and fail-closed draft-promotion gate to affine_control. |
+| 2026-12-27 | #6159 | Add the TS-01/EV-01 held-repro gate: strict contraction-metric checks and a fail-closed trust-manifest verifier (duplicate keys, NUL and empty paths, deep nesting refused) |
+| 2026-12-27 | #6150 | Option A amendment contract validator (Slice 2): machine-checks the frozen task coordinate, drift term, lead time, scope clause and claim boundary |
+| 2026-12-27 | #6168 | IC grid determinism and A-4 threshold gate (src/option_a) |
+| 2026-12-27 | #6280 | Add the Option A eight-trial exploratory report (n = 8, labelled exploratory) |
+| 2026-12-27 | #6194 | Add IC FK manifest verifier that recomputes distal-tip positions and re-derives the manifest digest |
+| 2026-12-27 | #6191 | Add A-4 FK disagreement and Jacobian remainder audit (Slice 3) |
+| 2026-12-27 | #6122 | Separate the assumed 11 deg / 465 N shaft-rebound example from the stored Study 6 3-link results (loaded with provenance from PR #5327 head 7913da98), add a tip-point-load cantilever derivation, per-body grip couple sums, and Table 7.10 closure against the stored totals |
+| 2026-12-27 | #6121 | Add pinned WSCG provenance JSON (single raw couple column, 86.15% ratio), held pointwise ZTCF interpretation note matching the audit (all applied joint torques disabled), and TDD tests for Alpha War v1 (Refs #5462). |
+| 2026-12-27 | #6123 | Reconcile Alpha War v1 roll projection, FSP vs velocity-tangent frames, and sign conventions in src/alpha_war/roll_projection.py |
+| 2026-12-27 | #6215 | Add the five X-factor variants, Cheetham stretch and stretch-rate kernels, and the kinematic-sequence peak gate, with pre-coercion representability, finite-output and vacuous-pass guards (#6215) |
+| 2026-12-27 | #6112 | DbC hardening of the SO(3) kernel from the #6111 audit: exact-pole tests, python -O-proof postconditions, strict/gimbal_tol validation, canonical quaternion hemisphere |
+| 2026-12-27 | #6111 | Add strict SO(3)/quaternion/Cardan kernel with gimbal-lock guard (TDD, 5408 slice 1) |
+| 2026-12-27 | #6193 | Add rotation-vector conversions, angle wrap/unwrap, and quaternion hemisphere continuity (TDD, 5408 slice 2933) |
+| 2026-12-27 | #6214 | Add pure DbC verifier for the five unowned #5371 -> #5395 obligation gaps |
+| 2026-12-27 | #6262 | Alpha War Figures 2 and 4: tick labels state their exact values, every panel names its N·m axis, and both SVGs carry alt text |
+| 2026-12-27 | #6301 | Alpha War Figure 4: panel (a) shows the record-end effect at one instant with the true value, and cutoffs are labelled as per-pass design values |
+| 2026-12-27 | #6200 | Add Alpha War numeric claim verifier recomputing ZTCF share, transport zero, and roll zero-crossing from primitives with forged-record tests |
+| 2026-12-27 | #6163 | Add the read-only Epic #5248 closure-readiness and #5253 Math-SSR audit gate |
+| 2026-12-27 | #6131 | Add the machine-checked 12-idea #5248 disposition ledger and its ADR 0002 parity gate (slice 2; owner sign-off pending) |
+| 2026-12-27 | #6160 | Add fail-closed cross-engine tangent and saltation bundle verifier with a zero-mock pytest suite |
+| 2026-12-27 | #6166 | affine_control: add the SE(3) right-Jacobian, exact discrete retraction step-Jacobian, and tangent contraction verifiers (Refs #5186) |
+| 2026-12-27 | #6049 | Add SE(3) hat/vee, Lie-bracket and adjoint-rate operators with TDD checks for the time-varying trivialisation rule |
+| 2026-12-27 | #6130 | Retry transient resets in the UpstreamDrift bridge remote-path check; HTTP errors still fail at once; SE(3) trivialized variational dynamics: Jacobians, Barfoot Q block, chart-change rule (slice 2) |
+| 2026-12-27 | #6162 | Add 12D SE(3) forced variational dynamics and Lie-midpoint benchmark (5186 slice 4) |
+| 2026-12-27 | #6117 | Record #5171 UX close-out: Lighthouse median-of-3, axe A/AA, screenshots, slice targets met/not met |
+| 2026-12-27 | #6127 | Add unpublished Managing Slack in Linked Systems page and site-exclusion tests |
+| 2026-12-27 | #6081 | Fail closed on ZTCF/ZVCF state mismatch: reject x/q/u that differ from inputs |
+| 2026-12-27 | #6078 | Add ZTCF + ZVCF additive decomposition and null-space visualization |
+| 2026-12-27 | #6153 | Add two-order ZTCF/ZVCF resultant parity, UD#13624 provenance lock, and null-space ZTCF-invariance regression gate |
 | 2026-12-08 | #6011 | Document the pinned UpstreamDrift --engine CLI routing, including the myosim/myosuite mismatch and engines that cannot be direct-launched. |
 | 2026-12-08 | #6010 | Mirror the Volume 0 chapters 4-12 canonical notation notes into the LaTeX print edition so print and web no longer diverge. |
 | 2026-12-07 | #6008 | Clear the High/Critical pip-audit findings in the Docker lockfile |
