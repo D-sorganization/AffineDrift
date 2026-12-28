@@ -232,6 +232,8 @@ The `Archived entry (spec X.Y.Z)` paragraphs below are frozen: they are the pre-
 
 | Date       | PR    | Changes    |
 | ---------- | ----- | ---------- |
+| 2026-12-28 | #6405 | Publish the Directional Torque Authority Stage-1 theory article and companion bibliography, gate the prose to the preregistered unavailable status, and register the route in the claim-audit inventory. |
+| 2026-12-28 | #6403 | Publish the machine-readable Stage-1 preregistration for the Directional Torque Authority track: a digest-pinned thresholds file (geometric moment-arm null with null-result policy, held-out swing split, S_j pulse tolerances, contact-switch and missing-impact exclusions, pre-declared dead-zone fraction) plus a fail-closed Stage-2 ancestry gate that refuses publication until protocol_revision is an ancestor of every registered real-swing UpstreamDrift revision. Contracts live under data/research_protocols/directional_torque_authority/ so the review-bound datasets catalog stays byte-identical. Theory article and bibliography remain in a follow-up slice. |
 | 2026-12-27 | #6396 | Warning-only documentation-sprawl audit, agent search exclusions and reversible superseded markers for the doc-sprawl pilot |
 | 2026-12-27 | #6397 | Add live ignore-safety guard and Design-by-Contract validation to scripts/check_doc_sprawl.py |
 | 2026-12-27 | #6369 | Cleared both pre-push reds that blocked every origin/main sync: the MORAD ingest CLI now reports through logging (no-print-in-src green on shipped content, pinned by a config-driven scan test), and .gitattributes pins *.xml eol=lf plus *.npz binary so bound claim-audit digests are host-stable (pinned by a ledger-driven EOL test). |
