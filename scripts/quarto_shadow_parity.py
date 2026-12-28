@@ -48,14 +48,6 @@ def _req_str(value: object, name: str) -> str:
     return value.strip()
 
 
-def _http_get(url: str, hdrs: Mapping[str, str]) -> bytes:
-    if not url.startswith("https://"):
-        raise ValueError(f"API URL must use https: {url!r}")
-    response = requests.get(url, headers=dict(hdrs), timeout=15)
-    response.raise_for_status()
-    return bytes(response.content)
-
-
 class CanaryDecision(NamedTuple):
     should_run: bool
     completed_runs: int
@@ -135,7 +127,13 @@ def query_completed_canary_runs(
         hdrs["Authorization"] = f"Bearer {token.strip()}"
     url = f"https://api.github.com/repos/{slug}/actions/artifacts?name={CANARY_ARTIFACT_NAME}&per_page=1"
     try:
-        data = json.loads((fetch or _http_get)(url, hdrs).decode("utf-8"))
+        if fetch is not None:
+            raw = fetch(url, hdrs)
+        else:
+            resp = requests.get(url, headers=hdrs, timeout=15)
+            resp.raise_for_status()
+            raw = bytes(resp.content)
+        data = json.loads(raw.decode("utf-8"))
         return _req_int(data.get("total_count") if isinstance(data, dict) else None, "total_count")
     except (
         OSError,
@@ -262,15 +260,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     g.add_argument("--cap", type=int, default=CANARY_CAP)
     g.add_argument("--github-output", type=Path)
     c = sub.add_parser("compare", help="Verify exact byte and manifest parity.")
-    for flag in ("--clean-dir", "--candidate-dir"):
-        c.add_argument(flag, type=Path, required=True)
-    for flag in ("--source-root", "--report-out"):
-        c.add_argument(flag, type=Path)
-    for flag in ("--restore-seconds", "--incremental-seconds", "--clean-render-seconds"):
-        c.add_argument(flag, type=float, default=0.0)
+    for f in ("--clean-dir", "--candidate-dir"):
+        c.add_argument(f, type=Path, required=True)
+    for f in ("--source-root", "--report-out"):
+        c.add_argument(f, type=Path)
+    for f in ("--restore-seconds", "--incremental-seconds", "--clean-render-seconds"):
+        c.add_argument(f, type=float, default=0.0)
+    for f, d in (("--event-name", "pull_request"), ("--render-mode", "reuse")):
+        c.add_argument(f, default=d)
     c.add_argument("--run-index", type=int, default=1)
-    c.add_argument("--event-name", default="pull_request")
-    c.add_argument("--render-mode", default="reuse")
     args = p.parse_args(argv)
     try:
         return _cmd_gate(args) if args.command == "gate" else _cmd_compare(args)
