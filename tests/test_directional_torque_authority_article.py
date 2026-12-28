@@ -131,6 +131,41 @@ def test_bibliography_catalog_parses_and_stays_out_of_the_published_registry() -
         assert not missing, f"{entry.get('id')} lacks {sorted(missing)}"
 
 
+def test_bibliography_motor_control_identities_are_corrected() -> None:
+    text = _text(BIBLIOGRAPHY)
+    blocks = re.findall(r"```yaml\n(.*?)\n```", text, re.DOTALL)
+    entries = {str(item["id"]): item for block in blocks for item in yaml.safe_load(block)}
+    assert entries["scholz1999ucm"]["title"] == (
+        "The uncontrolled manifold concept: identifying control variables " "for a functional task"
+    )
+    assert entries["gomi1996equilibrium"]["title"] == (
+        "Equilibrium-point control hypothesis examined by measured arm stiffness "
+        "during multijoint movement"
+    )
+    assert entries["gomi1996equilibrium"]["venue"] == "Science"
+    assert entries["uno1989trajectories"]["authors"] == [
+        "Yoji Uno",
+        "Mitsuo Kawato",
+        "Ryoji Suzuki",
+    ]
+    assert entries["uno1989trajectories"]["title"] == (
+        "Formation and control of optimal trajectory in human multijoint arm "
+        "movement: minimum torque-change model"
+    )
+    assert "flash1991equilibrium" not in entries
+    for wrong in (
+        "Yoshiiko Uno",
+        "Masao Suzuki",
+        "principal component analysis of multijoint movements in man",
+        "evidence from standing persons in response to lateral perturbations",
+        "organization of shoulder movements",
+    ):
+        assert wrong not in text
+    for entry in entries.values():
+        for rel in entry.get("related_ids", []):
+            assert rel in entries, f"dangling related_id {rel}"
+
+
 def test_search_maturity_index_and_claim_audit_cover_the_route(
     article_front_matter: dict[str, object],
 ) -> None:

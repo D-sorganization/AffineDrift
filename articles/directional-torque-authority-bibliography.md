@@ -29,9 +29,9 @@ description: "Companion bibliography for the AffineDrift Directional Torque Auth
 
 This is a reading-candidate catalog, not a claim that every full text was
 reviewed for this page. `related_ids` are editorial topic connections. Each
-`scholar_link` is a constructed author-year search query; the works' identity
-is asserted from the cited venue and year, and no DOI is claimed here because
-none was resolved during this slice. The Directional Torque Authority track
+`scholar_link` is a constructed author-year search query; no DOI is claimed
+here. The motor-control records below carry publisher- or Crossref-verified
+titles, authors, and venues. The Directional Torque Authority track
 claims no empirical result at Stage 1, so none of these works is cited as
 evidence that humans produce the declared pulses.
 
@@ -45,59 +45,45 @@ evidence that humans produce the declared pulses.
   scholar_link: "https://scholar.google.com/scholar?q=Adaptive+control+of+mechanical+impedance+by+coactivation+of+antagonist+muscles+Hogan"
   clusters: ["motor-control", "impedance"]
   concepts: ["mechanical impedance", "co-contraction", "endpoint stiffness"]
-  related_ids: ["flash1991equilibrium", "gomi1996equilibrium"]
-  references_out_ids: []
-
-- id: flash1991equilibrium
-  title: "The equilibrium point hypothesis and the organization of shoulder movements"
-  authors:
-    - "Marc Flash"
-    - "Terrence J. Sejnowski"
-  year: 1991
-  venue: "Vision and Motor Action (Elsevier)"
-  scholar_link: "https://scholar.google.com/scholar?q=The+equilibrium+point+hypothesis+and+the+organization+of+shoulder+movements+Flash+Sejnowski"
-  clusters: ["motor-control"]
-  concepts: ["equilibrium point", "referent hypothesis", "shoulder mechanics"]
-  related_ids: ["hogan1984impedance", "uno1989trajectories"]
+  related_ids: ["gomi1996equilibrium"]
   references_out_ids: []
 
 - id: uno1989trajectories
-  title: "Formation and control of optimal trajectories in human arm movements"
+  title: "Formation and control of optimal trajectory in human multijoint arm movement: minimum torque-change model"
   authors:
-    - "Yoshiiko Uno"
+    - "Yoji Uno"
     - "Mitsuo Kawato"
-    - "Masao Suzuki"
+    - "Ryoji Suzuki"
   year: 1989
   venue: "Biological Cybernetics"
-  scholar_link: "https://scholar.google.com/scholar?q=Formation+and+control+of+optimal+trajectories+in+human+arm+movements+Uno+Kawato"
+  scholar_link: "https://scholar.google.com/scholar?q=Formation+and+control+of+optimal+trajectory+in+human+multijoint+arm+movement+minimum+torque-change+model+Uno+Kawato+Suzuki"
   clusters: ["motor-control", "optimization"]
   concepts:
     ["trajectory formation", "minimum torque-change", "multi-joint control"]
-  related_ids: ["gomi1996equilibrium", "flash1991equilibrium"]
+  related_ids: ["gomi1996equilibrium"]
   references_out_ids: []
 
 - id: gomi1996equilibrium
-  title: "Equilibrium-point control hypothesis examined by principal component analysis of multijoint movements in man"
+  title: "Equilibrium-point control hypothesis examined by measured arm stiffness during multijoint movement"
   authors:
     - "Hiroshi Gomi"
     - "Mitsuo Kawato"
   year: 1996
-  venue: "Experimental Brain Research"
-  scholar_link: "https://scholar.google.com/scholar?q=Equilibrium-point+control+hypothesis+principal+component+analysis+multijoint+movements+Gomi+Kawato"
+  venue: "Science"
+  scholar_link: "https://scholar.google.com/scholar?q=Equilibrium-point+control+hypothesis+examined+by+measured+arm+stiffness+during+multijoint+movement+Gomi+Kawato"
   clusters: ["motor-control"]
-  concepts:
-    ["equilibrium point", "principal component analysis", "multi-joint arm"]
-  related_ids: ["flash1991equilibrium", "scholz1999ucm"]
+  concepts: ["equilibrium point", "arm stiffness", "multi-joint arm"]
+  related_ids: ["scholz1999ucm"]
   references_out_ids: []
 
 - id: scholz1999ucm
-  title: "The principle of equilibrium point control and the uncontrolled manifold: evidence from standing persons in response to lateral perturbations"
+  title: "The uncontrolled manifold concept: identifying control variables for a functional task"
   authors:
     - "John P. Scholz"
     - "Gregor Schöner"
   year: 1999
   venue: "Experimental Brain Research"
-  scholar_link: "https://scholar.google.com/scholar?q=principle+of+equilibrium+point+control+uncontrolled+manifold+Scholz+Schoner"
+  scholar_link: "https://scholar.google.com/scholar?q=The+uncontrolled+manifold+concept+identifying+control+variables+for+a+functional+task+Scholz+Schoner"
   clusters: ["motor-control", "coordination"]
   concepts: ["uncontrolled manifold", "synergy", "goal-equivalent variance"]
   related_ids: ["gomi1996equilibrium"]
@@ -157,5 +143,4 @@ No outgoing citation edge is asserted without checking the cited work's
 reference list; `references_out_ids` is therefore empty throughout. The
 Stage-1 mechanics themselves depend on nothing empirical: they are the
 impulse identity and the pseudoinverse of a frozen linear map, both stated in
-the article. Verification of any catalog record against CrossRef or a
-publisher page is a follow-up gate, not a Stage-1 claim.
+the article.
