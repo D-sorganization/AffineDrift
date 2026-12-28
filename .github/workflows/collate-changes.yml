@@ -58,7 +58,7 @@ jobs:
 
       - name: Generate fleet app token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v1.1.1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v1.1.1
         with:
           client-id: ${{ secrets.FLEET_APP_ID || secrets.JULES_APP_ID }}
           private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY || secrets.JULES_APP_PRIVATE_KEY }}
