@@ -76,8 +76,7 @@ def test_decide_canary_run_and_timing_dbc_contracts() -> None:
         with pytest.raises(ValueError):
             qsp.decide_canary_run(case[0], case[1], case[2], cap=case[3])
     for bad in (True, False, -0.1, math.nan, math.inf, -math.inf, "1.0"):
-        b: Any = bad
-        for vals in ((b, 0.0, 10.0), (0.0, b, 10.0), (0.0, 0.0, b)):
+        for vals in ((bad, 0.0, 10.0), (0.0, bad, 10.0), (0.0, 0.0, bad)):
             with pytest.raises(ValueError):
                 qsp.TimingMetrics(*vals)
 
@@ -87,14 +86,10 @@ def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
     src.mkdir()
     clean = _write_site(tmp_path / "clean", {"index.html": _HTML, "a.js": "const x = 1;"})
     same = _write_site(tmp_path / "same", {"index.html": _HTML, "a.js": "const x = 1;"})
-    drift = _write_site(
-        tmp_path / "drift", {"index.html": _HTML.replace("Home</h1>", "X</h1>"), "extra.txt": "x"}
-    )
+    drift = _write_site(tmp_path / "drift", {"index.html": "<h1>X</h1>", "extra.txt": "x"})
     ok = qsp.compare_site_trees(clean, same, source_root=src)
     bad = qsp.compare_site_trees(clean, drift, source_root=src)
-    assert (
-        ok.is_exact_parity is True and bad.is_exact_parity is False and bad.manifest_parity is False
-    )
+    assert ok.is_exact_parity and not bad.is_exact_parity and not bad.manifest_parity
     assert (bad.missing_in_candidate, bad.extra_in_candidate, bad.byte_mismatches) == (
         ("a.js",),
         ("extra.txt",),
@@ -105,8 +100,7 @@ def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
     out = gh_out.read_text(encoding="utf-8")
     assert "should_run=true\n" in out and "run_index=20\n" in out
     cmp_cmd = [
-        *"compare --restore-seconds 12.5 --incremental-seconds 7.5".split(),
-        *"--clean-render-seconds 980.0 --run-index 1".split(),
+        *"compare --restore-seconds 12.5 --incremental-seconds 7.5 --clean-render-seconds 980.0 --run-index 1".split(),
         "--clean-dir",
         str(clean),
         "--candidate-dir",
@@ -121,6 +115,18 @@ def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
     assert payload["parity_ok"] is True and payload["timing"]["restored_total_seconds"] == 20.0
     assert payload["timing"]["net_wall_drop_seconds"] == 960.0
     assert qsp.main(["compare", "--clean-dir", str(clean), "--candidate-dir", str(drift)]) == 1
+
+
+def test_sitemap_lastmod_only_normalized(tmp_path: Path) -> None:
+    def site(n: str, ts: str = "t1", loc: str = "x", html: str = "t1") -> Path:
+        h = f"<lastmod>{html}</lastmod>"  # lastmod-like text outside sitemap.xml
+        sm = f"<loc>{loc}</loc><lastmod>{ts}</lastmod>"
+        return _write_site(tmp_path / n, {"index.html": h, "sitemap.xml": sm})
+
+    a = site("a")
+    assert qsp.compare_site_trees(a, site("b", ts="t2")).is_exact_parity
+    assert not qsp.compare_site_trees(a, site("c", loc="y")).is_exact_parity
+    assert qsp.compare_site_trees(a, site("d", html="t2")).byte_mismatches == ("index.html",)
 
 
 def test_query_completed_canary_runs_fails_closed() -> None:

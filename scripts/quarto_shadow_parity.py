@@ -24,6 +24,7 @@ CANARY_CAP, CANARY_ARTIFACT_NAME = 20, "quarto-shadow-parity-canary"
 PARITY_SCHEMA_VERSION = "affinedrift/quarto-shadow-parity/v1"
 ALLOWED_CANARY_EVENTS = frozenset({"pull_request", "merge_group"})
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_SITEMAP_LASTMOD_RE = re.compile(rb"<lastmod>.*?</lastmod>", re.DOTALL)
 _FetchFn = Callable[[str, Mapping[str, str]], bytes]
 
 
@@ -135,23 +136,24 @@ def query_completed_canary_runs(
             raw = bytes(resp.content)
         data = json.loads(raw.decode("utf-8"))
         return _req_int(data.get("total_count") if isinstance(data, dict) else None, "total_count")
-    except (
-        OSError,
-        requests.RequestException,
-        json.JSONDecodeError,
-        UnicodeDecodeError,
-        ValueError,
-    ):
+    except (OSError, ValueError, requests.RequestException):
         logger.warning("Unable to query GitHub Actions artifact count for %s", slug)
         return None
 
 
+def _normalized_hash(rel: str, data: bytes) -> str:
+    """Hash bytes, normalizing only ``sitemap.xml`` ``<lastmod>`` values (mtime-derived)."""
+    if rel == "sitemap.xml":
+        data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
+    return hashlib.sha256(data).hexdigest()
+
+
 def hash_site_tree(site_dir: Path) -> dict[str, str]:
-    """Return sorted ``{posix_relative_path: sha256}`` for all regular files in ``site_dir``."""
+    """Return sorted ``{posix_relative_path: sha256}``; ``sitemap.xml`` lastmod normalized."""
     if not isinstance(site_dir, Path) or not site_dir.is_dir():
         raise ValueError(f"site_dir must be an existing directory: {site_dir!r}")
     hashes = {
-        p.relative_to(site_dir).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        (rel := p.relative_to(site_dir).as_posix()): _normalized_hash(rel, p.read_bytes())
         for p in sorted(site_dir.rglob("*"))
         if p.is_file() and not p.is_symlink()
     }
@@ -173,7 +175,7 @@ def _compare_manifests(clean_dir: Path, cand_dir: Path, src: Path | None) -> tup
                     for p in _html_paths(d, src)
                     if not _is_internal_route(p.as_posix())
                 ],
-                key=lambda row: (row["route"] != "/", row["route"].casefold()),
+                key=lambda r: (r["route"] != "/", r["route"].casefold()),
             )
             for d in (clean_dir, cand_dir)
         ]
@@ -214,11 +216,8 @@ def _cmd_gate(args: argparse.Namespace) -> int:
     if args.github_output is not None:
         args.github_output.parent.mkdir(parents=True, exist_ok=True)
         with args.github_output.open("a", encoding="utf-8") as h:
-            h.writelines(
-                f"{k}={str(v).lower() if isinstance(v, bool) else v}\n"
-                for k, v in dec._asdict().items()
-            )
-    logger.info("Shadow parity gate: %s", dec)
+            for k, v in dec._asdict().items():
+                h.write(f"{k}={str(v).lower() if isinstance(v, bool) else v}\n")
     return 0
 
 
@@ -241,9 +240,6 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             "timing": timing,
         }
         args.report_out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", "utf-8")
-    logger.info(
-        "Shadow parity %d/%d ok=%s timing=%s", idx, CANARY_CAP, diff.is_exact_parity, timing
-    )
     return 0 if diff.is_exact_parity else 1
 
 
