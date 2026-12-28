@@ -633,6 +633,19 @@ reachable from any live state and `abandoned` from `parked`.
 
 ## Shipped (Last 90 Days)
 
+### DL-#6401 · Directional Torque Authority Stage-1 Preregistration and Ancestry Gate
+
+- **State:** shipped
+- **Owner:** unassigned
+- **Issue:** #6401
+- **Branch:** feat/affinedrift-6401-live
+- **PR:** #6403, #6405
+- **Paths:** data/research_protocols/directional_torque_authority/stage1.json data/research_protocols/directional_torque_authority/thresholds.json src/affine_control/directional_torque_protocol.py scripts/check_directional_torque_authority_stage1.py tests/test_directional_torque_authority_stage1.py .github/workflows/ci-standard.yml
+- **Started:** 2026-12-28
+- **Last verified:** 2026-12-28 (`7c682da3`; collated from changes/6401-dta-stage1-article.md)
+- **Summary:** Publish the machine-readable Stage-1 preregistration for the Directional Torque Authority track: a digest-pinned thresholds file (geometric moment-arm null with null-result policy, held-out swing split, S_j pulse tolerances, contact-switch and missing-impact exclusions, pre-declared dead-zone fraction) plus a fail-closed Stage-2 ancestry gate that refuses publication until protocol_revision is an ancestor of every registered real-swing UpstreamDrift revision. Contracts live under data/research_protocols/directional_torque_authority/ so the review-bound datasets catalog stays byte-identical. Theory article and bibliography remain in a follow-up slice.
+- **Next step:** Shipped in PR #6403.
+
 ### DL-#6395 · Add Live Ignore-Safety Guard and Design-by-Contract Validation to Scripts/check_doc_sprawl.py
 
 - **State:** shipped
