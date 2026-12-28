@@ -147,6 +147,10 @@ def test_bibliography_motor_control_identities_are_corrected() -> None:
         "during multijoint movement"
     )
     assert entries["gomi1996equilibrium"]["venue"] == "Science"
+    assert entries["gomi1996equilibrium"]["authors"] == [
+        "Hiroaki Gomi",
+        "Mitsuo Kawato",
+    ]
     assert entries["uno1989trajectories"]["authors"] == [
         "Yoji Uno",
         "Mitsuo Kawato",
@@ -163,6 +167,7 @@ def test_bibliography_motor_control_identities_are_corrected() -> None:
         "principal component analysis of multijoint movements in man",
         "evidence from standing persons in response to lateral perturbations",
         "organization of shoulder movements",
+        "Hiroshi Gomi",
     ):
         assert wrong not in text
     for entry in entries.values():

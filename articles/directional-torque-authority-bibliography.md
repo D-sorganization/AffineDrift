@@ -66,7 +66,7 @@ evidence that humans produce the declared pulses.
 - id: gomi1996equilibrium
   title: "Equilibrium-point control hypothesis examined by measured arm stiffness during multijoint movement"
   authors:
-    - "Hiroshi Gomi"
+    - "Hiroaki Gomi"
     - "Mitsuo Kawato"
   year: 1996
   venue: "Science"
