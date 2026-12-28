@@ -131,10 +131,14 @@ def test_bibliography_catalog_parses_and_stays_out_of_the_published_registry() -
         assert not missing, f"{entry.get('id')} lacks {sorted(missing)}"
 
 
+def _catalog_entries(text: str) -> dict[str, dict[str, object]]:
+    blocks = re.findall(r"```yaml\n(.*?)\n```", text, re.DOTALL)
+    return {str(item["id"]): item for block in blocks for item in yaml.safe_load(block)}
+
+
 def test_bibliography_motor_control_identities_are_corrected() -> None:
     text = _text(BIBLIOGRAPHY)
-    blocks = re.findall(r"```yaml\n(.*?)\n```", text, re.DOTALL)
-    entries = {str(item["id"]): item for block in blocks for item in yaml.safe_load(block)}
+    entries = _catalog_entries(text)
     assert entries["scholz1999ucm"]["title"] == (
         "The uncontrolled manifold concept: identifying control variables " "for a functional task"
     )
@@ -162,8 +166,36 @@ def test_bibliography_motor_control_identities_are_corrected() -> None:
     ):
         assert wrong not in text
     for entry in entries.values():
-        for rel in entry.get("related_ids", []):
+        related = entry.get("related_ids", [])
+        assert isinstance(related, list)
+        for rel in related:
             assert rel in entries, f"dangling related_id {rel}"
+
+
+def test_bibliography_metascience_identities_are_verified() -> None:
+    text = _text(BIBLIOGRAPHY)
+    entries = _catalog_entries(text)
+    assert entries["nosek2015open"]["authors"] == [
+        "Brian A. Nosek",
+        "George Alter",
+        "and colleagues",
+    ]
+    assert entries["nosek2015open"]["venue"] == "Science"
+    assert entries["lakens2017equivalence"]["venue"] == (
+        "Social Psychological and Personality Science"
+    )
+    assert entries["kaufman2012leakage"]["authors"] == [
+        "Shachar Kaufman",
+        "Saharon Rosset",
+        "Claudia Perlich",
+        "Ori Stitelman",
+    ]
+    for wrong in (
+        "Charles R. Ebersole",
+        "Advances in Methods and Practices in Psychological Science",
+        "Cynthia Perlich",
+    ):
+        assert wrong not in text
 
 
 def test_search_maturity_index_and_claim_audit_cover_the_route(

@@ -30,7 +30,7 @@ description: "Companion bibliography for the AffineDrift Directional Torque Auth
 This is a reading-candidate catalog, not a claim that every full text was
 reviewed for this page. `related_ids` are editorial topic connections. Each
 `scholar_link` is a constructed author-year search query; no DOI is claimed
-here. The motor-control records below carry publisher- or Crossref-verified
+here. The records below carry publisher- or Crossref-verified
 titles, authors, and venues. The Directional Torque Authority track
 claims no empirical result at Stage 1, so none of these works is cited as
 evidence that humans produce the declared pulses.
@@ -93,7 +93,7 @@ evidence that humans produce the declared pulses.
   title: "Promoting an open research culture"
   authors:
     - "Brian A. Nosek"
-    - "Charles R. Ebersole"
+    - "George Alter"
     - "and colleagues"
   year: 2015
   venue: "Science"
@@ -108,7 +108,7 @@ evidence that humans produce the declared pulses.
   authors:
     - "Daniël Lakens"
   year: 2017
-  venue: "Advances in Methods and Practices in Psychological Science"
+  venue: "Social Psychological and Personality Science"
   scholar_link: "https://scholar.google.com/scholar?q=Equivalence+tests+a+practical+primer+Lakens"
   clusters: ["metascience", "statistics"]
   concepts:
@@ -121,7 +121,8 @@ evidence that humans produce the declared pulses.
   authors:
     - "Shachar Kaufman"
     - "Saharon Rosset"
-    - "Cynthia Perlich"
+    - "Claudia Perlich"
+    - "Ori Stitelman"
   year: 2012
   venue: "ACM Transactions on Knowledge Discovery from Data"
   scholar_link: "https://scholar.google.com/scholar?q=Leakage+in+data+mining+formulation+detection+and+avoidance+Kaufman"
