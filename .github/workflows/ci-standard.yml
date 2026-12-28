@@ -586,6 +586,9 @@ jobs:
 
   e2e-tests:
     needs: pick-runner
+    permissions:
+      contents: read
+      actions: read
     runs-on: >-
       ${{ github.event.pull_request &&
       github.event.pull_request.head.repo.full_name != github.repository &&
@@ -631,6 +634,7 @@ jobs:
         run: |
           key=$(python3 scripts/quarto_cache_key.py --repo-root .)
           echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "restore_start=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Restore cached Quarto render
         # Skip the render only on an exact key match. There is no restore-keys
         # fallback -- an inexact match must never become the tested site. A miss
@@ -649,6 +653,13 @@ jobs:
             _site
             .quarto
           key: ${{ steps.quarto_cache_key.outputs.key }}
+      - name: Record head cache restore timing
+        id: head_restore_timing
+        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit == 'true'
+        env:
+          START_EPOCH: ${{ steps.quarto_cache_key.outputs.restore_start }}
+        run: |
+          elapsed=$(( $(date +%s) - START_EPOCH )); echo "seconds=$(( elapsed > 0 ? elapsed : 0 ))" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.e2e_changes.outputs.run == 'true'
         with:
@@ -737,6 +748,7 @@ jobs:
             --base-ref "$base_ref" \
             --documents-out "$RUNNER_TEMP/quarto-render-documents.txt" \
             --github-output "$GITHUB_OUTPUT"
+          echo "restore_start=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Restore base Quarto render
         id: quarto_base_cache
         if: >-
@@ -749,6 +761,13 @@ jobs:
             _site
             .quarto
           key: ${{ steps.render_scope.outputs.base_key }}
+      - name: Record base cache restore timing
+        id: base_restore_timing
+        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_base_cache.outputs.cache-hit == 'true'
+        env:
+          START_EPOCH: ${{ steps.render_scope.outputs.restore_start }}
+        run: |
+          elapsed=$(( $(date +%s) - START_EPOCH )); echo "seconds=$(( elapsed > 0 ? elapsed : 0 ))" >> "$GITHUB_OUTPUT"
       - name: Build site for E2E
         # Full-site render (measured at 14 min on the fleet runner for the
         # 2026-09-03 deploy) so the E2E baseline is the real site rather than
@@ -770,18 +789,17 @@ jobs:
           steps.quarto_cache.outputs.cache-hit != 'true' &&
           steps.render_scope.outputs.mode == 'incremental' &&
           steps.quarto_base_cache.outputs.cache-hit == 'true'
-        run: >-
-          python3 -m scripts.quarto_render_scope render
-          --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
+        shell: bash
+        run: |
+          start_epoch=$(date +%s)
+          python3 -m scripts.quarto_render_scope render \
+            --repo-root . --documents "$RUNNER_TEMP/quarto-render-documents.txt"
+          elapsed=$(( $(date +%s) - start_epoch ))
+          echo "seconds=$(( elapsed > 0 ? elapsed : 0 ))" >> "$GITHUB_OUTPUT"
       - name: Save Quarto render cache
-        # Persist the render the moment it exists (#5342 follow-up): the Playwright
-        # and axe-core steps below run ~20 more minutes against a 90-minute job
-        # timeout, and any later failure or cancellation used to strand the render
-        # because the combined actions/cache post step only saves on job success.
-        # The cached tree is exactly the render output; "Sync Frontend Assets"
-        # below runs on hit and miss alike, so both paths converge on the same
-        # _site/ before the gates execute.
+        # Persist render on refs/heads/main only (#6408 / panel th_4a45cb84153f).
         if: >-
+          github.ref == 'refs/heads/main' &&
           steps.e2e_changes.outputs.run == 'true' &&
           steps.quarto_cache.outputs.cache-hit != 'true' &&
           (steps.full_render.outcome == 'success' ||
@@ -794,6 +812,47 @@ jobs:
             _site
             .quarto
           key: ${{ steps.quarto_cache_key.outputs.key }}
+      - name: Gate shadow-restore parity canary
+        id: shadow_parity_gate
+        if: >-
+          steps.e2e_changes.outputs.run == 'true' &&
+          (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+          (steps.quarto_cache.outputs.cache-hit == 'true' || steps.quarto_base_cache.outputs.cache-hit == 'true')
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO_NAME: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.quarto_shadow_parity gate --event-name "$EVENT_NAME" --restored-hit --repo "$REPO_NAME" --github-output "$GITHUB_OUTPUT"
+      - name: Verify shadow-restore parity against clean render
+        id: shadow_parity_verify
+        if: steps.shadow_parity_gate.outputs.should_run == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RENDER_MODE: ${{ steps.quarto_cache.outputs.cache-hit == 'true' && 'exact' || steps.render_scope.outputs.mode }}
+          RESTORE_HEAD_S: ${{ steps.head_restore_timing.outputs.seconds || '0' }}
+          RESTORE_BASE_S: ${{ steps.base_restore_timing.outputs.seconds || '0' }}
+          INCREMENTAL_S: ${{ steps.incremental_render.outputs.seconds || '0' }}
+          RUN_INDEX: ${{ steps.shadow_parity_gate.outputs.run_index }}
+        run: |
+          set -euo pipefail
+          CAND="$RUNNER_TEMP/shadow-parity-candidate"
+          rm -rf "$CAND" && mkdir -p "$CAND" && mv _site "$CAND/_site"
+          if [ -d .quarto ]; then mv .quarto "$CAND/.quarto"; fi
+          t0=$(date +%s); quarto render --to html; clean_s=$(( $(date +%s) - t0 ))
+          python3 -m scripts.quarto_shadow_parity compare \
+            --clean-dir _site --candidate-dir "$CAND/_site" --source-root . \
+            --restore-seconds "$(( RESTORE_HEAD_S + RESTORE_BASE_S ))" --incremental-seconds "$INCREMENTAL_S" \
+            --clean-render-seconds "$(( clean_s > 0 ? clean_s : 0 ))" --run-index "$RUN_INDEX" \
+            --event-name "$EVENT_NAME" --render-mode "$RENDER_MODE" --report-out artifacts/shadow-parity/report.json
+      - name: Upload shadow-restore parity canary evidence
+        if: always() && steps.shadow_parity_gate.outputs.should_run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quarto-shadow-parity-canary
+          path: artifacts/shadow-parity/report.json
+          retention-days: 90
+          overwrite: true
+          if-no-files-found: warn
       - name: Sync Frontend Assets
         if: steps.e2e_changes.outputs.run == 'true'
         run: |

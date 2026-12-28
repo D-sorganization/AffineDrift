@@ -1,0 +1,137 @@
+"""TDD contracts for main-only Quarto cache saves and n=20 shadow-restore parity (#6408)."""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from scripts import quarto_shadow_parity as qsp
+
+ROOT = Path(__file__).resolve().parents[1]
+CI_WF = ROOT / ".github" / "workflows" / "ci-standard.yml"
+DEPLOY_WF = ROOT / ".github" / "workflows" / "deploy-website.yml"
+SEED_WF = ROOT / ".github" / "workflows" / "seed-quarto-e2e-cache.yml"
+_HTML = "<!doctype html><html><head><title>Home</title></head><body><h1>Home</h1></body></html>\n"
+
+
+def _step(workflow: Path, job: str, name: str) -> dict[str, Any]:
+    steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"][job]["steps"]
+    return next(s for s in steps if isinstance(s, dict) and s.get("name") == name)
+
+
+def _write_site(site_dir: Path, files: dict[str, str]) -> Path:
+    for rel, body in files.items():
+        (target := site_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8", newline="\n")
+    return site_dir
+
+
+def test_workflow_main_only_cache_shadow_parity_and_invariants() -> None:
+    e2e = CI_WF.read_text(encoding="utf-8").split("  e2e-tests:", maxsplit=1)[1]
+    save_cond = str(_step(CI_WF, "e2e-tests", "Save Quarto render cache").get("if", ""))
+    assert "github.ref == 'refs/heads/main'" in save_cond
+    assert "steps.e2e_changes.outputs.run == 'true'" in save_cond
+    assert "steps.quarto_cache.outputs.cache-hit != 'true'" in save_cond
+    gate = _step(CI_WF, "e2e-tests", "Gate shadow-restore parity canary")
+    verify = _step(CI_WF, "e2e-tests", "Verify shadow-restore parity against clean render")
+    upload = _step(CI_WF, "e2e-tests", "Upload shadow-restore parity canary evidence")
+    assert "python3 -m scripts.quarto_shadow_parity gate" in str(gate.get("run", ""))
+    assert "pull_request" in str(gate.get("if", "")) and "merge_group" in str(gate.get("if", ""))
+    assert "steps.shadow_parity_gate.outputs.should_run == 'true'" in str(verify.get("if", ""))
+    assert "quarto render --to html" in str(verify.get("run", ""))
+    assert "python3 -m scripts.quarto_shadow_parity compare" in str(verify.get("run", ""))
+    assert upload.get("with", {}).get("name") == "quarto-shadow-parity-canary"
+    assert e2e.index("- name: Save Quarto render cache") < e2e.index("- name: Gate shadow-restore")
+    assert e2e.index("- name: Verify shadow-restore") < e2e.index("- name: Sync Frontend Assets")
+    deploy = DEPLOY_WF.read_text(encoding="utf-8")
+    assert "actions/cache" not in deploy and "quarto-dev/quarto-actions/render@" in deploy
+    axe = str(_step(CI_WF, "e2e-tests", "Run axe-core on every route").get("run", ""))
+    assert (
+        "--axe fail" in axe
+        and "--viewports desktop-small,mobile" in axe
+        and "--themes light,dark" in axe
+    )
+    assert "Save seeded Quarto render cache" in SEED_WF.read_text(encoding="utf-8")
+
+
+def test_decide_canary_run_and_timing_dbc_contracts() -> None:
+    assert qsp.decide_canary_run("pull_request", True, 0).run_index == 1
+    assert qsp.decide_canary_run("merge_group", True, qsp.CANARY_CAP - 1).run_index == 20
+    capped = qsp.decide_canary_run("pull_request", True, qsp.CANARY_CAP)
+    assert (capped.should_run, capped.reason, capped.remaining) == (False, "canary_cap_reached", 0)
+    assert qsp.decide_canary_run("pull_request", False, 0).reason == "no_cache_restore"
+    assert qsp.decide_canary_run("workflow_dispatch", True, 0).reason == "event_not_eligible"
+    bad_gate: tuple[tuple[Any, Any, Any, Any], ...] = (
+        ("", True, 0, 20),
+        ("pull_request", 1, 0, 20),
+        ("pull_request", True, True, 20),
+        ("pull_request", True, -1, 20),
+        ("pull_request", True, 0, 0),
+        ("pull_request", True, 0, qsp.CANARY_CAP + 1),
+        ("pull_request", True, 0, True),
+    )
+    for ev, hit, done, cap in bad_gate:
+        with pytest.raises(ValueError):
+            qsp.decide_canary_run(ev, hit, done, cap=cap)
+    for bad in (True, False, -0.1, math.nan, math.inf, -math.inf, "1.0"):
+        b: Any = bad
+        for vals in ((b, 0.0, 10.0), (0.0, b, 10.0), (0.0, 0.0, b)):
+            with pytest.raises(ValueError):
+                qsp.TimingMetrics(*vals)
+
+
+def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
+    src, gh_out, rep = tmp_path / "src", tmp_path / "gh.txt", tmp_path / "report.json"
+    src.mkdir()
+    clean = _write_site(tmp_path / "clean", {"index.html": _HTML, "a.js": "const x = 1;"})
+    same = _write_site(tmp_path / "same", {"index.html": _HTML, "a.js": "const x = 1;"})
+    drift = _write_site(
+        tmp_path / "drift", {"index.html": _HTML.replace("Home</h1>", "X</h1>"), "extra.txt": "x"}
+    )
+    ok = qsp.compare_site_trees(clean, same, source_root=src)
+    bad = qsp.compare_site_trees(clean, drift, source_root=src)
+    assert (
+        ok.is_exact_parity is True and bad.is_exact_parity is False and bad.manifest_parity is False
+    )
+    assert (bad.missing_in_candidate, bad.extra_in_candidate, bad.byte_mismatches) == (
+        ("a.js",),
+        ("extra.txt",),
+        ("index.html",),
+    )
+    gate_cmd = [*"gate --event-name merge_group --restored-hit --prior-runs 19".split()]
+    assert qsp.main([*gate_cmd, "--github-output", str(gh_out)]) == 0
+    assert "should_run=true\n" in gh_out.read_text(encoding="utf-8")
+    assert "run_index=20\n" in gh_out.read_text(encoding="utf-8")
+    cmp_cmd = [
+        *"compare --restore-seconds 12.5 --incremental-seconds 7.5".split(),
+        *"--clean-render-seconds 980.0 --run-index 1".split(),
+        "--clean-dir",
+        str(clean),
+        "--candidate-dir",
+        str(same),
+        "--source-root",
+        str(src),
+        "--report-out",
+        str(rep),
+    ]
+    assert qsp.main(cmp_cmd) == 0
+    payload = json.loads(rep.read_text(encoding="utf-8"))
+    assert payload["parity_ok"] is True
+    assert payload["timing"]["restored_total_seconds"] == 20.0
+    assert payload["timing"]["net_wall_drop_seconds"] == 960.0
+    assert qsp.main(["compare", "--clean-dir", str(clean), "--candidate-dir", str(drift)]) == 1
+
+
+def test_query_completed_canary_runs_fails_closed() -> None:
+    repo = "D-sorganization/AffineDrift"
+    assert qsp.query_completed_canary_runs(repo, fetch=lambda _u, _h: b'{"total_count": 7}') == 7
+    assert (
+        qsp.query_completed_canary_runs(repo, fetch=lambda _u, _h: b'{"total_count": true}') is None
+    )
+    with pytest.raises(ValueError):
+        qsp.query_completed_canary_runs("not-a-valid-repo")
