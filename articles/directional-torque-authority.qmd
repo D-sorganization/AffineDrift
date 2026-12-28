@@ -1,0 +1,125 @@
+---
+title: "Directional Torque Authority: Preregistered Stage-1 Theory and Indices"
+description: "The Directional Torque Authority Stage-1 theory page: moment-arm null model, forward and inverse authority indices, and the preregistered unavailable empirical gate."
+author: "Dieter Olson"
+date: "2026-12-27"
+date-source: "initial-publication-record"
+date-modified: "2026-12-27"
+last-reviewed: "2026-12-27"
+canonical: "/articles/directional-torque-authority.html"
+status: "experimental"
+audience-level: "advanced"
+evidence-rung: "mathematical-identity"
+prerequisites:
+  - "articles/force-mobility-matrices.html"
+  - "articles/theory-part2.html"
+summary-plain: "A golfer's joint torques have direction, not just size. This page defines, for one declared model, how much a torque pulse's direction buys beyond what its size alone already predicts, and preregisters the numbers before any human swing data exist. No human result is claimed."
+abstract: "This article states the Directional Torque Authority (DTA) Stage-1 theory: an impulse-domain moment-arm null model that maps a declared net-joint torque pulse through the frozen configuration to a signed directional effect, forward and inverse authority indices built from the pulse-to-effect map, and a relative-gain dead zone. The Stage-1 record freezes the thresholds, the split rules and the null-result policy in machine-readable form; the empirical status is unavailable until the UpstreamDrift swing atlas lands, and Stage-2 publication is gated on revision ancestry."
+key-takeaways:
+  - "The moment-arm null is the exact impulsive map from a declared torque pulse to a signed directional effect at a frozen configuration; everything beyond it is what dynamics during the swing adds or cancels."
+  - "Directional authority is defined as a relative gain over that null, with a preregistered dead zone: below 0.05 the effect is declared useless, below 0.2 inconclusive."
+  - "The inverse index turns a required directional change into the minimum-norm pulse via the pseudoinverse of the same frozen map, so aim and effort are read from one matrix."
+  - "No empirical directional effect is claimed at Stage 1: the gate is published as unavailable, and Stage 2 is blocked until the frozen revision is an ancestor of every real-swing revision."
+categories:
+- theory-core
+css:
+  - ../styles.css
+  - ../css/search-metrics.css
+  - ../css/articulated-body.css
+filters:
+  - ../scripts/filters/golfers-coaches.lua
+golfers-coaches:
+  takeaway: "In the model, the direction of a joint-torque pulse can matter beyond its size, but only measurably more than the frozen moment-arm prediction does; this page defines that margin and locks the decision numbers before any swing is measured."
+  questions:
+    - "Which declared directional functional is the pulse aimed at, and at what configuration is the arm frozen?"
+    - "How large is the gain over the moment-arm null, and does it clear the preregistered dead zone?"
+    - "What pulse would the inverse index demand for a target effect, and is that pulse inside the model's bounds?"
+caveats:
+  evidence-level: "Theory (preregistered Stage-1, no empirical verdict)"
+  establishes:
+    - "The Stage-1 definitions: moment-arm null model, relative-gain authority index, inverse minimum-pulse index and the frozen dead-zone bands."
+    - "The machine-readable preregistration and the Stage-2 ancestry gate published with it."
+  does-not-establish:
+    - "Any human golfer produces, perceives or can reproduce a declared torque pulse."
+    - "Any measured directional effect exists: the empirical status is unavailable at Stage 1."
+    - "Any coaching, clinical or equipment recommendation."
+  next-gate: "UpstreamDrift swing atlas revision registered, protocol_revision proven its ancestor, and the held-out split executed within the pinned pulse tolerances."
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: false
+---
+
+## Abstract
+
+A net joint torque is a vector, but swing discussions usually argue about it as if only its magnitude mattered. **Directional Torque Authority (DTA)** asks the precise question of what the *direction* of a declared torque pulse buys beyond what its size already predicts through the frozen geometry. This page states the Stage-1 theory for the declared control-affine swing model and publishes the preregistration that freezes every decision number before any real-swing evidence exists. No empirical effect is claimed here; the empirical gate is declared `unavailable` and the machine record lives at
+`data/research_protocols/directional_torque_authority/stage1.json`.
+
+## Model and Notation
+
+Let the declared model be control-affine with state $x = (q, \dot q)$ and dynamics
+
+$$\dot x = f(x) + \sum_j g_j(x)\,\tau_j(t),$$
+
+with configuration $q$, generalized momentum $\nu = M(q)\dot q$, and one declared *directional functional* $\varphi$: a signed, differentiable map from state to the pose component the question is about (clubface opening rate, path direction at a declared instant, or any other explicitly declared target). A **pulse** is the signed time integral of one declared net-joint torque channel over a declared interval,
+
+$$S_j = \int_{t_0}^{t_1} \tau_j(t)\,dt \qquad [\mathrm{N\,m\,s}],$$
+
+collected into $S = (S_j)$. $S$ is the estimand; it is not a measurement of any muscle.
+
+## The Geometric Moment-Arm Null
+
+In the impulsive limit (interval short enough that $q$ is frozen at $q_0$, contacts intact, no configuration change of the arm), the momentum increment is exactly the pulse, so the velocity-side directional effect is the *frozen first-order map*
+
+$$\Delta\varphi_{\text{null}} \;=\; D_\varphi(q_0)\,S, \qquad D_\varphi(q_0) \;=\; \frac{\partial \varphi}{\partial \dot q}\Big|_{q_0} M(q_0)^{-1}.$$
+
+This is the moment-arm null: the prescribed pulse applied through the frozen geometric map, with no activation dynamics, no reflex feedback and no contact redistribution. It is the identity $\tau = J^{\top} F$ read on the impulse side, at the same instant the [force and mobility matrices](force-mobility-matrices.html) read it on the static side. Everything the full trajectory produces *beyond* $\Delta\varphi_{\text{null}}$ is what state-dependent arms, drift, and contact during the interval add or cancel.
+
+## Forward and Inverse Authority Indices
+
+Collect $m$ declared directional functionals into $\Phi$ and stack $D_\varphi$ into $D \in \mathbb{R}^{m \times n}$. Two indices come from the same matrix.
+
+**Forward index (relative gain).** For an executed pulse $S$, let $\Delta\varphi_{\text{dyn}}$ be the signed effect produced by the fully integrated model run and $\Delta\varphi_{\text{null}}$ the prediction above. The preregistered estimand is
+
+$$G(S) \;=\; \frac{|\Delta\varphi_{\text{dyn}}|}{|\Delta\varphi_{\text{null}}|} \;-\; 1,$$
+
+the `relative_gain_over_moment_arm_null` of the thresholds record. $G$ is adjudicated against the dead zone below.
+
+**Inverse index (directional demand).** If $D$ has full row rank, the minimum-Euclidean-norm pulse that achieves a declared target $\Delta\Phi^{*}$ under the null map is the Moore-Penrose solution
+
+$$S^{*} = D^{\top}\,(D D^{\top})^{-1}\,\Delta\Phi^{*},$$
+
+and under the momentum-weighted norm $\lVert S\rVert_{M^{-1}}$ the same pseudoinverse structure holds with $M(q_0)$ weighting. The singular values of $D$ give the authority ellipsoid: its axes are the pulse directions whose declared effects are cheap and expensive, and its condition number is the model's *directional selectivity*. These are linear-algebra identities about the frozen map; they are statements about the declared model, not about any golfer.
+
+## Preregistered Method (Stage 1)
+
+The Stage-1 record freezes the following values in `data/research_protocols/directional_torque_authority/thresholds.json`, digest-pinned by path and SHA-256 inside `stage1.json` (protocol `ad-protocol-directional-torque-authority-001`, frozen revision `b700e58941205af6f673f13ebbffcd30f8cca9d8`):
+
+| Declared element | Frozen value |
+|---|---|
+| Held-out swing split | fraction 0.3, grouped by `swing`, seed 20261227, minimum 12 swings |
+| Pulse tolerance on $S_j$ | absolute 0.02 N m s, relative 0.05 |
+| Exclusions | `contact-switch`, `missing-impact` |
+| Dead zone on $G$ | useless below 0.05, inconclusive below 0.2, informative at or above 0.2 |
+
+The null-result policy is declared with the numbers: an effect that fails to exceed the geometric moment-arm null by the dead-zone margin is recorded as null and *published as null*; a null does not retract the Stage-1 mechanics and does not authorize a coaching or clinical claim.
+
+## Empirical Status: Unavailable
+
+At Stage 1 the empirical status is `unavailable` and `stage2_publication_allowed` is `false`:
+
+- No real-human swing atlas revision is registered (`real_swing_ud_commits` is empty), so no empirical directional torque effect is claimed. The atlas dependency is tracked in [UpstreamDrift#17553](https://github.com/D-sorganization/UpstreamDrift/issues/17553).
+- `scripts/check_directional_torque_authority_stage1.py` runs in CI and refuses Stage-2 publication unless the frozen `protocol_revision` is an ancestor of every registered real-swing UpstreamDrift revision; with no clone available it fails closed.
+- The contract itself is executable code: `src/affine_control/directional_torque_protocol.py` re-verifies the pinned digests and re-refuses any record that drifts, and `tests/test_directional_torque_authority_stage1.py` plus this page's `tests/test_directional_torque_authority_article.py` keep prose and machine record in lockstep.
+
+## What This Does Not Establish
+
+Directional authority as defined here is a property of a *declared model with a declared functional*. Changing either changes the indices. The impulsive null deliberately ignores activation dynamics and reflex latency, which is what makes it a null rather than a model of intent. The inverse index says what a minimum-norm pulse is *within the model's bounds*; it does not say a person can issue it, and nothing on this page is a coaching, clinical or equipment recommendation.
+
+## Related Articles
+
+- **[Force and Mobility Matrices](force-mobility-matrices.html)** — the static-side duality $\tau = J^{\top}F$ that the moment-arm null integrates into a pulse map
+- **[Drift-Control Ratio](drift-control-ratio.html)** — why comparing drift against control also needs state, bounds, direction and a declared norm
+- **[The Affine Nature of the Golf Swing](affine-nature-golf-swing.html)** — the consolidated control-affine framework these indices are written inside
+- **[Zero-Torque Counterfactual (ZTCF) Family](zero-torque-counterfactual.html)** — the sibling declared-intervention family: same branch discipline, different zeroing
