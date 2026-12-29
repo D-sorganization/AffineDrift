@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +58,49 @@ def _valid_report(
     }
 
 
+_MAIN_REF_CONJUNCT_RE = re.compile(r"github\.ref\s*==\s*'refs/heads/main'")
+
+
+def _split_top_level_and(expr: str) -> list[str]:
+    """Split a GitHub Actions expression on top-level ``&&``; reject top-level ``||``."""
+    parts: list[str] = []
+    depth = 0
+    in_quote = False
+    start = 0
+    idx = 0
+    length = len(expr)
+    while idx < length:
+        ch = expr[idx]
+        if ch == "'":
+            if in_quote and idx + 1 < length and expr[idx + 1] == "'":
+                idx += 2
+                continue
+            in_quote = not in_quote
+        elif not in_quote:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif depth == 0 and expr.startswith("||", idx):
+                return []
+            elif depth == 0 and expr.startswith("&&", idx):
+                parts.append(expr[start:idx].strip())
+                idx += 2
+                start = idx
+                continue
+        idx += 1
+    if depth != 0 or in_quote:
+        return []
+    parts.append(expr[start:].strip())
+    return [part for part in parts if part]
+
+
+def _requires_main_ref_conjunct(cond: str) -> bool:
+    """Return True iff ``github.ref == 'refs/heads/main'`` is a top-level ``&&`` conjunct."""
+    conjuncts = _split_top_level_and(cond)
+    return any(_MAIN_REF_CONJUNCT_RE.fullmatch(part) for part in conjuncts)
+
+
 def test_ci_standard_restricts_cache_save_to_main_and_keeps_canary_wired() -> None:
     wf = qsp.load_bounded_yaml(CI_STANDARD.read_text(encoding="utf-8"))
     assert isinstance(wf, dict)
@@ -69,9 +114,8 @@ def test_ci_standard_restricts_cache_save_to_main_and_keeps_canary_wired() -> No
     assert save_steps, "Expected Quarto cache save step in ci-standard.yml"
     for step in save_steps:
         cond = str(step.get("if", ""))
-        assert (
-            "refs/heads/main" in cond and "pull_request" not in cond and "merge_group" not in cond
-        )
+        assert _requires_main_ref_conjunct(cond), f"Cache save condition must require main: {cond}"
+        assert "pull_request" not in cond and "merge_group" not in cond
 
     step_ids = {s.get("id") for s in steps}
     assert {"shadow_parity_gate", "shadow_parity_verify"}.issubset(step_ids)
@@ -193,3 +237,65 @@ def test_cli_compare_rejects_bad_run_index_and_emits_verifiable_report(tmp_path:
     timings += ["--clean-render-seconds", "915.0", "--run-index", "1", "--report-out", str(rep)]
     assert qsp.main([*base, *timings]) == 0
     assert qsp.verify_parity_report(json.loads(rep.read_text(encoding="utf-8"))) is True
+
+
+@pytest.mark.parametrize(
+    "mutated_cond",
+    [
+        "github.ref != 'refs/heads/main' && steps.e2e_changes.outputs.run == 'true'",
+        "github.ref == 'refs/heads/main' || steps.e2e_changes.outputs.run == 'true'",
+        "!(github.ref == 'refs/heads/main') && steps.e2e_changes.outputs.run == 'true'",
+        "steps.e2e_changes.outputs.run == 'true' || github.ref == 'refs/heads/main'",
+    ],
+)
+def test_cache_save_policy_rejects_inverted_or_disjunctive_mutations(mutated_cond: str) -> None:
+    assert _requires_main_ref_conjunct(mutated_cond) is False
+
+
+def test_cli_compare_fractional_timing_round_trip_verifies(tmp_path: Path) -> None:
+    clean, cand, rep = tmp_path / "clean", tmp_path / "cand", tmp_path / "report.json"
+    for root in (clean, cand):
+        root.mkdir()
+        (root / "index.html").write_text(_HTML, encoding="utf-8")
+    args = [
+        "compare",
+        "--clean-dir",
+        str(clean),
+        "--candidate-dir",
+        str(cand),
+        "--restore-seconds",
+        "7.2222",
+        "--incremental-seconds",
+        "23.7954",
+        "--clean-render-seconds",
+        "900.5",
+        "--run-index",
+        "1",
+        "--report-out",
+        str(rep),
+    ]
+    assert qsp.main(args) == 0
+    payload = json.loads(rep.read_text(encoding="utf-8"))
+    assert qsp.verify_parity_report(payload) is True
+
+
+def test_load_bounded_yaml_handles_shared_aliases_in_linear_time() -> None:
+    lines = ["n0: &n0 [1]"]
+    for idx in range(1, 24):
+        lines.append(f"n{idx}: &n{idx} [*n{idx - 1}, *n{idx - 1}]")
+    lines.append("root: *n23")
+    started = time.monotonic()
+    parsed = qsp.load_bounded_yaml("\n".join(lines) + "\n", max_depth=32)
+    elapsed = time.monotonic() - started
+    assert isinstance(parsed, dict)
+    assert elapsed < 0.5, f"Shared-alias YAML depth validation took too long: {elapsed:.2f}s"
+
+    # Over-deep shared-alias DAG (depth 33) must still fail closed quickly.
+    deep_lines = ["n0: &n0 [1]"]
+    for idx in range(1, 34):
+        deep_lines.append(f"n{idx}: &n{idx} [*n{idx - 1}, *n{idx - 1}]")
+    deep_lines.append("root: *n33")
+    started = time.monotonic()
+    with pytest.raises(ValueError):
+        qsp.load_bounded_yaml("\n".join(deep_lines) + "\n", max_depth=32)
+    assert time.monotonic() - started < 0.5

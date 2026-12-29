@@ -80,15 +80,36 @@ def require_main_cache_save_ref(ref: object) -> str:
 def validate_nesting_depth(value: object, *, max_depth: int = MAX_NESTING_DEPTH) -> None:
     """Fail closed on cyclic structures or nesting depth exceeding ``max_depth``."""
     limit = validate_canary_int(max_depth, "max_depth", min_value=1, max_value=MAX_NESTING_DEPTH)
-    stack: list[tuple[object, int, frozenset[int]]] = [(value, 0, frozenset())]
+    visiting: set[int] = set()
+    heights: dict[int, int] = {}
+    stack: list[tuple[object, int, bool]] = [(value, 0, False)]
     while stack:
-        node, depth, seen = stack.pop()
+        node, depth, exiting = stack.pop()
         if not isinstance(node, (dict, list, tuple)):
             continue
-        if (node_id := id(node)) in seen or depth > limit:
-            raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+        node_id = id(node)
         children = node.values() if isinstance(node, dict) else node
-        stack.extend((child, depth + 1, seen | {node_id}) for child in children)
+        if exiting:
+            visiting.remove(node_id)
+            max_child_height = 0
+            for child in children:
+                if isinstance(child, (dict, list, tuple)):
+                    max_child_height = max(max_child_height, heights[id(child)] + 1)
+            heights[node_id] = max_child_height
+            if depth + max_child_height > limit:
+                raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+            continue
+        if node_id in heights:
+            if depth + heights[node_id] > limit:
+                raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+            continue
+        if node_id in visiting or depth > limit:
+            raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+        visiting.add(node_id)
+        stack.append((node, depth, True))
+        for child in children:
+            if isinstance(child, (dict, list, tuple)):
+                stack.append((child, depth + 1, False))
 
 
 def load_bounded_yaml(raw: str, *, max_depth: int = MAX_NESTING_DEPTH) -> object:
@@ -129,13 +150,16 @@ class TimingMetrics:
             object.__setattr__(self, name, validate_timing_seconds(getattr(self, name), name))
 
     def to_dict(self) -> dict[str, float]:
-        restored = round(self.restore_seconds + self.incremental_seconds, 3)
+        restore = round(self.restore_seconds, 3)
+        incremental = round(self.incremental_seconds, 3)
+        clean = round(self.clean_render_seconds, 3)
+        restored = round(restore + incremental, 3)
         return {
-            "restore_seconds": round(self.restore_seconds, 3),
-            "incremental_seconds": round(self.incremental_seconds, 3),
+            "restore_seconds": restore,
+            "incremental_seconds": incremental,
             "restored_total_seconds": restored,
-            "clean_render_seconds": round(self.clean_render_seconds, 3),
-            "net_wall_drop_seconds": round(self.clean_render_seconds - restored, 3),
+            "clean_render_seconds": clean,
+            "net_wall_drop_seconds": round(clean - restored, 3),
         }
 
 
