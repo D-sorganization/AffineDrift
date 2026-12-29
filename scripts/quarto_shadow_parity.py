@@ -15,12 +15,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 import requests
+import yaml
 
 from scripts.prune_internal_docs_from_deploy import _is_internal_route
 from scripts.public_site_manifest import _html_paths, _page_record
 
 logger = logging.getLogger(__name__)
 CANARY_CAP, CANARY_ARTIFACT_NAME = 20, "quarto-shadow-parity-canary"
+MAIN_BRANCH_REF, MAX_NESTING_DEPTH = "refs/heads/main", 32
+_TIMING_REL_TOL, _TIMING_ABS_TOL = 1e-6, 1e-3
 PARITY_SCHEMA_VERSION = "affinedrift/quarto-shadow-parity/v1"
 ALLOWED_CANARY_EVENTS = frozenset({"pull_request", "merge_group"})
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -31,18 +34,94 @@ _ATTR_RE = re.compile(rb"""([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]*))?""")
 _FetchFn = Callable[[str, Mapping[str, str]], bytes]
 
 
-def _req_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
+def validate_canary_int(
+    value: object, name: str, *, min_value: int = 0, max_value: int | None = CANARY_CAP
+) -> int:
+    """Validate a strict int (rejecting bool) within ``[min_value, max_value]``."""
+    for label, bound in (("min_value", min_value), ("max_value", max_value)):
+        if bound is not None and (isinstance(bound, bool) or not isinstance(bound, int)):
+            raise ValueError(f"{label} must be an int, got {bound!r}")
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an int, got {value!r}")
+    if value < min_value or (max_value is not None and value > max_value):
+        raise ValueError(f"{name} must be in [{min_value}, {max_value}], got {value!r}")
     return value
 
 
-def _req_float(value: object, name: str) -> float:
+def _to_finite_float(value: object, name: str, *, allow_negative: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
-    if not math.isfinite(num := float(value)) or num < 0.0:
-        raise ValueError(f"{name} must be finite and >= 0, got {value!r}")
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    try:
+        num = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} overflows float: {value!r}") from exc
+    if not math.isfinite(num) or (not allow_negative and num < 0.0):
+        raise ValueError(f"{name} out of finite range: {value!r}")
     return num
+
+
+def validate_timing_seconds(value: object, name: str) -> float:
+    """Validate a finite non-negative duration in seconds (rejecting bool/NaN/inf)."""
+    return _to_finite_float(value, name)
+
+
+def is_main_cache_save_ref(ref: object) -> bool:
+    """Return ``True`` iff ``ref`` is ``refs/heads/main``."""
+    return isinstance(ref, str) and ref == MAIN_BRANCH_REF
+
+
+def require_main_cache_save_ref(ref: object) -> str:
+    """Raise ``ValueError`` unless ``ref`` is ``refs/heads/main``."""
+    if not is_main_cache_save_ref(ref):
+        raise ValueError(f"Cache save forbidden for non-main ref: {ref!r}")
+    return MAIN_BRANCH_REF
+
+
+def validate_nesting_depth(value: object, *, max_depth: int = MAX_NESTING_DEPTH) -> None:
+    """Fail closed on cyclic structures or nesting depth exceeding ``max_depth``."""
+    limit = validate_canary_int(max_depth, "max_depth", min_value=1, max_value=MAX_NESTING_DEPTH)
+    visiting: set[int] = set()
+    heights: dict[int, int] = {}
+    stack: list[tuple[object, int, bool]] = [(value, 0, False)]
+    while stack:
+        node, depth, exiting = stack.pop()
+        if not isinstance(node, (dict, list, tuple)):
+            continue
+        node_id = id(node)
+        children = node.values() if isinstance(node, dict) else node
+        if exiting:
+            visiting.remove(node_id)
+            max_child_height = 0
+            for child in children:
+                if isinstance(child, (dict, list, tuple)):
+                    max_child_height = max(max_child_height, heights[id(child)] + 1)
+            heights[node_id] = max_child_height
+            if depth + max_child_height > limit:
+                raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+            continue
+        if node_id in heights:
+            if depth + heights[node_id] > limit:
+                raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+            continue
+        if node_id in visiting or depth > limit:
+            raise ValueError(f"Cyclic or over-deep payload (limit={limit})")
+        visiting.add(node_id)
+        stack.append((node, depth, True))
+        for child in children:
+            if isinstance(child, (dict, list, tuple)):
+                stack.append((child, depth + 1, False))
+
+
+def load_bounded_yaml(raw: str, *, max_depth: int = MAX_NESTING_DEPTH) -> object:
+    """Parse YAML safely and fail closed on cyclic anchors or depth > ``max_depth``."""
+    if not isinstance(raw, str):
+        raise ValueError(f"YAML input must be str, got {type(raw).__name__}")
+    try:
+        parsed: object = yaml.safe_load(raw)
+    except RecursionError as exc:
+        raise ValueError("YAML nesting exceeded recursion limit") from exc
+    validate_nesting_depth(parsed, max_depth=max_depth)
+    return parsed
 
 
 def _req_str(value: object, name: str) -> str:
@@ -68,16 +147,19 @@ class TimingMetrics:
 
     def __post_init__(self) -> None:
         for name in ("restore_seconds", "incremental_seconds", "clean_render_seconds"):
-            object.__setattr__(self, name, _req_float(getattr(self, name), name))
+            object.__setattr__(self, name, validate_timing_seconds(getattr(self, name), name))
 
     def to_dict(self) -> dict[str, float]:
-        restored = round(self.restore_seconds + self.incremental_seconds, 3)
+        restore = round(self.restore_seconds, 3)
+        incremental = round(self.incremental_seconds, 3)
+        clean = round(self.clean_render_seconds, 3)
+        restored = round(restore + incremental, 3)
         return {
-            "restore_seconds": round(self.restore_seconds, 3),
-            "incremental_seconds": round(self.incremental_seconds, 3),
+            "restore_seconds": restore,
+            "incremental_seconds": incremental,
             "restored_total_seconds": restored,
-            "clean_render_seconds": round(self.clean_render_seconds, 3),
-            "net_wall_drop_seconds": round(self.clean_render_seconds - restored, 3),
+            "clean_render_seconds": clean,
+            "net_wall_drop_seconds": round(clean - restored, 3),
         }
 
 
@@ -103,9 +185,8 @@ def decide_canary_run(
     event = _req_str(event_name, "event_name")
     if not isinstance(restored_hit, bool):
         raise ValueError(f"restored_hit must be a bool, got {restored_hit!r}")
-    done, limit = _req_int(completed_runs, "completed_runs"), _req_int(cap, "cap")
-    if not 1 <= limit <= CANARY_CAP:
-        raise ValueError(f"cap must be in [1, {CANARY_CAP}], got {limit}")
+    done = validate_canary_int(completed_runs, "completed_runs", max_value=None)
+    limit = validate_canary_int(cap, "cap", min_value=1, max_value=CANARY_CAP)
     rem = max(0, limit - done)
     if event not in ALLOWED_CANARY_EVENTS:
         return CanaryDecision(False, done, limit, rem, 0, "event_not_eligible")
@@ -134,7 +215,8 @@ def query_completed_canary_runs(
             else bytes(requests.get(url, headers=hdrs, timeout=15).content)
         )
         data = json.loads(raw.decode("utf-8"))
-        return _req_int(data.get("total_count") if isinstance(data, dict) else None, "total_count")
+        raw_total = data.get("total_count") if isinstance(data, dict) else None
+        return validate_canary_int(raw_total, "total_count", max_value=None)
     except (OSError, ValueError, requests.RequestException):
         logger.warning("Unable to query GitHub Actions artifact count for %s", slug)
         return None
@@ -237,7 +319,7 @@ def compare_site_trees(
 def _cmd_gate(args: argparse.Namespace) -> int:
     tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     done = (
-        _req_int(args.prior_runs, "prior_runs")
+        validate_canary_int(args.prior_runs, "prior_runs", max_value=None)
         if args.prior_runs is not None
         else query_completed_canary_runs(args.repo, token=tok)
     )
@@ -251,7 +333,59 @@ def _cmd_gate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _verify_report_timing(timing: object) -> None:
+    if not isinstance(timing, Mapping):
+        raise ValueError("report.timing must be a mapping")
+    keys = ("restore_seconds", "incremental_seconds", "clean_render_seconds")
+    exp = TimingMetrics(*(validate_timing_seconds(timing.get(k), k) for k in keys)).to_dict()
+    for key in ("restored_total_seconds", "net_wall_drop_seconds"):
+        got = _to_finite_float(timing.get(key), f"timing.{key}", allow_negative=True)
+        if not math.isclose(got, exp[key], rel_tol=_TIMING_REL_TOL, abs_tol=_TIMING_ABS_TOL):
+            raise ValueError(f"Forged timing.{key}: {got!r} != {exp[key]!r}")
+
+
+def _recompute_diff_parity(diff: object) -> bool:
+    if not isinstance(diff, Mapping):
+        raise ValueError("report.diff must be a mapping")
+    counts = [
+        validate_canary_int(diff.get(k), k, max_value=None)
+        for k in ("clean_file_count", "candidate_file_count")
+    ]
+    if not isinstance(manifest_ok := diff.get("manifest_parity"), bool):
+        raise ValueError(f"manifest_parity must be a bool, got {manifest_ok!r}")
+    has_diffs = False
+    for key in ("missing_in_candidate", "extra_in_candidate", "byte_mismatches"):
+        items = diff.get(key)
+        if not isinstance(items, (list, tuple)) or not all(isinstance(x, str) for x in items):
+            raise ValueError(f"report.diff.{key} must be a sequence of strings")
+        has_diffs = has_diffs or bool(items)
+    return manifest_ok and counts[0] > 0 and counts[0] == counts[1] and not has_diffs
+
+
+def verify_parity_report(report: Mapping[str, object]) -> bool:
+    """Recompute parity and timing verdicts from raw evidence; fail closed on forgery."""
+    if not isinstance(report, Mapping):
+        raise ValueError("report must be a mapping")
+    validate_nesting_depth(report)
+    if report.get("schema_version") != PARITY_SCHEMA_VERSION:
+        raise ValueError(f"Unsupported schema_version: {report.get('schema_version')!r}")
+    if _req_str(report.get("event_name"), "event_name") not in ALLOWED_CANARY_EVENTS:
+        raise ValueError(f"Ineligible event_name: {report.get('event_name')!r}")
+    validate_canary_int(report.get("run_index"), "run_index", min_value=1, max_value=CANARY_CAP)
+    if validate_canary_int(report.get("canary_cap"), "canary_cap", min_value=1) != CANARY_CAP:
+        raise ValueError(f"canary_cap must equal {CANARY_CAP}")
+    if not isinstance(claimed := report.get("parity_ok"), bool):
+        raise ValueError(f"parity_ok must be a bool, got {claimed!r}")
+    _verify_report_timing(report.get("timing"))
+    if claimed != (recomputed := _recompute_diff_parity(report.get("diff"))):
+        raise ValueError(f"Forged parity_ok: claimed {claimed}, recomputed {recomputed}")
+    return recomputed
+
+
 def _cmd_compare(args: argparse.Namespace) -> int:
+    event_name = _req_str(args.event_name, "event_name")
+    render_mode = _req_str(args.render_mode, "render_mode")
+    run_index = validate_canary_int(args.run_index, "run_index", min_value=1, max_value=CANARY_CAP)
     timing = TimingMetrics(
         args.restore_seconds, args.incremental_seconds, args.clean_render_seconds
     ).to_dict()
@@ -260,9 +394,9 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         args.report_out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "schema_version": PARITY_SCHEMA_VERSION,
-            "event_name": args.event_name,
-            "render_mode": args.render_mode,
-            "run_index": _req_int(args.run_index, "run_index"),
+            "event_name": event_name,
+            "render_mode": render_mode,
+            "run_index": run_index,
             "canary_cap": CANARY_CAP,
             "parity_ok": diff.is_exact_parity,
             "diff": diff._asdict(),
