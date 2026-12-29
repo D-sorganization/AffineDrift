@@ -25,6 +25,9 @@ PARITY_SCHEMA_VERSION = "affinedrift/quarto-shadow-parity/v1"
 ALLOWED_CANARY_EVENTS = frozenset({"pull_request", "merge_group"})
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _SITEMAP_LASTMOD_RE = re.compile(rb"<lastmod>.*?</lastmod>", re.DOTALL)
+_LISTING_MTIME_RE = re.compile(rb'data-listing-file-modified-sort="[^"]*"')
+_REGION_ATTR_RE = re.compile(rb'role="region" aria-label="([^"]*)"')
+_FIGURE_ATTR_RE = re.compile(rb'aria-describedby="([^"]*)" alt="([^"]*)"')
 _FetchFn = Callable[[str, Mapping[str, str]], bytes]
 
 
@@ -37,8 +40,7 @@ def _req_int(value: object, name: str) -> int:
 def _req_float(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
-    num = float(value)
-    if not math.isfinite(num) or num < 0.0:
+    if not math.isfinite(num := float(value)) or num < 0.0:
         raise ValueError(f"{name} must be finite and >= 0, got {value!r}")
     return num
 
@@ -90,10 +92,8 @@ class ParityDiff(NamedTuple):
 
     @property
     def is_exact_parity(self) -> bool:
-        return (
-            not (self.missing_in_candidate or self.extra_in_candidate or self.byte_mismatches)
-            and self.manifest_parity
-        )
+        diffs = (self.missing_in_candidate, self.extra_in_candidate, self.byte_mismatches)
+        return self.manifest_parity and not any(diffs)
 
 
 def decide_canary_run(
@@ -128,12 +128,11 @@ def query_completed_canary_runs(
         hdrs["Authorization"] = f"Bearer {token.strip()}"
     url = f"https://api.github.com/repos/{slug}/actions/artifacts?name={CANARY_ARTIFACT_NAME}&per_page=1"
     try:
-        if fetch is not None:
-            raw = fetch(url, hdrs)
-        else:
-            resp = requests.get(url, headers=hdrs, timeout=15)
-            resp.raise_for_status()
-            raw = bytes(resp.content)
+        raw = (
+            fetch(url, hdrs)
+            if fetch is not None
+            else bytes(requests.get(url, headers=hdrs, timeout=15).content)
+        )
         data = json.loads(raw.decode("utf-8"))
         return _req_int(data.get("total_count") if isinstance(data, dict) else None, "total_count")
     except (OSError, ValueError, requests.RequestException):
@@ -142,9 +141,13 @@ def query_completed_canary_runs(
 
 
 def _normalized_hash(rel: str, data: bytes) -> str:
-    """Hash bytes, normalizing only ``sitemap.xml`` ``<lastmod>`` values (mtime-derived)."""
+    """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
     if rel == "sitemap.xml":
         data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
+    elif rel.endswith(".html"):
+        data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
+        data = _REGION_ATTR_RE.sub(rb'aria-label="\1" role="region"', data)
+        data = _FIGURE_ATTR_RE.sub(rb'alt="\2" aria-describedby="\1"', data)
     return hashlib.sha256(data).hexdigest()
 
 
@@ -208,13 +211,10 @@ def _cmd_gate(args: argparse.Namespace) -> int:
         if args.prior_runs is not None
         else query_completed_canary_runs(args.repo, token=tok)
     )
-    dec = (
-        CanaryDecision(False, CANARY_CAP, CANARY_CAP, 0, 0, "api_unavailable_fail_closed")
-        if done is None
-        else decide_canary_run(args.event_name, bool(args.restored_hit), done, cap=args.cap)
-    )
+    dec = CanaryDecision(False, CANARY_CAP, CANARY_CAP, 0, 0, "api_unavailable_fail_closed")
+    if done is not None:
+        dec = decide_canary_run(args.event_name, bool(args.restored_hit), done, cap=args.cap)
     if args.github_output is not None:
-        args.github_output.parent.mkdir(parents=True, exist_ok=True)
         with args.github_output.open("a", encoding="utf-8") as h:
             for k, v in dec._asdict().items():
                 h.write(f"{k}={str(v).lower() if isinstance(v, bool) else v}\n")
@@ -226,14 +226,13 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         args.restore_seconds, args.incremental_seconds, args.clean_render_seconds
     ).to_dict()
     diff = compare_site_trees(args.clean_dir, args.candidate_dir, source_root=args.source_root)
-    idx = _req_int(args.run_index, "run_index")
     if args.report_out is not None:
         args.report_out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "schema_version": PARITY_SCHEMA_VERSION,
             "event_name": args.event_name,
             "render_mode": args.render_mode,
-            "run_index": idx,
+            "run_index": _req_int(args.run_index, "run_index"),
             "canary_cap": CANARY_CAP,
             "parity_ok": diff.is_exact_parity,
             "diff": diff._asdict(),
@@ -256,14 +255,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     g.add_argument("--cap", type=int, default=CANARY_CAP)
     g.add_argument("--github-output", type=Path)
     c = sub.add_parser("compare", help="Verify exact byte and manifest parity.")
-    for f in ("--clean-dir", "--candidate-dir"):
-        c.add_argument(f, type=Path, required=True)
-    for f in ("--source-root", "--report-out"):
-        c.add_argument(f, type=Path)
+    for f, req in (("--clean-dir", True), ("--candidate-dir", True)):
+        c.add_argument(f, type=Path, required=req)
+    for f, req in (("--source-root", False), ("--report-out", False)):
+        c.add_argument(f, type=Path, required=req)
     for f in ("--restore-seconds", "--incremental-seconds", "--clean-render-seconds"):
         c.add_argument(f, type=float, default=0.0)
-    for f, d in (("--event-name", "pull_request"), ("--render-mode", "reuse")):
-        c.add_argument(f, default=d)
+    for f, dflt in (("--event-name", "pull_request"), ("--render-mode", "reuse")):
+        c.add_argument(f, default=dflt)
     c.add_argument("--run-index", type=int, default=1)
     args = p.parse_args(argv)
     try:

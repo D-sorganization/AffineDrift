@@ -63,18 +63,13 @@ def test_decide_canary_run_and_timing_dbc_contracts() -> None:
     assert (capped.should_run, capped.reason, capped.remaining) == (False, "canary_cap_reached", 0)
     assert qsp.decide_canary_run("pull_request", False, 0).reason == "no_cache_restore"
     assert qsp.decide_canary_run("workflow_dispatch", True, 0).reason == "event_not_eligible"
-    bad_gate: tuple[tuple[Any, Any, Any, Any], ...] = (
-        ("", True, 0, 20),
-        ("pull_request", 1, 0, 20),
-        ("pull_request", True, True, 20),
-        ("pull_request", True, -1, 20),
-        ("pull_request", True, 0, 0),
-        ("pull_request", True, 0, qsp.CANARY_CAP + 1),
-        ("pull_request", True, 0, True),
-    )
-    for case in bad_gate:
+    bad_args = (("", True, 0), ("x", 1, 0), ("x", True, True), ("x", True, -1))
+    for event, hit, done in bad_args:
         with pytest.raises(ValueError):
-            qsp.decide_canary_run(case[0], case[1], case[2], cap=case[3])
+            qsp.decide_canary_run(event, hit, done)
+    for cap in (0, qsp.CANARY_CAP + 1, True):
+        with pytest.raises(ValueError):
+            qsp.decide_canary_run("pull_request", True, 0, cap=cap)
     for bad in (True, False, -0.1, math.nan, math.inf, -math.inf, "1.0"):
         for vals in ((bad, 0.0, 10.0), (0.0, bad, 10.0), (0.0, 0.0, bad)):
             with pytest.raises(ValueError):
@@ -90,26 +85,16 @@ def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
     ok = qsp.compare_site_trees(clean, same, source_root=src)
     bad = qsp.compare_site_trees(clean, drift, source_root=src)
     assert ok.is_exact_parity and not bad.is_exact_parity and not bad.manifest_parity
-    assert (bad.missing_in_candidate, bad.extra_in_candidate, bad.byte_mismatches) == (
-        ("a.js",),
-        ("extra.txt",),
-        ("index.html",),
-    )
+    assert bad.missing_in_candidate == ("a.js",) and bad.extra_in_candidate == ("extra.txt",)
+    assert bad.byte_mismatches == ("index.html",)
     gate_cmd = [*"gate --event-name merge_group --restored-hit --prior-runs 19".split()]
     assert qsp.main([*gate_cmd, "--github-output", str(gh_out)]) == 0
     out = gh_out.read_text(encoding="utf-8")
     assert "should_run=true\n" in out and "run_index=20\n" in out
-    cmp_cmd = [
-        *"compare --restore-seconds 12.5 --incremental-seconds 7.5 --clean-render-seconds 980.0 --run-index 1".split(),
-        "--clean-dir",
-        str(clean),
-        "--candidate-dir",
-        str(same),
-        "--source-root",
-        str(src),
-        "--report-out",
-        str(rep),
-    ]
+    cmp_cmd = "compare --restore-seconds 12.5 --incremental-seconds 7.5 --clean-render-seconds 980.0 --run-index 1".split()
+    flags = ("--clean-dir", "--candidate-dir", "--source-root", "--report-out")
+    for flag, val in zip(flags, (clean, same, src, rep), strict=True):
+        cmp_cmd += [flag, str(val)]
     assert qsp.main(cmp_cmd) == 0
     payload = json.loads(rep.read_text(encoding="utf-8"))
     assert payload["parity_ok"] is True and payload["timing"]["restored_total_seconds"] == 20.0
@@ -129,11 +114,25 @@ def test_sitemap_lastmod_only_normalized(tmp_path: Path) -> None:
     assert qsp.compare_site_trees(a, site("d", html="t2")).byte_mismatches == ("index.html",)
 
 
+def test_html_attr_order_and_listing_mtime_normalized(tmp_path: Path) -> None:
+    def site(n: str, body: str, js: str = "1") -> Path:
+        page = f'<i data-listing-file-modified-sort="{js}"></i>{body}'
+        return _write_site(tmp_path / n, {"index.html": page, "a.js": js})
+
+    card = '<div role="region" aria-label="S">x</div>'
+    swap = '<div aria-label="S" role="region">x</div>'
+    fig = '<div aria-describedby="d" alt="A"></div>'
+    fig_swap = '<div alt="A" aria-describedby="d"></div>'
+    cmp, a = qsp.compare_site_trees, site("a", card + fig)
+    assert cmp(a, site("b", swap + fig_swap, js="2")).byte_mismatches == ("a.js",)
+    assert not cmp(a, site("c", swap.replace("S", "T") + fig_swap, js="2")).is_exact_parity
+    assert not cmp(a, site("d", swap + fig_swap.replace("A", "B"), js="2")).is_exact_parity
+
+
 def test_query_completed_canary_runs_fails_closed() -> None:
     repo = "D-sorganization/AffineDrift"
-    assert qsp.query_completed_canary_runs(repo, fetch=lambda _u, _h: b'{"total_count": 7}') == 7
-    assert (
-        qsp.query_completed_canary_runs(repo, fetch=lambda _u, _h: b'{"total_count": true}') is None
-    )
+    q = qsp.query_completed_canary_runs
+    assert q(repo, fetch=lambda _u, _h: b'{"total_count": 7}') == 7
+    assert q(repo, fetch=lambda _u, _h: b'{"total_count": true}') is None
     with pytest.raises(ValueError):
         qsp.query_completed_canary_runs("not-a-valid-repo")

@@ -586,9 +586,7 @@ jobs:
 
   e2e-tests:
     needs: pick-runner
-    permissions:
-      contents: read
-      actions: read
+    permissions: { contents: read, actions: read }
     runs-on: >-
       ${{ github.event.pull_request &&
       github.event.pull_request.head.repo.full_name != github.repository &&
