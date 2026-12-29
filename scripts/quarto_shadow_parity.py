@@ -1,0 +1,306 @@
+"""Hard-capped (n=20) shadow-restore parity canary for Quarto E2E caches (#6408)."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import math
+import os
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NamedTuple
+
+import requests
+
+from scripts.prune_internal_docs_from_deploy import _is_internal_route
+from scripts.public_site_manifest import _html_paths, _page_record
+
+logger = logging.getLogger(__name__)
+CANARY_CAP, CANARY_ARTIFACT_NAME = 20, "quarto-shadow-parity-canary"
+PARITY_SCHEMA_VERSION = "affinedrift/quarto-shadow-parity/v1"
+ALLOWED_CANARY_EVENTS = frozenset({"pull_request", "merge_group"})
+_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_SITEMAP_LASTMOD_RE = re.compile(rb"<lastmod>.*?</lastmod>", re.DOTALL)
+_LISTING_MTIME_RE = re.compile(rb'data-listing-file-modified-sort="[^"]*"')
+_TAG_RE = re.compile(rb"""<(?:[^>"']|"[^"]*"|'[^']*')*>""")
+_ATTR_RE = re.compile(rb"""([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]*))?""")
+_FetchFn = Callable[[str, Mapping[str, str]], bytes]
+
+
+def _req_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
+    return value
+
+
+def _req_float(value: object, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+    if not math.isfinite(num := float(value)) or num < 0.0:
+        raise ValueError(f"{name} must be finite and >= 0, got {value!r}")
+    return num
+
+
+def _req_str(value: object, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+class CanaryDecision(NamedTuple):
+    should_run: bool
+    completed_runs: int
+    cap: int
+    remaining: int
+    run_index: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class TimingMetrics:
+    restore_seconds: float
+    incremental_seconds: float
+    clean_render_seconds: float
+
+    def __post_init__(self) -> None:
+        for name in ("restore_seconds", "incremental_seconds", "clean_render_seconds"):
+            object.__setattr__(self, name, _req_float(getattr(self, name), name))
+
+    def to_dict(self) -> dict[str, float]:
+        restored = round(self.restore_seconds + self.incremental_seconds, 3)
+        return {
+            "restore_seconds": round(self.restore_seconds, 3),
+            "incremental_seconds": round(self.incremental_seconds, 3),
+            "restored_total_seconds": restored,
+            "clean_render_seconds": round(self.clean_render_seconds, 3),
+            "net_wall_drop_seconds": round(self.clean_render_seconds - restored, 3),
+        }
+
+
+class ParityDiff(NamedTuple):
+    clean_file_count: int
+    candidate_file_count: int
+    missing_in_candidate: tuple[str, ...]
+    extra_in_candidate: tuple[str, ...]
+    byte_mismatches: tuple[str, ...]
+    manifest_parity: bool
+    manifest_diff_summary: str
+
+    @property
+    def is_exact_parity(self) -> bool:
+        diffs = (self.missing_in_candidate, self.extra_in_candidate, self.byte_mismatches)
+        return self.manifest_parity and not any(diffs)
+
+
+def decide_canary_run(
+    event_name: str, restored_hit: bool, completed_runs: int, *, cap: int = CANARY_CAP
+) -> CanaryDecision:
+    """Decide whether a CI run executes a shadow-restore parity check (hard-capped at 20)."""
+    event = _req_str(event_name, "event_name")
+    if not isinstance(restored_hit, bool):
+        raise ValueError(f"restored_hit must be a bool, got {restored_hit!r}")
+    done, limit = _req_int(completed_runs, "completed_runs"), _req_int(cap, "cap")
+    if not 1 <= limit <= CANARY_CAP:
+        raise ValueError(f"cap must be in [1, {CANARY_CAP}], got {limit}")
+    rem = max(0, limit - done)
+    if event not in ALLOWED_CANARY_EVENTS:
+        return CanaryDecision(False, done, limit, rem, 0, "event_not_eligible")
+    if not restored_hit:
+        return CanaryDecision(False, done, limit, rem, 0, "no_cache_restore")
+    if done >= limit:
+        return CanaryDecision(False, done, limit, 0, 0, "canary_cap_reached")
+    return CanaryDecision(True, done, limit, rem, done + 1, "eligible")
+
+
+def query_completed_canary_runs(
+    repo: str, *, token: str | None = None, fetch: _FetchFn | None = None
+) -> int | None:
+    """Count completed canary artifacts on GitHub Actions; return ``None`` on error."""
+    slug = _req_str(repo, "repo")
+    if not _REPO_RE.fullmatch(slug):
+        raise ValueError(f"repo must match owner/name, got {repo!r}")
+    hdrs = {"Accept": "application/vnd.github+json", "User-Agent": "affinedrift-shadow-parity"}
+    if token:
+        hdrs["Authorization"] = f"Bearer {token.strip()}"
+    url = f"https://api.github.com/repos/{slug}/actions/artifacts?name={CANARY_ARTIFACT_NAME}&per_page=1"
+    try:
+        raw = (
+            fetch(url, hdrs)
+            if fetch is not None
+            else bytes(requests.get(url, headers=hdrs, timeout=15).content)
+        )
+        data = json.loads(raw.decode("utf-8"))
+        return _req_int(data.get("total_count") if isinstance(data, dict) else None, "total_count")
+    except (OSError, ValueError, requests.RequestException):
+        logger.warning("Unable to query GitHub Actions artifact count for %s", slug)
+        return None
+
+
+def _sort_tag_attrs(tag: bytes) -> bytes:
+    """Return one start tag with attributes sorted by name; leave unparseable tags unchanged."""
+    if tag.startswith((b"</", b"<!", b"<?")):
+        return tag
+    inner = tag[1:-1]
+    self_closing = inner.rstrip().endswith(b"/")
+    if self_closing:
+        inner = inner.rstrip()[:-1]
+    parts = inner.split(None, 1)
+    if len(parts) != 2 or not re.fullmatch(rb"[A-Za-z][A-Za-z0-9-]*", parts[0]):
+        return tag
+    name, rest = parts
+    attrs: list[tuple[bytes, bytes]] = []
+    pos = 0
+    while pos < len(rest):
+        if rest[pos:].strip() != rest[pos:]:
+            pos += len(rest[pos:]) - len(rest[pos:].lstrip())
+            if pos >= len(rest):
+                break
+        match = _ATTR_RE.match(rest, pos)
+        if match is None:
+            return tag
+        attrs.append((match.group(1), match.group(0)))
+        pos = match.end()
+    if pos != len(rest) or len(attrs) < 2:
+        return tag
+    attrs.sort(key=lambda item: item[0])
+    rebuilt = b"<" + name + b" " + b" ".join(raw for _n, raw in attrs)
+    return rebuilt + (b" />" if self_closing else b">")
+
+
+def _normalized_hash(rel: str, data: bytes) -> str:
+    """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
+    if rel == "sitemap.xml":
+        data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
+    elif rel.endswith(".html"):
+        data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
+        data = _TAG_RE.sub(lambda m: _sort_tag_attrs(m.group(0)), data)
+    return hashlib.sha256(data).hexdigest()
+
+
+def hash_site_tree(site_dir: Path) -> dict[str, str]:
+    """Return sorted ``{posix_relative_path: sha256}``; ``sitemap.xml`` lastmod normalized."""
+    if not isinstance(site_dir, Path) or not site_dir.is_dir():
+        raise ValueError(f"site_dir must be an existing directory: {site_dir!r}")
+    hashes = {
+        (rel := p.relative_to(site_dir).as_posix()): _normalized_hash(rel, p.read_bytes())
+        for p in sorted(site_dir.rglob("*"))
+        if p.is_file() and not p.is_symlink()
+    }
+    if not hashes:
+        raise ValueError(f"site_dir contains no files: {site_dir}")
+    return hashes
+
+
+def _compare_manifests(clean_dir: Path, cand_dir: Path, src: Path | None) -> tuple[bool, str]:
+    if src is None:
+        return True, "manifest_check_not_requested"
+    if not isinstance(src, Path) or not src.is_dir():
+        raise ValueError(f"source_root must be an existing directory: {src!r}")
+    try:
+        rows = [
+            sorted(
+                [
+                    _page_record(p, d, src)
+                    for p in _html_paths(d, src)
+                    if not _is_internal_route(p.as_posix())
+                ],
+                key=lambda r: (r["route"] != "/", r["route"].casefold()),
+            )
+            for d in (clean_dir, cand_dir)
+        ]
+    except ValueError as exc:
+        return False, f"manifest_build_error: {exc}"
+    if rows[0] == rows[1]:
+        return True, f"exact_match ({len(rows[0])} public routes)"
+    cm, km = {r["route"]: r for r in rows[0]}, {r["route"]: r for r in rows[1]}
+    diff = sorted(r for r in set(cm) | set(km) if cm.get(r) != km.get(r))
+    return False, f"{len(diff)} divergent route(s): {', '.join(diff[:5])}"
+
+
+def compare_site_trees(
+    clean_dir: Path, candidate_dir: Path, *, source_root: Path | None = None
+) -> ParityDiff:
+    """Compare authoritative clean render bytes and public manifest against candidate render."""
+    ch, kh = hash_site_tree(clean_dir), hash_site_tree(candidate_dir)
+    ck, kk = set(ch), set(kh)
+    mismatches = tuple(sorted(p for p in ck & kk if ch[p] != kh[p]))
+    m_ok, summary = _compare_manifests(clean_dir, candidate_dir, source_root)
+    return ParityDiff(
+        len(ch), len(kh), tuple(sorted(ck - kk)), tuple(sorted(kk - ck)), mismatches, m_ok, summary
+    )
+
+
+def _cmd_gate(args: argparse.Namespace) -> int:
+    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    done = (
+        _req_int(args.prior_runs, "prior_runs")
+        if args.prior_runs is not None
+        else query_completed_canary_runs(args.repo, token=tok)
+    )
+    dec = CanaryDecision(False, CANARY_CAP, CANARY_CAP, 0, 0, "api_unavailable_fail_closed")
+    if done is not None:
+        dec = decide_canary_run(args.event_name, bool(args.restored_hit), done, cap=args.cap)
+    if args.github_output is not None:
+        with args.github_output.open("a", encoding="utf-8") as h:
+            for k, v in dec._asdict().items():
+                h.write(f"{k}={str(v).lower() if isinstance(v, bool) else v}\n")
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    timing = TimingMetrics(
+        args.restore_seconds, args.incremental_seconds, args.clean_render_seconds
+    ).to_dict()
+    diff = compare_site_trees(args.clean_dir, args.candidate_dir, source_root=args.source_root)
+    if args.report_out is not None:
+        args.report_out.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema_version": PARITY_SCHEMA_VERSION,
+            "event_name": args.event_name,
+            "render_mode": args.render_mode,
+            "run_index": _req_int(args.run_index, "run_index"),
+            "canary_cap": CANARY_CAP,
+            "parity_ok": diff.is_exact_parity,
+            "diff": diff._asdict(),
+            "timing": timing,
+        }
+        args.report_out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", "utf-8")
+    return 0 if diff.is_exact_parity else 1
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint for shadow-restore parity gating and comparison."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    p = argparse.ArgumentParser(description="Hard-capped Quarto shadow-restore parity canary.")
+    sub = p.add_subparsers(dest="command", required=True)
+    g = sub.add_parser("gate", help="Evaluate n=20 canary eligibility.")
+    g.add_argument("--event-name", required=True)
+    g.add_argument("--restored-hit", action="store_true")
+    g.add_argument("--repo", default="D-sorganization/AffineDrift")
+    g.add_argument("--prior-runs", type=int)
+    g.add_argument("--cap", type=int, default=CANARY_CAP)
+    g.add_argument("--github-output", type=Path)
+    c = sub.add_parser("compare", help="Verify exact byte and manifest parity.")
+    for f, req in (("--clean-dir", True), ("--candidate-dir", True)):
+        c.add_argument(f, type=Path, required=req)
+    for f, req in (("--source-root", False), ("--report-out", False)):
+        c.add_argument(f, type=Path, required=req)
+    for f in ("--restore-seconds", "--incremental-seconds", "--clean-render-seconds"):
+        c.add_argument(f, type=float, default=0.0)
+    for f, dflt in (("--event-name", "pull_request"), ("--render-mode", "reuse")):
+        c.add_argument(f, default=dflt)
+    c.add_argument("--run-index", type=int, default=1)
+    args = p.parse_args(argv)
+    try:
+        return _cmd_gate(args) if args.command == "gate" else _cmd_compare(args)
+    except ValueError as exc:
+        logger.error("Shadow parity contract violation: %s", exc)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
