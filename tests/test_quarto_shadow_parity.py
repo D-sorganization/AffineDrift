@@ -129,6 +129,31 @@ def test_html_attr_order_and_listing_mtime_normalized(tmp_path: Path) -> None:
     assert not cmp(a, site("d", swap + fig_swap.replace("A", "B"), js="2")).is_exact_parity
 
 
+def test_tag_attribute_order_normalized_with_other_attrs_present(tmp_path: Path) -> None:
+    """Callout tags flip role/aria-label order after other attrs (real canary run 3)."""
+
+    def site(n: str, body: str) -> Path:
+        return _write_site(tmp_path / n, {"index.html": body})
+
+    a = site(
+        "a",
+        '<div class="callout callout-note" role="note" aria-label="What This Means">x</div>'
+        '<figure class="quarto-figure" aria-describedby="cap" alt="A">y</figure>',
+    )
+    b = site(
+        "b",
+        '<div class="callout callout-note" aria-label="What This Means" role="note">x</div>'
+        '<figure class="quarto-figure" alt="A" aria-describedby="cap">y</figure>',
+    )
+    assert qsp.compare_site_trees(a, b).is_exact_parity
+    changed = site(
+        "c",
+        '<div class="callout callout-note" aria-label="Different" role="note">x</div>'
+        '<figure class="quarto-figure" alt="A" aria-describedby="cap">y</figure>',
+    )
+    assert qsp.compare_site_trees(a, changed).byte_mismatches == ("index.html",)
+
+
 def test_query_completed_canary_runs_fails_closed() -> None:
     repo = "D-sorganization/AffineDrift"
     q = qsp.query_completed_canary_runs

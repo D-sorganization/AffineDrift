@@ -26,8 +26,8 @@ ALLOWED_CANARY_EVENTS = frozenset({"pull_request", "merge_group"})
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _SITEMAP_LASTMOD_RE = re.compile(rb"<lastmod>.*?</lastmod>", re.DOTALL)
 _LISTING_MTIME_RE = re.compile(rb'data-listing-file-modified-sort="[^"]*"')
-_REGION_ATTR_RE = re.compile(rb'role="region" aria-label="([^"]*)"')
-_FIGURE_ATTR_RE = re.compile(rb'aria-describedby="([^"]*)" alt="([^"]*)"')
+_TAG_RE = re.compile(rb"""<(?:[^>"']|"[^"]*"|'[^']*')*>""")
+_ATTR_RE = re.compile(rb"""([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]*))?""")
 _FetchFn = Callable[[str, Mapping[str, str]], bytes]
 
 
@@ -140,14 +140,44 @@ def query_completed_canary_runs(
         return None
 
 
+def _sort_tag_attrs(tag: bytes) -> bytes:
+    """Return one start tag with attributes sorted by name; leave unparseable tags unchanged."""
+    if tag.startswith((b"</", b"<!", b"<?")):
+        return tag
+    inner = tag[1:-1]
+    self_closing = inner.rstrip().endswith(b"/")
+    if self_closing:
+        inner = inner.rstrip()[:-1]
+    parts = inner.split(None, 1)
+    if len(parts) != 2 or not re.fullmatch(rb"[A-Za-z][A-Za-z0-9-]*", parts[0]):
+        return tag
+    name, rest = parts
+    attrs: list[tuple[bytes, bytes]] = []
+    pos = 0
+    while pos < len(rest):
+        if rest[pos:].strip() != rest[pos:]:
+            pos += len(rest[pos:]) - len(rest[pos:].lstrip())
+            if pos >= len(rest):
+                break
+        match = _ATTR_RE.match(rest, pos)
+        if match is None:
+            return tag
+        attrs.append((match.group(1), match.group(0)))
+        pos = match.end()
+    if pos != len(rest) or len(attrs) < 2:
+        return tag
+    attrs.sort(key=lambda item: item[0])
+    rebuilt = b"<" + name + b" " + b" ".join(raw for _n, raw in attrs)
+    return rebuilt + (b" />" if self_closing else b">")
+
+
 def _normalized_hash(rel: str, data: bytes) -> str:
     """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
     if rel == "sitemap.xml":
         data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
     elif rel.endswith(".html"):
         data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
-        data = _REGION_ATTR_RE.sub(rb'aria-label="\1" role="region"', data)
-        data = _FIGURE_ATTR_RE.sub(rb'alt="\2" aria-describedby="\1"', data)
+        data = _TAG_RE.sub(lambda m: _sort_tag_attrs(m.group(0)), data)
     return hashlib.sha256(data).hexdigest()
 
 
