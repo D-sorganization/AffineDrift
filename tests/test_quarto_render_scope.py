@@ -92,6 +92,21 @@ def test_incremental_refreshes_only_rendered_active_listings() -> None:
     assert scope.documents == ("all.qmd", "page.qmd", "resources/articles.qmd")
 
 
+def test_incremental_refreshes_listings_quarto_yaml_cannot_parse() -> None:
+    sources = {
+        "tagged.qmd": "---\nlisting: !quarto-listing\n  contents: ../articles/*.qmd\n---\n",
+        "empty.qmd": "---\nlisting:\n---\n",
+    }
+    scope = plan_render_scope(
+        (_edit("page.qmd", _PAGE, _PAGE + "More."),),
+        _catalog("page.qmd", *sources),
+        sources,
+    )
+
+    assert scope.mode == "incremental"
+    assert scope.documents == ("empty.qmd", "page.qmd", "tagged.qmd")
+
+
 def test_listing_refresh_counts_toward_incremental_limit() -> None:
     sources = {f"{i}.qmd": "---\nlisting: true\n---\n" for i in range(MAX_INCREMENTAL_DOCUMENTS)}
     scope = plan_render_scope(
