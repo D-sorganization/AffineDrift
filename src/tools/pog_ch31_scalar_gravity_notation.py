@@ -10,7 +10,7 @@ broadly matches ordinary LaTeX spellings of the range, flight-time, and force fo
 ``\\dfrac``/``\\tfrac``, ``v_0^2``, ``v^{2}``, ``\\sin\\left(2\\theta\\right)``, slash ``/g``
 forms, and equations split across lines), byte-pins every known site until re-review renames
 them, verifies ballistic physics invariants, and rejects forged reports. ``CANONICAL_G0_MPS2``
-is the standard 9.80665 m/s^2; NOTATION.md quotes the rounded 9.81 m/s^2.
+is the standard 9.80665 m/s^2; the ``g_0`` row of NOTATION.md quotes a rounded value.
 """
 
 from __future__ import annotations
