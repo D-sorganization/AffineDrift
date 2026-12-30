@@ -105,23 +105,25 @@ def _effective_radius(cop: FloatArray, polygon: FloatArray) -> float:
     cross = arms[:, :, 0] * np.roll(arms[:, :, 1], -1, axis=1)
     cross -= arms[:, :, 1] * np.roll(arms[:, :, 0], -1, axis=1)
     twice_area = np.sum(cross, axis=1)
+    # The masks are annotated because mypy < 2 does not finish on their inferred shapes.
     # Collinear vertices span no triangle; dropping their triple before the division
     # loses nothing, because triples with a vertex off the line hold the same loads.
-    has_area = np.abs(twice_area) > _AREA_RTOL * np.max(np.abs(twice_area))
-    corners, arms = corners[has_area], arms[has_area]
+    has_area: NDArray[np.bool_] = np.abs(twice_area) > _AREA_RTOL * np.max(np.abs(twice_area))
+    corners = corners[has_area]
     # cross[:, k] spans vertices k and k+1, so it is the load share of vertex k+2.
     shares = np.roll(cross[has_area], 2, axis=1) / twice_area[has_area, None]
-    holds_cop = np.all(shares >= -_SHARE_TOL, axis=1)
+    holds_cop: NDArray[np.bool_] = np.all(shares >= -_SHARE_TOL, axis=1)
     if not np.any(holds_cop):
         raise GRFContractError("no vertex loads reproduce the centre of pressure")
-    on_vertex = np.linalg.norm(polygon - cop, axis=1) <= _VERTEX_TOL_M
+    holders = corners[holds_cop]
+    distances: FloatArray = np.linalg.norm(polygon - cop, axis=1)
+    on_vertex: NDArray[np.bool_] = distances <= _VERTEX_TOL_M
     # Only a true corner needs its own vertex in every triple; a blunt one does not.
-    if np.all(np.any(on_vertex[corners[holds_cop]], axis=1)):
+    if bool(on_vertex[holders].any(axis=1).all()):
         return 0.0
     weights = np.clip(shares[holds_cop], 0.0, None)
     weights /= np.sum(weights, axis=1, keepdims=True)
-    means = np.sum(weights * np.linalg.norm(arms[holds_cop], axis=2), axis=1)
-    return float(np.max(means))
+    return float(np.max(np.sum(weights * distances[holders], axis=1)))
 
 
 def _utilisation(free: float, limit: float) -> float:
