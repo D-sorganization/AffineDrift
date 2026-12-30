@@ -85,7 +85,7 @@ def plan_render_scope(
     ``sources`` holds the HEAD text of every other rendered document when the
     diff is incremental. A sensitive input, a route add or delete, a binary
     change, or a frontmatter edit returns ``full``. More than
-    ``MAX_INCREMENTAL_DOCUMENTS`` changed documents also returns ``full``.
+    ``MAX_INCREMENTAL_DOCUMENTS`` documents including listings also returns ``full``.
     """
     if not isinstance(catalog, RenderCatalog):
         raise ScopeError("catalog must describe the Quarto project")
@@ -192,6 +192,19 @@ def _frontmatter(text: str) -> str | None:
     return None
 
 
+def _has_listing(text: str) -> bool:
+    """Refresh listing pages so Quarto 1.8.26 rebuilds their global index entries."""
+    header = _frontmatter(text)
+    if not header or "listing" not in header:
+        return False
+    try:
+        metadata = yaml.safe_load("".join(header.splitlines(keepends=True)[1:-1]))
+    except yaml.YAMLError:
+        # Quarto-specific YAML tags can prevent parsing. Refresh conservatively.
+        return True
+    return isinstance(metadata, dict) and metadata.get("listing", False) is not False
+
+
 def _with_dependents(
     edited: Sequence[str],
     changes: Sequence[FileChange],
@@ -206,16 +219,19 @@ def _with_dependents(
             return None
         labels.update(_changed_labels(change.old_text, change.new_text))
     selected = set(edited)
+    for path in rendered.difference(selected):
+        text = sources.get(path)
+        if text is None:
+            return None
+        if _has_listing(text):
+            selected.add(path)
     grew = True
     while grew:
         grew = False
         for path in rendered:
             if path in selected:
                 continue
-            text = sources.get(path)
-            if text is None:
-                return None
-            if _references(text, path, selected, labels):
+            if _references(sources[path], path, selected, labels):
                 selected.add(path)
                 grew = True
     return selected

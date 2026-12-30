@@ -74,6 +74,36 @@ def test_body_edit_re_renders_only_that_document() -> None:
     assert scope.documents == ("page.qmd",)
 
 
+def test_incremental_refreshes_only_rendered_active_listings() -> None:
+    listing = "---\nlisting:\n  contents: ../articles/*.qmd\n---\n"
+    sources = {
+        "resources/articles.qmd": listing,
+        "all.qmd": "---\nlisting: true\n---\n",
+        "off.qmd": "---\nlisting: false\n---\n",
+        "example.qmd": _OTHER + "\nlisting: true\n",
+    }
+    scope = plan_render_scope(
+        (_edit("page.qmd", _PAGE, _PAGE + "More."),),
+        _catalog("page.qmd", *sources),
+        {**sources, "draft.qmd": listing},
+    )
+
+    assert scope.mode == "incremental"
+    assert scope.documents == ("all.qmd", "page.qmd", "resources/articles.qmd")
+
+
+def test_listing_refresh_counts_toward_incremental_limit() -> None:
+    sources = {f"{i}.qmd": "---\nlisting: true\n---\n" for i in range(MAX_INCREMENTAL_DOCUMENTS)}
+    scope = plan_render_scope(
+        (_edit("page.qmd", _PAGE, _PAGE + "More."),),
+        _catalog("page.qmd", *sources),
+        sources,
+    )
+
+    assert scope.mode == "full"
+    assert scope.documents == ()
+
+
 def test_changed_crossref_target_pulls_the_dependent_document() -> None:
     old = "---\ntitle: Page\n---\n\n# Before {#sec-stable}\n"
     new = "---\ntitle: Page\n---\n\n# After {#sec-stable}\n"
