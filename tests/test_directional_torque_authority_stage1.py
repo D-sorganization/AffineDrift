@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import ast
 import copy
 import json
 import shutil
 import subprocess
+import sys
+from collections.abc import Callable
 from dataclasses import replace
 from math import inf, nan
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
+from scripts import check_directional_torque_authority_stage1 as gate
 from scripts.check_directional_torque_authority_stage1 import main
 from src.affine_control.directional_torque_protocol import (
     DigestPin,
@@ -32,6 +37,10 @@ RECORD_PATH = ROOT / "data/research_protocols/directional_torque_authority/stage
 THRESHOLD_PATH = ROOT / "data/research_protocols/directional_torque_authority/thresholds.json"
 LATER_REVISION = "a" * 40
 PRE_FREEZE_REVISION = "b700e58941205af6f673f13ebbffcd30f8cca9d8"
+RUNTIME_GATE_MODULES = (
+    ROOT / "scripts/check_directional_torque_authority_stage1.py",
+    ROOT / "src/affine_control/directional_torque_protocol.py",
+)
 
 
 def _pairs() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -66,12 +75,43 @@ def _git(clone: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def _commit(clone: Path, note: str) -> str:
-    """Commit one note file and return the new revision."""
-    (clone / "note.md").write_text(note, encoding="utf-8")
-    _git(clone, "add", "note.md")
+def _commit(clone: Path, text: str, path: str = "note.md") -> str:
+    """Commit one file and return the new revision."""
+    target = clone / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    _git(clone, "add", path)
     _git(clone, "commit", "-q", "--no-gpg-sign", "-m", "note")
     return _git(clone, "rev-parse", "HEAD")
+
+
+def _clone(tmp_path: Path) -> Path:
+    """Return an empty throwaway stand-in for the UpstreamDrift clone."""
+    clone = tmp_path / "ud"
+    clone.mkdir()
+    _git(clone, "init", "-q")
+    return clone
+
+
+def _manifest(**overrides: Any) -> dict[str, Any]:
+    """Return the manifest UpstreamDrift must commit to record the published pins."""
+    record = _pairs()[0]
+    manifest = {
+        "schema_version": gate.UD_MANIFEST_SCHEMA,
+        "protocol_id": record["protocol_id"],
+        "pinned_artifacts": record["pinned_artifacts"],
+    }
+    return {**manifest, **overrides}
+
+
+def _measured(**overrides: Any) -> Stage1Protocol:
+    """Return a record whose every other Stage-2 gate is already satisfied."""
+    return _protocol(
+        empirical_status="measured",
+        stage2_publication_allowed=True,
+        real_swing_ud_commits=[LATER_REVISION],
+        **overrides,
+    )
 
 
 def _tampered(**overrides: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -282,11 +322,10 @@ def test_cli_fails_closed_when_a_real_swing_commit_needs_a_clone(tmp_path: Path)
 
 
 def test_cli_accepts_only_swings_run_after_the_thresholds_were_recorded(tmp_path: Path) -> None:
-    clone = tmp_path / "ud"
-    clone.mkdir()
-    _git(clone, "init", "-q")
+    clone = _clone(tmp_path)
     before = _commit(clone, "no thresholds yet")
-    frozen = _commit(clone, f"thresholds {_pairs()[0]['pinned_artifacts'][0]['sha256']}")
+    prose = _commit(clone, f"thresholds {_pairs()[0]['pinned_artifacts'][0]['sha256']}")
+    frozen = _commit(clone, json.dumps(_manifest()), gate.UD_MANIFEST_PATH)
     swing = _commit(clone, "swing run")
 
     def verdict(protocol_revision: str, swing_revision: str) -> int:
@@ -302,3 +341,175 @@ def test_cli_accepts_only_swings_run_after_the_thresholds_were_recorded(tmp_path
     assert verdict(frozen, swing) == 0
     assert verdict(frozen, before) == 1
     assert verdict(before, swing) == 1
+    assert verdict(prose, swing) == 1
+
+
+def test_only_the_structured_manifest_records_a_digest(tmp_path: Path) -> None:
+    """A digest in a comment, a document or the wrong field preregisters nothing."""
+    clone = _clone(tmp_path)
+    protocol = load_stage1(RECORD_PATH, ROOT)
+    pin = protocol.pinned_artifacts[0]
+    records = gate._git_records(clone, protocol)
+
+    spoofs = [
+        _commit(clone, f"# pinned at {pin.sha256}, which authorizes nothing\n", "docs/note.md"),
+        _commit(clone, f"DIGEST = 1  # {pin.sha256}\n", "src/config/pins.py"),
+        _commit(clone, json.dumps(_manifest()), "elsewhere.json"),
+    ]
+    wrong_entry = {"path": pin.path, "sha256": "0" * 64}
+    documents: tuple[object, ...] = (
+        f"// {pin.sha256}",
+        [_manifest()],
+        _manifest(comment=pin.sha256),
+        _manifest(schema_version="other/v1"),
+        _manifest(protocol_id="another-protocol"),
+        _manifest(pinned_artifacts=pin.sha256),
+        _manifest(pinned_artifacts=[pin.sha256]),
+        _manifest(pinned_artifacts=[{"path": "other.json", "sha256": pin.sha256}]),
+        _manifest(pinned_artifacts=[{**wrong_entry, "note": pin.sha256}]),
+    )
+    for document in documents:
+        text = document if isinstance(document, str) else json.dumps(document)
+        spoofs.append(_commit(clone, text, gate.UD_MANIFEST_PATH))
+    good = json.dumps(_manifest())
+    spoofs.append(_commit(clone, good[:-1] + ', "protocol_id": "x"}', gate.UD_MANIFEST_PATH))
+    for revision in spoofs:
+        assert records(revision, pin.sha256) is False, revision
+
+    frozen = _commit(clone, good, gate.UD_MANIFEST_PATH)
+    assert records(frozen, pin.sha256) is True
+    assert records(frozen, "0" * 64) is False
+    assert records(spoofs[-1], pin.sha256) is False
+
+
+BAD_REVISIONS = ("--all", "-h", "HEAD", "", "main", "A" * 40, "a" * 39, "a" * 40 + "\n")
+BAD_DIGESTS = ("", "--all", "a" * 63, "A" * 64, "a" * 64 + "\n")
+
+
+def test_malformed_arguments_never_reach_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty digest or a flag must be refused before a git process exists."""
+
+    def spawned(*args: object, **_kwargs: object) -> object:
+        raise AssertionError(f"git was spawned with {args}")
+
+    monkeypatch.setattr(gate.subprocess, "run", spawned)
+    records = gate._git_records(tmp_path, load_stage1(RECORD_PATH, ROOT))
+    ancestor = gate._git_ancestor(tmp_path)
+    for revision in BAD_REVISIONS:
+        assert records(revision, "a" * 64) is False
+        assert ancestor(revision, LATER_REVISION) is False
+        assert ancestor(LATER_REVISION, revision) is False
+    for sha256 in BAD_DIGESTS:
+        assert records(LATER_REVISION, sha256) is False
+
+
+@pytest.mark.parametrize(
+    "error",
+    [FileNotFoundError("git"), PermissionError("git"), subprocess.TimeoutExpired("git", 15)],
+)
+def test_a_missing_or_hung_git_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def broken(*_args: object, **kwargs: Any) -> object:
+        seen.append(kwargs)
+        raise error
+
+    monkeypatch.setattr(gate.subprocess, "run", broken)
+    protocol = load_stage1(RECORD_PATH, ROOT)
+    assert gate._git_succeeds(tmp_path, "status") is False
+    assert gate._git_ancestor(tmp_path)(LATER_REVISION, LATER_REVISION) is False
+    records = gate._git_records(tmp_path, protocol)
+    assert records(LATER_REVISION, protocol.pinned_artifacts[0].sha256) is False
+    assert len(seen) == 3
+    for kwargs in seen:
+        assert kwargs["timeout"] == 15
+        assert kwargs["stdin"] is subprocess.DEVNULL
+
+
+def test_a_clone_path_that_is_not_a_directory_never_spawns_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[object] = []
+    monkeypatch.setattr(gate.subprocess, "run", lambda *args, **_kwargs: calls.append(args))
+    file_path = tmp_path / "file"
+    file_path.write_text("", encoding="utf-8")
+    assert gate._git_succeeds(tmp_path / "absent", "status") is False
+    assert gate._git_succeeds(file_path, "status") is False
+    assert calls == []
+
+
+@pytest.mark.parametrize("answer", [1, "yes", np.True_, None, 0, [True]])
+def test_only_a_literal_true_clears_a_predicate(answer: Any) -> None:
+    def loose(_left: str, _right: str) -> Any:
+        return answer
+
+    with pytest.raises(Stage2NotClearedError, match="does not record"):
+        require_stage2_clearance(_measured(), _yes, records_digest=loose)
+    with pytest.raises(Stage2NotClearedError, match="not an ancestor"):
+        require_stage2_clearance(_measured(), loose, records_digest=_yes)
+
+
+@pytest.mark.parametrize("check", [stage2_blockers, require_stage2_clearance])
+def test_gate_rejects_malformed_inputs_before_asking(check: Callable[..., object]) -> None:
+    """A protocol built without the parser must not smuggle a ref or an empty digest in."""
+    good = _measured()
+    path = good.pinned_artifacts[0].path
+    for predicate in (None, True, "yes"):
+        with pytest.raises(DirectionalTorqueProtocolError, match="records_digest must be callable"):
+            check(good, _yes, records_digest=predicate)
+        with pytest.raises(DirectionalTorqueProtocolError, match="is_ancestor must be callable"):
+            check(good, predicate, records_digest=_yes)
+    for revision in BAD_REVISIONS:
+        with pytest.raises(DirectionalTorqueProtocolError, match="protocol_revision must be"):
+            check(replace(good, protocol_revision=revision), _yes, records_digest=_yes)
+        with pytest.raises(DirectionalTorqueProtocolError, match="real_swing_ud_commits entry"):
+            check(replace(good, real_swing_ud_commits=(revision,)), _yes, records_digest=_yes)
+    for sha256 in BAD_DIGESTS:
+        pins = (DigestPin(path, sha256),)
+        with pytest.raises(DirectionalTorqueProtocolError, match="64-hex"):
+            check(replace(good, pinned_artifacts=pins), _yes, records_digest=_yes)
+
+
+@pytest.mark.parametrize("status", ["unavailable", "measured"])
+@pytest.mark.parametrize(
+    "gain", [True, False, np.True_, np.False_, nan, inf, -inf, -1.0001, None, "0.1"]
+)
+def test_dead_zone_rejects_a_gain_that_is_not_one(status: str, gain: Any) -> None:
+    with pytest.raises(DirectionalTorqueProtocolError, match="relative gain"):
+        dead_zone_verdict(_protocol(empirical_status=status), gain)
+
+
+@pytest.mark.parametrize("status", ["unavailable", "measured"])
+@pytest.mark.parametrize("band", ["useless_below", "inconclusive_below"])
+@pytest.mark.parametrize("value", [nan, inf, -inf, -1.0, True])
+def test_dead_zone_rejects_a_corrupt_band_in_every_status(
+    status: str, band: str, value: float
+) -> None:
+    corrupt = replace(_protocol(empirical_status=status), **{band: value})
+    with pytest.raises(DirectionalTorqueProtocolError, match="dead zone"):
+        dead_zone_verdict(corrupt, 0.1)
+
+
+@pytest.mark.parametrize("module", RUNTIME_GATE_MODULES, ids=lambda path: path.stem)
+def test_runtime_gate_never_relies_on_assert(module: Path) -> None:
+    """``python -O`` strips assert statements, so a gate must not lean on one."""
+    tree = ast.parse(module.read_text(encoding="utf-8"))
+    assert [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)] == []
+
+
+def test_gate_still_refuses_a_false_claim_under_python_dash_o(tmp_path: Path) -> None:
+    record = _pairs()[0]
+    record["stage2_publication_allowed"] = True
+    path = tmp_path / "stage1.json"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    command = [sys.executable, "-O", str(RUNTIME_GATE_MODULES[0])]
+    honest = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+    lying = subprocess.run(
+        [*command, "--record", str(path)], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    assert (honest.returncode, lying.returncode) == (0, 1), lying.stderr
+    assert "claimed but blocked" in lying.stderr
