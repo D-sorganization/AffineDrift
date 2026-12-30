@@ -1,10 +1,16 @@
-"""Bare scalar gravity g vs g_0 guard for PoG Ch. 31 (Refs #5597, pog-d F1).
+"""Bare scalar gravity g vs g_0 guard for PoG sources (Refs #5597, pog-d F1).
 
 NOTATION.md:511 reserves bare ``g`` for generalized gravity ``g(q)`` and requires ``g_0`` for
-scalar gravitational acceleration. Ch. 31 (web and print) still writes bare ``g`` in its vacuum
-ballistic range and flight-time equations under signed claim-audit review ``codex-4054-20260913``.
-This standalone guard scans all PoG sources, byte-pins those 2 files until re-review renames them,
-verifies ballistic physics invariants, and rejects forged reports.
+scalar gravitational acceleration in potential-energy, force, and momentum equations. Ch. 31
+(web and print) still writes bare ``g`` at three sites per file: the ball-flight force equation
+``m_Bg`` and the vacuum ballistic range and flight-time equations, under signed claim-audit
+review ``codex-4054-20260913``. The same range spelling occurs in Ch. 25 and bare ``mg`` force
+spellings occur in Ch. 01, 07, 14, 19, and 26. This standalone guard scans all PoG sources,
+broadly matches ordinary LaTeX spellings of the range, flight-time, and force forms (including
+``\\dfrac``/``\\tfrac``, ``v_0^2``, ``v^{2}``, ``\\sin\\left(2\\theta\\right)``, slash ``/g``
+forms, and equations split across lines), byte-pins every known site until re-review renames
+them, verifies ballistic physics invariants, and rejects forged reports. ``CANONICAL_G0_MPS2``
+is the standard 9.80665 m/s^2; NOTATION.md quotes the rounded 9.81 m/s^2.
 """
 
 from __future__ import annotations
@@ -32,19 +38,70 @@ _FENCE_OPEN = re.compile(r"^(`{3,}|~{3,})")
 _CHAPTER_ID = re.compile(r"^(ch\d+[a-z]?)(?:_|$)")
 _FIX: Final[str] = r"use g_0 for scalar gravitational acceleration; reserve bare g for g(q)"
 _LOGGER = logging.getLogger(__name__)
+_SPEED2: Final[str] = r"v(?:_0)?\s*\^\s*\{?\s*2\s*\}?"
+_ANGLE: Final[str] = r"\\[a-zA-Z]+"
+_SIN2: Final[str] = rf"\\sin\s*(?:\\left\s*)?\(?\s*2\s*{_ANGLE}\s*(?:\\right\s*)?\)?"
+_SIN1: Final[str] = rf"\\sin\s*(?:\\left\s*)?\(?\s*{_ANGLE}\s*(?:\\right\s*)?\)?"
+_FRAC: Final[str] = r"\\[dt]?frac"
+_GDEN: Final[str] = r"\{\s*g\s*\}"
+_GBARE: Final[str] = r"g(?![_A-Za-z0-9])"
+_RANGE_PAT: Final[str] = (
+    r"(?:"
+    + _FRAC
+    + r"\s*\{\s*"
+    + _SPEED2
+    + r"\s*\}\s*"
+    + _GDEN
+    + r"\s*"
+    + _SIN2
+    + r"|"
+    + _FRAC
+    + r"\s*\{[^}]*"
+    + _SPEED2
+    + r"\s*"
+    + _SIN2
+    + r"\s*\}\s*"
+    + _GDEN
+    + r"|"
+    + _SPEED2
+    + r"\s*"
+    + _SIN2
+    + r"\s*/\s*"
+    + _GBARE
+    + r")"
+)
+_FLIGHT_PAT: Final[str] = (
+    r"(?:"
+    + _FRAC
+    + r"\s*\{[^}]*2\s*v\s*"
+    + _SIN1
+    + r"\s*\}\s*"
+    + _GDEN
+    + r"|2\s*v\s*"
+    + _SIN1
+    + r"\s*/\s*"
+    + _GBARE
+    + r")"
+)
 RANGE_RULE: Final[op.GlyphRule] = op.GlyphRule(
-    "pog-ch31-ballistic-range-bare-g",
-    re.compile(r"\\frac\s*\{\s*v\s*\^\s*2\s*\}\s*\{\s*g\s*\}\s*\\sin\s*\(\s*2\s*\\theta\s*\)"),
+    "pog-ballistic-range-bare-g",
+    re.compile(_RANGE_PAT),
     "bare scalar g in ballistic range",
     _FIX,
 )
 FLIGHT_TIME_RULE: Final[op.GlyphRule] = op.GlyphRule(
-    "pog-ch31-flight-time-bare-g",
-    re.compile(r"\\frac\s*\{\s*2\s*v\s*\\sin\s*\\theta\s*\}\s*\{\s*g\s*\}"),
+    "pog-flight-time-bare-g",
+    re.compile(_FLIGHT_PAT),
     "bare scalar g in flight time",
     _FIX,
 )
-RULES: Final[tuple[op.GlyphRule, ...]] = (RANGE_RULE, FLIGHT_TIME_RULE)
+FORCE_RULE: Final[op.GlyphRule] = op.GlyphRule(
+    "pog-force-bare-g",
+    re.compile(r"(?<![A-Za-z])m(?:_\{?[A-Za-z]\}?)?\s*g(?![_A-Za-z0-9])"),
+    "bare scalar g in force or potential-energy equation",
+    _FIX,
+)
+RULES: Final[tuple[op.GlyphRule, ...]] = (RANGE_RULE, FLIGHT_TIME_RULE, FORCE_RULE)
 
 
 @dataclass(frozen=True)
@@ -70,18 +127,86 @@ class Ch31GravityReport:
         return not self.findings
 
 
+_PIN_REASON: Final[str] = "bare-g site pinned pending harmonization to g_0 (Refs #5597)"
+
+
+def _pin(path: str, sha256: str, occurrences: int, reason: str = _PIN_REASON) -> DeferredPin:
+    """Build one byte-pinned deferral row."""
+    return DeferredPin(path=path, sha256=sha256, occurrences=occurrences, reason=reason)
+
+
 DEFERRED_SOURCES: Final[tuple[DeferredPin, ...]] = (
-    DeferredPin(
-        path="articles/The_Physics_of_Golf/quarto/ch31_swing_plane_launch.qmd",
-        sha256="558323bcb44df5543ef9e27c995f8d4ac6a4d02de8a5ff0669b58bb46993de93",
-        occurrences=2,
-        reason="signed claim-audit route codex-4054-20260913 (4f372cd4)",
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch31_swing_plane_launch.qmd",
+        "558323bcb44df5543ef9e27c995f8d4ac6a4d02de8a5ff0669b58bb46993de93",
+        3,
+        "signed claim-audit route codex-4054-20260913 (4f372cd4)",
     ),
-    DeferredPin(
-        path="articles/The_Physics_of_Golf/chapters/ch31_swing_plane_launch.tex",
-        sha256="f6d34994350d3004d723e33828322a514b860771cd2cf95e285291787a38e567",
-        occurrences=2,
-        reason="print twin of trust-bound ch31_swing_plane_launch.qmd",
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch31_swing_plane_launch.tex",
+        "f6d34994350d3004d723e33828322a514b860771cd2cf95e285291787a38e567",
+        3,
+        "print twin of trust-bound ch31_swing_plane_launch.qmd",
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch25_motor_learning.qmd",
+        "52a54d45e07f1b113d5dbb230663f420fdae4d0864a6f143f04add9d70700133",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch25_motor_learning.tex",
+        "f52ce0e134231b55df36f467d8bac2e4bcfd521452b0368801f00431f00d8900",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch19_aerodynamic_drag.qmd",
+        "d5d6b70986da95627293519ff2a0368a345daddc588fa8eb27aa46ec9b7f3e10",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch19_aerodynamic_drag.tex",
+        "7d42f4e5f3698d242131b55a1e205ffac91d5c3513b5b408fe6ea84a30a974a1",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch26_remarkable_brain.qmd",
+        "6c20927dd9272737fcb8049e41e7c1e59d82ee47cb4924c31f426e6a6bdc3992",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch26_remarkable_brain.tex",
+        "e8ac4f8927a5739882295ecb840ef9184a0211c33140686a9691e29f7c7c3132",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch01_why_physics.qmd",
+        "9dcdeabd893458e3c3681334d03c482719b1cf79b109d3d332e86211d112ec69",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch01_why_physics.tex",
+        "26f83ed50f4b5c844415e05cc828c301b0b59a9688a83c7d38f1f8c7492e6f04",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch07_constraint_forces.qmd",
+        "384621df01f637221d13e8f401e34b7a1b1d8a792167b301ad02b1d8749ad9a1",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch07_constraint_forces.tex",
+        "630f36f683bc828170a6eaff9e1ed31e5642ba14773032a1f07288af3a8b7672",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/quarto/ch14_complete_swing.qmd",
+        "c4cf29f809549e2545940a56bd4bb694610e62d7c94455efbae0cdc749c03391",
+        1,
+    ),
+    _pin(
+        "articles/The_Physics_of_Golf/chapters/ch14_complete_swing.tex",
+        "0ff438c3ac3cbdcb9aee6cdad001a5d1e54af381d0eb30fcafba7ef73ac9dbec",
+        1,
     ),
 )
 
@@ -101,7 +226,10 @@ def _req_pos_real(value: object, name: str) -> float:
     """Validate and return a finite strictly positive real scalar."""
     ok = not isinstance(value, (bool, complex)) and isinstance(value, (int, float))
     _require(ok, f"{name} must be a non-bool real scalar")
-    num = float(value)  # type: ignore[arg-type]
+    try:
+        num = float(value)  # type: ignore[arg-type]
+    except OverflowError as exc:
+        raise NotationContractError(f"{name} must be finite and > 0, got {value!r}") from exc
     _require(math.isfinite(num) and num > 0.0, f"{name} must be finite and > 0, got {value!r}")
     return num
 
@@ -114,7 +242,9 @@ def ballistic_range_m(
     theta = _req_pos_real(launch_angle_rad, "launch_angle_rad")
     g0 = _req_pos_real(g0_mps2, "g0_mps2")
     _require(theta < math.pi / 2.0, f"launch_angle_rad must be in (0, pi/2), got {theta!r}")
-    return (v * v * math.sin(2.0 * theta)) / g0
+    result = (v * v * math.sin(2.0 * theta)) / g0
+    _require(math.isfinite(result), f"ballistic range must be finite, got {result!r}")
+    return result
 
 
 def ballistic_flight_time_s(
@@ -125,15 +255,22 @@ def ballistic_flight_time_s(
     theta = _req_pos_real(launch_angle_rad, "launch_angle_rad")
     g0 = _req_pos_real(g0_mps2, "g0_mps2")
     _require(theta < math.pi / 2.0, f"launch_angle_rad must be in (0, pi/2), got {theta!r}")
-    return (2.0 * v * math.sin(theta)) / g0
+    result = (2.0 * v * math.sin(theta)) / g0
+    _require(math.isfinite(result), f"flight time must be finite, got {result!r}")
+    return result
 
 
 def _mask_lines(text: str) -> list[str]:
-    """Blank YAML frontmatter and fenced code blocks while preserving line numbers."""
+    """Blank YAML frontmatter and fenced code blocks while preserving line numbers.
+
+    A fence closes only on a pure run of the opening character at least as
+    long as the opening run, so a four-backtick fence is not closed by an
+    inner three-backtick line (matching the Ch. 14 guard).
+    """
     lines = text.splitlines()
     masked: list[str] = []
     in_fm = bool(lines) and lines[0].strip() == "---"
-    fence: str | None = None
+    fence_run = ""
     for idx, line in enumerate(lines):
         stripped = line.strip()
         if in_fm:
@@ -141,14 +278,15 @@ def _mask_lines(text: str) -> list[str]:
             if idx > 0 and _FM_DELIM.match(stripped):
                 in_fm = False
             continue
+        if fence_run:
+            masked.append("")
+            if stripped.startswith(fence_run) and stripped == fence_run[0] * len(stripped):
+                fence_run = ""
+            continue
         match = _FENCE_OPEN.match(stripped)
-        if fence is None and match:
-            fence = match.group(1)[0]
+        if match:
+            fence_run = match.group(1)
             masked.append("")
-        elif fence is not None:
-            masked.append("")
-            if stripped.startswith(fence * 3):
-                fence = None
         else:
             masked.append(line)
     return masked
@@ -164,15 +302,25 @@ def verify_notation_md_contract(notation_path: Path) -> None:
 
 
 def audit_chapter_text(chapter_name: str, text: str) -> tuple[NotationFinding, ...]:
-    """Scan one chapter string for bare scalar ``g`` in ballistic range/flight-time ratios."""
+    """Scan one chapter string for bare scalar ``g`` in range/flight-time/force forms.
+
+    Matching runs over the full masked text so an equation split across two
+    lines is still caught; the reported line is the match's first line and
+    the snippet is that source line, truncated like the other PoG guards.
+    """
     _require(isinstance(text, str) and bool(text), f"chapter text for {chapter_name} is empty")
     masked = _mask_lines(text)
-    findings = [
-        NotationFinding(chapter_name, idx, rule.rule_id, rule.pattern.pattern, rule.fix)
-        for idx, line in enumerate(masked, 1)
-        for rule in RULES
-        if rule.pattern.search(line)
-    ]
+    joined = "\n".join(masked)
+    findings: list[NotationFinding] = []
+    for rule in RULES:
+        for hit in rule.pattern.finditer(joined):
+            line_no = joined.count("\n", 0, hit.start()) + 1
+            snippet = masked[line_no - 1].strip()[: op.SNIPPET_CHARS]
+            findings.append(
+                NotationFinding(
+                    chapter_name, line_no, rule.rule_id, snippet, f"{rule.message}; {rule.fix}"
+                )
+            )
     return tuple(sorted(findings, key=_sort_key))
 
 
