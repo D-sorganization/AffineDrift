@@ -268,7 +268,6 @@ def _normalize_listings(data: bytes) -> bytes:
         return data
     if not isinstance(records, list):
         return data
-    merged: dict[str, list[str]] = {}
     for record in records:
         if not isinstance(record, dict) or record.keys() != {"listing", "items"}:
             return data
@@ -277,15 +276,9 @@ def _normalize_listings(data: bytes) -> bytes:
             return data
         if not all(isinstance(item, str) for item in items):
             return data
-        # Incremental renders may split one listing across several records,
-        # and cached renders may omit the leading slash Quarto adds to hrefs;
-        # grouping and that slash are render-batch volatile, membership is not.
-        listing = record["listing"].removeprefix("/")
-        merged.setdefault(listing, []).extend(item.removeprefix("/") for item in items)
-    normalized = [
-        {"listing": listing, "items": sorted(merged[listing])} for listing in sorted(merged)
-    ]
-    return json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        items.sort()
+    records.sort(key=lambda record: (record["listing"], record["items"]))
+    return json.dumps(records, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def _normalized_hash(rel: str, data: bytes) -> str:

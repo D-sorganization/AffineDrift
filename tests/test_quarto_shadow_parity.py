@@ -119,13 +119,9 @@ def test_listings_parity_preserves_membership_and_multiplicity(tmp_path: Path) -
     candidate = site("candidate", json.dumps([second, reordered]))
     assert qsp.compare_site_trees(clean, candidate).is_exact_parity
 
-    # A duplicated empty record carries no items, so it is grouping noise.
-    assert qsp.compare_site_trees(
-        clean, site("dup-empty", json.dumps([first, second, second]))
-    ).is_exact_parity
-
     for records in (
         [first],
+        [first, second, second],
         [first, dict(second, listing="/changed.html")],
         [dict(first, items=["/a.html"]), dict(second, items=["/b.html"])],
         [dict(first, items=["/a.html", "/c.html"]), second],
@@ -135,39 +131,27 @@ def test_listings_parity_preserves_membership_and_multiplicity(tmp_path: Path) -
         assert qsp.compare_site_trees(clean, changed).byte_mismatches == ("listings.json",)
 
 
-def test_listings_parity_merges_split_records_for_same_listing(tmp_path: Path) -> None:
-    """Incremental renders may split one listing's items across records."""
+def test_listings_parity_rejects_indexes_quarto_does_not_emit(tmp_path: Path) -> None:
+    """Quarto 1.8.26 writes one record per listing page and roots every href at ``/``."""
 
-    def site(name: str, records: list[dict[str, Any]]) -> Path:
-        return _write_site(
-            tmp_path / name, {"index.html": _HTML, "listings.json": json.dumps(records)}
-        )
+    def site(name: str, payload: str) -> Path:
+        return _write_site(tmp_path / name, {"index.html": _HTML, "listings.json": payload})
 
-    clean = site(
-        "clean",
-        [
-            {"listing": "/articles.html", "items": ["/a.html", "/b.html", "/c.html"]},
-            {"listing": "/other.html", "items": []},
-        ],
-    )
-    split = site(
-        "split",
-        [
-            {"listing": "articles.html", "items": ["c.html"]},
-            {"listing": "/other.html", "items": []},
-            {"listing": "/articles.html", "items": ["/b.html", "/a.html"]},
-        ],
-    )
-    assert qsp.compare_site_trees(clean, split).is_exact_parity
-
-    missing = site(
-        "missing",
-        [
-            {"listing": "/articles.html", "items": ["/a.html"]},
-            {"listing": "/articles.html", "items": ["/b.html"]},
-        ],
-    )
-    assert qsp.compare_site_trees(clean, missing).byte_mismatches == ("listings.json",)
+    record = {"listing": "/articles.html", "items": ["/a.html", "/b.html"]}
+    clean = site("clean", json.dumps([record], indent=2))
+    root_stub = (Path(__file__).parents[1] / "listings.json").read_text(encoding="utf-8")
+    assert json.loads(root_stub) == []
+    drifts = {
+        # #6416: an incremental render of a non-listing page copied the root
+        # ``listings.json`` resource over the restored index and left it empty.
+        "root-stub": root_stub,
+        "split": json.dumps([dict(record, items=["/a.html"]), dict(record, items=["/b.html"])]),
+        "listing-slash": json.dumps([dict(record, listing="articles.html")]),
+        "item-slash": json.dumps([dict(record, items=["a.html", "/b.html"])]),
+    }
+    for name, payload in drifts.items():
+        diff = qsp.compare_site_trees(clean, site(name, payload))
+        assert diff.byte_mismatches == ("listings.json",), name
 
 
 def test_unrecognized_listings_remain_byte_sensitive() -> None:
