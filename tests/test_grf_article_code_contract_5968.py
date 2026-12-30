@@ -73,6 +73,14 @@ def test_article_names_every_shipped_contact_gate(body: str) -> None:
     assert not missing, f"{ARTICLE.name} must name every module in src/affinedrift/grf: {missing}"
 
 
+def test_article_says_all_four_foot_inequalities_have_gates(body: str) -> None:
+    section = _section(body, COP_ANCHOR)
+    assert "All four foot inequalities above have executable gates" in section
+    assert "has no gate" not in section
+    assert "`check_free_moment`" in section
+    assert "necessary, not sufficient" in section
+
+
 def test_evidence_ledger_states_the_regeneration_command(body: str) -> None:
     ledger = body[body.index("On evidence") :]
     assert "`python3 -m scripts.grf_observability`" in ledger
