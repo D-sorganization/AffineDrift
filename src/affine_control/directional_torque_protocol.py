@@ -63,6 +63,16 @@ class Stage2NotClearedError(DirectionalTorqueProtocolError):
     """Raised when Stage-2 publication is requested without a cleared ancestry gate."""
 
 
+def is_revision(value: object) -> bool:
+    """Return whether a value is a full lowercase 40-hex commit revision."""
+    return isinstance(value, str) and _HEX40.fullmatch(value) is not None
+
+
+def is_sha256(value: object) -> bool:
+    """Return whether a value is a full lowercase 64-hex SHA-256 digest."""
+    return isinstance(value, str) and _HEX64.fullmatch(value) is not None
+
+
 def _fail(label: str, rule: str) -> NoReturn:
     """Reject one declared field with its contract label and the violated rule."""
     raise DirectionalTorqueProtocolError(f"{label} {rule}")
@@ -109,9 +119,25 @@ def _require_band(value: object, label: str, low: float, high: float) -> float:
 
 def _require_revision(value: object, label: str) -> str:
     """Reject a revision that is not a full lowercase 40-hex commit."""
-    if not isinstance(value, str) or not _HEX40.fullmatch(value):
+    if not isinstance(value, str) or not is_revision(value):
         _fail(label, "must be a 40-hex commit revision")
     return value
+
+
+def _require_sha256(value: object, label: str) -> str:
+    """Reject a digest that is not a full lowercase 64-hex SHA-256."""
+    if not isinstance(value, str) or not is_sha256(value):
+        _fail(label, "must be a 64-hex digest")
+    return value
+
+
+def _require_dead_zone(useless_below: object, inconclusive_below: object) -> tuple[float, float]:
+    """Reject dead-zone bands that are nonfinite, out of range or out of order."""
+    useless = _require_band(useless_below, "dead zone useless_below", 0.0, 1.0)
+    inconclusive = _require_band(inconclusive_below, "dead zone inconclusive_below", 0.0, 1.0)
+    if useless >= inconclusive:
+        _fail("dead zone", "bands must be ordered and disjoint")
+    return useless, inconclusive
 
 
 def _require_keys(document: object, fields: tuple[str, ...], label: str) -> dict[str, object]:
@@ -217,10 +243,10 @@ def _parse_pulse(raw: object) -> PulseTolerance:
 def _parse_pin(raw: object) -> DigestPin:
     """Validate one declared path-plus-SHA-256 artifact pin."""
     fields = _require_keys(raw, ("path", "sha256"), "digest pin")
-    sha256 = _require_text(fields["sha256"], "digest pin sha256")
-    if not _HEX64.fullmatch(sha256):
-        _fail("digest pin sha256", "must be a 64-hex digest")
-    return DigestPin(_require_text(fields["path"], "digest pin path"), sha256)
+    return DigestPin(
+        path=_require_text(fields["path"], "digest pin path"),
+        sha256=_require_sha256(fields["sha256"], "digest pin sha256"),
+    )
 
 
 def parse_stage1(record: Mapping[str, object], thresholds: Mapping[str, object]) -> Stage1Protocol:
@@ -254,12 +280,7 @@ def parse_stage1(record: Mapping[str, object], thresholds: Mapping[str, object])
         _require_member(item, _EXCLUSIONS, "exclusion rule")
         for item in _require_list(band["exclusions"], "exclusions")
     )
-    useless = _require_band(dead["useless_below"], "dead zone useless_below", 0.0, 1.0)
-    inconclusive = _require_band(
-        dead["inconclusive_below"], "dead zone inconclusive_below", 0.0, 1.0
-    )
-    if useless >= inconclusive:
-        _fail("dead zone", "bands must be ordered and disjoint")
+    useless, inconclusive = _require_dead_zone(dead["useless_below"], dead["inconclusive_below"])
     _require_text(dead["metric"], "dead zone metric")
     return Stage1Protocol(
         protocol_id=protocol_id,
@@ -332,6 +353,24 @@ def _pin_findings(protocol: Stage1Protocol, root: Path) -> list[str]:
     return findings
 
 
+def _require_gate_inputs(
+    protocol: Stage1Protocol, is_ancestor: object, records_digest: object
+) -> None:
+    """Reject malformed predicates or identifiers before any gate question is asked.
+
+    ``Stage1Protocol`` can be built without ``parse_stage1``, so its identifiers are
+    checked again here rather than trusted.
+    """
+    for name, predicate in (("is_ancestor", is_ancestor), ("records_digest", records_digest)):
+        if not callable(predicate):
+            _fail(name, "must be callable")
+    _require_revision(protocol.protocol_revision, "protocol_revision")
+    for pin in protocol.pinned_artifacts:
+        _require_sha256(pin.sha256, "digest pin sha256")
+    for commit in protocol.real_swing_ud_commits:
+        _require_revision(commit, "real_swing_ud_commits entry")
+
+
 def stage2_blockers(
     protocol: Stage1Protocol,
     is_ancestor: AncestorPredicate,
@@ -342,9 +381,11 @@ def stage2_blockers(
     """List every reason Stage-2 publication is not yet cleared.
 
     ``records_digest(revision, sha256)`` says whether an UpstreamDrift revision already
-    names a pinned digest. Without it, ancestry to a revision older than the thresholds
-    would clear swings that ran before anything was preregistered.
+    records a pinned digest. Without it, ancestry to a revision older than the thresholds
+    would clear swings that ran before anything was preregistered. Only a literal ``True``
+    from either predicate clears its gate.
     """
+    _require_gate_inputs(protocol, is_ancestor, records_digest)
     blockers = _pin_findings(protocol, root)
     if not protocol.pinned_artifacts:
         blockers.append(_MISSING_PIN)
@@ -352,7 +393,7 @@ def stage2_blockers(
         f"protocol_revision {protocol.protocol_revision} does not record the pinned "
         f"digest of {pin.path}, so ancestry to it proves no preregistration"
         for pin in protocol.pinned_artifacts
-        if not records_digest(protocol.protocol_revision, pin.sha256)
+        if records_digest(protocol.protocol_revision, pin.sha256) is not True
     )
     if protocol.empirical_status != _MEASURED:
         blockers.append(
@@ -361,7 +402,7 @@ def stage2_blockers(
     if not protocol.real_swing_ud_commits:
         blockers.append("no real-swing UpstreamDrift revision is registered")
     for commit in protocol.real_swing_ud_commits:
-        if not is_ancestor(protocol.protocol_revision, commit):
+        if is_ancestor(protocol.protocol_revision, commit) is not True:
             blockers.append(
                 f"protocol_revision {protocol.protocol_revision} is not an ancestor "
                 f"of real-swing revision {commit}"
@@ -386,19 +427,24 @@ def dead_zone_verdict(protocol: Stage1Protocol, relative_gain: float) -> DeadZon
     """Adjudicate a measured gain against the pre-declared dead zone.
 
     The gain is ``|dyn| / |null| - 1``, so it spans [-1, inf). An effect smaller than the
-    null has a negative gain and is adjudicated ``useless``, as the null policy requires.
+    null has a negative gain and is adjudicated ``useless``, the machine-readable null
+    verdict. The gain and the bands are checked in every status, measured or not.
     """
     if (
-        isinstance(relative_gain, bool)
+        # NumPy 1 names its boolean scalar "bool_"; NumPy 2 names it "bool".
+        type(relative_gain).__name__ in {"bool", "bool_"}
         or not isinstance(relative_gain, (int, float))
         or not isfinite(relative_gain)
         or relative_gain < _LOWEST_GAIN
     ):
         _fail("relative gain", "must be a finite number no smaller than -1")
+    useless_below, inconclusive_below = _require_dead_zone(
+        protocol.useless_below, protocol.inconclusive_below
+    )
     if protocol.empirical_status != _MEASURED:
         return _UNAVAILABLE
-    if relative_gain < protocol.useless_below:
+    if relative_gain < useless_below:
         return _USELESS
-    if relative_gain < protocol.inconclusive_below:
+    if relative_gain < inconclusive_below:
         return _INCONCLUSIVE
     return _INFORMATIVE

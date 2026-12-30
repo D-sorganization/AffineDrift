@@ -17,7 +17,7 @@ summary-plain: "A golfer's joint torques have direction, not just size. This pag
 abstract: "This article states the Directional Torque Authority (DTA) Stage-1 theory: an impulse-domain moment-arm null model that maps a declared net-joint torque pulse through the frozen configuration to a signed directional effect, forward and inverse authority indices built from the pulse-to-effect map, and a relative-gain dead zone. The Stage-1 record freezes the thresholds, the split rules and the null-result policy in machine-readable form; the empirical status is unavailable until the UpstreamDrift swing atlas lands, and Stage-2 publication is gated on revision ancestry."
 key-takeaways:
   - "The moment-arm null is the exact impulsive map from a declared torque pulse to a signed directional effect at a frozen configuration; everything beyond it is what dynamics during the swing adds or cancels."
-  - "Directional authority is defined as a relative gain over that null, with a preregistered dead zone: below 0.05 the effect is declared useless, below 0.2 inconclusive."
+  - "Directional authority is defined as a relative gain over that null, with a preregistered dead zone: below 0.05 the effect is declared `useless`, the machine-readable name of the null verdict, and below 0.2 inconclusive."
   - "The inverse index turns a required directional change into the minimum-norm pulse via the pseudoinverse of the same frozen map, so aim and effort are read from one matrix."
   - "No empirical directional effect is claimed at Stage 1: the gate is published as unavailable, and Stage 2 is blocked until the frozen revision is an ancestor of every real-swing revision."
 categories:
@@ -84,7 +84,7 @@ Collect $m$ declared directional functionals into $\Phi$ and stack $D_\varphi$ i
 
 $$G(S) \;=\; \frac{|\Delta\varphi_{\text{dyn}}|}{|\Delta\varphi_{\text{null}}|} \;-\; 1,$$
 
-the `relative_gain_over_moment_arm_null` of the thresholds record. $G$ is adjudicated against the dead zone below. It is negative, down to $-1$, whenever the integrated effect falls short of the null, and a shortfall is recorded as null.
+the `relative_gain_over_moment_arm_null` of the thresholds record. $G$ is adjudicated against the dead zone below. It is negative, down to $-1$, whenever the integrated effect falls short of the null, and a shortfall is recorded as null: the machine-readable verdict is `useless`, which names the null result and is not a judgment about the golfer or the pulse.
 
 **Inverse index (directional demand).** If $D$ has full row rank, the minimum-Euclidean-norm pulse that achieves a declared target $\Delta\Phi^{*}$ under the null map is the Moore-Penrose solution
 
@@ -101,16 +101,17 @@ The Stage-1 record freezes the following values in `data/research_protocols/dire
 | Held-out swing split | fraction 0.3, grouped by `swing`, seed 20261227, minimum 12 swings |
 | Pulse tolerance on $S_j$ | absolute 0.02 N m s, relative 0.05 |
 | Exclusions | `contact-switch`, `missing-impact` |
-| Dead zone on $G$ | useless below 0.05, inconclusive below 0.2, informative at or above 0.2 |
+| Dead zone on $G$ | `useless` (null) below 0.05, `inconclusive` below 0.2, `informative` at or above 0.2 |
 
-The null-result policy is declared with the numbers: an effect that fails to exceed the geometric moment-arm null by the dead-zone margin is recorded as null and *published as null*; a null does not retract the Stage-1 mechanics and does not authorize a coaching or clinical claim.
+The null-result policy is declared with the numbers: an effect that fails to exceed the geometric moment-arm null by the dead-zone margin is recorded as null and *published as null*. In the machine record that verdict is spelled `useless`, and it is issued only once the empirical status is `measured`; until then every gain, shortfalls included, reads `unavailable`. A null does not retract the Stage-1 mechanics and does not authorize a coaching or clinical claim.
 
 ## Empirical Status: Unavailable
 
 At Stage 1 the empirical status is `unavailable` and `stage2_publication_allowed` is `false`:
 
 - No real-human swing atlas revision is registered (`real_swing_ud_commits` is empty), so no empirical directional torque effect is claimed. The atlas dependency is tracked in [UpstreamDrift#17553](https://github.com/D-sorganization/UpstreamDrift/issues/17553).
-- `scripts/check_directional_torque_authority_stage1.py` runs in CI and refuses Stage-2 publication unless the frozen `protocol_revision` already records the pinned thresholds digest and is an ancestor of every registered real-swing UpstreamDrift revision; with no clone available it fails closed. The registered revision was corrected on 2026-12-30, before any swing was registered: the one first published here predated the thresholds, so ancestry to it proved nothing.
+- `scripts/check_directional_torque_authority_stage1.py` runs in CI and refuses Stage-2 publication unless the frozen `protocol_revision` already records the pinned thresholds digest and is an ancestor of every registered real-swing UpstreamDrift revision; with no clone available it fails closed. A revision records the digest only through a structured manifest, `src/config/directional_torque_authority_preregistration.json`, whose parsed fields must equal the pins in `stage1.json`; a digest quoted in prose or a comment does not count.
+- The registered revision was corrected on 2026-12-30 (UTC), before any swing was registered: the one first published here predated the thresholds, so ancestry to it proved nothing. The current revision names the digest only in documentation and carries no manifest, so it does not clear the gate either. Stage 2 stays blocked until UpstreamDrift commits the manifest and the registered revision moves to a commit that holds it.
 - The contract itself is executable code: `src/affine_control/directional_torque_protocol.py` re-verifies the pinned digests and re-refuses any record that drifts, and `tests/test_directional_torque_authority_stage1.py` plus this page's `tests/test_directional_torque_authority_article.py` keep prose and machine record in lockstep.
 
 ## What This Does Not Establish
