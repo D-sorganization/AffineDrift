@@ -195,6 +195,42 @@ def test_listings_mismatch_report_names_the_drift(tmp_path: Path) -> None:
     assert qsp.verify_parity_report(report | {"event_name": "merge_group"}) is False
 
 
+def test_listings_json_duplicate_keys_and_deep_nesting_fail_closed(tmp_path: Path) -> None:
+    """Shadowed duplicate keys must not hash equal; deep nesting must not crash the gate."""
+
+    def site(name: str, payload: bytes) -> Path:
+        return _write_site(
+            tmp_path / name, {"index.html": _HTML, "listings.json": payload.decode("utf-8")}
+        )
+
+    shadowed = site("shadowed", b'[{"listing": "a", "listing": "/a.html", "items": ["/x.html"]}]')
+    plain = site("plain", b'[{"listing": "z", "listing": "/a.html", "items": ["/x.html"]}]')
+    assert qsp.compare_site_trees(shadowed, plain).byte_mismatches == ("listings.json",)
+    assert qsp.describe_listings_drift(
+        b'[{"listing": "a", "listing": "/a.html", "items": ["/x.html"]}]',
+        b'[{"listing": "/a.html", "items": ["/x.html"]}]',
+    ) == {"comparable": False}
+
+    deep = b"[" * 5000 + b"]" * 5000
+    assert qsp._normalize_listings_json(deep) == deep
+    deep_site = site("deep", deep)
+    shallow = site("shallow", b"[]")
+    assert qsp.compare_site_trees(deep_site, shallow).byte_mismatches == ("listings.json",)
+
+
+def test_listings_json_same_listing_entry_order_normalized(tmp_path: Path) -> None:
+    """Entries sharing a listing are still order-volatile; canonical sort covers ties."""
+
+    def site(name: str, records: list[dict[str, object]]) -> Path:
+        return _write_site(
+            tmp_path / name, {"index.html": _HTML, "listings.json": json.dumps(records)}
+        )
+
+    one = {"listing": "/a.html", "items": ["/1.html"]}
+    two = {"listing": "/a.html", "items": ["/2.html"]}
+    assert qsp.compare_site_trees(site("fwd", [one, two]), site("rev", [two, one])).is_exact_parity
+
+
 def test_listings_drift_fails_closed_on_unfamiliar_input() -> None:
     for bad in (b"[", b"{}", b"[1]", b'[{"listing":1,"items":[]}]', b"\xff"):
         assert qsp.describe_listings_drift(bad, b"[]") == {"comparable": False}
