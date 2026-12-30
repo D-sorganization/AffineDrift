@@ -321,8 +321,7 @@ Foot inequalities involve only $\lambda_L$ and grip limits only $\lambda_U$, so 
 
 #### Executable Foot-Contact Bounds {#sec-grf-cop-bounds}
 
-Three of the four foot inequalities above have executable gates in `src/affinedrift/grf` (#5968): vertical-load positivity and the center of pressure in `cop_bounds.py`, and the friction cone in `friction_cone.py`.
-The bound on the free moment has no gate in this repository.
+All four foot inequalities above have executable gates in `src/affinedrift/grf` (#5968): vertical-load positivity and the center of pressure in `cop_bounds.py`, the friction cone in `friction_cone.py`, and the free moment in `free_moment.py`.
 Unilateral contact requires $F_z \ge F_{z,\min} > 0$, with default $F_{z,\min}=10^{-6}$ N, so adhesive $F_z < 0$ and singular $F_z = 0$ are rejected.
 In a right-handed Z-up frame at the ground plane $z = 0$, a wrench $\mathbf{w} = [F_x, F_y, F_z, M_x, M_y, M_z]^T$ projects to
 
@@ -333,6 +332,21 @@ $$
 `assert_cop_in_support_polygon` requires $\mathbf{p}_{\mathrm{CoP}}$ inside the convex support polygon $\mathcal{P}$, measured by the signed metric edge distance in meters.
 `assert_grf_trajectory_valid` applies the same fail-closed gate to every frame of a $(T, 6)$ wrench trajectory.
 `check_friction_cone` requires $\sqrt{F_x^2+F_y^2}\le\mu F_z$ for a friction coefficient $\mu$ that the caller supplies, and `check_friction_cone_trajectory` applies it frame by frame.
+
+The free moment is the vertical moment left at the center of pressure, with the signs of [the reference-point conventions](The_Geometry_of_Motion/quarto/ch09_parallel_mechanisms_constrained_dynamics.html#sec-ch9-grf).
+Only friction acting away from the center of pressure can supply it, so `check_free_moment` requires
+
+$$
+M_{z,\mathrm{free}} = M_z - p_x F_y + p_y F_x, \qquad
+\lvert M_{z,\mathrm{free}} \rvert \le \mu F_z\, \rho(\mathbf{p}), \qquad
+\rho(\mathbf{p}) = \max_{\lambda_i \ge 0} \sum_i \lambda_i \lVert \mathbf{v}_i - \mathbf{p} \rVert
+\ \text{ with } \sum_i \lambda_i = 1,\ \sum_i \lambda_i \mathbf{v}_i = \mathbf{p},
+$$
+
+where $\mathbf{v}_i$ are the vertices of $\mathcal{P}$ and $\lambda_i$ is the share of $F_z$ carried at vertex $i$.
+Distance from $\mathbf{p}$ is convex, so no other pressure distribution with the same center of pressure has a longer mean lever arm.
+For a 0.26 m by 0.10 m foot patch loaded at its center, $\rho$ is the half-diagonal, 0.139 m; a load on one corner gives $\rho = 0$, because it has no lever arm left.
+The bound is necessary, not sufficient: it does not subtract the friction already spent on shear.
 Non-finite inputs, degenerate or non-convex polygons, and $F_z$ below the threshold raise `GRFContractError` or one of its subclasses rather than returning a margin; $F_z$ exactly at the threshold passes.
 
 #### Double-Support Hull and Wrench-Split Closure {#sec-grf-double-support}
