@@ -7,7 +7,7 @@
   "state": "concept",
   "empirical_status": "unavailable",
   "stage2_publication_allowed": false,
-  "protocol_revision": "b700e58941205af6f673f13ebbffcd30f8cca9d8",
+  "protocol_revision": "6bdda4fac5c877919a5334f916427f6557fe0fa2",
   "null_model": {
     "kind": "geometric-moment-arm",
     "declaration": "A prescribed net joint torque pulse applied through the frozen geometric moment arm of the declared model, with no activation dynamics, no reflex feedback, and no contact redistribution.",
@@ -22,6 +22,7 @@
   "real_swing_ud_commits": [],
   "unavailable_boundaries": [
     "No real-human swing atlas revision is registered, so no empirical directional torque effect is claimed at Stage 1.",
-    "Stage 2 publication requires the frozen protocol revision to be an ancestor of every registered real-swing UpstreamDrift revision."
+    "Stage 2 publication requires the frozen protocol revision to record the pinned thresholds digest and to be an ancestor of every registered real-swing UpstreamDrift revision.",
+    "The frozen protocol revision names the thresholds digest only in documentation; as of 2026-12-30 UTC UpstreamDrift carries no structured preregistration manifest, so the digest gate stays blocked."
   ]
 }

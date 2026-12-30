@@ -15,6 +15,7 @@ import jsonschema
 import pytest
 import yaml
 
+from scripts.check_directional_torque_authority_stage1 import UD_MANIFEST_PATH
 from scripts.claim_audit_evidence import file_sha256
 from scripts.claim_audit_ids import stable_audit_id
 from src.affine_control.directional_torque_protocol import load_stage1
@@ -95,6 +96,14 @@ def test_article_declares_the_unavailable_gate_from_the_protocol(
         str(protocol.pulse_tolerances[0].absolute),
     ):
         assert token in article_text, f"article omits the preregistered value {token}"
+
+
+def test_article_states_the_null_verdict_and_the_blocked_digest_gate(article_text: str) -> None:
+    assert "In the machine record that verdict is spelled `useless`" in article_text
+    assert UD_MANIFEST_PATH in article_text
+    assert "carries no manifest, so it does not clear the gate either" in article_text
+    boundaries = " ".join(load_stage1().unavailable_boundaries)
+    assert "the digest gate stays blocked" in boundaries
 
 
 def test_bibliography_keeps_the_companion_shape() -> None:
