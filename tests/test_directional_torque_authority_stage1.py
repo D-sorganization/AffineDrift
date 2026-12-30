@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
+import subprocess
 from dataclasses import replace
 from math import inf, nan
 from pathlib import Path
@@ -29,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RECORD_PATH = ROOT / "data/research_protocols/directional_torque_authority/stage1.json"
 THRESHOLD_PATH = ROOT / "data/research_protocols/directional_torque_authority/thresholds.json"
 LATER_REVISION = "a" * 40
+PRE_FREEZE_REVISION = "b700e58941205af6f673f13ebbffcd30f8cca9d8"
 
 
 def _pairs() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -42,6 +45,33 @@ def _protocol(**overrides: Any) -> Stage1Protocol:
     record, thresholds = _pairs()
     record.update(overrides)
     return parse_stage1(record, thresholds)
+
+
+def _yes(_left: str, _right: str) -> bool:
+    return True
+
+
+def _no(_left: str, _right: str) -> bool:
+    return False
+
+
+def _git(clone: Path, *args: str) -> str:
+    """Run one git command in a throwaway clone and return its trimmed output."""
+    git = shutil.which("git")
+    assert git, "the ancestry gate is a git contract; the test needs git on PATH"
+    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    done = subprocess.run(
+        [git, "-C", str(clone), *identity, *args], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def _commit(clone: Path, note: str) -> str:
+    """Commit one note file and return the new revision."""
+    (clone / "note.md").write_text(note, encoding="utf-8")
+    _git(clone, "add", "note.md")
+    _git(clone, "commit", "-q", "--no-gpg-sign", "-m", "note")
+    return _git(clone, "rev-parse", "HEAD")
 
 
 def _tampered(**overrides: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -74,17 +104,17 @@ def test_thresholds_are_digest_pinned_and_tampering_fails_closed() -> None:
 
     tampered = replace(protocol, pinned_artifacts=(DigestPin(pinned.path, "0" * 64),))
     with pytest.raises(DirectionalTorqueProtocolError, match="digest mismatch"):
-        require_stage2_clearance(tampered, lambda _left, _right: True)
+        require_stage2_clearance(tampered, _yes, records_digest=_yes)
 
     escaped = replace(protocol, pinned_artifacts=(DigestPin("data/../SPEC.md", "0" * 64),))
     with pytest.raises(DirectionalTorqueProtocolError, match="traversal"):
-        require_stage2_clearance(escaped, lambda _left, _right: True)
+        require_stage2_clearance(escaped, _yes, records_digest=_yes)
 
     ghost = replace(
         protocol, pinned_artifacts=(DigestPin("data/research_protocols/ghost.json", "0" * 64),)
     )
     with pytest.raises(DirectionalTorqueProtocolError, match="Missing"):
-        require_stage2_clearance(ghost, lambda _left, _right: True)
+        require_stage2_clearance(ghost, _yes, records_digest=_yes)
 
 
 @pytest.mark.parametrize("field", ["stage", "track_issue", "minimum_swings"])
@@ -161,19 +191,42 @@ def test_ancestor_gate_blocks_every_swing_revision_that_predates_preregistration
         stage2_publication_allowed=True,
         real_swing_ud_commits=[LATER_REVISION],
     )
-    assert stage2_blockers(measured, lambda _left, _right: True) == ()
+    assert stage2_blockers(measured, _yes, records_digest=_yes) == ()
 
     with pytest.raises(Stage2NotClearedError, match="ancestor"):
-        require_stage2_clearance(measured, lambda _left, _right: False)
+        require_stage2_clearance(measured, _no, records_digest=_yes)
+
+
+def test_gate_blocks_a_frozen_revision_that_never_recorded_the_thresholds() -> None:
+    """Ancestry proves preregistration only if the ancestor already held the thresholds."""
+    measured = _protocol(
+        empirical_status="measured",
+        stage2_publication_allowed=True,
+        real_swing_ud_commits=[LATER_REVISION],
+    )
+    asked: list[tuple[str, str]] = []
+
+    def records(revision: str, sha256: str) -> bool:
+        asked.append((revision, sha256))
+        return False
+
+    with pytest.raises(Stage2NotClearedError, match="does not record"):
+        require_stage2_clearance(measured, _yes, records_digest=records)
+    assert asked == [(measured.protocol_revision, measured.pinned_artifacts[0].sha256)]
+
+
+def test_published_revision_is_not_the_one_that_predates_the_thresholds() -> None:
+    """b700e589 is dated 2026-10-13; the thresholds were frozen on 2026-12-27."""
+    assert load_stage1(RECORD_PATH, ROOT).protocol_revision != PRE_FREEZE_REVISION
 
 
 def test_stage_two_is_refused_while_the_empirical_gate_is_unavailable() -> None:
     with pytest.raises(Stage2NotClearedError, match="unavailable"):
-        require_stage2_clearance(_protocol(), lambda _left, _right: True)
+        require_stage2_clearance(_protocol(), _yes, records_digest=_yes)
 
     no_pin = _protocol(pinned_artifacts=[])
     with pytest.raises(Stage2NotClearedError, match="digest-pinned"):
-        require_stage2_clearance(no_pin, lambda _left, _right: True)
+        require_stage2_clearance(no_pin, _yes, records_digest=_yes)
 
 
 def test_dead_zone_verdict_stays_unavailable_until_measured_evidence_exists() -> None:
@@ -184,9 +237,16 @@ def test_dead_zone_verdict_stays_unavailable_until_measured_evidence_exists() ->
     assert dead_zone_verdict(measured, 0.05) == "inconclusive"
     assert dead_zone_verdict(measured, 0.2) == "informative"
 
-    for bad in (nan, inf, -0.1, "0.1", True):
+    for bad in (nan, inf, -1.000001, "0.1", True):
         with pytest.raises(DirectionalTorqueProtocolError, match="relative gain"):
             dead_zone_verdict(measured, bad)
+
+
+@pytest.mark.parametrize("shortfall", [-1.0, -0.3, -1e-12, 0.0])
+def test_an_effect_that_falls_short_of_the_null_is_adjudicated_as_null(shortfall: float) -> None:
+    """G = |dyn|/|null| - 1 spans [-1, inf), and the policy records a shortfall as null."""
+    assert dead_zone_verdict(_protocol(empirical_status="measured"), shortfall) == "useless"
+    assert dead_zone_verdict(_protocol(), shortfall) == "unavailable"
 
 
 def test_declared_prose_cannot_exceed_the_authority_boundary() -> None:
@@ -219,3 +279,26 @@ def test_cli_fails_closed_when_a_real_swing_commit_needs_a_clone(tmp_path: Path)
     clone = tmp_path / "ud"
     (clone / ".git").mkdir(parents=True)
     assert main(["--root", str(ROOT), "--record", str(record_path), "--ud-root", str(clone)]) == 1
+
+
+def test_cli_accepts_only_swings_run_after_the_thresholds_were_recorded(tmp_path: Path) -> None:
+    clone = tmp_path / "ud"
+    clone.mkdir()
+    _git(clone, "init", "-q")
+    before = _commit(clone, "no thresholds yet")
+    frozen = _commit(clone, f"thresholds {_pairs()[0]['pinned_artifacts'][0]['sha256']}")
+    swing = _commit(clone, "swing run")
+
+    def verdict(protocol_revision: str, swing_revision: str) -> int:
+        record = _pairs()[0]
+        record["empirical_status"] = "measured"
+        record["stage2_publication_allowed"] = True
+        record["protocol_revision"] = protocol_revision
+        record["real_swing_ud_commits"] = [swing_revision]
+        path = tmp_path / "stage1.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        return main(["--root", str(ROOT), "--record", str(path), "--ud-root", str(clone)])
+
+    assert verdict(frozen, swing) == 0
+    assert verdict(frozen, before) == 1
+    assert verdict(before, swing) == 1
