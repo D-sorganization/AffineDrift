@@ -9,6 +9,7 @@ import logging
 import math
 import os
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 CANARY_CAP, CANARY_ARTIFACT_NAME = 20, "quarto-shadow-parity-canary"
 MAIN_BRANCH_REF, MAX_NESTING_DEPTH = "refs/heads/main", 32
 _TIMING_REL_TOL, _TIMING_ABS_TOL = 1e-6, 1e-3
+_DRIFT_SAMPLE_CAP = 20
 PARITY_SCHEMA_VERSION = "affinedrift/quarto-shadow-parity/v1"
 ALLOWED_CANARY_EVENTS = frozenset({"pull_request", "merge_group"})
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -253,10 +255,83 @@ def _sort_tag_attrs(tag: bytes) -> bytes:
     return rebuilt + (b" />" if self_closing else b">")
 
 
+def _object_without_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _normalize_listings_json(data: bytes) -> bytes:
+    """Canonicalize render-volatile item ordering in Quarto's ``listings.json``."""
+    try:
+        parsed = json.loads(data.decode("utf-8"), object_pairs_hook=_object_without_duplicate_keys)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return data
+    if not isinstance(parsed, list) or not all(isinstance(entry, dict) for entry in parsed):
+        return data
+    normalized: list[dict[str, object]] = []
+    for entry in parsed:
+        copy_entry = dict(entry)
+        items = copy_entry.get("items")
+        if isinstance(items, list) and all(isinstance(item, str) for item in items):
+            copy_entry["items"] = sorted(items)
+        normalized.append(copy_entry)
+    normalized.sort(key=lambda entry: json.dumps(entry, sort_keys=True, separators=(",", ":")))
+    try:
+        return json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError, RecursionError):
+        return data
+
+
+def _listing_pairs(data: bytes) -> tuple[int, Counter[tuple[str, str]]] | None:
+    """Return record count and ``(listing, item)`` multiset, or None for unfamiliar shapes."""
+    try:
+        records = json.loads(data.decode("utf-8"), object_pairs_hook=_object_without_duplicate_keys)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(records, list):
+        return None
+    pairs: Counter[tuple[str, str]] = Counter()
+    for record in records:
+        if not isinstance(record, dict):
+            return None
+        listing, items = record.get("listing"), record.get("items")
+        if not isinstance(listing, str) or not isinstance(items, list):
+            return None
+        if not all(isinstance(item, str) for item in items):
+            return None
+        pairs.update((listing, item) for item in items)
+    return len(records), pairs
+
+
+def describe_listings_drift(clean: bytes, candidate: bytes) -> dict[str, object]:
+    """Summarize how two ``listings.json`` payloads differ, as bounded report evidence."""
+    if not isinstance(clean, bytes) or not isinstance(candidate, bytes):
+        raise ValueError("listings payloads must be bytes")
+    left, right = _listing_pairs(clean), _listing_pairs(candidate)
+    if left is None or right is None:
+        return {"comparable": False}
+    missing, extra = left[1] - right[1], right[1] - left[1]
+    return {
+        "comparable": True,
+        "clean_records": left[0],
+        "candidate_records": right[0],
+        "missing_count": sum(missing.values()),
+        "extra_count": sum(extra.values()),
+        "missing_in_candidate": sorted(missing)[:_DRIFT_SAMPLE_CAP],
+        "extra_in_candidate": sorted(extra)[:_DRIFT_SAMPLE_CAP],
+    }
+
+
 def _normalized_hash(rel: str, data: bytes) -> str:
     """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
     if rel == "sitemap.xml":
         data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
+    elif rel == "listings.json":
+        data = _normalize_listings_json(data)
     elif rel.endswith(".html"):
         data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
         data = _TAG_RE.sub(lambda m: _sort_tag_attrs(m.group(0)), data)
@@ -390,6 +465,13 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         args.restore_seconds, args.incremental_seconds, args.clean_render_seconds
     ).to_dict()
     diff = compare_site_trees(args.clean_dir, args.candidate_dir, source_root=args.source_root)
+    evidence = diff._asdict()
+    if "listings.json" in diff.byte_mismatches:
+        evidence["listings_drift"] = describe_listings_drift(
+            (args.clean_dir / "listings.json").read_bytes(),
+            (args.candidate_dir / "listings.json").read_bytes(),
+        )
+        logger.warning("listings.json drift: %s", json.dumps(evidence["listings_drift"]))
     if args.report_out is not None:
         args.report_out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -399,7 +481,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             "run_index": run_index,
             "canary_cap": CANARY_CAP,
             "parity_ok": diff.is_exact_parity,
-            "diff": diff._asdict(),
+            "diff": evidence,
             "timing": timing,
         }
         args.report_out.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", "utf-8")

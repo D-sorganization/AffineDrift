@@ -161,3 +161,80 @@ def test_query_completed_canary_runs_fails_closed() -> None:
     assert q(repo, fetch=lambda _u, _h: b'{"total_count": true}') is None
     with pytest.raises(ValueError):
         qsp.query_completed_canary_runs("not-a-valid-repo")
+
+
+def test_listings_json_item_order_normalized(tmp_path: Path) -> None:
+    """Quarto listings.json item order is render-volatile across runners (canary runs 7-8)."""
+
+    def site(n: str, items: list[str]) -> Path:
+        payload = json.dumps([{"listing": "/resources/articles.html", "items": items}], indent=2)
+        return _write_site(tmp_path / n, {"listings.json": payload})
+
+    a = site("a", ["/articles/b.html", "/articles/a.html"])
+    b = site("b", ["/articles/a.html", "/articles/b.html"])
+    assert qsp.compare_site_trees(a, b).is_exact_parity
+    missing = site("c", ["/articles/a.html"])
+    assert qsp.compare_site_trees(a, missing).byte_mismatches == ("listings.json",)
+
+
+def test_listings_mismatch_report_names_the_drift(tmp_path: Path) -> None:
+    def site(name: str, payload: str) -> Path:
+        return _write_site(tmp_path / name, {"index.html": _HTML, "listings.json": payload})
+
+    record = {"listing": "/a.html", "items": [f"/{n:02}.html" for n in range(30)]}
+    clean, stale = site("clean", json.dumps([record])), site("stale", "[]")
+    out = tmp_path / "report.json"
+    argv = ["compare", "--clean-dir", str(clean), "--candidate-dir", str(stale)]
+    assert qsp.main([*argv, "--report-out", str(out)]) == 1
+    report = json.loads(out.read_text(encoding="utf-8"))
+    drift = report["diff"]["listings_drift"]
+    assert (drift["clean_records"], drift["candidate_records"]) == (1, 0)
+    assert (drift["missing_count"], drift["extra_count"]) == (30, 0)
+    assert len(drift["missing_in_candidate"]) == 20  # bounded sample
+    assert drift["missing_in_candidate"][0] == ["/a.html", "/00.html"]
+    assert qsp.verify_parity_report(report | {"event_name": "merge_group"}) is False
+
+
+def test_listings_json_duplicate_keys_and_deep_nesting_fail_closed(tmp_path: Path) -> None:
+    """Shadowed duplicate keys must not hash equal; deep nesting must not crash the gate."""
+
+    def site(name: str, payload: bytes) -> Path:
+        return _write_site(
+            tmp_path / name, {"index.html": _HTML, "listings.json": payload.decode("utf-8")}
+        )
+
+    shadowed = site("shadowed", b'[{"listing": "a", "listing": "/a.html", "items": ["/x.html"]}]')
+    plain = site("plain", b'[{"listing": "z", "listing": "/a.html", "items": ["/x.html"]}]')
+    assert qsp.compare_site_trees(shadowed, plain).byte_mismatches == ("listings.json",)
+    assert qsp.describe_listings_drift(
+        b'[{"listing": "a", "listing": "/a.html", "items": ["/x.html"]}]',
+        b'[{"listing": "/a.html", "items": ["/x.html"]}]',
+    ) == {"comparable": False}
+
+    deep = b"[" * 5000 + b"]" * 5000
+    assert qsp._normalize_listings_json(deep) == deep
+    deep_site = site("deep", deep)
+    shallow = site("shallow", b"[]")
+    assert qsp.compare_site_trees(deep_site, shallow).byte_mismatches == ("listings.json",)
+
+
+def test_listings_json_same_listing_entry_order_normalized(tmp_path: Path) -> None:
+    """Entries sharing a listing are still order-volatile; canonical sort covers ties."""
+
+    def site(name: str, records: list[dict[str, object]]) -> Path:
+        return _write_site(
+            tmp_path / name, {"index.html": _HTML, "listings.json": json.dumps(records)}
+        )
+
+    one = {"listing": "/a.html", "items": ["/1.html"]}
+    two = {"listing": "/a.html", "items": ["/2.html"]}
+    assert qsp.compare_site_trees(site("fwd", [one, two]), site("rev", [two, one])).is_exact_parity
+
+
+def test_listings_drift_fails_closed_on_unfamiliar_input() -> None:
+    for bad in (b"[", b"{}", b"[1]", b'[{"listing":1,"items":[]}]', b"\xff"):
+        assert qsp.describe_listings_drift(bad, b"[]") == {"comparable": False}
+        assert qsp.describe_listings_drift(b"[]", bad) == {"comparable": False}
+    for wrong in (None, "[]", True):
+        with pytest.raises(ValueError):
+            qsp.describe_listings_drift(wrong, b"[]")  # type: ignore[arg-type]
