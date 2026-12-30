@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -36,8 +36,8 @@ LEDGER_SCRIPT = "scripts/pip_audit_exceptions.py"
 PILLOW_ADVISORY = "CVE-2026-137940"
 GHSA_ADVISORY = "GHSA-rr9w-vmjp-9cg9"
 TODAY = date(2026, 12, 21)
-# Fleet-wide bound for this advisory, matching the other repos that waive it (#6239).
-PILLOW_WAIVER_EXPIRY = "2027-01-04"
+# Owner-approved bound for this advisory (#6239): the first day the waiver is refused.
+PILLOW_WAIVER_EXPIRY = "2027-01-18"
 
 
 def _entry(**overrides: object) -> dict[str, object]:
@@ -93,6 +93,16 @@ def test_tracked_exceptions_validate_and_are_unexpired_today() -> None:
     exceptions = load_exceptions(EXCEPTIONS_PATH, today=date.today())
 
     assert [exception.id for exception in exceptions] == [PILLOW_ADVISORY]
+
+
+def test_pillow_waiver_holds_until_its_expiry_and_is_refused_on_it() -> None:
+    expiry = date.fromisoformat(PILLOW_WAIVER_EXPIRY)
+
+    held = load_exceptions(EXCEPTIONS_PATH, today=expiry - timedelta(days=1))
+
+    assert [exception.id for exception in held] == [PILLOW_ADVISORY]
+    with pytest.raises(ValueError, match="expired"):
+        load_exceptions(EXCEPTIONS_PATH, today=expiry)
 
 
 def test_valid_entry_round_trips_into_pip_audit_arguments(tmp_path: Path) -> None:
