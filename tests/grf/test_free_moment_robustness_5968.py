@@ -91,6 +91,16 @@ def test_nearly_collinear_vertex_reaches_the_gate_without_a_zero_division() -> N
     assert result.effective_radius_m == pytest.approx(math.hypot(64.0, 16.0), rel=1e-12)
 
 
+def test_round_off_area_of_a_rotated_edge_triple_does_not_inflate_the_radius() -> None:
+    """Turned by 5 degrees, the flat triple has a tiny area and meaningless load shares."""
+    turn = math.radians(5.0)
+    rotation = np.array([[math.cos(turn), -math.sin(turn)], [math.sin(turn), math.cos(turn)]])
+    cop = rotation @ np.array([-0.1, -0.05])
+    radius = free_moment._effective_radius(cop, FOOT_WITH_EDGE_VERTEX @ rotation.T)
+    # On an edge only its two ends carry load: 2 * 0.03 * 0.23 / 0.26.
+    assert radius == pytest.approx(2.0 * 0.03 * 0.23 / 0.26, rel=1e-9)
+
+
 def test_exactly_collinear_vertex_is_refused_by_the_public_gate() -> None:
     with pytest.raises(InvalidSupportPolygonError, match="collinear"):
         check_free_moment(_load_at((0.0, 0.0)), FOOT_WITH_EDGE_VERTEX, MU)
