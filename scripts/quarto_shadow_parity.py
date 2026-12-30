@@ -253,10 +253,31 @@ def _sort_tag_attrs(tag: bytes) -> bytes:
     return rebuilt + (b" />" if self_closing else b">")
 
 
+def _normalize_listings_json(data: bytes) -> bytes:
+    """Canonicalize render-volatile item ordering in Quarto's ``listings.json``."""
+    try:
+        parsed = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return data
+    if not isinstance(parsed, list) or not all(isinstance(entry, dict) for entry in parsed):
+        return data
+    normalized: list[dict[str, object]] = []
+    for entry in parsed:
+        copy_entry = dict(entry)
+        items = copy_entry.get("items")
+        if isinstance(items, list) and all(isinstance(item, str) for item in items):
+            copy_entry["items"] = sorted(items)
+        normalized.append(copy_entry)
+    normalized.sort(key=lambda entry: str(entry.get("listing", "")))
+    return json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 def _normalized_hash(rel: str, data: bytes) -> str:
     """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
     if rel == "sitemap.xml":
         data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
+    elif rel == "listings.json":
+        data = _normalize_listings_json(data)
     elif rel.endswith(".html"):
         data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
         data = _TAG_RE.sub(lambda m: _sort_tag_attrs(m.group(0)), data)

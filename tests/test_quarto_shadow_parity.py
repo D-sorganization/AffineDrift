@@ -161,3 +161,17 @@ def test_query_completed_canary_runs_fails_closed() -> None:
     assert q(repo, fetch=lambda _u, _h: b'{"total_count": true}') is None
     with pytest.raises(ValueError):
         qsp.query_completed_canary_runs("not-a-valid-repo")
+
+
+def test_listings_json_item_order_normalized(tmp_path: Path) -> None:
+    """Quarto listings.json item order is render-volatile across runners (canary runs 7-8)."""
+
+    def site(n: str, items: list[str]) -> Path:
+        payload = json.dumps([{"listing": "/resources/articles.html", "items": items}], indent=2)
+        return _write_site(tmp_path / n, {"listings.json": payload})
+
+    a = site("a", ["/articles/b.html", "/articles/a.html"])
+    b = site("b", ["/articles/a.html", "/articles/b.html"])
+    assert qsp.compare_site_trees(a, b).is_exact_parity
+    missing = site("c", ["/articles/a.html"])
+    assert qsp.compare_site_trees(a, missing).byte_mismatches == ("listings.json",)
