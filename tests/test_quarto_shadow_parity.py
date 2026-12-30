@@ -175,3 +175,30 @@ def test_listings_json_item_order_normalized(tmp_path: Path) -> None:
     assert qsp.compare_site_trees(a, b).is_exact_parity
     missing = site("c", ["/articles/a.html"])
     assert qsp.compare_site_trees(a, missing).byte_mismatches == ("listings.json",)
+
+
+def test_listings_mismatch_report_names_the_drift(tmp_path: Path) -> None:
+    def site(name: str, payload: str) -> Path:
+        return _write_site(tmp_path / name, {"index.html": _HTML, "listings.json": payload})
+
+    record = {"listing": "/a.html", "items": [f"/{n:02}.html" for n in range(30)]}
+    clean, stale = site("clean", json.dumps([record])), site("stale", "[]")
+    out = tmp_path / "report.json"
+    argv = ["compare", "--clean-dir", str(clean), "--candidate-dir", str(stale)]
+    assert qsp.main([*argv, "--report-out", str(out)]) == 1
+    report = json.loads(out.read_text(encoding="utf-8"))
+    drift = report["diff"]["listings_drift"]
+    assert (drift["clean_records"], drift["candidate_records"]) == (1, 0)
+    assert (drift["missing_count"], drift["extra_count"]) == (30, 0)
+    assert len(drift["missing_in_candidate"]) == 20  # bounded sample
+    assert drift["missing_in_candidate"][0] == ["/a.html", "/00.html"]
+    assert qsp.verify_parity_report(report | {"event_name": "merge_group"}) is False
+
+
+def test_listings_drift_fails_closed_on_unfamiliar_input() -> None:
+    for bad in (b"[", b"{}", b"[1]", b'[{"listing":1,"items":[]}]', b"\xff"):
+        assert qsp.describe_listings_drift(bad, b"[]") == {"comparable": False}
+        assert qsp.describe_listings_drift(b"[]", bad) == {"comparable": False}
+    for wrong in (None, "[]", True):
+        with pytest.raises(ValueError):
+            qsp.describe_listings_drift(wrong, b"[]")  # type: ignore[arg-type]
