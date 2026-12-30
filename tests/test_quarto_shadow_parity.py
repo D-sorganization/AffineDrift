@@ -63,7 +63,13 @@ def test_decide_canary_run_and_timing_dbc_contracts() -> None:
     assert (capped.should_run, capped.reason, capped.remaining) == (False, "canary_cap_reached", 0)
     assert qsp.decide_canary_run("pull_request", False, 0).reason == "no_cache_restore"
     assert qsp.decide_canary_run("workflow_dispatch", True, 0).reason == "event_not_eligible"
-    bad_args = (("", True, 0), ("x", 1, 0), ("x", True, True), ("x", True, -1))
+    # Deliberately pass a non-boolean cache hit through the runtime contract.
+    bad_args: tuple[tuple[str, Any, int], ...] = (
+        ("", True, 0),
+        ("x", 1, 0),
+        ("x", True, True),
+        ("x", True, -1),
+    )
     for event, hit, done in bad_args:
         with pytest.raises(ValueError):
             qsp.decide_canary_run(event, hit, done)
@@ -100,6 +106,45 @@ def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
     assert payload["parity_ok"] is True and payload["timing"]["restored_total_seconds"] == 20.0
     assert payload["timing"]["net_wall_drop_seconds"] == 960.0
     assert qsp.main(["compare", "--clean-dir", str(clean), "--candidate-dir", str(drift)]) == 1
+
+
+def test_listings_parity_preserves_membership_and_multiplicity(tmp_path: Path) -> None:
+    def site(name: str, payload: str) -> Path:
+        return _write_site(tmp_path / name, {"index.html": _HTML, "listings.json": payload})
+
+    first = {"listing": "/articles.html", "items": ["/a.html", "/b.html"]}
+    second = {"listing": "/other.html", "items": []}
+    clean = site("clean", json.dumps([first, second], indent=2))
+    reordered = {"items": ["/b.html", "/a.html"], "listing": "/articles.html"}
+    candidate = site("candidate", json.dumps([second, reordered]))
+    assert qsp.compare_site_trees(clean, candidate).is_exact_parity
+
+    for records in (
+        [first],
+        [first, second, second],
+        [first, dict(second, listing="/changed.html")],
+        [dict(first, items=["/a.html"]), dict(second, items=["/b.html"])],
+        [dict(first, items=["/a.html", "/c.html"]), second],
+        [dict(first, items=["/a.html", "/b.html", "/b.html"]), second],
+    ):
+        changed = site("changed", json.dumps(records))
+        assert qsp.compare_site_trees(clean, changed).byte_mismatches == ("listings.json",)
+
+
+def test_unrecognized_listings_remain_byte_sensitive() -> None:
+    for data in (
+        b"[",
+        b"{}",
+        b'[{"listing":"x","items":[1]}]',
+        b'[{"listing":"x","items":[],"x":1}]',
+        b'[{"listing":"x","listing":"y","items":[]}]',
+    ):
+        assert qsp._normalized_hash("listings.json", data) != qsp._normalized_hash(
+            "listings.json", data + b" "
+        )
+    assert qsp._normalized_hash("sub/listings.json", b"[]") != qsp._normalized_hash(
+        "sub/listings.json", b"[ ]"
+    )
 
 
 def test_sitemap_lastmod_only_normalized(tmp_path: Path) -> None:

@@ -253,10 +253,40 @@ def _sort_tag_attrs(tag: bytes) -> bytes:
     return rebuilt + (b" />" if self_closing else b">")
 
 
+def _normalize_listings(data: bytes) -> bytes:
+    """Compare Quarto's route index as multisets, retaining every item under its listing."""
+
+    def unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise ValueError("Duplicate listing key")
+        return record
+
+    try:
+        records = json.loads(data, object_pairs_hook=unique_keys)
+    except (ValueError, RecursionError):
+        return data
+    if not isinstance(records, list):
+        return data
+    for record in records:
+        if not isinstance(record, dict) or record.keys() != {"listing", "items"}:
+            return data
+        items = record["items"]
+        if not isinstance(record["listing"], str) or not isinstance(items, list):
+            return data
+        if not all(isinstance(item, str) for item in items):
+            return data
+        items.sort()
+    records.sort(key=lambda record: (record["listing"], record["items"]))
+    return json.dumps(records, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 def _normalized_hash(rel: str, data: bytes) -> str:
     """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
     if rel == "sitemap.xml":
         data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
+    elif rel == "listings.json":
+        data = _normalize_listings(data)
     elif rel.endswith(".html"):
         data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
         data = _TAG_RE.sub(lambda m: _sort_tag_attrs(m.group(0)), data)
@@ -264,7 +294,7 @@ def _normalized_hash(rel: str, data: bytes) -> str:
 
 
 def hash_site_tree(site_dir: Path) -> dict[str, str]:
-    """Return sorted ``{posix_relative_path: sha256}``; ``sitemap.xml`` lastmod normalized."""
+    """Return sorted relative paths and hashes after render normalization."""
     if not isinstance(site_dir, Path) or not site_dir.is_dir():
         raise ValueError(f"site_dir must be an existing directory: {site_dir!r}")
     hashes = {
