@@ -25,10 +25,12 @@ _THRESHOLDS_SCHEMA = "affinedrift.directional-torque-authority-thresholds/v1"
 _FROZEN_STAGE = 1
 _NULL_MODEL = "geometric-moment-arm"
 _OPEN_UPPER_BOUND = 1_000_000_000_000.0
+_LOWEST_GAIN = -1.0
 _MISSING_PIN = "Stage 2 requires at least one digest-pinned thresholds artifact"
 
 DeadZoneVerdict = Literal["useless", "inconclusive", "informative", "unavailable"]
 AncestorPredicate = Callable[[str, str], bool]
+DigestPredicate = Callable[[str, str], bool]
 _UNAVAILABLE: Final[DeadZoneVerdict] = "unavailable"
 _USELESS: Final[DeadZoneVerdict] = "useless"
 _INCONCLUSIVE: Final[DeadZoneVerdict] = "inconclusive"
@@ -334,11 +336,24 @@ def stage2_blockers(
     protocol: Stage1Protocol,
     is_ancestor: AncestorPredicate,
     root: Path = REPO_ROOT,
+    *,
+    records_digest: DigestPredicate,
 ) -> tuple[str, ...]:
-    """List every reason Stage-2 publication is not yet cleared."""
+    """List every reason Stage-2 publication is not yet cleared.
+
+    ``records_digest(revision, sha256)`` says whether an UpstreamDrift revision already
+    names a pinned digest. Without it, ancestry to a revision older than the thresholds
+    would clear swings that ran before anything was preregistered.
+    """
     blockers = _pin_findings(protocol, root)
     if not protocol.pinned_artifacts:
         blockers.append(_MISSING_PIN)
+    blockers.extend(
+        f"protocol_revision {protocol.protocol_revision} does not record the pinned "
+        f"digest of {pin.path}, so ancestry to it proves no preregistration"
+        for pin in protocol.pinned_artifacts
+        if not records_digest(protocol.protocol_revision, pin.sha256)
+    )
     if protocol.empirical_status != _MEASURED:
         blockers.append(
             f"empirical status is {protocol.empirical_status}; real-swing evidence is unavailable"
@@ -358,22 +373,28 @@ def require_stage2_clearance(
     protocol: Stage1Protocol,
     is_ancestor: AncestorPredicate,
     root: Path = REPO_ROOT,
+    *,
+    records_digest: DigestPredicate,
 ) -> None:
     """Fail closed unless every Stage-2 gate, including git ancestry, is satisfied."""
-    blockers = stage2_blockers(protocol, is_ancestor, root)
+    blockers = stage2_blockers(protocol, is_ancestor, root, records_digest=records_digest)
     if blockers:
         raise Stage2NotClearedError("; ".join(blockers))
 
 
 def dead_zone_verdict(protocol: Stage1Protocol, relative_gain: float) -> DeadZoneVerdict:
-    """Adjudicate a measured gain against the pre-declared dead zone."""
+    """Adjudicate a measured gain against the pre-declared dead zone.
+
+    The gain is ``|dyn| / |null| - 1``, so it spans [-1, inf). An effect smaller than the
+    null has a negative gain and is adjudicated ``useless``, as the null policy requires.
+    """
     if (
         isinstance(relative_gain, bool)
         or not isinstance(relative_gain, (int, float))
         or not isfinite(relative_gain)
-        or relative_gain < 0.0
+        or relative_gain < _LOWEST_GAIN
     ):
-        _fail("relative gain", "must be a finite nonnegative number")
+        _fail("relative gain", "must be a finite number no smaller than -1")
     if protocol.empirical_status != _MEASURED:
         return _UNAVAILABLE
     if relative_gain < protocol.useless_below:

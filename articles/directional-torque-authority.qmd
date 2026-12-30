@@ -4,8 +4,8 @@ description: "The Directional Torque Authority Stage-1 page: moment-arm null mod
 author: "Dieter Olson"
 date: "2026-12-27"
 date-source: "initial-publication-record"
-date-modified: "2026-12-27"
-last-reviewed: "2026-12-27"
+date-modified: "2026-12-30"
+last-reviewed: "2026-12-30"
 canonical: "/articles/directional-torque-authority.html"
 status: "experimental"
 audience-level: "advanced"
@@ -62,7 +62,7 @@ Let the declared model be control-affine with state $x = (q, \dot q)$ and dynami
 
 $$\dot x = f(x) + \sum_j g_j(x)\,\tau_j(t),$$
 
-with configuration $q$, generalized momentum $\nu = M(q)\dot q$, and one declared *directional functional* $\varphi$: a signed, differentiable map from state to the pose component the question is about (clubface opening rate, path direction at a declared instant, or any other explicitly declared target). A **pulse** is the signed time integral of one declared net-joint torque channel over a declared interval,
+with configuration $q$, generalized momentum $\nu = M(q)\dot q$, and one declared *directional functional* $\varphi$: a signed, differentiable map from state to the velocity-dependent quantity the question is about (clubface opening rate, path direction at a declared instant, or any other explicitly declared target). A **pulse** is the signed time integral of one declared net-joint torque channel over a declared interval,
 
 $$S_j = \int_{t_0}^{t_1} \tau_j(t)\,dt \qquad [\mathrm{N\,m\,s}],$$
 
@@ -84,17 +84,17 @@ Collect $m$ declared directional functionals into $\Phi$ and stack $D_\varphi$ i
 
 $$G(S) \;=\; \frac{|\Delta\varphi_{\text{dyn}}|}{|\Delta\varphi_{\text{null}}|} \;-\; 1,$$
 
-the `relative_gain_over_moment_arm_null` of the thresholds record. $G$ is adjudicated against the dead zone below.
+the `relative_gain_over_moment_arm_null` of the thresholds record. $G$ is adjudicated against the dead zone below. It is negative, down to $-1$, whenever the integrated effect falls short of the null, and a shortfall is recorded as null.
 
 **Inverse index (directional demand).** If $D$ has full row rank, the minimum-Euclidean-norm pulse that achieves a declared target $\Delta\Phi^{*}$ under the null map is the Moore-Penrose solution
 
 $$S^{*} = D^{\top}\,(D D^{\top})^{-1}\,\Delta\Phi^{*},$$
 
-and under the momentum-weighted norm $\lVert S\rVert_{M^{-1}}$ the same pseudoinverse structure holds with $M(q_0)$ weighting. The singular values of $D$ give the authority ellipsoid: its axes are the pulse directions whose declared effects are cheap and expensive, and its condition number is the model's *directional selectivity*. These are linear-algebra identities about the frozen map; they are statements about the declared model, not about any golfer.
+and under the momentum-weighted norm $\lVert S\rVert_{M^{-1}}$ the same pseudoinverse structure holds with $M(q_0)$ weighting. The singular value decomposition of $D$ gives the authority ellipsoid, the set of declared effects that unit pulses reach: the left singular vectors are its axes, the right singular vectors are the pulse directions whose declared effects are cheap (large singular value) or expensive (small singular value), and the condition number of $D$ is the model's *directional selectivity*. These are linear-algebra identities about the frozen map; they are statements about the declared model, not about any golfer.
 
 ## Preregistered Method (Stage 1)
 
-The Stage-1 record freezes the following values in `data/research_protocols/directional_torque_authority/thresholds.json`, digest-pinned by path and SHA-256 inside `stage1.json` (protocol `ad-protocol-directional-torque-authority-001`, frozen revision `b700e58941205af6f673f13ebbffcd30f8cca9d8`):
+The Stage-1 record freezes the following values in `data/research_protocols/directional_torque_authority/thresholds.json`, digest-pinned by path and SHA-256 inside `stage1.json` (protocol `ad-protocol-directional-torque-authority-001`, frozen revision `6bdda4fac5c877919a5334f916427f6557fe0fa2`):
 
 | Declared element | Frozen value |
 |---|---|
@@ -110,7 +110,7 @@ The null-result policy is declared with the numbers: an effect that fails to exc
 At Stage 1 the empirical status is `unavailable` and `stage2_publication_allowed` is `false`:
 
 - No real-human swing atlas revision is registered (`real_swing_ud_commits` is empty), so no empirical directional torque effect is claimed. The atlas dependency is tracked in [UpstreamDrift#17553](https://github.com/D-sorganization/UpstreamDrift/issues/17553).
-- `scripts/check_directional_torque_authority_stage1.py` runs in CI and refuses Stage-2 publication unless the frozen `protocol_revision` is an ancestor of every registered real-swing UpstreamDrift revision; with no clone available it fails closed.
+- `scripts/check_directional_torque_authority_stage1.py` runs in CI and refuses Stage-2 publication unless the frozen `protocol_revision` already records the pinned thresholds digest and is an ancestor of every registered real-swing UpstreamDrift revision; with no clone available it fails closed. The registered revision was corrected on 2026-12-30, before any swing was registered: the one first published here predated the thresholds, so ancestry to it proved nothing.
 - The contract itself is executable code: `src/affine_control/directional_torque_protocol.py` re-verifies the pinned digests and re-refuses any record that drifts, and `tests/test_directional_torque_authority_stage1.py` plus this page's `tests/test_directional_torque_authority_article.py` keep prose and machine record in lockstep.
 
 ## What This Does Not Establish
