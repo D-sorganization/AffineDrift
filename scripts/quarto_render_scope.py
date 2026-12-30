@@ -24,6 +24,7 @@ MODE_FULL = "full"
 MODE_INCREMENTAL = "incremental"
 MODE_REUSE = "reuse"
 MAX_INCREMENTAL_DOCUMENTS = 25
+_MAX_LISTING_DEPTH = 16
 _SENSITIVE_EXACT = frozenset({"_quarto.yml", ".quarto-version", "styles.css", "custom.scss"})
 _SENSITIVE_PREFIXES = ("css/", "js/", "_includes/", "references/", "filters/")
 _SENSITIVE_SUFFIXES = (".css", ".scss", ".lua", ".bib")
@@ -82,7 +83,7 @@ def plan_render_scope(
     """Choose full, incremental, or reuse for one diff against a cached base.
 
     Preconditions: ``catalog.rendered`` is the Quarto render list and
-    ``sources`` holds the HEAD text of every other rendered document when the
+    ``sources`` holds the HEAD text of every rendered document when the
     diff is incremental. A sensitive input, a route add or delete, a binary
     change, or a frontmatter edit returns ``full``. More than
     ``MAX_INCREMENTAL_DOCUMENTS`` documents including listings also returns ``full``.
@@ -183,6 +184,10 @@ def _is_body_only(old: str | None, new: str | None) -> bool:
 
 
 def _frontmatter(text: str) -> str | None:
+    if type(text) is not str:
+        raise TypeError("document must be a string")
+    if "\x00" in text:
+        raise ScopeError("document contains a NUL character")
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
         return ""
@@ -195,14 +200,45 @@ def _frontmatter(text: str) -> str | None:
 def _has_listing(text: str) -> bool:
     """Refresh listing pages so Quarto 1.8.26 rebuilds their global index entries."""
     header = _frontmatter(text)
-    if not header or "listing" not in header:
+    if not header or ("listing" not in header and "\\" not in header):
         return False
     try:
         metadata = yaml.safe_load("".join(header.splitlines(keepends=True)[1:-1]))
-    except yaml.YAMLError:
+    except (yaml.YAMLError, RecursionError, ValueError, OverflowError):
         # Quarto-specific YAML tags can prevent parsing. Refresh conservatively.
         return True
-    return isinstance(metadata, dict) and metadata.get("listing", False) is not False
+    if not isinstance(metadata, dict):
+        return False
+    value = metadata.get("listing")
+    if isinstance(value, list):
+        return any(_listing_entry(item) for item in value) or _unsafe_nesting(value)
+    return value is True or _listing_entry(value)
+
+
+def _listing_entry(value: object) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, dict) and bool(value) and value.get("enabled") is not False
+
+
+def _unsafe_nesting(value: list[object]) -> bool:
+    """Refresh on cycles or excessive nesting, allowing shared inactive aliases."""
+    stack = [(value, 1)]
+    ancestors: set[int] = set()
+    finished: set[int] = set()
+    while stack:
+        node, depth = stack.pop()
+        key = id(node)
+        if depth == 0:
+            ancestors.remove(key)
+            finished.add(key)
+        elif key in ancestors or depth > _MAX_LISTING_DEPTH:
+            return True
+        elif key not in finished:
+            ancestors.add(key)
+            stack.append((node, 0))
+            stack.extend((item, depth + 1) for item in node if isinstance(item, list))
+    return False
 
 
 def _with_dependents(
@@ -215,26 +251,33 @@ def _with_dependents(
     labels: set[str] = set()
     for path in edited:
         change = by_path.get(path)
+        if sources.get(path) is None:
+            return None
         if change is None or change.old_text is None or change.new_text is None:
             return None
         labels.update(_changed_labels(change.old_text, change.new_text))
     selected = set(edited)
+    pending: dict[str, str] = {}
     for path in rendered.difference(selected):
         text = sources.get(path)
         if text is None:
             return None
         if _has_listing(text):
             selected.add(path)
-    grew = True
-    while grew:
-        grew = False
-        for path in rendered:
-            if path in selected:
-                continue
-            if _references(sources[path], path, selected, labels):
-                selected.add(path)
-                grew = True
-    return selected
+            labels.update(_label_lines(text))
+        else:
+            pending[path] = text
+    # Each nonterminal pass adds at least one previously unselected document.
+    for _ in range(len(pending) + 1):
+        added = {
+            path for path, text in pending.items() if _references(text, path, selected, labels)
+        }
+        if not added:
+            return selected
+        selected.update(added)
+        for path in added:
+            del pending[path]
+    return None
 
 
 def _changed_labels(old: str, new: str) -> set[str]:

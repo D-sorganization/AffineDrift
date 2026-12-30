@@ -97,12 +97,12 @@ def _sources(root: Path, rendered: frozenset[str]) -> dict[str, str]:
 
 
 def _read_text(path: Path) -> str | None:
-    if not path.is_file():
-        return None
     try:
         return path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
+    except FileNotFoundError:
         return None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ScopeError(f"cannot read rendered source {path} as UTF-8") from exc
 
 
 def _load_changes(root: Path, base_sha: str, catalog: RenderCatalog) -> tuple[FileChange, ...]:
