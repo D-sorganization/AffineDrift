@@ -119,9 +119,13 @@ def test_listings_parity_preserves_membership_and_multiplicity(tmp_path: Path) -
     candidate = site("candidate", json.dumps([second, reordered]))
     assert qsp.compare_site_trees(clean, candidate).is_exact_parity
 
+    # A duplicated empty record carries no items, so it is grouping noise.
+    assert qsp.compare_site_trees(
+        clean, site("dup-empty", json.dumps([first, second, second]))
+    ).is_exact_parity
+
     for records in (
         [first],
-        [first, second, second],
         [first, dict(second, listing="/changed.html")],
         [dict(first, items=["/a.html"]), dict(second, items=["/b.html"])],
         [dict(first, items=["/a.html", "/c.html"]), second],
@@ -129,6 +133,41 @@ def test_listings_parity_preserves_membership_and_multiplicity(tmp_path: Path) -
     ):
         changed = site("changed", json.dumps(records))
         assert qsp.compare_site_trees(clean, changed).byte_mismatches == ("listings.json",)
+
+
+def test_listings_parity_merges_split_records_for_same_listing(tmp_path: Path) -> None:
+    """Incremental renders may split one listing's items across records."""
+
+    def site(name: str, records: list[dict[str, Any]]) -> Path:
+        return _write_site(
+            tmp_path / name, {"index.html": _HTML, "listings.json": json.dumps(records)}
+        )
+
+    clean = site(
+        "clean",
+        [
+            {"listing": "/articles.html", "items": ["/a.html", "/b.html", "/c.html"]},
+            {"listing": "/other.html", "items": []},
+        ],
+    )
+    split = site(
+        "split",
+        [
+            {"listing": "articles.html", "items": ["c.html"]},
+            {"listing": "/other.html", "items": []},
+            {"listing": "/articles.html", "items": ["/b.html", "/a.html"]},
+        ],
+    )
+    assert qsp.compare_site_trees(clean, split).is_exact_parity
+
+    missing = site(
+        "missing",
+        [
+            {"listing": "/articles.html", "items": ["/a.html"]},
+            {"listing": "/articles.html", "items": ["/b.html"]},
+        ],
+    )
+    assert qsp.compare_site_trees(clean, missing).byte_mismatches == ("listings.json",)
 
 
 def test_unrecognized_listings_remain_byte_sensitive() -> None:
