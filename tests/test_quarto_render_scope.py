@@ -19,10 +19,13 @@ from scripts.quarto_cache_key import (
     compute_cache_key,
     index_bytes_from_ls_tree,
 )
+from scripts.quarto_render_git import _sources
 from scripts.quarto_render_scope import (
     MAX_INCREMENTAL_DOCUMENTS,
     FileChange,
     RenderCatalog,
+    ScopeError,
+    _has_listing,
     catalog_from_repo,
     main,
     plan_render_scope,
@@ -67,11 +70,133 @@ def test_body_edit_re_renders_only_that_document() -> None:
     scope = plan_render_scope(
         (_edit("page.qmd", _PAGE, _PAGE.replace("Body.", "Updated.")),),
         _catalog("page.qmd", "other.qmd"),
-        {"other.qmd": _OTHER},
+        {"page.qmd": _PAGE.replace("Body.", "Updated."), "other.qmd": _OTHER},
     )
 
     assert scope.mode == "incremental"
     assert scope.documents == ("page.qmd",)
+
+
+def test_incremental_refreshes_only_rendered_active_listings() -> None:
+    listing = "---\nlisting:\n  contents: ../articles/*.qmd\n---\n"
+    sources = {
+        "resources/articles.qmd": listing,
+        "all.qmd": "---\nlisting: true\n---\n",
+        "off.qmd": "---\nlisting: false\n---\n",
+        "example.qmd": _OTHER + "\nlisting: true\n",
+    }
+    scope = plan_render_scope(
+        (_edit("page.qmd", _PAGE, _PAGE + "More."),),
+        _catalog("page.qmd", *sources),
+        {**sources, "page.qmd": _PAGE + "More.", "draft.qmd": listing},
+    )
+
+    assert scope.mode == "incremental"
+    assert scope.documents == ("all.qmd", "page.qmd", "resources/articles.qmd")
+
+
+def test_incremental_refreshes_listings_quarto_yaml_cannot_parse() -> None:
+    sources = {
+        "tagged.qmd": "---\nlisting: !quarto-listing\n  contents: ../articles/*.qmd\n---\n",
+        "empty.qmd": "---\nlisting:\n---\n",
+    }
+    scope = plan_render_scope(
+        (_edit("page.qmd", _PAGE, _PAGE + "More."),),
+        _catalog("page.qmd", *sources),
+        {**sources, "page.qmd": _PAGE + "More."},
+    )
+
+    assert scope.mode == "incremental"
+    assert scope.documents == ("page.qmd", "tagged.qmd")
+
+
+def test_listing_refresh_counts_toward_incremental_limit() -> None:
+    sources = {f"{i}.qmd": "---\nlisting: true\n---\n" for i in range(MAX_INCREMENTAL_DOCUMENTS)}
+    scope = plan_render_scope(
+        (_edit("page.qmd", _PAGE, _PAGE + "More."),),
+        _catalog("page.qmd", *sources),
+        {**sources, "page.qmd": _PAGE + "More."},
+    )
+
+    assert scope.mode == "full"
+    assert scope.documents == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "null",
+        "0",
+        "1",
+        "''",
+        "'   '",
+        "[]",
+        "{}",
+        "{enabled: false}",
+        "[null, false, true, '', {}, {enabled: false}]",
+        "[&blank [], *blank]",
+    ],
+)
+def test_inactive_listing(value: str) -> None:
+    assert not _has_listing(f"---\nlisting: {value}\n---\n")
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        r'"\u006cisting": true',
+        r'"\x6cisting": posts',
+        "listing: [null, {contents: posts}]",
+        "listing: [false, posts]",
+        "listing: &loop [*loop]",
+        pytest.param("listing: " + "[" * 1600 + "]" * 1600, id="deep"),
+    ],
+)
+def test_active_or_uncertain_listing(header: str) -> None:
+    assert _has_listing(f"---\n{header}\n---\n")
+
+
+@pytest.mark.parametrize("invalid", [None, b"listing: true", 42])
+def test_listing_requires_text(invalid: object) -> None:
+    with pytest.raises(TypeError):
+        _has_listing(invalid)  # type: ignore[arg-type]
+
+
+def test_listing_rejects_nul() -> None:
+    with pytest.raises(ScopeError):
+        _has_listing("---\nlisting: true\x00\n---\n")
+
+
+def test_source_loading_rejects_invalid_utf8(tmp_path: Path) -> None:
+    (tmp_path / "page.qmd").write_bytes(b"\xff\xfe")
+    with pytest.raises(ScopeError):
+        _sources(tmp_path, frozenset({"page.qmd"}))
+
+
+@pytest.mark.parametrize("missing", ["page.qmd", "other.qmd"])
+def test_missing_render_source_requires_full_render(missing: str) -> None:
+    sources = {"page.qmd": _PAGE + "More.", "other.qmd": _OTHER}
+    catalog = _catalog(*sources)
+    del sources[missing]
+    change = _edit("page.qmd", _PAGE, _PAGE + "More.")
+    assert plan_render_scope((change,), catalog, sources).mode == "full"
+
+
+def test_listing_expands_crossrefs_and_cyclic_includes_at_limit() -> None:
+    sources = {
+        "list.qmd": "---\nlisting: true\n---\n# Posts {#sec-posts}",
+        "hub.qmd": "See @sec-posts. {{< include nav.qmd >}}",
+        "nav.qmd": "{{< include hub.qmd >}}",
+    }
+    changes = []
+    for i in range(MAX_INCREMENTAL_DOCUMENTS - len(sources)):
+        path = f"{i}.qmd"
+        sources[path] = _PAGE + "More."
+        changes.append(_edit(path, _PAGE, sources[path]))
+    scope = plan_render_scope(changes, _catalog(*sources), sources)
+    assert scope.mode == "incremental"
+    assert set(scope.documents) == set(sources)
 
 
 def test_changed_crossref_target_pulls_the_dependent_document() -> None:
@@ -80,7 +205,7 @@ def test_changed_crossref_target_pulls_the_dependent_document() -> None:
     scope = plan_render_scope(
         (_edit("page.qmd", old, new),),
         _catalog("page.qmd", "other.qmd"),
-        {"other.qmd": _OTHER},
+        {"page.qmd": new, "other.qmd": _OTHER},
     )
 
     assert scope.mode == "incremental"
@@ -92,7 +217,7 @@ def test_include_of_a_changed_document_is_re_rendered() -> None:
     scope = plan_render_scope(
         (_edit("page.qmd", _PAGE, _PAGE.replace("Body.", "Updated.")),),
         _catalog("page.qmd", "chapters/chapter.qmd"),
-        {"chapters/chapter.qmd": includer},
+        {"page.qmd": _PAGE.replace("Body.", "Updated."), "chapters/chapter.qmd": includer},
     )
 
     assert scope.documents == ("chapters/chapter.qmd", "page.qmd")
