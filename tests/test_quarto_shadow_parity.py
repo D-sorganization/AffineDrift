@@ -63,7 +63,13 @@ def test_decide_canary_run_and_timing_dbc_contracts() -> None:
     assert (capped.should_run, capped.reason, capped.remaining) == (False, "canary_cap_reached", 0)
     assert qsp.decide_canary_run("pull_request", False, 0).reason == "no_cache_restore"
     assert qsp.decide_canary_run("workflow_dispatch", True, 0).reason == "event_not_eligible"
-    bad_args = (("", True, 0), ("x", 1, 0), ("x", True, True), ("x", True, -1))
+    # Deliberately pass a non-boolean cache hit through the runtime contract.
+    bad_args: tuple[tuple[str, Any, int], ...] = (
+        ("", True, 0),
+        ("x", 1, 0),
+        ("x", True, True),
+        ("x", True, -1),
+    )
     for event, hit, done in bad_args:
         with pytest.raises(ValueError):
             qsp.decide_canary_run(event, hit, done)
@@ -177,12 +183,53 @@ def test_listings_json_item_order_normalized(tmp_path: Path) -> None:
     assert qsp.compare_site_trees(a, missing).byte_mismatches == ("listings.json",)
 
 
-def test_listings_mismatch_report_names_the_drift(tmp_path: Path) -> None:
-    def site(name: str, payload: str) -> Path:
-        return _write_site(tmp_path / name, {"index.html": _HTML, "listings.json": payload})
+def _listings_site(path: Path, payload: str) -> Path:
+    return _write_site(path, {"index.html": _HTML, "listings.json": payload})
 
+
+def test_listings_parity_preserves_membership_and_multiplicity(tmp_path: Path) -> None:
+    first = {"listing": "/articles.html", "items": ["/a.html", "/b.html"]}
+    second = {"listing": "/other.html", "items": []}
+    clean = _listings_site(tmp_path / "clean", json.dumps([first, second], indent=2))
+    reordered = {"items": ["/b.html", "/a.html"], "listing": "/articles.html"}
+    candidate = _listings_site(tmp_path / "candidate", json.dumps([second, reordered]))
+    assert qsp.compare_site_trees(clean, candidate).is_exact_parity
+
+    for records in (
+        [first],
+        [first, second, second],
+        [first, dict(second, listing="/changed.html")],
+        [dict(first, items=["/a.html"]), dict(second, items=["/b.html"])],
+        [dict(first, items=["/a.html", "/c.html"]), second],
+        [dict(first, items=["/a.html", "/b.html", "/b.html"]), second],
+    ):
+        changed = _listings_site(tmp_path / "changed", json.dumps(records))
+        assert qsp.compare_site_trees(clean, changed).byte_mismatches == ("listings.json",)
+
+
+def test_listings_parity_rejects_indexes_quarto_does_not_emit(tmp_path: Path) -> None:
+    """Quarto 1.8.26 writes one record per listing page and roots every href at ``/``."""
+
+    record = {"listing": "/articles.html", "items": ["/a.html", "/b.html"]}
+    clean = _listings_site(tmp_path / "clean", json.dumps([record], indent=2))
+    root_stub = (ROOT / "listings.json").read_text(encoding="utf-8")
+    assert json.loads(root_stub) == []
+    drifts = {
+        # A copied resource can replace the restored index with the empty stub (#6416).
+        "root-stub": root_stub,
+        "split": json.dumps([dict(record, items=["/a.html"]), dict(record, items=["/b.html"])]),
+        "listing-slash": json.dumps([dict(record, listing="articles.html")]),
+        "item-slash": json.dumps([dict(record, items=["a.html", "/b.html"])]),
+    }
+    for name, payload in drifts.items():
+        diff = qsp.compare_site_trees(clean, _listings_site(tmp_path / name, payload))
+        assert diff.byte_mismatches == ("listings.json",), name
+
+
+def test_listings_mismatch_report_names_the_drift(tmp_path: Path) -> None:
     record = {"listing": "/a.html", "items": [f"/{n:02}.html" for n in range(30)]}
-    clean, stale = site("clean", json.dumps([record])), site("stale", "[]")
+    clean = _listings_site(tmp_path / "clean", json.dumps([record]))
+    stale = _listings_site(tmp_path / "stale", "[]")
     out = tmp_path / "report.json"
     argv = ["compare", "--clean-dir", str(clean), "--candidate-dir", str(stale)]
     assert qsp.main([*argv, "--report-out", str(out)]) == 1
@@ -221,18 +268,45 @@ def test_listings_json_duplicate_keys_and_deep_nesting_fail_closed(tmp_path: Pat
 def test_listings_json_same_listing_entry_order_normalized(tmp_path: Path) -> None:
     """Entries sharing a listing are still order-volatile; canonical sort covers ties."""
 
-    def site(name: str, records: list[dict[str, object]]) -> Path:
-        return _write_site(
-            tmp_path / name, {"index.html": _HTML, "listings.json": json.dumps(records)}
-        )
-
     one = {"listing": "/a.html", "items": ["/1.html"]}
     two = {"listing": "/a.html", "items": ["/2.html"]}
-    assert qsp.compare_site_trees(site("fwd", [one, two]), site("rev", [two, one])).is_exact_parity
+    forward = _listings_site(tmp_path / "fwd", json.dumps([one, two]))
+    reverse = _listings_site(tmp_path / "rev", json.dumps([two, one]))
+    assert qsp.compare_site_trees(forward, reverse).is_exact_parity
+
+
+_UNRECOGNIZED_LISTINGS = (
+    b"[",
+    b"{}",
+    b"[1]",
+    b"\xff",
+    b'[{"listing":"x","listing":"y","items":[]}]',
+    b'[{"listing":"x"}]',
+    b'[{"items":[]}]',
+    b'[{"listing":1,"items":[]}]',
+    b'[{"listing":"x","items":"y"}]',
+    b'[{"listing":"x","items":["y",1]}]',
+    b'[{"listing":"x","items":[],"extra":1}]',
+    b'[{"listing":"x","items":["b","a"]},{"listing":"y"}]',
+)
+
+
+@pytest.mark.parametrize("data", _UNRECOGNIZED_LISTINGS)
+def test_unrecognized_listings_remain_byte_sensitive(data: bytes) -> None:
+    assert qsp._normalize_listings_json(data + b" ") == data + b" "
+    assert qsp._normalized_hash("listings.json", data) != qsp._normalized_hash(
+        "listings.json", data + b" "
+    )
+
+
+def test_only_root_listings_are_normalized() -> None:
+    assert qsp._normalized_hash("sub/listings.json", b"[]") != qsp._normalized_hash(
+        "sub/listings.json", b"[ ]"
+    )
 
 
 def test_listings_drift_fails_closed_on_unfamiliar_input() -> None:
-    for bad in (b"[", b"{}", b"[1]", b'[{"listing":1,"items":[]}]', b"\xff"):
+    for bad in _UNRECOGNIZED_LISTINGS:
         assert qsp.describe_listings_drift(bad, b"[]") == {"comparable": False}
         assert qsp.describe_listings_drift(b"[]", bad) == {"comparable": False}
     for wrong in (None, "[]", True):
