@@ -15,6 +15,7 @@ import pytest
 
 from scripts.grf_observability.lower_loop import lower_loop_account
 from src.affinedrift.grf.cop_bounds import VerticalGRFPositivityError, compute_cop
+from src.affinedrift.grf.free_moment import check_free_moment
 
 pytestmark = pytest.mark.unit
 
@@ -71,6 +72,20 @@ def test_article_names_every_shipped_contact_gate(body: str) -> None:
     assert gates, "no contact gate modules found"
     missing = [name for name in gates if f"`{name}`" not in body and f"/{name}`" not in body]
     assert not missing, f"{ARTICLE.name} must name every module in src/affinedrift/grf: {missing}"
+
+
+def test_article_says_all_four_foot_inequalities_have_gates(body: str) -> None:
+    section = _section(body, COP_ANCHOR)
+    assert "All four foot inequalities above have executable gates" in section
+    assert "has no gate" not in section
+    assert "`check_free_moment`" in section
+    assert "necessary, not sufficient" in section
+
+
+def test_free_moment_worked_number_matches_the_gate(body: str) -> None:
+    patch = [[-0.13, -0.05], [0.13, -0.05], [0.13, 0.05], [-0.13, 0.05]]
+    radius = check_free_moment([0.0, 0.0, 700.0, 0.0, 0.0, 0.0], patch, 0.6).effective_radius_m
+    assert f"the half-diagonal, {radius:.3f} m" in _section(body, COP_ANCHOR)
 
 
 def test_evidence_ledger_states_the_regeneration_command(body: str) -> None:
