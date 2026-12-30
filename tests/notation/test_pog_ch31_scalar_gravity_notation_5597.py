@@ -13,11 +13,12 @@ from src.tools.pog_ch10_ch24_27_notation import NotationContractError
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CH31_QMD = "articles/The_Physics_of_Golf/quarto/ch31_swing_plane_launch.qmd"
 CH31_TEX = "articles/The_Physics_of_Golf/chapters/ch31_swing_plane_launch.tex"
+GRAVITY_M_S2 = 9.81
 
 
 def _seed_tree(root: Path, qmd_body: str, tex_body: str) -> None:
     (root / "NOTATION.md").write_text(
-        "| **$g_0$** | Gravitational acceleration magnitude | Scalar (9.81 m/s^2) |\n",
+        f"| **$g_0$** | Gravitational acceleration magnitude | Scalar ({GRAVITY_M_S2} m/s^2) |\n",
         encoding="utf-8",
     )
     qdir = root / mod.QUARTO_DIR

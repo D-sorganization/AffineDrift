@@ -87,15 +87,18 @@ DEFERRED_SOURCES: Final[tuple[DeferredPin, ...]] = (
 
 
 def _require(condition: bool, message: str) -> None:
+    """Raise NotationContractError when a contract precondition fails."""
     if not condition:
         raise NotationContractError(message)
 
 
 def _sort_key(finding: NotationFinding) -> tuple[str, int, str]:
+    """Return deterministic sort key for a NotationFinding."""
     return finding.path, finding.line, finding.rule_id
 
 
 def _req_pos_real(value: object, name: str) -> float:
+    """Validate and return a finite strictly positive real scalar."""
     ok = not isinstance(value, (bool, complex)) and isinstance(value, (int, float))
     _require(ok, f"{name} must be a non-bool real scalar")
     num = float(value)  # type: ignore[arg-type]
@@ -176,6 +179,7 @@ def audit_chapter_text(chapter_name: str, text: str) -> tuple[NotationFinding, .
 def _pin_result(
     pin: DeferredPin | None, digest: str, hits: Sequence[NotationFinding]
 ) -> tuple[list[NotationFinding], list[NotationFinding]]:
+    """Split chapter hits into unresolved findings versus byte-pinned deferrals."""
     if pin is None:
         return list(hits), []
     if not hits:
@@ -187,6 +191,7 @@ def _pin_result(
 
 
 def _iter_sources(root: Path, floor: int) -> Iterator[tuple[str, str, str]]:
+    """Yield (posix_path, text, sha256) for every PoG chapter source."""
     for subdir in (QUARTO_DIR, CHAPTERS_DIR):
         _require((root / subdir).is_dir(), f"missing chapter directory: {root / subdir}")
     files = sorted(
