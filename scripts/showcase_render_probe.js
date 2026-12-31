@@ -140,8 +140,10 @@ function collectReferences() {
     }
     found.set(`${kind} ${url.slice(0, 2048)}`, { url: url.slice(0, 2048), kind });
   };
-  const isMedia = (element, name) => {
+  const isMedia = (element, { name, value }) => {
     const tag = element.localName;
+    // An embedded file that a script made has no address to look up.
+    if (['iframe', 'embed', 'object'].includes(tag)) return /^\s*blob:/i.test(value);
     if (tag === 'video') return name === 'src' || name === 'poster';
     if (tag === 'track') return name === 'src';
     return tag === 'source' && name === 'src' && element.parentElement?.localName !== 'audio';
@@ -153,8 +155,9 @@ function collectReferences() {
       if (element.localName === 'video' && element.currentSrc) {
         add(element.currentSrc, element.baseURI, 'media');
       }
-      for (const { name, value } of element.attributes) {
-        if (isMedia(element, name)) {
+      for (const attribute of element.attributes) {
+        const { name, value } = attribute;
+        if (isMedia(element, attribute)) {
           add(value, element.baseURI, 'media');
           continue;
         }

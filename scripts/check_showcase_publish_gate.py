@@ -80,9 +80,10 @@ DARK_VIEWS = (View("desktop-dark", 1280, 800, "dark"), View("phone-dark", 390, 8
 class Reference:
     """An address found on a loaded page.
 
-    ``media`` is a video, poster or caption track. ``link`` is any other address
-    the page links to or requests. ``mention`` is a word in another attribute that
-    may be an address, so it only counts if it leads to a built file.
+    ``media`` is a video, poster, caption track or embedded file made by a script.
+    ``link`` is any other address the page links to or requests. ``mention`` is a
+    word in another attribute that may be an address, so it only counts if it leads
+    to a built file.
     """
 
     url: str
@@ -230,7 +231,7 @@ def _built_file(site: Path, origin: str, url: str) -> str | None:
 
 def _names_video(url: str) -> bool:
     """Return True if ``url`` holds or names a video, however often it is encoded."""
-    if url.startswith(("data:video", "blob:")):
+    if url.startswith("data:video"):
         return True
     path = re.split(r"[?#]", url, maxsplit=1)[0]
     while (decoded := unquote(path)) != path:

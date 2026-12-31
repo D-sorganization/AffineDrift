@@ -292,6 +292,7 @@ def test_published_files_are_gated_even_if_no_page_uses_them(
         ("/media/%00.mp4", "link", "cannot be checked"),
         ("data:video/mp4;base64,AAAA", "link", "cannot be checked"),
         ("blob:https://affinedrift.com/1", "media", "cannot be checked"),
+        ("blob:https://affinedrift.com/1", "link", None),
         ("https://[bad/a.mp4", "link", "cannot be checked"),
         ("https://example.com/", "link", None),
     ],

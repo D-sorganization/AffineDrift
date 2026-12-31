@@ -303,6 +303,26 @@ def test_the_browser_reports_the_poster_in_each_order(tmp_path: Path, name: str)
     assert gate.Reference(f"{ORIGIN}/media/plot.png", "media") in report.references
 
 
+@pytest.mark.parametrize(
+    ("tag", "attribute", "kind"),
+    [("a", "href", "link"), ("video", "src", "media"), ("iframe", "src", "media")],
+)
+def test_a_file_made_by_a_script_is_media_only_where_it_plays(
+    tmp_path: Path, tag: str, attribute: str, kind: str
+) -> None:
+    script = (
+        f"const element = document.createElement('{tag}');"
+        f"element.{attribute} = URL.createObjectURL(new Blob(['{{}}']));"
+        "document.body.append(element);"
+    )
+    built_page(tmp_path, f"<script>{script}</script>")
+    [report] = gate.browser_probe(_request(tmp_path))
+    assert {ref.kind for ref in report.references if ref.url.startswith("blob:")} >= {kind}
+    assert kind == "media" or not any(
+        ref.kind == "media" for ref in report.references if ref.url.startswith("blob:")
+    )
+
+
 @pytest.mark.parametrize("name", SCRIPTED)
 def test_an_asset_that_a_script_uses_needs_the_label(failures: list[str], name: str) -> None:
     found = _of(failures, name)
