@@ -45,7 +45,9 @@ class FakeBrowser:
     """Reports the same references and label sightings for every page and view."""
 
     def __init__(self) -> None:
-        self.references = (gate.Reference(f"{ORIGIN}/{VIDEO}", "media"),)
+        self.references: tuple[gate.Reference, ...] = (
+            gate.Reference(f"{ORIGIN}/{VIDEO}", "media"),
+        )
         self.sightings: dict[str, tuple[gate.Sighting, ...]] = {"demo": (SHOWN,)}
         self.problems: tuple[str, ...] = ()
         self.requests: list[gate.ProbeRequest] = []
@@ -139,7 +141,8 @@ def test_each_swing_evidence_block_is_required(
 def test_unusable_swing_evidence_fails(
     site: Path, browser: FakeBrowser, block: str, field: str, value: Any
 ) -> None:
-    write_record(site, SWING, assets=_assets(site), **{block: {**SWING[block], field: value}})
+    changed = {**SWING, block: {**SWING[block], field: value}}
+    write_record(site, changed, assets=_assets(site))
     assert UNRECORDED in _failures(site, browser)
 
 
@@ -330,10 +333,14 @@ def test_the_label_must_be_visible_in_every_view(site: Path, browser: FakeBrowse
     write_record(site, SYNTHETIC, assets=_assets(site))
     hidden = gate.Sighting(before="", visible=False, reason="covered")
     for view in ("desktop-light", "phone-light", "desktop-dark", "phone-dark"):
-        browser.edit = lambda views, view=view: [
-            replace(item, sightings={"demo": (hidden,)}) if item.view == view else item
-            for item in views
-        ]
+
+        def _hide(views: list[gate.PageView], hidden_in: str = view) -> list[gate.PageView]:
+            return [
+                replace(item, sightings={"demo": (hidden,)}) if item.view == hidden_in else item
+                for item in views
+            ]
+
+        browser.edit = _hide
         [failure] = _failures(site, browser)
         assert f"[{view}]" in failure and failure.endswith("covered")
 
@@ -406,7 +413,7 @@ REQUEST = gate.ProbeRequest(Path("_site"), ORIGIN, ("a.html",), gate.SCAN_VIEWS,
 )
 def test_an_unreadable_browser_report_fails(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
     monkeypatch.setattr(
-        gate.subprocess,
+        subprocess,
         "run",
         lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, stdout, ""),
     )
@@ -421,14 +428,14 @@ def test_a_browser_run_that_cannot_finish_fails(
     def _raise(*args: object, **kwargs: object) -> None:
         raise error
 
-    monkeypatch.setattr(gate.subprocess, "run", _raise)
+    monkeypatch.setattr(subprocess, "run", _raise)
     with pytest.raises(gate.GateError, match="could not finish"):
         gate.browser_probe(REQUEST)
 
 
 def test_a_failed_browser_run_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        gate.subprocess,
+        subprocess,
         "run",
         lambda *args, **kwargs: subprocess.CompletedProcess(args, 1, "", "no browser"),
     )
