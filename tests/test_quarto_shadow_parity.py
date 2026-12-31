@@ -294,14 +294,30 @@ _UNRECOGNIZED_LISTINGS = (
 @pytest.mark.parametrize("data", _UNRECOGNIZED_LISTINGS)
 def test_unrecognized_listings_remain_byte_sensitive(data: bytes) -> None:
     assert qsp._normalize_listings_json(data + b" ") == data + b" "
+    # Entries carrying an extra (non-volatile) field are canonicalized by the
+    # single listings canonicalizer: JSON whitespace alone is not drift,
+    # but a changed extra-field value still hashes differently (below).
+    if b'"extra"' in data:
+        assert qsp._normalized_hash("listings.json", data) == qsp._normalized_hash(
+            "listings.json", data + b" "
+        )
+        assert qsp._normalized_hash("listings.json", data) != qsp._normalized_hash(
+            "listings.json", data.replace(b'"extra":1', b'"extra":2')
+        )
+        return
     assert qsp._normalized_hash("listings.json", data) != qsp._normalized_hash(
         "listings.json", data + b" "
     )
 
 
 def test_only_root_listings_are_normalized() -> None:
-    assert qsp._normalized_hash("sub/listings.json", b"[]") != qsp._normalized_hash(
+    # Recognized listings at any depth go through the one canonicalizer
+    # (chosen by rel); unrecognized subdirectory shapes stay byte-sensitive.
+    assert qsp._normalized_hash("sub/listings.json", b"[]") == qsp._normalized_hash(
         "sub/listings.json", b"[ ]"
+    )
+    assert qsp._normalized_hash("sub/listings.json", b"[") != qsp._normalized_hash(
+        "sub/listings.json", b"[ "
     )
 
 
