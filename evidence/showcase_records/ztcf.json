@@ -1,0 +1,31 @@
+{
+  "schema": "affinedrift/showcase-publish-record/v1",
+  "id": "ztcf",
+  "origin": "synthetic",
+  "assets": [
+    {
+      "path": "static/explainers/ztcf.mp4",
+      "sha256": "55149237e1d6f32479927e3cfc69f479ac046461b39bedf328bfb564075cfe1e"
+    },
+    {
+      "path": "static/explainers/ztcf.webm",
+      "sha256": "869a667726a4787a12dd34df8cbf6aba517f5b3e9399b0ac7faa719da43d07aa"
+    },
+    {
+      "path": "static/explainers/ztcf.poster.png",
+      "sha256": "1f444c7b39a091e43f563120380415ded85380f1dc8c19bb8c0939f85d93788a"
+    },
+    {
+      "path": "static/explainers/ztcf.en.vtt",
+      "sha256": "ed803d7f1241492bff5487abc3c8cd2700f9502b754b94ff5e09f7268275eebc"
+    }
+  ],
+  "label": "A zero-torque counterfactual, step by step (44 s, captioned). Exploratory model output, generated from",
+  "sources": [
+    "scripts/explainer_scenes.py",
+    "src/affine_control/ztcf_explorer.py",
+    "src/affine_control/golf_model.py",
+    "src/affine_control/ztcf_contract.py",
+    "data/ztcf/planar_golf_forward_fixture_v2.json"
+  ]
+}

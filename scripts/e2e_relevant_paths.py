@@ -19,16 +19,21 @@ EXACT_PATHS = frozenset(
         "schemas/public-site-screenshot-baseline-v1.schema.json",
         "schemas/public-site-screenshot-evidence-v1.schema.json",
         "scripts/bundle_css.py",
+        "scripts/check_showcase_publish_gate.py",
         "scripts/e2e_relevant_paths.py",
         "scripts/prune_internal_docs_from_deploy.py",
         "scripts/public-site-evidence.js",
         "scripts/public-site-visual-scenario-plan.js",
         "scripts/public_site_manifest.py",
+        "scripts/showcase_publish_records.py",
+        "scripts/showcase_render_probe.js",
         "scripts/sync_frontend_assets.py",
         "scripts/update_sw_cache_version.py",
         "scripts/verify-public-site-visual.js",
         "scripts/verify-public-site.js",
         "styles.css",
+        "tests/showcase_gate_support.py",
+        "tests/test_showcase_rendered_labels_6428.py",
     }
 )
 PATH_PREFIXES = (
@@ -36,11 +41,13 @@ PATH_PREFIXES = (
     "books/",
     "critiques/",
     "css/",
+    "evidence/showcase_records/",
     "js/",
     "pages/",
     "posts/",
     "resources/",
     "src/js/",
+    "static/",
     "tests/e2e/",
 )
 

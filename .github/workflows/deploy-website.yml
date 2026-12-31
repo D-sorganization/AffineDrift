@@ -203,6 +203,11 @@ jobs:
       - name: Prune internal artifacts from deploy output
         run: python3 scripts/prune_internal_docs_from_deploy.py --docs-dir _site
 
+      - name: Verify Showcase Assets Are Cleared and Visibly Labelled
+        # Fail closed (#6424, #6428): opens every page of the finished build in
+        # Chromium. Nothing after this step changes what a reader sees.
+        run: python3 scripts/check_showcase_publish_gate.py
+
       - name: Write and verify build manifest and SBOM (#5319)
         # Provenance for this exact commit and its pinned lockfiles. Written
         # outside _site on purpose: these are retained workflow evidence, not
