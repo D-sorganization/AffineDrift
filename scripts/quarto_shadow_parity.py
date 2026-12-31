@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import os
+import posixpath
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -303,6 +304,239 @@ def _listing_pairs(data: bytes) -> tuple[int, Counter[tuple[str, str]]] | None:
     return len(records), Counter((listing, item) for listing, items in records for item in items)
 
 
+class ListingsNormalizationError(ValueError):
+    """Fail-closed listings.json normalization error carrying a stable ``code``."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+_VOLATILE_LISTING_KEYS = frozenset(
+    "file-modified file_modified mtime last-modified lastmod render-timestamp "
+    "render_timestamp generated-at generated_at build-time build_time "
+    "cache-timestamp cache_timestamp".split()
+)
+_LISTING_PATH_KEYS = frozenset({"listing", "path", "href", "url"})
+
+
+def _reject_json_constant(value: str) -> object:
+    raise ListingsNormalizationError(
+        f"non-finite JSON constant: {value!r}", code="NON_FINITE_NUMBER"
+    )
+
+
+def _parse_finite_float(text: str) -> float:
+    num = float(text)
+    if not math.isfinite(num):
+        raise ListingsNormalizationError(
+            f"non-finite JSON number: {text!r}", code="NON_FINITE_NUMBER"
+        )
+    return num
+
+
+def _normalize_listing_path(value: str) -> str:
+    """Canonicalize one path string to site-relative POSIX form; reject traversal."""
+    if "\x00" in value:
+        raise ListingsNormalizationError("path contains NUL byte", code="PATH_TRAVERSAL")
+    path = value.replace("\\", "/")
+    if ".." in path.split("/"):
+        raise ListingsNormalizationError(f"path traversal: {value!r}", code="PATH_TRAVERSAL")
+    if "/_site/" in path:
+        path = "/" + path.split("/_site/", 1)[1]
+    had_leading_slash = path.startswith("/")
+    normalized = posixpath.normpath(path.lstrip("/"))
+    if had_leading_slash:
+        return "/" if normalized == "." else f"/{normalized}"
+    return normalized
+
+
+def _clean_listing_value(value: object) -> object:
+    """Strip volatile keys recursively and normalize path-like string values."""
+    if isinstance(value, dict):
+        cleaned: dict[str, object] = {}
+        for key, item in value.items():
+            if isinstance(key, str) and key.casefold() in _VOLATILE_LISTING_KEYS:
+                continue
+            if (
+                isinstance(key, str)
+                and key.casefold() in _LISTING_PATH_KEYS
+                and isinstance(item, str)
+            ):
+                cleaned[key] = _normalize_listing_path(item)
+            else:
+                cleaned[key] = _clean_listing_value(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_clean_listing_value(item) for item in value]
+    return value
+
+
+def _canonical_listing_json(value: object) -> str:
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+
+
+def _normalize_listing_items(items: list[object]) -> list[object]:
+    normalized: list[tuple[str, str, object]] = []
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, (str, dict)):
+            raise ListingsNormalizationError(
+                f"listing item must be str/object, got {item!r}", code="INVALID_TYPE"
+            )
+        if isinstance(item, str):
+            if not item:
+                raise ListingsNormalizationError("listing item path is empty", code="INVALID_TYPE")
+            cleaned_item: object = _normalize_listing_path(item)
+            sort_path = str(cleaned_item)
+        else:
+            cleaned_item = _clean_listing_value(item)
+            sort_path = ""
+            if isinstance(cleaned_item, dict):
+                for key in ("path", "listing", "href", "url"):
+                    candidate = cleaned_item.get(key)
+                    if isinstance(candidate, str):
+                        sort_path = candidate
+                        break
+        normalized.append((sort_path, _canonical_listing_json(cleaned_item), cleaned_item))
+    normalized.sort(key=lambda entry: (entry[0], entry[1]))
+    return [entry[2] for entry in normalized]
+
+
+def normalize_listings_json(data: bytes) -> bytes:
+    """Return canonical listings.json bytes: volatile keys stripped, order stable.
+
+    Raises:
+        ListingsNormalizationError: Fail-closed typed error (``.code``) on any
+            non-bytes/non-UTF-8/malformed/non-finite/over-deep/invalid-schema input.
+            Every non-volatile field is preserved verbatim.
+    """
+    if not isinstance(data, bytes):
+        raise ListingsNormalizationError(
+            f"listings payload must be bytes, got {type(data).__name__}", code="INVALID_TYPE"
+        )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ListingsNormalizationError(
+            "listings payload is not valid UTF-8", code="INVALID_UTF8"
+        ) from exc
+    try:
+        parsed = json.loads(
+            text,
+            object_pairs_hook=_object_without_duplicate_keys,
+            parse_constant=_reject_json_constant,
+            parse_float=_parse_finite_float,
+        )
+    except ListingsNormalizationError:
+        raise
+    except RecursionError as exc:
+        raise ListingsNormalizationError(
+            "nesting exceeded parser recursion", code="NESTING_DEPTH_EXCEEDED"
+        ) from exc
+    except ValueError as exc:
+        raise ListingsNormalizationError(
+            f"malformed listings JSON: {exc}", code="MALFORMED_JSON"
+        ) from exc
+    try:
+        validate_nesting_depth(parsed)
+    except ValueError as exc:
+        raise ListingsNormalizationError(
+            f"listings payload too deeply nested: {exc}", code="NESTING_DEPTH_EXCEEDED"
+        ) from exc
+    if not isinstance(parsed, list):
+        raise ListingsNormalizationError(
+            f"listings root must be a list, got {type(parsed).__name__}", code="INVALID_SCHEMA"
+        )
+    entries: list[object] = []
+    for entry in parsed:
+        if not isinstance(entry, dict):
+            raise ListingsNormalizationError(
+                f"listing entry must be an object, got {entry!r}", code="INVALID_SCHEMA"
+            )
+        if "listing" not in entry or "items" not in entry:
+            raise ListingsNormalizationError(
+                "listing entry requires 'listing' and 'items'", code="MISSING_REQUIRED_FIELD"
+            )
+        listing, items = entry["listing"], entry["items"]
+        if isinstance(listing, bool) or not isinstance(listing, str) or not listing:
+            raise ListingsNormalizationError(
+                f"listing must be a non-empty string path, got {listing!r}", code="INVALID_TYPE"
+            )
+        if isinstance(items, bool) or not isinstance(items, list):
+            raise ListingsNormalizationError(
+                f"items must be a list, got {items!r}", code="INVALID_TYPE"
+            )
+        cleaned = _clean_listing_value(entry)
+        if not isinstance(cleaned, dict):  # pragma: no cover - _clean preserves dict type
+            raise ListingsNormalizationError(
+                "listing entry is not an object", code="INVALID_SCHEMA"
+            )
+        cleaned["listing"] = _normalize_listing_path(listing)
+        cleaned["items"] = _normalize_listing_items(items)
+        entries.append(cleaned)
+    entries.sort(
+        key=lambda entry: (
+            entry["listing"] if isinstance(entry, dict) else "",
+            _canonical_listing_json(entry),
+        )
+    )
+    try:
+        return _canonical_listing_json(entries).encode("utf-8")
+    except ValueError as exc:
+        raise ListingsNormalizationError(
+            f"not canonically serializable: {exc}", code="NON_FINITE_NUMBER"
+        ) from exc
+
+
+def _needs_strict_listings_normalization(data: bytes) -> bool:
+    """True iff payload carries volatile keys or ephemeral path forms (#6416)."""
+    try:
+        parsed = json.loads(data.decode("utf-8"), object_pairs_hook=_object_without_duplicate_keys)
+    except (ValueError, RecursionError):
+        return False
+    stack: list[object] = [parsed]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            for key, item in node.items():
+                if isinstance(key, str) and key.casefold() in _VOLATILE_LISTING_KEYS:
+                    return True
+                if (
+                    isinstance(key, str)
+                    and key.casefold() in _LISTING_PATH_KEYS
+                    and isinstance(item, str)
+                    and ("\\" in item or "/_site/" in item.replace("\\", "/"))
+                ):
+                    return True
+                stack.append(item)
+        elif isinstance(node, list):
+            stack.extend(node)
+            for item in node:
+                if isinstance(item, str) and ("\\" in item or "/_site/" in item.replace("\\", "/")):
+                    return True
+    return False
+
+
+def _hashable_listings_bytes(rel_posix: str, data: bytes) -> bytes:
+    """Strict normalization when volatile/ephemeral, else legacy #6422 behavior.
+
+    Unfamiliar shapes stay byte-sensitive (fail closed as a parity mismatch);
+    strict errors on volatile-bearing payloads also fall back to raw bytes so
+    ``compare_site_trees`` reports a mismatch instead of crashing.
+    """
+    if _needs_strict_listings_normalization(data):
+        try:
+            return normalize_listings_json(data)
+        except ListingsNormalizationError as exc:
+            logger.warning("listings.json normalization failed (%s): %s", exc.code, exc)
+            return data
+    if rel_posix == "listings.json":
+        return _normalize_listings_json(data)
+    return data
+
+
 def describe_listings_drift(clean: bytes, candidate: bytes) -> dict[str, object]:
     """Summarize how two ``listings.json`` payloads differ, as bounded report evidence."""
     if not isinstance(clean, bytes) or not isinstance(candidate, bytes):
@@ -324,11 +558,14 @@ def describe_listings_drift(clean: bytes, candidate: bytes) -> dict[str, object]
 
 def _normalized_hash(rel: str, data: bytes) -> str:
     """Hash bytes, normalizing only render-volatile values (mtime, attribute order)."""
-    if rel == "sitemap.xml":
+    rel_posix = rel.replace("\\", "/") if isinstance(rel, str) else rel
+    if rel_posix == "sitemap.xml":
         data = _SITEMAP_LASTMOD_RE.sub(b"<lastmod></lastmod>", data)
-    elif rel == "listings.json":
-        data = _normalize_listings_json(data)
-    elif rel.endswith(".html"):
+    elif rel_posix == "listings.json" or (
+        isinstance(rel_posix, str) and rel_posix.endswith("/listings.json")
+    ):
+        data = _hashable_listings_bytes(rel_posix, data)
+    elif isinstance(rel_posix, str) and rel_posix.endswith(".html"):
         data = _LISTING_MTIME_RE.sub(b'data-listing-file-modified-sort=""', data)
         data = _TAG_RE.sub(lambda m: _sort_tag_attrs(m.group(0)), data)
     return hashlib.sha256(data).hexdigest()
