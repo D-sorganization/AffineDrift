@@ -83,6 +83,11 @@ jobs:
       - name: Verify Quarto Render Coverage
         run: python3 scripts/check_quarto_render_coverage.py
 
+      - name: Verify Showcase Assets Are Cleared for Publication
+        # Fail closed (#6424): no video, poster or caption track ships without a
+        # complete record in evidence/showcase_records/.
+        run: python3 scripts/check_showcase_publish_gate.py
+
       - name: Verify Website Title Capitalization
         run: python3 scripts/check_title_case.py
 
