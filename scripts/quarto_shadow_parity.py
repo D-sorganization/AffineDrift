@@ -404,14 +404,47 @@ def _normalize_listing_items(items: list[object]) -> list[object]:
     return [entry[2] for entry in normalized]
 
 
-def normalize_listings_json(data: bytes) -> bytes:
-    """Return canonical listings.json bytes: volatile keys stripped, order stable.
+def _canonical_listing_entries(parsed: object) -> list[object]:
+    """Validate entry schema and return cleaned entries sorted by listing path."""
+    if not isinstance(parsed, list):
+        raise ListingsNormalizationError(
+            f"listings root must be a list, got {type(parsed).__name__}", code="INVALID_SCHEMA"
+        )
+    entries: list[object] = []
+    for entry in parsed:
+        if not isinstance(entry, dict):
+            raise ListingsNormalizationError(
+                f"listing entry must be an object, got {entry!r}", code="INVALID_SCHEMA"
+            )
+        if "listing" not in entry or "items" not in entry:
+            raise ListingsNormalizationError(
+                "listing entry requires 'listing' and 'items'", code="MISSING_REQUIRED_FIELD"
+            )
+        listing, items = entry["listing"], entry["items"]
+        if isinstance(listing, bool) or not isinstance(listing, str) or not listing:
+            raise ListingsNormalizationError(
+                f"listing must be a non-empty string path, got {listing!r}", code="INVALID_TYPE"
+            )
+        if isinstance(items, bool) or not isinstance(items, list):
+            raise ListingsNormalizationError(
+                f"items must be a list, got {items!r}", code="INVALID_TYPE"
+            )
+        cleaned = _clean_listing_value(entry)
+        if not isinstance(cleaned, dict):  # pragma: no cover - _clean preserves dict type
+            raise ListingsNormalizationError(
+                "listing entry is not an object", code="INVALID_SCHEMA"
+            )
+        cleaned["listing"] = _normalize_listing_path(listing)
+        cleaned["items"] = _normalize_listing_items(items)
+        entries.append(cleaned)
+    entries.sort(
+        key=lambda e: (e["listing"] if isinstance(e, dict) else "", _canonical_listing_json(e))
+    )
+    return entries
 
-    Raises:
-        ListingsNormalizationError: Fail-closed typed error (``.code``) on any
-            non-bytes/non-UTF-8/malformed/non-finite/over-deep/invalid-schema input.
-            Every non-volatile field is preserved verbatim.
-    """
+
+def normalize_listings_json(data: bytes) -> bytes:
+    """Return canonical listings.json bytes; fail closed with typed `.code` errors."""
     if not isinstance(data, bytes):
         raise ListingsNormalizationError(
             f"listings payload must be bytes, got {type(data).__name__}", code="INVALID_TYPE"
@@ -445,43 +478,7 @@ def normalize_listings_json(data: bytes) -> bytes:
         raise ListingsNormalizationError(
             f"listings payload too deeply nested: {exc}", code="NESTING_DEPTH_EXCEEDED"
         ) from exc
-    if not isinstance(parsed, list):
-        raise ListingsNormalizationError(
-            f"listings root must be a list, got {type(parsed).__name__}", code="INVALID_SCHEMA"
-        )
-    entries: list[object] = []
-    for entry in parsed:
-        if not isinstance(entry, dict):
-            raise ListingsNormalizationError(
-                f"listing entry must be an object, got {entry!r}", code="INVALID_SCHEMA"
-            )
-        if "listing" not in entry or "items" not in entry:
-            raise ListingsNormalizationError(
-                "listing entry requires 'listing' and 'items'", code="MISSING_REQUIRED_FIELD"
-            )
-        listing, items = entry["listing"], entry["items"]
-        if isinstance(listing, bool) or not isinstance(listing, str) or not listing:
-            raise ListingsNormalizationError(
-                f"listing must be a non-empty string path, got {listing!r}", code="INVALID_TYPE"
-            )
-        if isinstance(items, bool) or not isinstance(items, list):
-            raise ListingsNormalizationError(
-                f"items must be a list, got {items!r}", code="INVALID_TYPE"
-            )
-        cleaned = _clean_listing_value(entry)
-        if not isinstance(cleaned, dict):  # pragma: no cover - _clean preserves dict type
-            raise ListingsNormalizationError(
-                "listing entry is not an object", code="INVALID_SCHEMA"
-            )
-        cleaned["listing"] = _normalize_listing_path(listing)
-        cleaned["items"] = _normalize_listing_items(items)
-        entries.append(cleaned)
-    entries.sort(
-        key=lambda entry: (
-            entry["listing"] if isinstance(entry, dict) else "",
-            _canonical_listing_json(entry),
-        )
-    )
+    entries = _canonical_listing_entries(parsed)
     try:
         return _canonical_listing_json(entries).encode("utf-8")
     except ValueError as exc:
@@ -520,12 +517,7 @@ def _needs_strict_listings_normalization(data: bytes) -> bool:
 
 
 def _hashable_listings_bytes(rel_posix: str, data: bytes) -> bytes:
-    """Strict normalization when volatile/ephemeral, else legacy #6422 behavior.
-
-    Unfamiliar shapes stay byte-sensitive (fail closed as a parity mismatch);
-    strict errors on volatile-bearing payloads also fall back to raw bytes so
-    ``compare_site_trees`` reports a mismatch instead of crashing.
-    """
+    """Strict normalization when volatile/ephemeral, else legacy #6422 behavior."""
     if _needs_strict_listings_normalization(data):
         try:
             return normalize_listings_json(data)
