@@ -54,6 +54,11 @@ def test_median_metrics_requires_runs() -> None:
         median_metrics([])
 
 
+def test_median_metrics_rejects_an_extra_metric_in_a_later_run() -> None:
+    with pytest.raises(ValueError, match="same metric keys"):
+        median_metrics([{"perf": 80.0}, {"perf": 90.0, "seo": 100.0}])
+
+
 def test_summarize_dir_groups_by_page_and_preset(tmp_path: Path) -> None:
     for run, perf in enumerate((0.4, 0.6, 0.5), start=1):
         path = tmp_path / f"home__mobile__{run}.json"
