@@ -334,15 +334,30 @@ def _normalized_hash(rel: str, data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+_TOOLING_SPILL_DIRS = frozenset({"node_modules"})
+
+
+def _is_tooling_spill(rel: str) -> bool:
+    """Return ``True`` for build-tooling trees copied into ``_site`` by a clean render only."""
+    return rel.split("/", maxsplit=1)[0] in _TOOLING_SPILL_DIRS
+
+
 def hash_site_tree(site_dir: Path) -> dict[str, str]:
-    """Return sorted ``{posix_relative_path: sha256}``; ``sitemap.xml`` lastmod normalized."""
+    """Return sorted ``{posix_relative_path: sha256}``; ``sitemap.xml`` lastmod normalized.
+
+    Top-level ``node_modules/`` is excluded: a clean render copies the root
+    tooling tree into ``_site`` while restored cache trees never carry it
+    (canary runs 52930616815/52978097344: 960 files, 0 byte mismatches).
+    """
     if not isinstance(site_dir, Path) or not site_dir.is_dir():
         raise ValueError(f"site_dir must be an existing directory: {site_dir!r}")
-    hashes = {
-        (rel := p.relative_to(site_dir).as_posix()): _normalized_hash(rel, p.read_bytes())
-        for p in sorted(site_dir.rglob("*"))
-        if p.is_file() and not p.is_symlink()
-    }
+    hashes: dict[str, str] = {}
+    for path in sorted(site_dir.rglob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        rel = path.relative_to(site_dir).as_posix()
+        if not _is_tooling_spill(rel):
+            hashes[rel] = _normalized_hash(rel, path.read_bytes())
     if not hashes:
         raise ValueError(f"site_dir contains no files: {site_dir}")
     return hashes

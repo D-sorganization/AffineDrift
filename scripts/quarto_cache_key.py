@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 _RUNNER = Callable[..., subprocess.CompletedProcess[bytes]]
@@ -55,13 +56,55 @@ def _ls_tree_record_to_index(record: bytes) -> bytes:
     return b"%s %s 0\t%s\0" % (mode, object_id, path)
 
 
-def cache_key_for_index(index_bytes: bytes) -> str:
-    """Return the versioned render cache key for stage-zero index bytes."""
-    return f"{_KEY_PREFIX}{fingerprint_bytes(index_bytes)}"
+def _image_environment_component(environ: Mapping[str, object]) -> bytes:
+    """Encode the runner image identity, or fail closed on malformed values.
+
+    Quarto concatenates its bslib component SCSS files in unsorted
+    ``Deno.readDirSync`` order, so compiled bootstrap CSS rule order (and
+    therefore its content-hash filename) depends on the runner image
+    filesystem's directory enumeration order. The image identity is thus a
+    render input and must be part of the cache key; without it, a cache
+    seeded on one image is silently served as the render for another
+    (canary runs 52968222374/52998206670 vs 52930616815/52978097344).
+    Environments without image variables (local development) keep the
+    legacy index-only key.
+    """
+    fields: list[tuple[str, bytes]] = []
+    for name in ("ImageOS", "ImageVersion"):
+        raw = environ.get(name, "")
+        if not isinstance(raw, str):
+            raise CacheKeyError(f"{name} must be a string, got {type(raw).__name__}")
+        value = raw.strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise CacheKeyError(f"{name} contains control characters: {raw!r}")
+        fields.append((name, value.encode("utf-8", "surrogateescape")))
+    if not any(value for _name, value in fields):
+        return b""
+    component = bytearray(b"\0image\0")
+    for name, encoded in fields:
+        component += name.encode("ascii") + b"=" + encoded + b"\0"
+    return bytes(component)
+
+
+def cache_key_for_index(index_bytes: bytes, *, environ: Mapping[str, str] | None = None) -> str:
+    """Return the versioned render cache key for stage-zero index bytes.
+
+    When the environment carries runner image variables, they are hashed
+    after the retained index records so entries are scoped to the image
+    filesystem whose directory order shaped the render.
+    """
+    component = _image_environment_component(os.environ if environ is None else environ)
+    retained = _retained_index_bytes(index_bytes)
+    return f"{_KEY_PREFIX}{hashlib.sha256(retained + component).hexdigest()}"
 
 
 def fingerprint_bytes(index_bytes: bytes) -> str:
     """Hash stage-zero Git index records, omitting only known non-render paths."""
+    return hashlib.sha256(_retained_index_bytes(index_bytes)).hexdigest()
+
+
+def _retained_index_bytes(index_bytes: bytes) -> bytes:
+    """Validate stage-zero index bytes and return the non-excluded records."""
     if not isinstance(index_bytes, bytes) or not index_bytes:
         raise CacheKeyError("Git index output must be nonempty bytes")
 
@@ -73,7 +116,7 @@ def fingerprint_bytes(index_bytes: bytes) -> str:
     retained = [record + b"\0" for record in records if not _excluded_record(record)]
     if not retained:
         raise CacheKeyError("Git index contains no render-relevant files")
-    return hashlib.sha256(b"".join(retained)).hexdigest()
+    return b"".join(retained)
 
 
 def _excluded_record(record: bytes) -> bool:
@@ -94,7 +137,12 @@ def _record_path(record: bytes) -> bytes:
     return path
 
 
-def compute_cache_key(repo_root: Path, *, run: _RUNNER = subprocess.run) -> str:
+def compute_cache_key(
+    repo_root: Path,
+    *,
+    run: _RUNNER = subprocess.run,
+    environ: Mapping[str, str] | None = None,
+) -> str:
     """Read the local Git index and return a versioned render cache key."""
     if not repo_root.is_absolute() or not repo_root.is_dir():
         raise CacheKeyError("repository root must be an existing absolute directory")
@@ -123,7 +171,7 @@ def compute_cache_key(repo_root: Path, *, run: _RUNNER = subprocess.run) -> str:
         raise CacheKeyError("could not read the local Git index") from exc
     if not isinstance(result, subprocess.CompletedProcess) or result.returncode != 0:
         raise CacheKeyError("could not read the local Git index")
-    return cache_key_for_index(result.stdout)
+    return cache_key_for_index(result.stdout, environ=environ)
 
 
 def _absolute_directory(value: str) -> Path:

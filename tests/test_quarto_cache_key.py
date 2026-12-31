@@ -11,6 +11,7 @@ import pytest
 
 from scripts.quarto_cache_key import (
     CacheKeyError,
+    cache_key_for_index,
     compute_cache_key,
     fingerprint_bytes,
     main,
@@ -175,6 +176,54 @@ def test_raw_tabs_and_newlines_remain_render_inputs() -> None:
     record = b"100644 " + b"a" * 40 + b" 0\tbooks/chapter\twith\nline.qmd\0"
 
     assert fingerprint_bytes(record) == hashlib.sha256(record).hexdigest()
+
+
+_IMAGE_OLD = {"ImageOS": "ubuntu26", "ImageVersion": "20261214.36.1"}
+_IMAGE_NEW = {"ImageOS": "ubuntu26", "ImageVersion": "20261220.41.1"}
+_INDEX = b"100644 " + b"a" * 40 + b" 0\tchapter.qmd\0"
+
+
+def test_image_environment_scopes_render_cache_key() -> None:
+    """Quarto concatenates bslib SCSS in filesystem readdir order, which varies
+    by runner-image filesystem seed, so the image identity is a render input:
+    runs 52968222374/52998206670 (image 20261220.41.1) hashed bootstrap CSS
+    differently from same-seed renders on 20261214.36.1.
+    """
+    legacy = cache_key_for_index(_INDEX, environ={})
+    assert legacy == f"quarto-render-v3-{fingerprint_bytes(_INDEX)}"
+    old_key = cache_key_for_index(_INDEX, environ=_IMAGE_OLD)
+    assert old_key != legacy
+    assert cache_key_for_index(_INDEX, environ=_IMAGE_OLD) == old_key
+    assert cache_key_for_index(_INDEX, environ=_IMAGE_NEW) != old_key
+    assert cache_key_for_index(_INDEX, environ=_IMAGE_NEW) != legacy
+    # Surrounding whitespace is not part of the image identity.
+    padded = {"ImageOS": " ubuntu26 ", "ImageVersion": " 20261214.36.1 "}
+    assert cache_key_for_index(_INDEX, environ=padded) == old_key
+    # Either field alone already separates cache entries.
+    assert cache_key_for_index(_INDEX, environ={"ImageVersion": "20261214.36.1"}) != legacy
+
+
+@pytest.mark.parametrize(
+    "environ",
+    [
+        {"ImageVersion": "20261214.36.1\ninjected"},
+        {"ImageOS": "ubuntu26\0"},
+        {"ImageVersion": "20261214.36.1", "ImageOS": "ubuntu\t26"},
+        {"ImageVersion": 123},
+    ],
+)
+def test_image_environment_rejects_malformed_values(environ: object) -> None:
+    with pytest.raises(CacheKeyError):
+        cache_key_for_index(_INDEX, environ=environ)  # type: ignore[arg-type]
+
+
+def test_compute_cache_key_threads_image_environment(git_repo: Path) -> None:
+    _write_files(git_repo, {"chapter.qmd": b"# Chapter\n"})
+
+    legacy = compute_cache_key(git_repo, environ={})
+    scoped = compute_cache_key(git_repo, environ=_IMAGE_NEW)
+    assert scoped != legacy
+    assert compute_cache_key(git_repo, environ=dict(_IMAGE_NEW)) == scoped
 
 
 def test_git_index_read_uses_bounded_local_arguments(git_repo: Path) -> None:
