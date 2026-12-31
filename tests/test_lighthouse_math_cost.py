@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import sys
+from pathlib import Path
+
 import pytest
 
-from scripts.lighthouse_math_cost import math_cost
+from scripts.lighthouse_math_cost import main, math_cost
 
 MJ = "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"
 LAZY = "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/ui/lazy.js"
@@ -135,6 +139,17 @@ def test_repeat_summary_rejects_incomparable_or_duplicate_runs(field: str, value
         repeat_math_cost(reports)
 
 
+@pytest.mark.parametrize("version", [None, ""])
+def test_repeat_summary_rejects_missing_version_even_when_runs_match(version: str | None) -> None:
+    from scripts.lighthouse_math_cost import repeat_math_cost
+
+    reports = _repeats()
+    for report in reports:
+        report["lighthouseVersion"] = version
+    with pytest.raises(ValueError, match="provenance"):
+        repeat_math_cost(reports)
+
+
 @pytest.mark.parametrize("value", [None, float("nan"), float("inf")])
 def test_repeat_summary_rejects_failed_metric(value: float | None) -> None:
     from scripts.lighthouse_math_cost import repeat_math_cost
@@ -179,3 +194,41 @@ def test_repeat_summary_rejects_missing_numeric_result() -> None:
     del reports[1]["audits"]["total-blocking-time"]["numericValue"]
     with pytest.raises(ValueError, match="audit"):
         repeat_math_cost(reports)
+
+
+def test_main_prints_single_report_without_render_blocking_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = _lhr()
+    del report["audits"]["render-blocking-resources"]
+    path = tmp_path / "single.json"
+    path.write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["lighthouse_math_cost.py", str(path)])
+
+    assert main() == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "math_transfer_bytes: 203000" in lines
+    assert "math_render_blocking_ms: 0" in lines
+
+
+def test_main_emits_repeat_json_in_argument_order(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reports = _repeats()
+    reports[1]["runWarnings"] = ["Layout shift Δ"]
+    paths = []
+    for index, report in enumerate(reports):
+        path = tmp_path / f"run-{index}.json"
+        path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        paths.append(str(path))
+
+    assert main([paths[1], paths[0], paths[2]]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert [run["metrics"]["tbt_ms"] for run in result["runs"]] == [100, 900, 500]
+    assert result["runs"][0]["warnings"] == ["Layout shift Δ"]
+    assert result["metrics"]["tbt_ms"]["median"] == 500
+
+
+def test_main_rejects_two_reports_before_reading_files(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["one.json", "two.json"]) == 2
+    assert "Usage:" in capsys.readouterr().out
