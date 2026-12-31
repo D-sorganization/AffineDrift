@@ -84,4 +84,6 @@ path-ignores `LICENSE` and `.gitignore`, edits to exclusion files automatically 
 Before any exclusion spreads beyond this repository, replay ten representative tasks twice on the
 same model and commit, toggling only archive visibility, and record the first authoritative hit,
 elapsed time, input tokens and wrong turns. Expand to `Runner_Dashboard`, `Tools`, `UpstreamDrift`
-and `Gasification_Model` only after that measurement and owner review.
+and `Gasification_Model` only after that measurement and owner review. Any extension beyond
+this pilot (more protected paths or rules) ships as its own separate PR, within the advisory
+~500-line scope target.
