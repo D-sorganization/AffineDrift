@@ -225,6 +225,10 @@ jobs:
         # verified projection record in evidence/projections/ traces it or an
         # explicit, reasoned exemption covers it. Draft pages only warn.
         run: python3 scripts/check_figure_projection_records.py
+      - name: Verify Showcase Assets Are Cleared for Publication
+        # Fail closed (#6424): no video, poster or caption track ships without a
+        # complete record in evidence/showcase_records/.
+        run: python3 scripts/check_showcase_publish_gate.py
       - name: Verify UD Figure-Map Records Against the Pinned UD Map
         # VIS-EVIDENCE-5 (#5454): each record's source, run_id and model_id must
         # equal the UpstreamDrift figure_run_map.json at the record's pinned commit.

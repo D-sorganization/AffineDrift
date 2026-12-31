@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://affinedrift.com/schemas/showcase-publish-record-v1.schema.json",
+  "title": "AffineDrift Showcase Publish Record",
+  "description": "Clears one set of showcase files for publication (#6424). Records are public: never put a person, partner or client name in one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "origin", "assets"],
+  "properties": {
+    "schema": { "const": "affinedrift/showcase-publish-record/v1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "origin": { "enum": ["synthetic", "swing_derived"] },
+    "assets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": { "$ref": "#/$defs/text" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "label": {
+      "description": "Text that every page embedding the assets must show.",
+      "$ref": "#/$defs/text"
+    },
+    "sources": {
+      "description": "Repository files that generate the synthetic assets.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "source_rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confirmed_in_writing", "basis", "recorded_on"],
+      "properties": {
+        "confirmed_in_writing": { "const": true },
+        "basis": { "$ref": "#/$defs/text" },
+        "recorded_on": { "type": "string", "format": "date" }
+      }
+    },
+    "energy_closure": {
+      "description": "Work-energy residual as a fraction, and the limit agreed before rendering.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "relative_residual", "tolerance"],
+      "properties": {
+        "method": { "$ref": "#/$defs/text" },
+        "relative_residual": { "type": "number" },
+        "tolerance": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }
+      }
+    },
+    "conventions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grip", "shaft"],
+      "properties": {
+        "grip": { "$ref": "#/$defs/text" },
+        "shaft": { "$ref": "#/$defs/text" }
+      }
+    },
+    "inertia_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "note"],
+      "properties": {
+        "status": { "enum": ["qualified", "unqualified"] },
+        "note": { "$ref": "#/$defs/text" }
+      }
+    },
+    "owner_sign_off": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approved", "role", "signed_on", "reference"],
+      "properties": {
+        "approved": { "const": true },
+        "role": { "const": "owner" },
+        "signed_on": { "type": "string", "format": "date" },
+        "reference": {
+          "description": "Link to the owner's approving comment or review.",
+          "type": "string",
+          "pattern": "^https://github\\.com/D-sorganization/[A-Za-z0-9_.-]+/(issues|pull)/[0-9]+#(issuecomment-|discussion_r|pullrequestreview-)[0-9]+$"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "origin": { "const": "swing_derived" } } },
+      "then": {
+        "required": [
+          "source_rights",
+          "energy_closure",
+          "conventions",
+          "inertia_status",
+          "owner_sign_off"
+        ]
+      },
+      "else": { "required": ["label", "sources"] }
+    }
+  ],
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" }
+  }
+}

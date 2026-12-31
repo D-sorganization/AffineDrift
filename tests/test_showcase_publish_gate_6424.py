@@ -1,0 +1,316 @@
+"""Tests for the fail-closed showcase publish gate (#6424).
+
+Every fixture here is made up for the test. No value describes a real swing.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import logging
+import shutil
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from scripts import check_showcase_publish_gate as gate
+
+ROOT = Path(__file__).resolve().parents[1]
+VIDEO = "static/explainers/demo.mp4"
+LABEL = "Synthetic model output: demo"
+TODAY = date(2026, 12, 30)
+QUARTO = {
+    "project": {"render": ["articles/**/*.qmd"], "resources": ["static/explainers/", "extra/"]}
+}
+SYNTHETIC: dict[str, Any] = {
+    "schema": "affinedrift/showcase-publish-record/v1",
+    "id": "demo",
+    "origin": "synthetic",
+    "assets": [],
+    "label": LABEL,
+    "sources": ["scripts/demo.py"],
+}
+SWING: dict[str, Any] = {
+    "schema": "affinedrift/showcase-publish-record/v1",
+    "id": "demo",
+    "origin": "swing_derived",
+    "assets": [],
+    "source_rights": {
+        "confirmed_in_writing": True,
+        "basis": "Made-up test clearance",
+        "recorded_on": "2026-12-01",
+    },
+    "energy_closure": {
+        "method": "Made-up work-energy check",
+        "relative_residual": -0.001,
+        "tolerance": 0.01,
+    },
+    "conventions": {"grip": "One combined boundary", "shaft": "Rigid shaft"},
+    "inertia_status": {"status": "qualified", "note": "Made-up test statement"},
+    "owner_sign_off": {
+        "approved": True,
+        "role": "owner",
+        "signed_on": "2026-12-02",
+        "reference": "https://github.com/D-sorganization/AffineDrift/issues/1#issuecomment-1",
+    },
+}
+
+
+def _write(root: Path, relative: str, data: bytes = b"made-up bytes") -> dict[str, str]:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return {"path": relative, "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def _page(root: Path, body: str, frontmatter: str = "") -> None:
+    _write(root, "articles/page.qmd", f"---\ntitle: Page\n{frontmatter}---\n\n{body}\n".encode())
+
+
+def _record(root: Path, template: dict[str, Any], name: str = "demo", **changes: Any) -> None:
+    record = copy.deepcopy(template)
+    record.update(changes)
+    _write(root, f"{gate.RECORDS_DIR}/{name}.json", json.dumps(record).encode())
+
+
+@pytest.fixture
+def site(tmp_path: Path) -> Path:
+    """A site with one showcase video, embedded and labelled, but no record."""
+    (tmp_path / "_quarto.yml").write_text(yaml.safe_dump(QUARTO), encoding="utf-8")
+    _write(tmp_path, "scripts/demo.py")
+    _write(tmp_path, VIDEO)
+    _page(tmp_path, f'<video src="../{VIDEO}"></video>\n\n{LABEL}')
+    return tmp_path
+
+
+def _assets(root: Path) -> list[dict[str, str]]:
+    return [_write(root, VIDEO)]
+
+
+def _failures(root: Path) -> list[str]:
+    return gate.check_site(root, TODAY).failures
+
+
+def test_complete_records_pass(site: Path) -> None:
+    for template in (SYNTHETIC, SWING):
+        _record(site, template, assets=_assets(site))
+        assert _failures(site) == []
+
+
+def test_asset_without_a_record_fails(site: Path) -> None:
+    assert _failures(site) == [f"{VIDEO}: no publish record covers this asset"]
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["source_rights", "energy_closure", "conventions", "inertia_status", "owner_sign_off"],
+)
+def test_each_swing_evidence_block_is_required(site: Path, field: str) -> None:
+    record = {key: value for key, value in SWING.items() if key != field}
+    _record(site, record, assets=_assets(site))
+    assert any(field in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    ("block", "field", "value"),
+    [
+        ("source_rights", "confirmed_in_writing", False),
+        ("source_rights", "confirmed_in_writing", 1),
+        ("source_rights", "basis", " "),
+        ("source_rights", "basis", "TBD"),
+        ("source_rights", "recorded_on", "2027-01-01"),
+        ("energy_closure", "relative_residual", 0.02),
+        ("energy_closure", "relative_residual", -0.02),
+        ("energy_closure", "relative_residual", True),
+        ("energy_closure", "relative_residual", float("nan")),
+        ("energy_closure", "relative_residual", "0.001"),
+        ("energy_closure", "tolerance", 0),
+        ("energy_closure", "tolerance", float("inf")),
+        ("conventions", "grip", ""),
+        ("conventions", "shaft", "pending"),
+        ("inertia_status", "status", "unknown"),
+        ("owner_sign_off", "approved", False),
+        ("owner_sign_off", "role", "agent"),
+        ("owner_sign_off", "signed_on", "2026-13-01"),
+        ("owner_sign_off", "signed_on", "2027-01-01"),
+        ("owner_sign_off", "signed_on", "2026-11-30"),
+        ("owner_sign_off", "reference", "agreed in chat"),
+    ],
+)
+def test_unusable_swing_evidence_fails(site: Path, block: str, field: str, value: Any) -> None:
+    changed = {**SWING[block], field: value}
+    _record(site, SWING, assets=_assets(site), **{block: changed})
+    assert _failures(site)
+
+
+def test_overflowing_number_fails(site: Path) -> None:
+    _record(site, SWING, assets=_assets(site))
+    path = site / gate.RECORDS_DIR / "demo.json"
+    path.write_text(path.read_text(encoding="utf-8").replace("-0.001", "-1e999"), encoding="utf-8")
+    assert _failures(site)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"{", b"[]", b"null", b"\xff\xfe", b'{"id": "a", "id": "b"}', b"[" * 200_000],
+    ids=["empty", "truncated", "list", "null", "not-utf8", "duplicate-key", "deep"],
+)
+def test_unreadable_record_fails_and_covers_nothing(site: Path, content: bytes) -> None:
+    _write(site, f"{gate.RECORDS_DIR}/demo.json", content)
+    failures = _failures(site)
+    assert any(f.startswith(f"{gate.RECORDS_DIR}/demo.json: ") for f in failures)
+    assert f"{VIDEO}: no publish record covers this asset" in failures
+
+
+def test_changed_missing_and_escaping_assets_fail(site: Path) -> None:
+    assets = _assets(site)
+    _record(site, SYNTHETIC, assets=assets)
+    _write(site, VIDEO, b"re-rendered")
+    assert any("sha256" in failure for failure in _failures(site))
+    gone = {**assets[0], "path": "static/explainers/gone.mp4"}
+    _record(site, SYNTHETIC, assets=[*_assets(site), gone])
+    assert any("gone.mp4" in failure for failure in _failures(site))
+    _record(site, SYNTHETIC, assets=[*_assets(site), {**assets[0], "path": "../outside.mp4"}])
+    assert _failures(site)
+
+
+def test_an_asset_cannot_have_two_records(site: Path) -> None:
+    _record(site, SWING, assets=_assets(site))
+    _record(site, SYNTHETIC, "other", id="other", assets=_assets(site))
+    assert any("more than one record" in failure for failure in _failures(site))
+
+
+def test_record_id_must_match_its_file_name(site: Path) -> None:
+    _record(site, SYNTHETIC, "other", assets=_assets(site))
+    assert any("file name" in failure for failure in _failures(site))
+
+
+def test_page_must_show_the_synthetic_label(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    embed = f'<video src="../{VIDEO}"></video>'
+    for body in (embed, f"{embed}\n<!-- {LABEL} -->"):
+        _page(site, body)
+        assert any("label" in failure for failure in _failures(site))
+    _page(site, f"{embed}\n\nSynthetic <strong>model\noutput</strong>: demo")
+    assert _failures(site) == []
+
+
+def test_shortcode_caption_can_carry_the_label(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'{{{{< vis-video src="../{VIDEO}" caption="{LABEL}" >}}}}')
+    assert _failures(site) == []
+
+
+@pytest.mark.parametrize("label", ["Model output: demo", "Non-synthetic demo", "Not synthetic"])
+def test_label_must_say_synthetic(site: Path, label: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site), label=label)
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{label}')
+    assert any("synthetic" in failure for failure in _failures(site))
+
+
+def test_synthetic_record_needs_its_label_and_existing_sources(site: Path) -> None:
+    for field in ("label", "sources"):
+        record = {key: value for key, value in SYNTHETIC.items() if key != field}
+        _record(site, record, assets=_assets(site))
+        assert any(field in failure for failure in _failures(site))
+    _record(site, SYNTHETIC, assets=_assets(site), sources=["scripts/gone.py"])
+    assert any("scripts/gone.py" in failure for failure in _failures(site))
+
+
+def test_two_records_cannot_share_a_label(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    other = _write(site, "static/explainers/other.mp4")
+    _record(site, SYNTHETIC, "other", id="other", assets=[other])
+    assert any("label is shared" in failure for failure in _failures(site))
+
+
+def test_draft_page_warns_about_a_label_but_still_needs_a_record(site: Path) -> None:
+    _page(site, f'<video src="../{VIDEO}"></video>', "draft: true\n")
+    assert _failures(site)
+    _record(site, SYNTHETIC, assets=_assets(site))
+    report = gate.check_site(site, TODAY)
+    assert report.failures == []
+    assert len(report.warnings) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "![Clip](../media/swing.MP4)",
+        "[Download](/media/swing.MP4)",
+        "{{< video ../media/swing.MP4 >}}",
+        "{{< include /_includes/clip.qmd >}}",
+        '<video src="https://example.com/swing.mp4"></video>',
+        '<video poster="../media/swing.png"></video>',
+        '<video><track src="../media/swing.vtt"></video>',
+        "{{< video ../media/gone.mp4 >}}",
+    ],
+)
+def test_media_elsewhere_on_a_page_is_gated(site: Path, body: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    for name in ("swing.MP4", "swing.png", "swing.vtt"):
+        _write(site, f"media/{name}")
+    _write(site, "_includes/clip.qmd", b"![Clip](/media/swing.MP4)")
+    _page(site, body)
+    assert _failures(site)
+
+
+def test_unembedded_published_files_are_gated(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "static/explainers/swing-plot.png")
+    _write(site, "extra/deep/clip.webm")
+    assert _failures(site) == [
+        "extra/deep/clip.webm: no publish record covers this asset",
+        "static/explainers/swing-plot.png: no publish record covers this asset",
+    ]
+
+
+def test_cli_reports_failure_and_success(site: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    assert gate.main(["--root", str(site)]) == 1
+    assert VIDEO in caplog.text
+    _record(site, SYNTHETIC, assets=_assets(site))
+    assert gate.main(["--root", str(site)]) == 0
+
+
+@pytest.mark.parametrize("config", [None, "[", "project: {render: []}", "project: {resources: 3}"])
+def test_unreadable_site_configuration_fails(site: Path, config: str | None) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    (site / "_quarto.yml").unlink()
+    if config is not None:
+        (site / "_quarto.yml").write_text(config, encoding="utf-8")
+    assert gate.main(["--root", str(site)]) == 1
+
+
+def test_current_site_passes_and_fails_when_a_real_record_is_removed(tmp_path: Path) -> None:
+    assert gate.check_site(ROOT, date.today()).failures == []
+    shutil.copy(ROOT / "_quarto.yml", tmp_path)
+    shutil.copytree(ROOT / "static/explainers", tmp_path / "static/explainers")
+    _page(tmp_path, "No media here.")
+    assert any("static/explainers/ztcf.mp4" in failure for failure in _failures(tmp_path))
+
+
+def test_only_the_two_existing_explainers_keep_their_old_label() -> None:
+    """New assets must say "synthetic"; do not add to this set."""
+    assert set(gate.LEGACY_LABELS) == {"drift-vs-control", "ztcf"}
+
+
+def _steps(workflow: str, job: str) -> list[str]:
+    """Return the command or action name of each step in a workflow job."""
+    text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+    steps = yaml.safe_load(text)["jobs"][job]["steps"]
+    return [str(step.get("run") or step.get("uses")) for step in steps]
+
+
+def test_gate_blocks_pull_requests_and_runs_before_the_deploy_render() -> None:
+    command = "python3 scripts/check_showcase_publish_gate.py"
+    assert command in _steps("ci-standard.yml", "static-checks")
+    deploy = _steps("deploy-website.yml", "build")
+    render = [
+        i for i, step in enumerate(deploy) if step.startswith("quarto-dev/quarto-actions/render")
+    ]
+    assert render and deploy.index(command) < render[0]
