@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import json
 import logging
 import re
@@ -57,6 +56,9 @@ from src.tools.utils.link_utils import (  # noqa: E402 -- reason: sys.path modif
     normalize_internal_url,
     resolve_relative_path,
 )
+from src.tools.visible_page_text import (  # noqa: E402 -- reason: sys.path modified above
+    visible_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,14 +66,6 @@ RECORDS_DIR = "evidence/showcase_records"
 SCHEMA_PATH = REPO_ROOT / RECORDS_DIR / "schema/showcase-publish-record-v1.schema.json"
 SHOWCASE_DIRS = ("static/explainers", "static/showcase")
 VIDEO_SUFFIXES = ("mp4", "webm", "mov", "m4v", "ogv", "avi", "mkv")
-#: Published before this gate, with captions that say "Exploratory model output"
-#: instead of "synthetic". Changing them expires two signed claim reviews.
-LEGACY_LABELS = {
-    "drift-vs-control": "Drift and control in a two-link model (44 s, captioned). "
-    "Exploratory model output, generated from",
-    "ztcf": "A zero-torque counterfactual, step by step (44 s, captioned). "
-    "Exploratory model output, generated from",
-}
 PLACEHOLDERS = frozenset({"tbd", "todo", "pending", "unknown", "none", "n/a", "na", "-", "?"})
 
 _VIDEO_URL = re.compile(
@@ -83,9 +77,70 @@ _EMBED_URL = re.compile(
     re.IGNORECASE,
 )
 _SYNTHETIC = re.compile(r"(?<!non-)(?<!not )\bsynthetic\b", re.IGNORECASE)
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-# A Quarto shortcode ({{< name >}}) is not an HTML tag; its caption is page text.
-_TAG = re.compile(r"(?<!\{\{)</?[A-Za-z][^>]*>")
+
+
+@dataclass(frozen=True)
+class LegacyException:
+    """An old label and the only ``(path, sha256)`` pairs it may still clear."""
+
+    label: str
+    assets: frozenset[tuple[str, str]]
+
+
+#: Published before this gate, with captions that say "Exploratory model output"
+#: instead of "synthetic". Changing them expires two signed claim reviews. An
+#: added or replaced file is not covered, so its record must say "synthetic".
+#: Never add to these.
+LEGACY_EXCEPTIONS = {
+    "drift-vs-control": LegacyException(
+        "Drift and control in a two-link model (44 s, captioned). "
+        "Exploratory model output, generated from",
+        frozenset(
+            {
+                (
+                    "static/explainers/drift-vs-control.mp4",
+                    "e0057f7c47dc1ab76ede351fb66284306161b403f7081f0fd7cbc326696dd559",
+                ),
+                (
+                    "static/explainers/drift-vs-control.webm",
+                    "2482bf49b592c7c1e0b0e6f2ed90f13b93145f9e5cf410ec46741bbe61705a48",
+                ),
+                (
+                    "static/explainers/drift-vs-control.poster.png",
+                    "759f43ed488b05c609e4137b3e5e1133e555cc2f705a2d15c4333e5153889b07",
+                ),
+                (
+                    "static/explainers/drift-vs-control.en.vtt",
+                    "1f65772230545b48ba8d79be6bcad8fd57cc65b9951234d38413a733f43ddb0f",
+                ),
+            }
+        ),
+    ),
+    "ztcf": LegacyException(
+        "A zero-torque counterfactual, step by step (44 s, captioned). "
+        "Exploratory model output, generated from",
+        frozenset(
+            {
+                (
+                    "static/explainers/ztcf.mp4",
+                    "55149237e1d6f32479927e3cfc69f479ac046461b39bedf328bfb564075cfe1e",
+                ),
+                (
+                    "static/explainers/ztcf.webm",
+                    "869a667726a4787a12dd34df8cbf6aba517f5b3e9399b0ac7faa719da43d07aa",
+                ),
+                (
+                    "static/explainers/ztcf.poster.png",
+                    "1f444c7b39a091e43f563120380415ded85380f1dc8c19bb8c0939f85d93788a",
+                ),
+                (
+                    "static/explainers/ztcf.en.vtt",
+                    "ed803d7f1241492bff5487abc3c8cd2700f9502b754b94ff5e09f7268275eebc",
+                ),
+            }
+        ),
+    ),
+}
 
 
 @dataclass
@@ -150,14 +205,21 @@ def _swing_problems(record: dict[str, Any], today: date) -> list[str]:
     return problems
 
 
+def _keeps_legacy_label(record: dict[str, Any]) -> bool:
+    """Return True if the record clears only original files under their old label."""
+    legacy = LEGACY_EXCEPTIONS.get(record["id"])
+    if legacy is None or record["label"] != legacy.label:
+        return False
+    return {(asset["path"], asset["sha256"]) for asset in record["assets"]} <= legacy.assets
+
+
 def _synthetic_problems(root: Path, record: dict[str, Any]) -> list[str]:
     problems = [
         f"source {source} does not exist"
         for source in record["sources"]
         if _repo_file(root, source) is None
     ]
-    label = record["label"]
-    if not _SYNTHETIC.search(label) and LEGACY_LABELS.get(record["id"]) != label:
+    if not _SYNTHETIC.search(record["label"]) and not _keeps_legacy_label(record):
         problems.append('label must describe the asset as "synthetic"')
     return problems
 
@@ -246,19 +308,13 @@ def _page_media(root: Path, page: Path, content: str) -> tuple[set[str], list[st
     return used, problems
 
 
-def _visible_text(content: str) -> str:
-    """Return page text without comments, tags or repeated whitespace."""
-    text = _TAG.sub("", _COMMENT.sub("", page_body(content)))
-    return " ".join(html.unescape(text).split())
-
-
 def _check_page(root: Path, page: Path, records: Sequence[Record], report: GateReport) -> set[str]:
     """Add one page's problems to ``report`` and return the gated files it uses."""
     name = page.relative_to(root).as_posix()
     content = strip_code(expand_includes(root, page))
     used, problems = _page_media(root, page, content)
     report.failures += [f"{name}: {problem}" for problem in problems]
-    text = _visible_text(content)
+    text = visible_text(page_body(content))
     for record in records:
         if record.label and record.assets & used and " ".join(record.label.split()) not in text:
             bucket = report.warnings if is_draft(page) else report.failures

@@ -205,6 +205,105 @@ def test_shortcode_caption_can_carry_the_label(site: Path) -> None:
     assert _failures(site) == []
 
 
+def _legacy_ztcf(root: Path) -> dict[str, Any]:
+    """Swap the demo clip for the real ztcf files and return their record."""
+    record: dict[str, Any] = json.loads(
+        (ROOT / gate.RECORDS_DIR / "ztcf.json").read_text(encoding="utf-8")
+    )
+    (root / VIDEO).unlink()
+    for source in record["sources"]:
+        _write(root, source)
+    for asset in record["assets"]:
+        _write(root, asset["path"], (ROOT / asset["path"]).read_bytes())
+    return record
+
+
+def test_old_label_still_clears_the_original_files(site: Path) -> None:
+    record = _legacy_ztcf(site)
+    _record(site, record, "ztcf")
+    _page(site, f'<video src="../static/explainers/ztcf.mp4"></video>\n\n{record["label"]}')
+    assert _failures(site) == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["static/showcase/new.mp4", "static/explainers/ztcf.mp4"],
+    ids=["addition", "replacement"],
+)
+def test_added_or_replaced_asset_loses_the_old_label(site: Path, path: str) -> None:
+    record = _legacy_ztcf(site)
+    kept = [asset for asset in record["assets"] if asset["path"] != path]
+    assets = [*kept, _write(site, path)]
+    embed = f'<video src="../{path}"></video>'
+    _record(site, record, "ztcf", assets=assets)
+    _page(site, f"{embed}\n\n{record['label']}")
+    assert any('as "synthetic"' in failure for failure in _failures(site))
+    _record(site, record, "ztcf", assets=assets, label=LABEL)
+    _page(site, f"{embed}\n\n{LABEL}")
+    assert _failures(site) == []
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<span hidden>{label}</span>",
+        "<span hidden />{label}",
+        '<div style="display: none">\n\n{label}\n\n</div>',
+        '<p style="visibility:hidden">{label}</p>',
+        "<div hidden><p>note</p>{label}</div>",
+        '<span class="visually-hidden">{label}</span>',
+        '<span title="> {label}">note</span>',
+        "<template>{label}</template>",
+        "<script>const note = '{label}';</script>",
+        "<video>{label}</video>",
+        "<details><summary>More</summary>{label}</details>",
+        '::: {.callout-note collapse="true"}\n{label}\n:::',
+        '<span style="opacity: 0">{label}</span>',
+        '<div class="collapse">{label}</div>',
+        "<svg><desc>{label}</desc></svg>",
+        "::: {.hidden}\n{label}\n:::",
+        '::: {.content-visible when-format="pdf"}\n::: {.note}\n{label}\n:::\n:::',
+        "::: {.hidden}\n```{=html}\n<p>{label}</p>\n```\n:::",
+        "[{label}]{.hidden}",
+        '[{label}]{class="hidden"}',
+        '[[{label}](https://example.com)]{style="display:none"}',
+        '![](../media/plot.png){fig-alt="{label}"}',
+        '[note](https://example.com "{label}")',
+        '[note]: https://example.com "{label}"',
+        "```{=latex}\n{label}\n```",
+        "```{python}\n# {label}\n```",
+        '{{< vis-video src="../static/explainers/demo.mp4" alt="{label}" >}}',
+    ],
+)
+def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n' + markup.replace("{label}", LABEL))
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<span hidden>note</span> {label}",
+        "::: {.hidden}\nnote\n:::\n\n{label}",
+        "::: {.callout-note}\n{label}\n:::",
+        "<details><summary>{label}</summary>More</details>",
+        "<details open><summary>More</summary>{label}</details>",
+        '<span style="opacity: 0.9">{label}</span>',
+        "[{label}]{.lead}",
+        "A stray bracket ]{.hidden} then {label}",
+        "Write `<template>` in prose.\n\n{label}",
+        "The bound $a<b$ holds.\n\n{label}",
+        '<img src="x.png" hidden><br/>{label}',
+        "```{=html}\n<figure><figcaption>{label}</figcaption></figure>\n```",
+    ],
+)
+def test_hidden_neighbours_do_not_hide_a_visible_label(site: Path, markup: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n' + markup.replace("{label}", LABEL))
+    assert _failures(site) == []
+
+
 @pytest.mark.parametrize("label", ["Model output: demo", "Non-synthetic demo", "Not synthetic"])
 def test_label_must_say_synthetic(site: Path, label: str) -> None:
     _record(site, SYNTHETIC, assets=_assets(site), label=label)
@@ -296,7 +395,7 @@ def test_current_site_passes_and_fails_when_a_real_record_is_removed(tmp_path: P
 
 def test_only_the_two_existing_explainers_keep_their_old_label() -> None:
     """New assets must say "synthetic"; do not add to this set."""
-    assert set(gate.LEGACY_LABELS) == {"drift-vs-control", "ztcf"}
+    assert set(gate.LEGACY_EXCEPTIONS) == {"drift-vs-control", "ztcf"}
 
 
 def _steps(workflow: str, job: str) -> list[str]:
