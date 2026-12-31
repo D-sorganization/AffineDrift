@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.integrate import cumulative_trapezoid
 from scipy.signal import butter, filtfilt
 
 SAMPLE_RATE_HZ = 1000.0
@@ -106,13 +107,16 @@ def _time_base() -> tuple[FloatArray, float, int]:
 def _angles(
     time_s: FloatArray, dt: float, impact: int
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
-    """Integrate the synthetic couple, then apply the collision impulse at impact."""
+    """Integrate the synthetic couple, then apply the collision impulse at impact.
+
+    The trapezoid rule keeps each angle at its own time stamp; forward sums would
+    make the twice-differentiated couple arrive one sample early.
+    """
     true_tau = _synthetic_couple_nm(time_s)
-    omega = np.cumsum(true_tau / INERTIA_KG_M2) * dt
-    theta_clean = np.asarray(np.cumsum(omega) * dt, dtype=float)
-    omega_impact = np.array(omega, copy=True)
-    omega_impact[impact:] -= IMPACT_IMPULSE_RAD_S
-    theta_impact = np.asarray(np.cumsum(omega_impact) * dt, dtype=float)
+    omega = cumulative_trapezoid(true_tau / INERTIA_KG_M2, dx=dt, initial=0.0)
+    theta_clean = np.asarray(cumulative_trapezoid(omega, dx=dt, initial=0.0), dtype=float)
+    since_impact = np.maximum(time_s - time_s[impact], 0.0)
+    theta_impact = theta_clean - IMPACT_IMPULSE_RAD_S * since_impact
     return theta_clean, theta_impact, true_tau
 
 
