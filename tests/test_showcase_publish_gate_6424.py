@@ -267,6 +267,16 @@ def test_added_or_replaced_asset_loses_the_old_label(site: Path, path: str) -> N
         '[{label}]{style="opacity: 0.0"}',
         '<span style="opacity:/**/0.0">{label}</span>',
         '<span style="opacity: -0.5">{label}</span>',
+        '<div style="visibility: collapse">{label}</div>',
+        '[{label}]{style="visibility:collapse"}',
+        '<span style="color: transparent">{label}</span>',
+        '<span style="COLOR:Transparent !important">{label}</span>',
+        '<span style="-webkit-text-fill-color: transparent">{label}</span>',
+        '<span style="color: rgba(0, 0, 0, 0)">{label}</span>',
+        '<span style="color: rgb(0 0 0 / 0%)">{label}</span>',
+        '<span style="color: #0000">{label}</span>',
+        '<span style="color: #ffffff00">{label}</span>',
+        '::: {{style="color: transparent"}}\n{label}\n:::',
         '<div class="collapse">{label}</div>',
         "<svg><desc>{label}</desc></svg>",
         "::: {.hidden}\n{label}\n:::",
@@ -326,6 +336,13 @@ def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -
         '<span style="opacity: .5">{label}</span>',
         '<span style="font-size: 10px">{label}</span>',
         '<span style="font-size: 0.8em">{label}</span>',
+        '<span style="visibility: visible; color: red">{label}</span>',
+        '<span style="background-color: transparent">{label}</span>',
+        '<span style="border: 1px solid; border-color: transparent">{label}</span>',
+        '<span style="color: #000">{label}</span>',
+        '<span style="color: #000000">{label}</span>',
+        '<span style="color: rgb(0, 0, 0)">{label}</span>',
+        '<span style="color: rgba(0, 0, 0, 0.5)">{label}</span>',
         "[{label}]{.lead}",
         "A stray bracket ]{.hidden} then {label}",
         "Write `<template>` in prose.\n\n{label}",
@@ -602,6 +619,42 @@ def test_a_twice_encoded_video_link_fails_closed(site: Path) -> None:
     _write(site, "media/swing.mp4")
     _page(site, f"{LABEL}\n\n[Download](../media/swing%252Emp4)")
     assert any("cannot be checked" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        '<video poster="{png}" src="{clip}"></video>',
+        '<video src="{clip}" poster="{png}"></video>',
+        "<video\n  poster='{png}'\n  src='{clip}'></video>",
+        "<video poster={png} src={clip}></video>",
+        '<video poster="{png}"src="{clip}"></video>',
+        '<video title="a > b" poster="{png}" src="{clip}"></video>',
+        '<video src="{clip}" title="a > b" poster="{png}"></video>',
+        '<video><source type="video/mp4" src="{clip}"></video>\n<video poster="{png}"></video>',
+        '<video src="{clip}"><track captions="{png}" src="{clip}"></video>',
+    ],
+)
+def test_each_media_attribute_is_checked(site: Path, tag: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "media/swing.png")
+    _page(site, tag.format(png="../media/swing.png", clip=f"../{VIDEO}") + f"\n\n{LABEL}")
+    assert _failures(site) == [UNRECORDED.replace("swing.mp4", "swing.png")]
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        '<video title="a > b" src="../media/swing.png"></video>',
+        '<video title=it\'s src="../media/swing.png"></video>',
+        '<video/src="../media/swing.png"></video>',
+    ],
+)
+def test_a_source_after_an_awkward_attribute_is_checked(site: Path, tag: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "media/swing.png")
+    _page(site, f"{tag}\n\n{LABEL}")
+    assert UNRECORDED.replace("swing.mp4", "swing.png") in _failures(site)
 
 
 def test_unembedded_published_files_are_gated(site: Path) -> None:

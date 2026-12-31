@@ -37,8 +37,15 @@ _HIDDEN_CLASSES = frozenset(
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 #: Zero in any CSS spelling (0, 0.0, .00, 0e3), or a negative value, which clamps to it.
 _ZERO = r"(?:\+?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?![.\d])|-\.?\d)"
+#: ``transparent``, or a colour whose alpha is zero.
+_CLEAR = (
+    rf"(?:transparent|#(?:[0-9a-f]{{3}}0|[0-9a-f]{{6}}00)(?![0-9a-f])"
+    rf"|(?:rgb|hsl)a?\((?:(?:[^,()/]*,){{3}}|[^()/]*/)\s*{_ZERO}%?\s*\))"
+)
 _HIDING_STYLE = re.compile(
-    rf"display\s*:\s*none|visibility\s*:\s*hidden|(?:opacity|font-size)\s*:\s*{_ZERO}",
+    rf"display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)"
+    rf"|(?:opacity|font-size)\s*:\s*{_ZERO}"
+    rf"|(?<![\w-])(?:-webkit-text-fill-)?color\s*:\s*{_CLEAR}",
     re.IGNORECASE,
 )
 

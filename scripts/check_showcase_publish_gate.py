@@ -80,11 +80,14 @@ _URL_BREAK = r"\s\"'()<>\[\]=,{}"
 _VIDEO_SUFFIX = re.compile(rf"\.(?:{'|'.join(VIDEO_SUFFIXES)})(?![\w.-])", re.IGNORECASE)
 #: A Markdown backslash escape of ASCII punctuation.
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
-_EMBED_URL = re.compile(
-    r"<(?:video|source|track)\b[^>]*?\ssrc\s*=\s*[\"']?([^\"'\s>]+)"
-    r"|\b(?:poster|captions)\s*=\s*[\"']?([^\"'\s>]+)",
+#: One pattern per attribute, so that no match swallows another attribute of the
+#: same tag. A quoted value is read whole, because it may contain ">".
+_SRC_URL = re.compile(
+    r"<(?:video|source|track)\b(?:=\s*(?:\"[^\"]*\"|'[^']*')|=(?!\s*(?:\"[^\"]*\"|'[^']*'))|[^>=])*?"
+    r"(?<=[\s/\"'])src\s*=\s*[\"']?([^\"'\s>]+)",
     re.IGNORECASE,
 )
+_POSTER_URL = re.compile(r"\b(?:poster|captions)\s*=\s*[\"']?([^\"'\s>]+)", re.IGNORECASE)
 _SYNTHETIC = re.compile(r"(?<![^\W_])synthetic(?![^\W_])", re.IGNORECASE)
 #: A word that denies what follows it, allowing hyphens and filler words between.
 _DENIAL = re.compile(
@@ -344,7 +347,8 @@ def _encoded_video_urls(content: str) -> set[str]:
 def _page_media(root: Path, page: Path, content: str) -> tuple[set[str], list[str]]:
     """Return the gated files a page uses, and references that cannot be checked."""
     urls = {match.group(0) for match in _VIDEO_URL.finditer(content)}
-    urls |= {match.group(1) or match.group(2) for match in _EMBED_URL.finditer(content)}
+    for pattern in (_SRC_URL, _POSTER_URL):
+        urls |= {match.group(1) for match in pattern.finditer(content)}
     urls |= _encoded_video_urls(content)
     used: set[str] = set()
     problems = [
