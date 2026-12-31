@@ -132,6 +132,31 @@ def test_ci_standard_restricts_cache_save_to_main_and_keeps_canary_wired() -> No
     assert "--axe fail" in str(axe.get("run", ""))
 
 
+def test_divergent_canary_falls_back_to_clean_e2e_render() -> None:
+    """After run 52930616815, neither PRs nor merge groups may consume a cached site."""
+    wf = qsp.load_bounded_yaml(CI_STANDARD.read_text(encoding="utf-8"))
+    assert isinstance(wf, dict)
+    steps = wf["jobs"]["e2e-tests"]["steps"]
+    by_id = {step["id"]: step for step in steps if "id" in step}
+    restores = {step["id"] for step in steps if "actions/cache/restore@" in step.get("uses", "")}
+    assert restores == {"quarto_cache", "quarto_base_cache"}
+    for name in sorted(restores | {"quarto_cache_key", "render_scope"}):
+        assert _requires_main_ref_conjunct(by_id[name]["if"]), name
+
+    # Skipped restore steps have empty outputs. Neither hit can suppress the full render.
+    full = by_id["full_render"]
+    assert _split_top_level_and(" ".join(full["if"].split())) == [
+        "steps.e2e_changes.outputs.run == 'true'",
+        "steps.quarto_cache.outputs.cache-hit != 'true'",
+        "(steps.render_scope.outputs.mode == 'full' || "
+        "steps.quarto_base_cache.outputs.cache-hit != 'true')",
+    ]
+    assert full["run"] == "quarto render --to html"
+    assert "steps.quarto_base_cache.outputs.cache-hit == 'true'" in _split_top_level_and(
+        by_id["incremental_render"]["if"]
+    )
+
+
 def test_deploy_website_remains_clean_render_authoritative() -> None:
     wf = qsp.load_bounded_yaml(DEPLOY_WEB.read_text(encoding="utf-8"))
     assert isinstance(wf, dict)
