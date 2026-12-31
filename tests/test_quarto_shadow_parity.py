@@ -108,6 +108,44 @@ def test_compare_site_trees_and_cli_fail_closed(tmp_path: Path) -> None:
     assert qsp.main(["compare", "--clean-dir", str(clean), "--candidate-dir", str(drift)]) == 1
 
 
+def test_node_modules_spillover_not_counted_as_site_drift(tmp_path: Path) -> None:
+    """Clean renders copy root ``node_modules/`` into ``_site``; restored trees never carry it.
+
+    Runs 52930616815 and 52978097344 reported 0 byte mismatches and exact
+    manifest parity (306 routes) yet failed parity solely on 960
+    ``node_modules/**`` files missing in the restored candidate.
+    """
+    src = tmp_path / "src"
+    src.mkdir()
+    clean = _write_site(
+        tmp_path / "clean",
+        {
+            "index.html": _HTML,
+            "a.js": "const x = 1;",
+            "node_modules/@babel/compat-data/data/plugins.json": "{}",
+        },
+    )
+    restored = _write_site(tmp_path / "restored", {"index.html": _HTML, "a.js": "const x = 1;"})
+    ok = qsp.compare_site_trees(clean, restored, source_root=src)
+    assert ok.is_exact_parity and ok.missing_in_candidate == () and ok.extra_in_candidate == ()
+    assert ok.clean_file_count == ok.candidate_file_count == 2
+    assert "node_modules/@babel/compat-data/data/plugins.json" not in qsp.hash_site_tree(clean)
+    with_tooling = _write_site(
+        tmp_path / "with_tooling",
+        {
+            "index.html": _HTML,
+            "a.js": "const x = 1;",
+            "node_modules/@babel/compat-data/data/plugins.json": '{"drift": true}',
+        },
+    )
+    assert qsp.compare_site_trees(clean, with_tooling, source_root=src).is_exact_parity
+    real_drift = _write_site(
+        tmp_path / "real_drift",
+        {"index.html": _HTML, "a.js": "const x = 1;", "extra.txt": "x"},
+    )
+    assert not qsp.compare_site_trees(clean, real_drift, source_root=src).is_exact_parity
+
+
 def test_sitemap_lastmod_only_normalized(tmp_path: Path) -> None:
     def site(n: str, ts: str = "t1", loc: str = "x", html: str = "t1") -> Path:
         h = f"<lastmod>{html}</lastmod>"  # lastmod-like text outside sitemap.xml
