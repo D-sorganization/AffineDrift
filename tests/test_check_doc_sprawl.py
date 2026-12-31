@@ -192,6 +192,36 @@ def test_strict_mode_passes_a_clean_tree(tmp_path: Path) -> None:
     assert check_doc_sprawl_main(["--root", str(tmp_path), "--strict"]) == 0
 
 
+def test_warn_only_mode_reports_without_failing(tmp_path: Path) -> None:
+    _write(tmp_path / "PILOT_SCRATCH.md", "# Scratch\n")
+
+    assert check_doc_sprawl_main(["--root", str(tmp_path), "--warn-only"]) == 0
+
+
+def test_warn_only_and_strict_are_mutually_exclusive(tmp_path: Path) -> None:
+    _write(tmp_path / "PILOT_SCRATCH.md", "# Scratch\n")
+
+    with pytest.raises(SystemExit) as excinfo:
+        check_doc_sprawl_main(["--root", str(tmp_path), "--warn-only", "--strict"])
+
+    assert excinfo.value.code == 2
+
+
+def test_superseded_snapshot_note_is_exempt_from_review_due(tmp_path: Path) -> None:
+    """A verified-superseded banner marks a snapshot, not a temporary note (#6399)."""
+    _write(
+        tmp_path / NOTES_DIR / "snapshot.md",
+        "> **Superseded (2026-11-11, Refs #5606):** Historical only. Do not follow.\n\n"
+        "# Snapshot\n\n- **Review date**: 2026-12-25\n",
+    )
+
+    assert note_metadata_warnings(tmp_path, today=TODAY) == ()
+
+
+def test_policy_states_extensions_ship_as_separate_prs() -> None:
+    assert "separate PR" in POLICY_DOC.read_text(encoding="utf-8")
+
+
 def test_run_checks_aggregates_both_rules(tmp_path: Path) -> None:
     _write(tmp_path / "PILOT_SCRATCH.md", "# Scratch\n")
     _write(tmp_path / NOTES_DIR / "no-owner.md", "# Note\n")

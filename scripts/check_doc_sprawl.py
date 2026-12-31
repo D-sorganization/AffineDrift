@@ -150,9 +150,17 @@ def _note_metadata(text: str) -> dict[str, str]:
     return metadata
 
 
+#: Banner marking a verified-superseded snapshot; snapshots are exempt from the
+#: temporary-note owner/review-date contract (#6399).
+SUPERSEDED_BANNER_PREFIX = "> **Superseded ("
+
+
 def _note_warnings(path: Path, note_path: str, today: date) -> list[SprawlWarning]:
     """Apply the owner and review-date contract to one note."""
-    metadata = _note_metadata(path.read_text(encoding="utf-8", errors="replace"))
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if text.lstrip().startswith(SUPERSEDED_BANNER_PREFIX):
+        return []
+    metadata = _note_metadata(text)
     warnings: list[SprawlWarning] = []
 
     if "owner" not in metadata:
@@ -321,7 +329,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=REPO_ROOT,
         help="Repository root to audit (defaults to this checkout)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="Report warnings and exit zero (the default)",
+    )
+    mode.add_argument(
         "--strict",
         action="store_true",
         help="Exit non-zero when any warning is reported instead of reporting only",
