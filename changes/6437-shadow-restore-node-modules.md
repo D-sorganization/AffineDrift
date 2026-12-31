@@ -1,5 +1,5 @@
 ---
-issue: 6408
+issue: 6437
 summary: "Exclude node_modules spillover from shadow-restore parity comparison"
 dl_state: "in_review"
 next_step: "Independent exact-head review, then arm via safe_arm_pr.py"
