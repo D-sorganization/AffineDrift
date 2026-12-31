@@ -10,6 +10,8 @@ Each one must be listed, with its SHA-256, in exactly one record under
   tolerance, grip and shaft conventions, inertia status and owner sign-off.
 * A ``synthetic`` record needs its in-repository sources and a label containing
   the word "synthetic", which every published page using the asset must show.
+  A directly denied statement, such as "not synthetic", does not count. Wording
+  that denies it from further away is left to reviewers.
 
 The gate fails closed: a record that is missing, unreadable or invalid covers
 nothing. It cannot tell whether a statement in a record is true, so reviewers
@@ -76,7 +78,16 @@ _EMBED_URL = re.compile(
     r"|\b(?:poster|captions)\s*=\s*[\"']?([^\"'\s>]+)",
     re.IGNORECASE,
 )
-_SYNTHETIC = re.compile(r"(?<!non-)(?<!not )\bsynthetic\b", re.IGNORECASE)
+_SYNTHETIC = re.compile(r"(?<![^\W_])synthetic(?![^\W_])", re.IGNORECASE)
+#: A word that denies what follows it, allowing hyphens and filler words between.
+_DENIAL = re.compile(
+    r"(?:\b(?:not|non|no|never|neither|nor|un)|n['\u2019]t)"
+    r"(?:[\s\-\u2010-\u2015]+(?:a|an|the|actually|really|truly|fully|entirely|purely|wholly))*"
+    r"[\s\-\u2010-\u2015]*$",
+    re.IGNORECASE,
+)
+#: Markup that may sit between a denial and the word it denies.
+_MARKUP = re.compile(r"[*_~`()\[\]\\\"\u201c\u201d]")
 
 
 @dataclass(frozen=True)
@@ -205,10 +216,23 @@ def _swing_problems(record: dict[str, Any], today: date) -> list[str]:
     return problems
 
 
+def _one_line(text: str) -> str:
+    """Collapse every run of whitespace to one space."""
+    return " ".join(text.split())
+
+
+def _asserts(pattern: re.Pattern[str], text: str) -> bool:
+    """Return True if ``text`` holds a match that no word before it denies."""
+    return any(
+        not _DENIAL.search(_MARKUP.sub("", text[max(0, match.start() - 80) : match.start()]))
+        for match in pattern.finditer(text)
+    )
+
+
 def _keeps_legacy_label(record: dict[str, Any]) -> bool:
     """Return True if the record clears only original files under their old label."""
     legacy = LEGACY_EXCEPTIONS.get(record["id"])
-    if legacy is None or record["label"] != legacy.label:
+    if legacy is None or _one_line(record["label"]) != legacy.label:
         return False
     return {(asset["path"], asset["sha256"]) for asset in record["assets"]} <= legacy.assets
 
@@ -219,7 +243,8 @@ def _synthetic_problems(root: Path, record: dict[str, Any]) -> list[str]:
         for source in record["sources"]
         if _repo_file(root, source) is None
     ]
-    if not _SYNTHETIC.search(record["label"]) and not _keeps_legacy_label(record):
+    label = _one_line(record["label"])
+    if not _asserts(_SYNTHETIC, label) and not _keeps_legacy_label(record):
         problems.append('label must describe the asset as "synthetic"')
     return problems
 
@@ -256,7 +281,7 @@ def load_records(root: Path, today: date) -> tuple[list[Record], list[str]]:
         if problems:
             failures += [f"{RECORDS_DIR}/{path.name}: {problem}" for problem in problems]
             continue
-        label = data["label"] if data["origin"] == "synthetic" else None
+        label = _one_line(data["label"]) if data["origin"] == "synthetic" else None
         records.append(Record(data["id"], frozenset(a["path"] for a in data["assets"]), label))
     return records, failures
 
@@ -316,7 +341,10 @@ def _check_page(root: Path, page: Path, records: Sequence[Record], report: GateR
     report.failures += [f"{name}: {problem}" for problem in problems]
     text = visible_text(page_body(content))
     for record in records:
-        if record.label and record.assets & used and " ".join(record.label.split()) not in text:
+        if not record.label or not record.assets & used:
+            continue
+        whole_label = re.compile(rf"(?<![^\W_]){re.escape(record.label)}(?![^\W_])")
+        if not _asserts(whole_label, text):
             bucket = report.warnings if is_draft(page) else report.failures
             bucket.append(f"{name}: does not show the synthetic label of record {record.id}")
     return used

@@ -1,9 +1,11 @@
 """The text of a ``.qmd`` page that a reader of the rendered HTML can see (#6424).
 
 This reads the source, so it errs towards hidden: conditional or collapsed
-content, code cells, other-format raw blocks and every shortcode argument except
-``caption`` do not count. It cannot see text hidden by a stylesheet rule other
-than the classes listed here, by positioning it off screen or behind a tab.
+content, code cells, other-format raw blocks, attribute values and every
+shortcode argument except ``caption`` do not count. An image's text counts only
+where the image is a paragraph of its own, which Pandoc shows as a caption. It
+cannot see text hidden by a stylesheet rule other than the classes listed here,
+by positioning it off screen or behind a tab.
 """
 
 from __future__ import annotations
@@ -22,6 +24,12 @@ _VOID_TAGS = frozenset(
     {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track"}
     | {"wbr"}
 )
+#: Elements a browser sets apart, so the words on either side do not join.
+_BLOCK_TAGS = frozenset(
+    "address article aside blockquote br caption dd details dialog div dl dt fieldset figcaption "
+    "figure footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody "
+    "td th thead tr ul".split()
+)
 _HIDDEN_CLASSES = frozenset(
     {"collapse", "content-hidden", "content-visible", "d-none", "hidden", "invisible", "sr-only"}
     | {"visually-hidden"}
@@ -31,13 +39,41 @@ _HIDING_STYLE = re.compile(
     re.IGNORECASE,
 )
 
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+#: Comments and processing instructions, which a browser never displays.
+_COMMENT = re.compile(r"<!--.*?-->|<\?[^<>]*>", re.DOTALL)
 _FENCE_LINE = re.compile(r"^\s*(?P<ticks>`{3,}(?=[^`]*$)|~{3,})(?P<info>.*)$")
 _DIV_LINE = re.compile(r"^\s*:{3,}(?P<info>.*)$")
-_INLINE_CODE = re.compile(r"(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
-_REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t].*$", re.MULTILINE)
+_HEADING_LINE = re.compile(
+    r"^(?P<marks>#{1,6})[ \t].*?(?:\{(?P<attrs>(?:[^{}\"']|\"[^\"]*\"|'[^']*')*)\})?[ \t]*$"
+)
+_INLINE_CODE = re.compile(
+    r"(?P<ticks>`+)(?!`)(?P<code>(?:(?!\n[ \t]*\n).)+?)(?<!`)(?P=ticks)(?!`)"
+    r"(?:\{(?:=(?P<format>[\w-]+)|(?P<attrs>(?:[^{}\"'\n]|\"[^\"\n]*\"|'[^'\n]*')*))\})?",
+    re.DOTALL,
+)
+#: Mid-page YAML metadata: "---" after a blank line, up to "---" or "...".
+_METADATA = re.compile(
+    r"(?:\A|(?<=\n\n))---[ \t]*\n(?![ \t]*\n).*?\n(?:---|\.\.\.)[ \t]*(?=\n|\Z)", re.DOTALL
+)
+#: A reference or footnote definition, with its continuation lines.
+_DEFINITION = re.compile(
+    r"^ {0,3}\[[^\]\n]+\]:.*(?:\n(?![ \t]*$).*)*"
+    r"(?:\n(?:[ \t]*\n)+(?: {4}|\t).*(?:\n(?![ \t]*$).*)*)*",
+    re.MULTILINE,
+)
+#: Raw TeX, which Pandoc leaves out of HTML.
+_TEX_ENVIRONMENT = re.compile(r"\\begin\{([A-Za-z]+\*?)\}.*?\\end\{\1\}", re.DOTALL)
+_TEX_COMMAND = re.compile(
+    r"\\[A-Za-z]+\*?(?:[ \t]*(?:\[[^\]\n]*\]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}))+"
+)
 _LINK_TARGET = re.compile(r"(?<=\])\((?:[^()\"]|\"[^\"]*\"|\([^()\"]*\))*\)")
-_ATTRIBUTE_BLOCK = re.compile(r"(?<=\])\{(?!\{)(?P<attrs>(?:[^{}\"']|\"[^\"]*\"|'[^']*')*)\}")
+#: Any braces after "]" and, elsewhere, braces that open like an attribute list.
+_ATTRIBUTE_BLOCK = re.compile(
+    r"(?:(?<=\])\{(?!\{)|(?<!\{)\{(?=\s*(?:[#.][A-Za-z_]|[\w:-]+\s*=|-\s*\})))"
+    r"(?P<attrs>(?:[^{}\"']|\"[^\"]*\"|'[^']*')*)\}"
+)
+_IMAGE = re.compile(r"!\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\](?:\[[^\[\]]*\])?")
+_PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 _ATTRIBUTE = re.compile(r"([\w:-]+)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s}]+)|(?<![\w#-])([A-Za-z][\w-]*)")
 _SHORTCODE = re.compile(r"\{\{<(?:\"[^\"]*\"|'[^']*'|[^\"'>]|>(?!\}\}))*>\}\}")
 _CAPTION = re.compile(r"(?<![\w-])caption\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
@@ -83,6 +119,7 @@ class _DisplayedText(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Open an element that can hold content, noting whether it hides it."""
+        self._separate(tag)
         if tag not in _VOID_TAGS:
             values = dict(attrs)
             collapsed = tag == "details" and "open" not in values
@@ -94,10 +131,16 @@ class _DisplayedText(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         """Close the nearest matching element and anything left open inside it."""
+        self._separate(tag)
         for index in range(len(self._open) - 1, -1, -1):
             if self._open[index][0] == tag:
                 del self._open[index:]
                 return
+
+    def _separate(self, tag: str) -> None:
+        """Put a space where a block element starts or ends."""
+        if tag in _BLOCK_TAGS:
+            self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
         """Keep the data if a reader can see it."""
@@ -111,7 +154,10 @@ class _DisplayedText(HTMLParser):
 
 
 def _unfenced_lines(content: str) -> Iterator[tuple[bool, str]]:
-    """Yield ``(is_markdown, line)``; of fenced blocks only raw ``{=html}`` is kept."""
+    """Yield ``(is_markdown, line)``; of fenced blocks only raw ``{=html}`` is kept.
+
+    Each fence becomes a blank line, because it ends a Markdown paragraph.
+    """
     fence = ""
     raw_html = False
     for line in content.splitlines():
@@ -119,29 +165,36 @@ def _unfenced_lines(content: str) -> Iterator[tuple[bool, str]]:
         if fence:
             if marker and marker["ticks"].startswith(fence) and not marker["info"].strip():
                 fence = ""
+                yield True, ""
             elif raw_html:
                 yield False, line
         elif marker:
             fence = marker["ticks"]
             raw_html = marker["info"].replace(" ", "") == "{=html}"
+            yield True, ""
         else:
             yield True, line
 
 
 def _displayed_lines(content: str) -> Iterator[tuple[bool, str]]:
-    """Drop fenced divs that hide their content, with everything inside them."""
+    """Drop hidden fenced divs and hidden heading sections, with their contents."""
     divs: list[bool] = []
+    hidden_level = 0  # of the heading whose section is hidden, or 0
     for is_markdown, line in _unfenced_lines(content):
         div = _DIV_LINE.match(line) if is_markdown else None
-        if div is None:
-            if not any(divs):
-                yield is_markdown, line
-            continue
-        info = div["info"].strip().rstrip(":").strip()
-        if info:
-            divs.append(_attributes_hide(info))
-        elif divs:
-            divs.pop()
+        heading = _HEADING_LINE.match(line) if is_markdown else None
+        if div:
+            info = div["info"].strip().rstrip(":").strip()
+            if info:
+                divs.append(_attributes_hide(info))
+            elif divs:
+                divs.pop()
+            line = ""
+        elif heading and len(heading["marks"]) <= (hidden_level or 6):
+            hides = _attributes_hide(heading["attrs"] or "")
+            hidden_level = len(heading["marks"]) if hides else 0
+        if not hidden_level and not any(divs):
+            yield is_markdown, line
 
 
 def _span_start(text: str, end: int) -> int:
@@ -154,17 +207,41 @@ def _span_start(text: str, end: int) -> int:
     return end
 
 
+def _inline_code(match: re.Match[str]) -> str:
+    """Show code as literal text; unwrap raw HTML and drop hidden or other-format code."""
+    if match["format"] is not None:
+        return match["code"] if match["format"].startswith("html") else ""
+    if _attributes_hide(match["attrs"] or ""):
+        return ""
+    return match[0].replace("<", "&lt;")
+
+
+def _drop_alt_text(text: str) -> str:
+    """Remove each image that is not a whole paragraph: its text is only ``alt``."""
+    parts = []
+    for part in _PARAGRAPH_BREAK.split(text):
+        # A captioned figure keeps its own text, but not that of an image inside it.
+        kept = 2 if _IMAGE.fullmatch(part.strip()) else 0
+        part = part.strip() if kept else part
+        parts.append(part[:kept] + _IMAGE.sub("", part[kept:]))
+    return "\n\n".join(parts)
+
+
 def _displayed_markdown(text: str) -> str:
-    """Drop link targets, attribute lists and hidden spans from Markdown."""
-    text = _INLINE_CODE.sub(lambda match: match[0].replace("<", "&lt;"), text)
-    text = _LINK_TARGET.sub("", _REFERENCE_DEFINITION.sub("", text))
+    """Drop Markdown that the HTML page does not display as text."""
+    text = _INLINE_CODE.sub(_inline_code, _METADATA.sub("", text))
+    text = _TEX_COMMAND.sub("", _TEX_ENVIRONMENT.sub("", text))
+    text = _LINK_TARGET.sub("", _DEFINITION.sub("", text))
     position = 0
     while match := _ATTRIBUTE_BLOCK.search(text, position):
         position = match.start()
         if _attributes_hide(match["attrs"]):
-            position = _span_start(text, position)
+            if text.endswith("]", 0, position):
+                position = _span_start(text, position)
+            else:  # for example a setext heading: drop the line marked as hidden
+                position = text.rfind("\n", 0, position) + 1
         text = text[:position] + text[match.end() :]
-    return text
+    return _drop_alt_text(text)
 
 
 def _shortcode_caption(match: re.Match[str]) -> str:
@@ -174,7 +251,8 @@ def _shortcode_caption(match: re.Match[str]) -> str:
 
 def visible_text(content: str) -> str:
     """Return the displayed text of a page body, with whitespace collapsed."""
-    lines = _displayed_lines(_COMMENT.sub("", content))
+    # An empty tag, not nothing: a comment beside an image stops it being a figure.
+    lines = _displayed_lines(_COMMENT.sub("<wbr>", content))
     runs = []
     for is_markdown, group in groupby(lines, key=itemgetter(0)):
         run = "\n".join(line for _, line in group)

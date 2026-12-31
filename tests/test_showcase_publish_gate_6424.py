@@ -273,6 +273,27 @@ def test_added_or_replaced_asset_loses_the_old_label(site: Path, path: str) -> N
         "```{=latex}\n{label}\n```",
         "```{python}\n# {label}\n```",
         '{{< vis-video src="../static/explainers/demo.mp4" alt="{label}" >}}',
+        "See ![{label}](../media/plot.png) for details.",
+        "See ![{label}][plot] for details.",
+        "![{label}](../media/plot.png) ![b](../media/other.png)",
+        "| ![{label}](../media/plot.png) |\n|---|",
+        '## More {title="{label}"}',
+        '## More {#sec-more data-note="{label}"}',
+        'Text `code`{title="{label}"}',
+        "## {label} {.hidden}",
+        "## Aside {.hidden}\n\n{label}",
+        "`{label}`{=latex}",
+        "`<span hidden>{label}</span>`{=html}",
+        "[^note]: {label}",
+        '[plot]: https://example.com\n  "{label}"',
+        "\\textbf{{label}}",
+        "\\begin{comment}\n{label}\n\\end{comment}",
+        "`{label}`{.hidden}",
+        "{label} {.hidden}\n---",
+        "<?php {label} ?>",
+        "![a ![{label}](b.png) c](../media/plot.png)",
+        "![{label}](../media/plot.png)<!-- note -->",
+        "Text.\n\n---\nnote: '{label}'\n---",
     ],
 )
 def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -> None:
@@ -296,6 +317,15 @@ def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -
         "The bound $a<b$ holds.\n\n{label}",
         '<img src="x.png" hidden><br/>{label}',
         "```{=html}\n<figure><figcaption>{label}</figcaption></figure>\n```",
+        "![{label}](../media/plot.png)",
+        "Text.\n\n![{label}](../media/plot.png){#fig-clip width=50%}\n\nMore.",
+        "::: {#fig-clip}\n![{label}](../media/plot.png)\n:::",
+        "## {label}",
+        "## {label} {#sec-clip}",
+        "## Aside {.hidden}\n\nnote\n\n## Shown\n\n{label}",
+        "`<b>{label}</b>`{=html}",
+        "<p>More</p><p>{label}</p>",
+        "<div>note</div>{label}<br>more",
     ],
 )
 def test_hidden_neighbours_do_not_hide_a_visible_label(site: Path, markup: str) -> None:
@@ -304,11 +334,57 @@ def test_hidden_neighbours_do_not_hide_a_visible_label(site: Path, markup: str) 
     assert _failures(site) == []
 
 
-@pytest.mark.parametrize("label", ["Model output: demo", "Non-synthetic demo", "Not synthetic"])
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Model output: demo",
+        "Non-synthetic demo",
+        "Not synthetic",
+        "Not  synthetic",
+        "non synthetic",
+        "Non\u2011synthetic",
+        "Not a synthetic clip",
+        "This isn't synthetic",
+    ],
+)
 def test_label_must_say_synthetic(site: Path, label: str) -> None:
     _record(site, SYNTHETIC, assets=_assets(site), label=label)
     _page(site, f'<video src="../{VIDEO}"></video>\n\n{label}')
     assert any("synthetic" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "Not synthetic",
+        "non-synthetic",
+        "NOT  synthetic",
+        "**Not** synthetic",
+        "Not\\\nsynthetic",
+        "Not a <em>synthetic</em>",
+        "Not a synthetic",
+        "unsynthetic",
+    ],
+)
+def test_denying_the_label_does_not_show_it(site: Path, caption: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site), label="synthetic")
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{caption}')
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "caption",
+    ["synthetic", "A synthetic clip", "Not measured: synthetic", "_synthetic_"],
+)
+def test_affirming_the_label_shows_it(site: Path, caption: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site), label="synthetic")
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{caption}')
+    assert _failures(site) == []
+
+
+def test_label_whitespace_does_not_matter(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site), label="Synthetic  model\noutput: demo")
+    assert _failures(site) == []
 
 
 def test_synthetic_record_needs_its_label_and_existing_sources(site: Path) -> None:
