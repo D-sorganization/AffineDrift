@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+
+import pytest
 
 from scripts.prune_internal_docs_from_deploy import (
     prune_internal_deploy_artifacts,
@@ -94,3 +97,49 @@ def test_strip_legacy_math_polyfill_preserves_local_runtime_gate(tmp_path: Path)
     assert changed == [page]
     assert "cdnjs.cloudflare.com/polyfill" not in rendered
     assert "equation-runtime-gate.js" in rendered
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        '[{"listing":"/index.html","items":["/research/alpha-war/draft/alpha-war-v1.html"]}]',
+        '[{"listing":"../research/alpha-war/draft/alpha-war-v0.html","items":[]}]',
+        '[{"listing":"/","items":["/research/%61lpha-war/draft/a.html?query=1#sec"]}]',
+        '[{"listing":"/","items":["/research/alpha-war/draft/a.html"],"items":[]}]',
+        '["incomplete"',
+        "[" * 2000 + "]" * 2000,
+    ],
+    ids=["item", "listing", "encoded", "repeated-key", "truncated", "too-deep"],
+)
+def test_prune_rejects_alpha_war_in_rendered_listings(tmp_path: Path, index: str) -> None:
+    (tmp_path / "listings.json").write_text(index, encoding="utf-8")
+    with pytest.raises(ValueError, match="listings.json"):
+        prune_internal_deploy_artifacts(tmp_path)
+
+
+def test_prune_rejects_draft_left_in_namespaced_sitemap(tmp_path: Path) -> None:
+    (tmp_path / "sitemap.xml").write_text(
+        '<s:urlset xmlns:s="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<s:url><s:loc>https://affinedrift.com/research/alpha-war/draft/v1.html</s:loc>"
+        "</s:url></s:urlset>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="sitemap.xml"):
+        prune_internal_deploy_artifacts(tmp_path)
+
+
+def test_prune_allows_public_listings_and_removes_standard_draft_url(tmp_path: Path) -> None:
+    public = "/articles/research-methods.html"
+    listings = tmp_path / "listings.json"
+    payload = json.dumps([{"listing": "/index.html", "items": [public]}])
+    listings.write_text(payload, encoding="utf-8")
+    sitemap = tmp_path / "sitemap.xml"
+    sitemap.write_text(
+        f"<urlset><url><loc>https://affinedrift.com{public}</loc></url>"
+        "<url><loc>https://affinedrift.com/research/alpha-war/draft/v1.html</loc></url></urlset>",
+        encoding="utf-8",
+    )
+    prune_internal_deploy_artifacts(tmp_path)
+    assert listings.read_text(encoding="utf-8") == payload
+    assert public in sitemap.read_text(encoding="utf-8")
+    assert "alpha-war" not in sitemap.read_text(encoding="utf-8")

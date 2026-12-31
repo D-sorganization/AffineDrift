@@ -14,9 +14,19 @@ from __future__ import annotations
 
 import argparse
 import logging
+import posixpath
 import re
 import shutil
+import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from defusedxml import ElementTree
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.quarto_listings import listing_records
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +75,31 @@ def strip_internal_sitemap_entries(docs_dir: Path) -> bool:
         sitemap.write_text(sanitized, encoding="utf-8")
         return True
     return False
+
+
+def _check_draft_route(route: str, index: Path) -> None:
+    """Reject references to the unpublished Alpha War tree after pruning (#5370)."""
+    path = unquote(urlsplit(route.strip()).path).replace("\\", "/")
+    normalized = posixpath.normpath("/" + path.lstrip("/"))
+    if normalized == "/research/alpha-war" or normalized.startswith("/research/alpha-war/"):
+        raise ValueError(f"{index.name} still references unpublished Alpha War material")
+
+
+def _check_rendered_indexes(docs_dir: Path) -> None:
+    """Check the actual Quarto indexes before the Pages artifact is uploaded."""
+    listings = docs_dir / "listings.json"
+    if listings.is_file():
+        records = listing_records(listings.read_bytes())
+        if records is None:
+            raise ValueError("Cannot check routes in listings.json")
+        for listing, items in records:
+            _check_draft_route(listing, listings)
+            for item in items:
+                _check_draft_route(item, listings)
+    sitemap = docs_dir / "sitemap.xml"
+    if sitemap.is_file():
+        for loc in ElementTree.parse(sitemap).iterfind(".//{*}loc"):
+            _check_draft_route("".join(loc.itertext()), sitemap)
 
 
 def strip_legacy_math_polyfill(docs_dir: Path) -> list[Path]:
@@ -116,6 +151,7 @@ def prune_internal_deploy_artifacts(docs_dir: Path) -> list[Path]:
         deleted.extend(files)
 
     strip_internal_sitemap_entries(docs_dir)
+    _check_rendered_indexes(docs_dir)
     return deleted
 
 
@@ -135,6 +171,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
     sys.exit(main())

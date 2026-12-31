@@ -20,6 +20,7 @@ import yaml
 
 from scripts.prune_internal_docs_from_deploy import _is_internal_route
 from scripts.public_site_manifest import _html_paths, _page_record
+from scripts.quarto_listings import listing_records
 
 logger = logging.getLogger(__name__)
 CANARY_CAP, CANARY_ARTIFACT_NAME = 20, "quarto-shadow-parity-canary"
@@ -255,39 +256,9 @@ def _sort_tag_attrs(tag: bytes) -> bytes:
     return rebuilt + (b" />" if self_closing else b">")
 
 
-def _object_without_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON key: {key!r}")
-        result[key] = value
-    return result
-
-
-def _listing_records(data: bytes) -> list[tuple[str, list[str]]] | None:
-    """Accept the whole index only if every record matches Quarto's exact schema."""
-    try:
-        records = json.loads(data.decode("utf-8"), object_pairs_hook=_object_without_duplicate_keys)
-    except (ValueError, RecursionError):
-        return None
-    if not isinstance(records, list):
-        return None
-    parsed: list[tuple[str, list[str]]] = []
-    for record in records:
-        if not isinstance(record, dict) or record.keys() != {"listing", "items"}:
-            return None
-        listing, items = record["listing"], record["items"]
-        if not isinstance(listing, str) or not isinstance(items, list):
-            return None
-        if not all(isinstance(item, str) for item in items):
-            return None
-        parsed.append((listing, items))
-    return parsed
-
-
 def _normalize_listings_json(data: bytes) -> bytes:
     """Normalize record and item order only for a recognized Quarto index."""
-    records = _listing_records(data)
+    records = listing_records(data)
     if records is None:
         return data
     normalized = [{"listing": listing, "items": sorted(items)} for listing, items in records]
@@ -297,7 +268,7 @@ def _normalize_listings_json(data: bytes) -> bytes:
 
 def _listing_pairs(data: bytes) -> tuple[int, Counter[tuple[str, str]]] | None:
     """Return record count and ``(listing, item)`` multiset, or None for unfamiliar shapes."""
-    records = _listing_records(data)
+    records = listing_records(data)
     if records is None:
         return None
     return len(records), Counter((listing, item) for listing, items in records for item in items)
