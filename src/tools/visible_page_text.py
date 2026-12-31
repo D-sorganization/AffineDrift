@@ -34,8 +34,11 @@ _HIDDEN_CLASSES = frozenset(
     {"collapse", "content-hidden", "content-visible", "d-none", "hidden", "invisible", "sr-only"}
     | {"visually-hidden"}
 )
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+#: Zero in any CSS spelling (0, 0.0, .00, 0e3), or a negative value, which clamps to it.
+_ZERO = r"(?:\+?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?![.\d])|-\.?\d)"
 _HIDING_STYLE = re.compile(
-    r"display\s*:\s*none|visibility\s*:\s*hidden|(?:opacity|font-size)\s*:\s*0(?![.\d])",
+    rf"display\s*:\s*none|visibility\s*:\s*hidden|(?:opacity|font-size)\s*:\s*{_ZERO}",
     re.IGNORECASE,
 )
 
@@ -95,7 +98,7 @@ def _hides(tag: str, attrs: Mapping[str, str | None]) -> bool:
         or "hidden" in attrs
         or (tag == "dialog" and "open" not in attrs)
         or (attrs.get("collapse") or "").lower() == "true"
-        or bool(_HIDING_STYLE.search(attrs.get("style") or ""))
+        or bool(_HIDING_STYLE.search(_CSS_COMMENT.sub("", attrs.get("style") or "")))
         or not _HIDDEN_CLASSES.isdisjoint((attrs.get("class") or "").split())
     )
 

@@ -259,6 +259,14 @@ def test_added_or_replaced_asset_loses_the_old_label(site: Path, path: str) -> N
         "<details><summary>More</summary>{label}</details>",
         '::: {.callout-note collapse="true"}\n{label}\n:::',
         '<span style="opacity: 0">{label}</span>',
+        '<span style="opacity: 0.0">{label}</span>',
+        '<span style="font-size: 0.0em">{label}</span>',
+        '<span style="opacity: .00 !important">{label}</span>',
+        '<span style="opacity:0%">{label}</span>',
+        '<span style="font-size:0.00px">{label}</span>',
+        '[{label}]{style="opacity: 0.0"}',
+        '<span style="opacity:/**/0.0">{label}</span>',
+        '<span style="opacity: -0.5">{label}</span>',
         '<div class="collapse">{label}</div>',
         "<svg><desc>{label}</desc></svg>",
         "::: {.hidden}\n{label}\n:::",
@@ -314,6 +322,10 @@ def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -
         "<details><summary>{label}</summary>More</details>",
         "<details open><summary>More</summary>{label}</details>",
         '<span style="opacity: 0.9">{label}</span>',
+        '<span style="opacity: 0.05">{label}</span>',
+        '<span style="opacity: .5">{label}</span>',
+        '<span style="font-size: 10px">{label}</span>',
+        '<span style="font-size: 0.8em">{label}</span>',
         "[{label}]{.lead}",
         "A stray bracket ]{.hidden} then {label}",
         "Write `<template>` in prose.\n\n{label}",
@@ -518,6 +530,7 @@ def test_recorded_video_in_a_raw_block_needs_its_label(site: Path, ticks: str) -
         "![Demo](/static/showcase/demo.poster.png)",
         "![Demo](https://affinedrift.com/static/showcase/demo.poster.png)",
         "![Demo](../static/showcase/demo%2Eposter.png)",
+        "![Demo](../static/showcase/demo\\.poster\\.png)",
     ],
 )
 def test_a_showcase_image_needs_its_label(site: Path, markup: str) -> None:
@@ -559,6 +572,36 @@ def test_a_citation_or_list_key_is_not_displayed(site: Path, markup: str) -> Non
     _record(site, SYNTHETIC, assets=_assets(site), label="synthetic")
     _page(site, f'<video src="../{VIDEO}"></video>\n\n{markup}')
     assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "[Download](../media/swing.mp4)",
+        "[Download](../media/swing%2Emp4)",
+        "[Download](../media/swing%2emp4)",
+        "[Download](../media/swing%2E%6D%70%34)",
+        "[Download](../media/swing&period;mp4)",
+        "[Download](../media/swing&#46;mp4)",
+        "[Download](../media/swing\\.mp4)",
+        "[Download](../media%2Fswing%2Emp4?raw#t)",
+        "[Download][clip]\n\n[clip]: ../media/swing%2Emp4",
+        '<a href="../media/swing%2Emp4">Download</a>',
+        '<div data-clip="../media/swing%2Emp4"></div>',
+    ],
+)
+def test_an_encoded_video_link_needs_a_record(site: Path, link: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "media/swing.mp4")
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{LABEL}\n\n{link}')
+    assert UNRECORDED in _failures(site)
+
+
+def test_a_twice_encoded_video_link_fails_closed(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "media/swing.mp4")
+    _page(site, f"{LABEL}\n\n[Download](../media/swing%252Emp4)")
+    assert any("cannot be checked" in failure for failure in _failures(site))
 
 
 def test_unembedded_published_files_are_gated(site: Path) -> None:

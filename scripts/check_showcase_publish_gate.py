@@ -77,6 +77,9 @@ _VIDEO_URL = re.compile(
 )
 #: Characters that end a URL written in Markdown, HTML, YAML or CSS.
 _URL_BREAK = r"\s\"'()<>\[\]=,{}"
+_VIDEO_SUFFIX = re.compile(rf"\.(?:{'|'.join(VIDEO_SUFFIXES)})(?![\w.-])", re.IGNORECASE)
+#: A Markdown backslash escape of ASCII punctuation.
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 _EMBED_URL = re.compile(
     r"<(?:video|source|track)\b[^>]*?\ssrc\s*=\s*[\"']?([^\"'\s>]+)"
     r"|\b(?:poster|captions)\s*=\s*[\"']?([^\"'\s>]+)",
@@ -317,10 +320,32 @@ def published_media(root: Path) -> set[str]:
     return {item.relative_to(root).as_posix() for item in media}
 
 
+def _unescaped(content: str) -> str:
+    """Undo HTML entities and Markdown escapes, as Pandoc does to a link target."""
+    return _ESCAPE.sub(r"\1", html.unescape(content))
+
+
+def _encoded_video_urls(content: str) -> set[str]:
+    """Return link targets that name a video only once decoded, such as ``a%2Emp4``."""
+    token = re.compile(rf"[^{_URL_BREAK}]+")
+    written = set(token.findall(content))
+    urls = set()
+    for url in token.findall(_unescaped(content)):
+        if "%" not in url and url in written:  # already matched as written
+            continue
+        path = url
+        while (decoded := unquote(path)) != path:  # twice-encoded names fail closed
+            path = decoded
+        if _VIDEO_SUFFIX.search(path):
+            urls.add(url)
+    return urls
+
+
 def _page_media(root: Path, page: Path, content: str) -> tuple[set[str], list[str]]:
     """Return the gated files a page uses, and references that cannot be checked."""
     urls = {match.group(0) for match in _VIDEO_URL.finditer(content)}
     urls |= {match.group(1) or match.group(2) for match in _EMBED_URL.finditer(content)}
+    urls |= _encoded_video_urls(content)
     used: set[str] = set()
     problems = [
         f"include {match.group(1)} cannot be resolved"
@@ -343,7 +368,7 @@ def _mentioned(root: Path, page: Path, content: str, assets: set[str]) -> set[st
     A mention counts if it resolves to the file, or ends in its repository path
     (a full site address). Other files with the same name do not.
     """
-    text = unquote(html.unescape(content))
+    text = unquote(_unescaped(content))
     mentioned = set()
     for asset in assets:
         name = asset.rsplit("/", 1)[-1]
