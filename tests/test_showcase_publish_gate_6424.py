@@ -361,7 +361,6 @@ FIGURE = (
         "<!-- a note -->\n\n{label}",
         "See <https://example.org>.\n\n{label}",
         "```\n<div>\n```\n\n{label}",
-        "```{{python}}\n# <div>\n```\n\n{label}",
         "```{{=html}}\n<div><p>x</p></div>\n```\n\n{label}",
         "```{{=html}}\n" + FIGURE + "\n```",
     ],
@@ -416,6 +415,74 @@ def test_a_disclosure_in_any_other_form_fails(site: Path, markup: str) -> None:
     [failure] = _failures(site)
     assert "does not show the synthetic label of record demo" in failure
     assert "in an accepted form: a plain top-level paragraph" in failure
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        "{=html}",
+        "{=html5}",
+        "{=html4}",
+        "{=HTML}",
+        "{=Html5}",
+        "{ =html }",
+        "{=revealjs}",
+        "{=s5}",
+        "{=slidy}",
+        "{=slideous}",
+        "{=dzslides}",
+    ],
+)
+@pytest.mark.parametrize("wrapper", ["div hidden", "details"])
+def test_a_label_inside_a_raw_wrapper_fails(site: Path, info: str, wrapper: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    closer = wrapper.split()[0]
+    body = f"```{info}\n<{wrapper}>\n```\n\n{LABEL}\n\n```{info}\n</{closer}>\n```"
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{body}')
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        # Output of code, of another shortcode or of an unread file is unknown.
+        "```{python}\nprint('x')\n```",
+        "```{r, output='asis'}\ncat('x')\n```",
+        "```{=unknown}\nx\n```",
+        "```two words\n\n<div hidden>\n\n```",
+        "{{< raw-wrapper >}}",
+        "Value `{python} opening_tag`.",
+        # Pandoc renders this pair of rules, so it is not metadata.
+        "text\n\n---\n<div hidden>\n---",
+    ],
+)
+def test_a_label_after_anything_unreadable_fails(site: Path, before: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{before}\n\n{LABEL}')
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize("setting", ["include-before-body: open.html\n", "body-classes: hidden\n"])
+def test_a_page_with_an_unread_wrapper_setting_fails(site: Path, setting: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{LABEL}', setting)
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "```{=html5}\n<div><p>Note.</p></div>\n```",
+        "```{=html4}\n<div hidden>Note.</div>\n```",
+        "```{=latex}\n<div>\n```",
+        "```html\n<div hidden>\n```",
+        '```{.python filename="a.py"}\n# <div>\n```',
+    ],
+)
+def test_a_label_after_a_readable_block_passes(site: Path, before: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{before}\n\n{LABEL}')
+    assert _failures(site) == []
 
 
 def test_the_generated_explainers_are_in_the_accepted_form() -> None:

@@ -18,7 +18,8 @@ from src.tools.site_page_scan import page_body
 #: Told to the author whose disclosure does not count.
 ACCEPTED_FORMS = (
     "a plain top-level paragraph, a vis-video caption, or the explainer figcaption, "
-    "with no other HTML, attributes, styles or containers around it, on a page with no <style>"
+    "with no other HTML, attributes, styles or containers around it, on a page with no <style>, "
+    "and after nothing whose output cannot be read, such as a code cell or an unknown block"
 )
 
 _VOID_TAGS = frozenset(
@@ -65,6 +66,19 @@ _UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
 _PLAIN_HEADING = re.compile(
     r"[^{}]*(?:\{(?:\s*(?:#[\w:.-]+|\.unnumbered|\.unlisted))*\s*\})?[ \t#]*"
 )
+#: Raw formats that Pandoc's HTML writer copies into the page and that can be read here.
+_RAW_HTML = re.compile(r"\{\s*=html[45]?\s*\}", re.IGNORECASE)
+#: Fenced blocks known to add no markup: code shown as text, and raw LaTeX or Typst.
+_INERT = re.compile(
+    r"[\w+-]*|\{(?:\s*(?:[.#][\w:.-]+|[\w-]+=\"[^\"{}<>]*\"))+\s*\}|\{\s*=(?:latex|tex|typst)\s*\}",
+    re.IGNORECASE,
+)
+#: Front matter that wraps the body in something this check does not read.
+_WRAPPER_SETTING = re.compile(r"^\s*(?:include-before-body|body-classes)\s*:", re.MULTILINE)
+#: Source that a real metadata block has no reason to hold.
+_NOT_METADATA = re.compile(r"<|```|~~~|:::")
+#: An inline code expression, whose output is unknown.
+_INLINE_CELL = re.compile(r"`\{(?:python|r|julia)\}")
 #: An autolink, which an HTML parser would read as an element that never closes.
 _AUTOLINK = re.compile(r"<(?:https?://|mailto:)[^<>\s]*>")
 
@@ -176,6 +190,7 @@ class _Page:
         block = "\n".join(lines)
         if not block:
             return
+        other_shortcode = "{{<" in block and not _SHORTCODE.fullmatch(block)
         if len(lines) > 1 and _UNDERLINE.fullmatch(lines[1]):
             self._enter_section(1 if "=" in lines[1] else 2, lines[0], after_blank=True)
         if self._top_level:
@@ -184,7 +199,8 @@ class _Page:
             "</" in code["code"] or "-->" in code["code"] for code in _INLINE_CODE.finditer(block)
         )
         indented_close = lines[0].startswith(("    ", "\t")) and "</" in block
-        if hidden_close or indented_close or "\\<" in block:
+        unread = other_shortcode or _INLINE_CELL.search(block)
+        if hidden_close or indented_close or unread or "\\<" in block:
             self.elements.doubt()
         self._tex += block.count("\\begin{") - block.count("\\end{")
         self.elements.read(block)
@@ -216,13 +232,15 @@ class _Page:
         self._divs = self._divs + 1 if info else max(self._divs - 1, 0)
 
     def fenced(self, info: str, content: str) -> None:
-        """Take in a fenced block; only raw HTML reaches the page as markup."""
-        if info.replace(" ", "") != "{=html}":
-            return
-        figure = _FIGURE.fullmatch(content)
-        if figure and self._top_level:
-            self.found.append(html.unescape(re.sub(r"<[^<>]*>", "", figure["caption"])))
-        self.elements.read(content)
+        """Take in a fenced block, and doubt the page after any that cannot be read."""
+        if _RAW_HTML.fullmatch(info):
+            figure = _FIGURE.fullmatch(content) if info == "{=html}" else None
+            if figure and self._top_level:
+                self.found.append(html.unescape(re.sub(r"<[^<>]*>", "", figure["caption"])))
+            self.elements.read(content)
+        elif not _INERT.fullmatch(info):
+            # Another raw format, or an executable cell whose output is unknown.
+            self.elements.doubt()
 
 
 def _fence_end(lines: Sequence[str], start: int) -> tuple[str, int] | None:
@@ -247,9 +265,12 @@ def disclosures(content: str) -> list[str]:
     Args:
         content: The page source with its includes expanded.
     """
-    if "<style" in content.lower():
+    if "<style" in content.lower() or _WRAPPER_SETTING.search(content):
         return []
-    lines = _METADATA.sub("", page_body(content).replace("\r\n", "\n")).split("\n")
+    body = page_body(content).replace("\r\n", "\n")
+    if any(_NOT_METADATA.search(block[0]) for block in _METADATA.finditer(body)):
+        return []
+    lines = _METADATA.sub("", body).split("\n")
     page = _Page()
     block: list[str] = []
     index = 0

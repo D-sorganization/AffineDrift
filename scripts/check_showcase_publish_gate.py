@@ -395,10 +395,12 @@ def _mentioned(root: Path, page: Path, content: str, assets: set[str]) -> set[st
 def _check_page(root: Path, page: Path, records: Sequence[Record], report: GateReport) -> set[str]:
     """Add one page's problems to ``report`` and return the gated files it uses."""
     name = page.relative_to(root).as_posix()
-    content = without_literal_code(expand_includes(root, page))
+    expanded = expand_includes(root, page)
+    content = without_literal_code(expanded)
     used, problems = _page_media(root, page, content)
     report.failures += [f"{name}: {problem}" for problem in problems]
-    texts = [_one_line(text) for text in disclosures(content)]
+    # The label check reads every block itself, so it takes the page as written.
+    texts = [_one_line(text) for text in disclosures(expanded)]
     recorded = {asset for record in records if record.label for asset in record.assets}
     shown = used | _mentioned(root, page, content, recorded)
     for record in records:
