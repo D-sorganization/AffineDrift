@@ -75,28 +75,32 @@ class _DisplayedText(HTMLParser):
     """Collect the character data that no enclosing element hides."""
 
     def __init__(self) -> None:
+        """Start with no open element and no text."""
         super().__init__(convert_charrefs=True)
         #: (tag, hides its content, is a closed <details>)
         self._open: list[tuple[str, bool, bool]] = []
         self.parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Open an element that can hold content, noting whether it hides it."""
         if tag not in _VOID_TAGS:
             values = dict(attrs)
             collapsed = tag == "details" and "open" not in values
             self._open.append((tag, _hides(tag, values), collapsed))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        # Browsers ignore the slash on a non-void HTML element, so it stays open.
+        """Open the element: browsers ignore the slash on a non-void HTML element."""
         self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
+        """Close the nearest matching element and anything left open inside it."""
         for index in range(len(self._open) - 1, -1, -1):
             if self._open[index][0] == tag:
                 del self._open[index:]
                 return
 
     def handle_data(self, data: str) -> None:
+        """Keep the data if a reader can see it."""
         children = [tag for tag, _, _ in self._open[1:]] + [""]
         if not any(
             # A closed <details> still shows its <summary>.
@@ -164,6 +168,7 @@ def _displayed_markdown(text: str) -> str:
 
 
 def _shortcode_caption(match: re.Match[str]) -> str:
+    """Return the only shortcode argument that is displayed."""
     return " ".join(double or single for double, single in _CAPTION.findall(match[0]))
 
 
