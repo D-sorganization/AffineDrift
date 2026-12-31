@@ -53,14 +53,14 @@ from src.tools.site_page_scan import (  # noqa: E402 -- reason: sys.path modifie
     INCLUDE_PATTERN,
     expand_includes,
     is_draft,
-    page_body,
 )
 from src.tools.utils.link_utils import (  # noqa: E402 -- reason: sys.path modified above
     normalize_internal_url,
     resolve_relative_path,
 )
 from src.tools.visible_page_text import (  # noqa: E402 -- reason: sys.path modified above
-    visible_text,
+    ACCEPTED_FORMS,
+    disclosures,
     without_literal_code,
 )
 
@@ -398,16 +398,19 @@ def _check_page(root: Path, page: Path, records: Sequence[Record], report: GateR
     content = without_literal_code(expand_includes(root, page))
     used, problems = _page_media(root, page, content)
     report.failures += [f"{name}: {problem}" for problem in problems]
-    text = visible_text(page_body(content))
+    texts = [_one_line(text) for text in disclosures(content)]
     recorded = {asset for record in records if record.label for asset in record.assets}
     shown = used | _mentioned(root, page, content, recorded)
     for record in records:
         if not record.label or not record.assets & shown:
             continue
         whole_label = re.compile(rf"(?<![^\W_]){re.escape(record.label)}(?![^\W_])")
-        if not _asserts(whole_label, text):
+        if not any(_asserts(whole_label, text) for text in texts):
             bucket = report.warnings if is_draft(page) else report.failures
-            bucket.append(f"{name}: does not show the synthetic label of record {record.id}")
+            bucket.append(
+                f"{name}: does not show the synthetic label of record {record.id} "
+                f"in an accepted form: {ACCEPTED_FORMS}"
+            )
     return used
 
 

@@ -9,6 +9,7 @@ import copy
 import hashlib
 import json
 import logging
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -18,6 +19,7 @@ import pytest
 import yaml
 
 from scripts import check_showcase_publish_gate as gate
+from src.tools.visible_page_text import disclosures
 
 ROOT = Path(__file__).resolve().parents[1]
 VIDEO = "static/explainers/demo.mp4"
@@ -195,7 +197,7 @@ def test_page_must_show_the_synthetic_label(site: Path) -> None:
     for body in (embed, f"{embed}\n<!-- {LABEL} -->"):
         _page(site, body)
         assert any("label" in failure for failure in _failures(site))
-    _page(site, f"{embed}\n\nSynthetic <strong>model\noutput</strong>: demo")
+    _page(site, f"{embed}\n\nSynthetic model\noutput: demo")
     assert _failures(site) == []
 
 
@@ -258,6 +260,13 @@ def test_added_or_replaced_asset_loses_the_old_label(site: Path, path: str) -> N
         "<video>{label}</video>",
         "<details><summary>More</summary>{label}</details>",
         '::: {.callout-note collapse="true"}\n{label}\n:::',
+        # Review 6573909033: no list of hiding styles can be complete.
+        '<div style="opacity:calc(0)">{label}</div>',
+        '<div style="--amount:0;opacity:var(--amount)">{label}</div>',
+        '<div style="transform:scale(0)">{label}</div>',
+        '<div style="color:#fff;background-color:#fff">{label}</div>',
+        '<div style="opacity:calc(0)">\n\n{label}\n\n</div>',
+        '::: {{style="transform:scale(0)"}}\n{label}\n:::',
         '<span style="opacity: 0">{label}</span>',
         '<span style="opacity: 0.0">{label}</span>',
         '<span style="font-size: 0.0em">{label}</span>',
@@ -323,51 +332,100 @@ def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -
     assert any("does not show the synthetic label" in failure for failure in _failures(site))
 
 
+FIGURE = (
+    '<figure class="explainer-video" id="explainer-demo">\n'
+    '<video controls preload="none" width="640">\n'
+    '  <source src="../static/explainers/demo.mp4" type="video/mp4">\n'
+    '  <track kind="captions" default>\n'
+    "</video>\n"
+    "<figcaption><strong>Clip</strong> (44 s). {label}, from <code>a.py</code>.</figcaption>\n"
+    '<details id="t">\n<summary>Transcript</summary>\n<p>Words.</p>\n</details>\n'
+    "</figure>"
+)
+
+
 @pytest.mark.parametrize(
     "markup",
     [
-        "<span hidden>note</span> {label}",
-        "::: {.hidden}\nnote\n:::\n\n{label}",
-        "::: {.callout-note}\n{label}\n:::",
-        "<details><summary>{label}</summary>More</details>",
-        "<details open><summary>More</summary>{label}</details>",
-        '<span style="opacity: 0.9">{label}</span>',
-        '<span style="opacity: 0.05">{label}</span>',
-        '<span style="opacity: .5">{label}</span>',
-        '<span style="font-size: 10px">{label}</span>',
-        '<span style="font-size: 0.8em">{label}</span>',
-        '<span style="visibility: visible; color: red">{label}</span>',
-        '<span style="background-color: transparent">{label}</span>',
-        '<span style="border: 1px solid; border-color: transparent">{label}</span>',
-        '<span style="color: #000">{label}</span>',
-        '<span style="color: #000000">{label}</span>',
-        '<span style="color: rgb(0, 0, 0)">{label}</span>',
-        '<span style="color: rgba(0, 0, 0, 0.5)">{label}</span>',
-        "[{label}]{.lead}",
-        "A stray bracket ]{.hidden} then {label}",
-        "Write `<template>` in prose.\n\n{label}",
-        "The bound $a<b$ holds.\n\n{label}",
-        '<img src="x.png" hidden><br/>{label}',
-        "```{=html}\n<figure><figcaption>{label}</figcaption></figure>\n```",
-        "![{label}](../media/plot.png)",
-        "Text.\n\n![{label}](../media/plot.png){#fig-clip width=50%}\n\nMore.",
-        "::: {#fig-clip}\n![{label}](../media/plot.png)\n:::",
-        "## {label}",
-        "## {label} {#sec-clip}",
-        "## Aside {.hidden}\n\nnote\n\n## Shown\n\n{label}",
-        "`<b>{label}</b>`{=html}",
-        "[{label}][]\n\n[{label}]: https://example.org",
-        "[{label}]\n\n[{label}]: https://example.org",
-        "[{label}][ref]\n\n[ref]: https://example.org",
-        "[More] [{label}]\n\n[{label}]: https://example.org",
-        "<p>More</p><p>{label}</p>",
-        "<div>note</div>{label}<br>more",
+        "{label}",
+        "**{label}**",
+        "Intro text with `code` (and a note).\n\n{label}",
+        "- item\n\n{label}",
+        "## Heading {{#sec-clip .unnumbered}}\n\n{label}",
+        "## Aside {{.hidden}}\n\nnote\n\n## Shown\n\n{label}",
+        "Aside {{.hidden}}\n---\n\nnote\n\nShown\n---\n\n{label}",
+        "::: {{.hidden}}\nnote\n:::\n\n{label}",
+        "::: {{.callout-note}}\nnote\n:::\n{label}",
+        "<div hidden>note</div>\n\n{label}",
+        '<link rel="stylesheet" href="x.css">\n\n<script src="x.js"></script>\n\n{label}',
+        "<!-- a note -->\n\n{label}",
+        "See <https://example.org>.\n\n{label}",
+        "```\n<div>\n```\n\n{label}",
+        "```{{python}}\n# <div>\n```\n\n{label}",
+        "```{{=html}}\n<div><p>x</p></div>\n```\n\n{label}",
+        "```{{=html}}\n" + FIGURE + "\n```",
     ],
 )
-def test_hidden_neighbours_do_not_hide_a_visible_label(site: Path, markup: str) -> None:
+def test_a_disclosure_in_an_accepted_form_passes(site: Path, markup: str) -> None:
     _record(site, SYNTHETIC, assets=_assets(site))
-    _page(site, f'<video src="../{VIDEO}"></video>\n\n' + markup.replace("{label}", LABEL))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n' + markup.format(label=LABEL))
     assert _failures(site) == []
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        # Readers would see most of these, but source alone cannot show it.
+        "<span hidden>note</span> {label}",
+        "Synthetic <strong>model output</strong>: demo",
+        "::: {{.callout-note}}\n{label}\n:::",
+        "::: {{.note}}\n\n{label}\n\n:::",
+        "<details open><summary>More</summary>{label}</details>",
+        '<span style="opacity: 0.9">{label}</span>',
+        '<span style="color: #000">{label}</span>',
+        "[{label}]{{.lead}}",
+        "{label} {{#sec-clip}}",
+        "![{label}](../media/plot.png)",
+        "[{label}](https://example.org)",
+        "## {label}",
+        "> {label}",
+        "| {label} |\n|---|",
+        "    {label}",
+        "`<b>{label}</b>`{{=html}}",
+        "<p>{label}</p>",
+        "```{{=html}}\n<p>{label}</p>\n```",
+        '```{{=html}}\n<figure style="opacity:0"><figcaption>{label}</figcaption></figure>\n```',
+        '```{{=html}}\n<figure class="x"><figcaption>{label}</figcaption></figure>\n```',
+        '<div class="x">\n\n```{{=html}}\n<figure><figcaption>{label}</figcaption></figure>\n```',
+        "<div>\n\n{label}\n\n</div>",
+        "<div>\n\n`</div>`\n\n{label}",
+        "<div>\n\n\\</div>\n\n{label}",
+        "<div>\n\n    </div>\n\n{label}",
+        "<div><b></div>\n\n{label}",
+        "text\n~~~\n<div>\n~~~\n\n{label}",
+        "## Aside {{.hidden}}\n\ntext\n## Not a heading\n\n{label}",
+        "\\begin{{comment}}\n\n{label}\n\n\\end{{comment}}",
+        "<style>p {{ opacity: 0 }}</style>\n\n{label}",
+        "Aside {{.hidden}}\n---\n\n{label}",
+        "Aside {{.hidden}}\n===\n\n## Sub\n\n{label}",
+    ],
+)
+def test_a_disclosure_in_any_other_form_fails(site: Path, markup: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n' + markup.format(label=LABEL))
+    [failure] = _failures(site)
+    assert "does not show the synthetic label of record demo" in failure
+    assert "in an accepted form: a plain top-level paragraph" in failure
+
+
+def test_the_generated_explainers_are_in_the_accepted_form() -> None:
+    for name in ("ztcf", "drift-vs-control"):
+        include = ROOT / "_includes/generated/explainers" / f"{name}.qmd"
+        label = gate.LEGACY_EXCEPTIONS[name].label
+        [caption] = disclosures(include.read_text(encoding="utf-8"))
+        assert label in " ".join(caption.split())
+    css = (ROOT / "css/components/explainer-video.css").read_text(encoding="utf-8")
+    assert not re.search(r"display:\s*none|visibility|opacity|color:|transform|position", css)
 
 
 @pytest.mark.parametrize(
