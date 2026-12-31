@@ -1,0 +1,57 @@
+---
+title: "From One Instant to a Trajectory"
+draft: true
+listing: false
+format:
+  html:
+    minimal: true
+    theme: none
+    embed-resources: true
+    css: [colors.css, spacing.css, counterfactual-views.css]
+---
+
+```{=html}
+<main class="study">
+  <h2>Planar Shaft Model</h2>
+  <p>Move either slider to inspect the same instant in both views. Coordinate 1 is the hub and coordinate 2 is the shaft.</p>
+  <details><summary>How to Read the Ledger</summary>
+    <p>At a fixed state, total acceleration equals drift (ZTCF) plus control (ZVCF).
+    Gravity and shaft preload belong to drift. ZVBL gives the zero-velocity baseline.
+    ZVCP adds control to that baseline.</p>
+  </details>
+  <noscript>Enable JavaScript to inspect this offline teaching run.</noscript>
+  <div class="views" hidden>
+    <div id="ledger"></div>
+    <section id="rollout" aria-label="Matched Rollout">
+      <h3>Matched Rollout</h3>
+      <p class="condition"></p>
+      <div>
+        <p class="context"></p>
+        <p>The reference and rollout start from the same state. The applied torques match at every sample.</p>
+        <p class="switch"></p>
+      </div>
+      <label>Rollout Frame <input type="range" min="0" step="1"></label>
+      <p class="position"></p>
+      <div>
+        <table>
+          <caption>State and Inputs</caption>
+          <thead><tr><th scope="col">Quantity</th><th scope="col">Hub</th><th scope="col">Shaft</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Angle (rad)</th><td></td><td></td></tr>
+            <tr><th scope="row">Rate (rad/s)</th><td></td><td></td></tr>
+            <tr><th scope="row">Reference (N·m)</th><td></td><td></td></tr>
+            <tr><th scope="row">Rollout (N·m)</th><td></td><td></td></tr>
+          </tbody>
+        </table>
+        <p class="limit"><strong>Branch comparison unavailable.</strong> This run contains one trajectory. UpstreamDrift flexible-shaft traces are unavailable without a verified export.</p>
+        <p>Compare each rollout separately. Differences between trajectories cannot be added or used to infer muscle intent.</p>
+      </div>
+    </section>
+  </div>
+  <p class="source"></p>
+</main>
+<script id="teaching-data" type="application/json">__TEACHING_RUN__</script>
+<script src="counterfactual-ledger-rollout.js"></script>
+<script src="counterfactual-ledger-ui.js"></script>
+<script src="counterfactual-views.js"></script>
+```

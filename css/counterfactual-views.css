@@ -1,0 +1,110 @@
+/* Private, standalone teaching draft. Use the site's light/dark and spacing tokens. */
+body {
+  margin: var(--spacing-lg) auto;
+  padding-inline: var(--spacing-md);
+  max-width: 74rem;
+  color: var(--text-primary);
+  background: var(--bg-body);
+  font: 1rem/1.5 var(--font-family-base, system-ui, sans-serif);
+  overflow-wrap: anywhere;
+}
+
+.alert, .study h2, .source, caption {
+  color: var(--color-accent);
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.alert, .study h2 { text-transform: uppercase; }
+
+.title, .study h3 {
+  font-family: var(--font-family-heading, Georgia, serif);
+  line-height: 1.15;
+  margin: var(--spacing-xs) 0 var(--spacing-md);
+}
+.title { font-size: clamp(2rem, 4vw, 3rem); }
+.study h3 { font-size: 1.55rem; }
+.study p, .study h2 { margin: var(--spacing-sm) 0; }
+.views:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-lg);
+  margin-block: var(--spacing-lg);
+}
+.views > * {
+  background: var(--bg-alt);
+  border-top: 3px solid var(--color-accent);
+  padding: var(--spacing-md);
+  font-variant-numeric: tabular-nums;
+}
+.study h3 + p, .study [aria-live], .position {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+.study dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  margin-block: var(--spacing-md);
+}
+.study dd { margin: 0; text-align: right; }
+.study dt, .study thead { color: var(--text-secondary); }
+.study label { display: block; font-weight: 600; margin-top: var(--spacing-md); }
+.study input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+.study summary { color: var(--color-accent); cursor: pointer; line-height: 2.75; }
+.study :focus-visible { outline: 2px solid var(--color-accent); }
+.study section > div:has(> table) { container-type: inline-size; }
+.study table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: right;
+}
+.study caption, .study th:first-child { text-align: left; }
+.study caption { padding-block: var(--spacing-md) var(--spacing-xs); }
+.study td, .study th {
+  padding-block: var(--spacing-sm);
+  padding-inline: var(--spacing-xs);
+  border-bottom: 1px solid var(--border-color);
+}
+.study th { font-weight: 600; }
+.study .limit {
+  border-left: 3px solid var(--color-warning-text);
+  margin-block: var(--spacing-lg) var(--spacing-md);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-highlight-yellow);
+}
+
+@container (width < 30rem) {
+  .study table:first-of-type thead { position: absolute; clip-path: inset(50%); }
+  .study table:first-of-type tbody { display: block; }
+  .study table:first-of-type tr { display: grid; grid-template-columns: 7em minmax(0, 1fr); }
+  .study table:first-of-type th { grid-row: span 2; }
+  .study table:first-of-type td {
+    display: flex;
+    justify-content: space-between;
+    padding-block: var(--spacing-xs);
+  }
+  .study table:first-of-type td::before { content: "Hub"; color: var(--text-secondary); }
+  .study table:first-of-type td:last-child::before { content: "Shaft"; }
+  .study table:first-of-type td:nth-child(2) { border-bottom: none; }
+  .study table:nth-of-type(2) { font-size: 0.8125rem; }
+  .study table:nth-of-type(2) td { white-space: nowrap; }
+}
+
+@media (width >= 64rem) {
+  .views:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .views > * { padding: var(--spacing-lg); }
+  .views > *, .views > div > section {
+    display: grid;
+    grid-row: span 6;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+}

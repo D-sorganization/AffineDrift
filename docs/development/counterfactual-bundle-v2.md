@@ -78,6 +78,7 @@ claims muscle intent.
 | Ledger and rollout view-model | `js/counterfactual-ledger-rollout.js` | `createLedgerRolloutController` | — |
 | Instantaneous Ledger presenter | `js/counterfactual-ledger-ui.js` | `mountInstantaneousLedger` | — |
 | Gravity notation audit | `src/affine_control/gravity_counterfactual_notation_audit.py` | `audit_gravity_sign_and_units` | `GravityNotationAuditError` |
+| Private teaching draft | `scripts/render_counterfactual_views.py` | `main` | — |
 <!-- cfb-v2-stages:end -->
 
 The stages work as follows:
@@ -89,7 +90,7 @@ The stages work as follows:
   writes a bundle only after both gates pass. It exits 1 on any contract failure.
 - **Ledger rows:** these follow `schemas/shaft_flex_ledger_row_v1.schema.json`.
 - **Ledger view projection:** `project_ledger_view` turns a teaching bundle that passed both
-  gates into the ledger-only input of `validateLedgerViewV2`. The Matched Rollout projection is
+  gates into the ledger-only input of `validateLedgerViewV2`. The multi-branch Matched Rollout projection is
   deliberately absent: a bundle carries no branch rollouts, and the plotted quantity, its unit
   and the branch dynamics await an owner decision. `computeRolloutCursor` throws on this view.
   The view also declares `acceleration_unit`, which is `rad/s^2` for the teaching plant because
@@ -168,10 +169,17 @@ extra gravity count, tens of rad/s², is refused. The largest clean round-off in
 states sampled for #6361 was 2.4e-14 of `s`, 41 times below the 1e-12 bound. Tests pin both
 the bound and this limit.
 
-## Not Yet Delivered
+## Private Teaching Draft
 
-WP-3's rendered page is not on `main` yet. That means the OJS views that embed the
-view-model, with light/dark renders at 1280 px and 390×844, and the UpstreamDrift
-flexible-shaft bundles they would display. Until it lands, no article shows these
-views, and nothing here is a measured swing. The Instantaneous Ledger
-presenter exists but is not yet mounted on any page.
+Run `python -m scripts.render_counterfactual_views --out /path/to/draft.html` with Quarto
+on PATH. The renderer builds one checked teaching bundle and embeds its ledger and original
+state and input samples in `docs/development/counterfactual-views.qmd`. The standalone HTML
+uses local assets and `docs/development/counterfactual-views.js`. It stays outside site
+navigation and the site build. Test with `node --test tests/counterfactual-views.browser.js`
+using Playwright Chromium or set `CHROMIUM_PATH` to the local browser executable.
+
+The two sliders select the same frame. The Matched Rollout table shows the single run’s
+angles, rates and reference and rollout torques in the teaching plant’s units. It supplies no
+branch comparison. Branch dynamics, quantity and unit still need an owner decision and a
+corresponding schema. UpstreamDrift flexible-shaft traces remain unavailable pending a
+verified export with revision and command. No published article consumes this draft.
