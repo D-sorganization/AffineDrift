@@ -1,0 +1,125 @@
+{
+  "protocols": [
+    {
+      "authority_boundary": "Stage 1 specifies a model comparison only. No participant recruitment, real-swing analysis or empirical publication is authorized.",
+      "companion_issue": 4041,
+      "evidence": [],
+      "evidence_origin": "unavailable",
+      "history": [],
+      "links": {
+        "calculation_artifacts": [],
+        "claim_ids": [],
+        "claim_link_next_gate": "Register bounded claims before evidence review.",
+        "claim_link_status": "unavailable",
+        "critique_ids": [],
+        "critique_link_next_gate": "Register applicable critiques before evidence review.",
+        "critique_link_status": "unavailable",
+        "datasets": [],
+        "route_audits": [],
+        "validation_release": {
+          "next_gate": "Only #4042 may supply publication authority.",
+          "status": "unavailable"
+        },
+        "workflow_artifacts": []
+      },
+      "owner": "AffineDrift Directional Torque Authority track (#6401)",
+      "participant_scope": "none",
+      "promotion_attempts": [],
+      "protocol_id": "ad-protocol-directional-torque-authority-001",
+      "protocol_revision": "fedc699904aaae42d7aa75757b959714cd5cf3beff19d075d3fa4ed7f752d341",
+      "record_revision": "0e7985f92854cd59ab2b0b8ad7059d0ffe826406d0d57e32de20631952ddd842",
+      "specification": {
+        "analysis": {
+          "deviation_policy": "Record deviations from the pinned thresholds before analysis. A changed plan requires a new revision.",
+          "exclusion_rules": [
+            "contact-switch",
+            "missing-impact"
+          ],
+          "falsifiers": [
+            "Report a null result when the gain falls below the pinned useless threshold."
+          ],
+          "null_result_policy": "A directional torque effect that fails to exceed the geometric moment-arm null prediction by the pinned dead-zone margin is recorded as null and published as null; a null does not retract the Stage-1 mechanics and does not authorize a coaching or clinical claim.",
+          "power_plan": "The minimum swing count in the pinned split is an eligibility rule. Statistical power has not been established.",
+          "promotion_criteria": [
+            "Verify the thresholds manifest and its ancestry for every real-swing revision.",
+            "Verify the atlas bundle and figure map before reporting any empirical result."
+          ],
+          "uncertainty_plan": "Keep each swing intact in the held-out split. Report pulse tolerance failures, exclusions and inconclusive gains separately.",
+          "workflow_path": "scripts/check_directional_torque_authority_stage1.py"
+        },
+        "calibrations": [
+          {
+            "calibration_id": "cal-torque-pulse",
+            "plan": "Verify the torque integral against the absolute and relative pulse tolerances in the pinned thresholds.",
+            "status": "unavailable"
+          }
+        ],
+        "data_dictionary": {
+          "path": "data/research_protocols/directional_torque_authority/data_dictionary.json",
+          "sha256": "04ffc9f382a8ba60936e41844adaf5dfd8cf6efe61eb19457362eaa74d9aac8d"
+        },
+        "estimands": [
+          {
+            "contrast": "Integrated response versus the frozen geometric moment-arm prediction for the same pulse.",
+            "description": "Relative gain in the magnitude of the declared directional response.",
+            "estimand_id": "est-directional-gain",
+            "outcome": "Dimensionless gain and its dead-zone verdict.",
+            "population": "Eligible held-out swings under the declared model and directional functional."
+          }
+        ],
+        "governance": {
+          "animal_approval_required": false,
+          "consent": "No participants enter Stage 1. Any later human data require separate authorization.",
+          "ethics": "Stage 1 defines a model comparison and permits no data collection.",
+          "human_approval_required": false,
+          "license": "The concept grants no license to any swing data.",
+          "privacy": "No individual records or identifiers are included.",
+          "private_data_approval_required": false
+        },
+        "hypotheses": [
+          {
+            "direction": "positive",
+            "falsifier": "The integrated effect falls short of the declared dead-zone margin.",
+            "hypothesis_id": "hyp-directional-gain",
+            "null_handling": "Retain nulls and report when the geometric prediction wins.",
+            "statement": "For a specified pulse and directional functional, the integrated response can exceed the frozen prediction by the declared margin."
+          }
+        ],
+        "intervention_exposure": {
+          "comparator": "A prescribed net joint torque pulse applied through the frozen geometric moment arm of the declared model, with no activation dynamics, no reflex feedback, and no contact redistribution.",
+          "description": "Apply a declared signed net joint torque pulse over a fixed interval in the model.",
+          "type": "modeled-perturbation"
+        },
+        "measurements": [
+          {
+            "calibration_id": "cal-torque-pulse",
+            "frame": "Declared generalized joint coordinate j",
+            "name": "S_j",
+            "quantity_class": "unavailable",
+            "unit": "N m s"
+          }
+        ],
+        "population": {
+          "authority": "No real swings are registered in Stage 1.",
+          "exclusion": [
+            "contact-switch",
+            "missing-impact"
+          ],
+          "inclusion": [
+            "A declared pulse, directional functional and matching frozen prediction."
+          ],
+          "sampling_frame": "Group future atlas observations by swing using the pinned split.",
+          "target_population": "Model responses for eligible held-out swings."
+        },
+        "question": "Does the integrated directional response exceed its geometric moment-arm prediction for the same joint torque pulse?"
+      },
+      "state": "concept",
+      "title": "Directional Torque Authority Stage-1 Preregistration",
+      "unavailable_boundaries": [
+        "The swing atlas, verified bundle and independent analysis review remain unavailable.",
+        "The UpstreamDrift revision must record the thresholds before any eligible real-swing run."
+      ]
+    }
+  ],
+  "schema_version": "affinedrift.research-protocol-readiness/v1"
+}

@@ -1,0 +1,42 @@
+{
+  "fields": [
+    {
+      "definition": "Opaque grouping key for the held-out split. All observations of a swing stay together.",
+      "name": "swing"
+    },
+    {
+      "definition": "Signed integral of net joint torque on channel j over the declared interval.",
+      "name": "S_j",
+      "unit": "N m s"
+    },
+    {
+      "definition": "Magnitude of the integrated directional effect divided by the magnitude of the frozen prediction, minus one. Undefined for a zero prediction.",
+      "name": "relative_gain_over_moment_arm_null",
+      "unit": "1"
+    },
+    {
+      "definition": "Reason a case cannot be compared with its frozen prediction.",
+      "name": "exclusion",
+      "values": [
+        "contact-switch",
+        "missing-impact"
+      ]
+    },
+    {
+      "definition": "Apply the pinned dead zone only to measured, defined gains. A shortfall counts as null.",
+      "name": "verdict",
+      "values": [
+        "unavailable",
+        "useless",
+        "inconclusive",
+        "informative"
+      ]
+    }
+  ],
+  "protocol_id": "ad-protocol-directional-torque-authority-001",
+  "thresholds": {
+    "path": "data/research_protocols/directional_torque_authority/thresholds.json",
+    "sha256": "426abe0d25c75b036a52dca319cd28859f1de847462e8a9070ecec42c76aaa91"
+  },
+  "track_issue": 6401
+}
