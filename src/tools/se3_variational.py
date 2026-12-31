@@ -60,6 +60,14 @@ def _twist(xi: object) -> Vec6:
     return _vector(xi, TWIST_SIZE, "twist xi = [omega, v]")
 
 
+def _matrix(value: object, name: str) -> Mat6:
+    """Return a finite ``TWIST_SIZE`` square matrix or raise ``ValueError``."""
+    matrix = np.asarray(value, dtype=np.float64)
+    if matrix.shape != (TWIST_SIZE, TWIST_SIZE) or not np.isfinite(matrix).all():
+        raise ValueError(f"{name} must be a finite {TWIST_SIZE}x{TWIST_SIZE} matrix")
+    return matrix
+
+
 def validate_se3(transform: object) -> Mat4:
     """Return ``transform`` if it is a finite proper rigid transform; else ``ValueError``.
 
@@ -184,11 +192,26 @@ def transform_se3_variational_matrix(a_body: object, transform: object, xi_body:
     ``A_y = (T_dot + T A_x) T^{-1}`` reads ``A_s = (Ad_g ad_xi + Ad_g A_b) Ad_g^{-1}``.
     Post: a constant-twist ``A_b = -ad_xi`` maps to the zero matrix.
     """
-    a_matrix = np.asarray(a_body, dtype=np.float64)
-    if a_matrix.shape != (TWIST_SIZE, TWIST_SIZE) or not np.isfinite(a_matrix).all():
-        raise ValueError("a_body must be a finite 6x6 matrix")
+    a_matrix = _matrix(a_body, "a_body")
     g = validate_se3(transform)
     ad_g = adjoint_se3(g)
     rate = se3_adjoint_time_derivative(g, xi_body)
     ad_g_inverse = adjoint_se3(np.linalg.inv(g))  # Ad_g^{-1} = Ad_{g^{-1}}
     return np.asarray((rate + ad_g @ a_matrix) @ ad_g_inverse, dtype=np.float64)
+
+
+def transform_se3_state_transition_matrix(phi_body: object, g_t: object, g_s: object) -> Mat6:
+    """Move a body-trivialized propagator to the spatial charts at both endpoints.
+
+    ``Phi_s(t,s) = Ad_{g(t)} Phi_b(t,s) Ad_{g(s)}^{-1}``.  The interval has two ends, so
+    each carries its own adjoint and no ``Ad_dot`` appears; the rate term belongs to the
+    infinitesimal rule in :func:`transform_se3_variational_matrix`, which is the ``t -> s``
+    derivative of this one.
+
+    Pre: ``phi_body`` is a finite 6x6 matrix and both poses are in ``SE(3)``.
+    Post: a constant-twist ``exp(-ad_xi (t-s))`` maps to the identity, matching ``A_s = 0``.
+    """
+    phi = _matrix(phi_body, "phi_body")
+    ad_t = adjoint_se3(validate_se3(g_t))
+    ad_s_inverse = adjoint_se3(np.linalg.inv(validate_se3(g_s)))  # Ad^-1 = Ad_{g^-1}
+    return np.asarray((ad_t @ phi) @ ad_s_inverse, dtype=np.float64)

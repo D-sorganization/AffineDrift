@@ -132,7 +132,23 @@ $$
 
 with $T(t)=D\psi(\bar x(t))$. For a quaternion chart $q$ and a $ZYX$ Euler chart $\phi(q)$, the Euler linearisation matches this rule with $T=D\phi$ and $A_x$ the quaternion-step Jacobian.
 
-**Engine comparison:** Pinocchio integrates on $SE(3)/SO(3)$ with Lie-group tangents in a local frame; MuJoCo uses unit quaternions with its own tangent convention. Their discrete $A(t)$ matrices are comparable only after applying the trivialisation and chart transforms above—not by comparing raw Jacobians entrywise.
+The finite-interval propagator $\Phi(t,s)$ of [Part 2](./part-2-dynamics.html) transforms differently, because it carries a tangent vector from time $s$ to time $t$. Each end takes its own chart, and no $\dot T$ appears:
+
+$$
+\Phi_y(t,s)=T(t)\,\Phi_x(t,s)\,T(s)^{-1}.
+$$
+
+The two rules are one statement read at different horizons. Differentiating the expression above with respect to $t$ at $t=s$ returns $(\dot T+TA_x)T^{-1}=A_y(s)$, which is what the defining equation demands, since $\partial_t\Phi_y(s,s)=A_y(s)\Phi_y(s,s)=A_y(s)$. Both are checked against an independent fourth-order integration of the pushed equation in `tests/test_lie_group_tangent_transform.py`.
+
+On a Lie group the chart map is the adjoint, $T(t)=\mathrm{Ad}_{g(t)}$, so
+
+$$
+\Phi_{\text{spatial}}(t,s)=\mathrm{Ad}_{g(t)}\,\Phi_{\text{body}}(t,s)\,\mathrm{Ad}_{g(s)}^{-1}.
+$$
+
+For a constant twist $\xi$ the body propagator is $e^{-\mathrm{ad}_\xi (t-s)}$ and the expression collapses to the identity: the finite-interval mate of $A_s=0$ above, checked in `tests/test_se3_variational_dynamics.py`.
+
+**Engine comparison:** Pinocchio integrates on $SE(3)/SO(3)$ with Lie-group tangents in a local frame; MuJoCo uses unit quaternions with their own tangent convention. Their discrete $A(t)$ matrices are comparable only after applying the trivialisation and chart transforms above—not by comparing raw Jacobians entrywise. The same applies over a horizon: $\|\Phi(t,s)\|$ is not chart-invariant, so a finite-time amplification constant estimated from a raw propagator needs both endpoint charts before it can be compared at all.
 
 References: [@lohmiller1998contraction]; [@kong2024saltation]; Manchester and Slotine on control contraction metrics ([doi:10.1109/TAC.2017.2668380](https://doi.org/10.1109/TAC.2017.2668380)); Tassa, Erez and Todorov on online trajectory optimisation ([doi:10.1109/IROS.2012.6386025](https://doi.org/10.1109/IROS.2012.6386025)). See also the [Screw Theory Reference](../screw-theory-reference.html) for $\widehat{\cdot}$, twists, and rigid-body conventions.
 
