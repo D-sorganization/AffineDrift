@@ -52,9 +52,7 @@ def _as_finite_f64(value: object, name: str) -> float:
     try:
         out = float(value)
     except OverflowError as exc:
-        raise SinglePlateContractError(
-            f"{name} overflowed float64 conversion, got {value!r}"
-        ) from exc
+        raise SinglePlateContractError(f"{name} overflowed float64 conversion") from exc
     if not math.isfinite(out):
         raise SinglePlateContractError(f"{name} must be finite, got {value!r}")
     return out
@@ -107,9 +105,26 @@ def _as_f64_array(
     *,
     allow_any_rows: bool = False,
 ) -> NDArray[np.float64]:
-    arr = np.asarray(value)
+    # Preserve scalar types in mixed sequences until the contract has rejected
+    # booleans. An inferred numeric dtype would silently turn False into 0.
+    try:
+        arr = (
+            np.asarray(value) if isinstance(value, np.ndarray) else np.asarray(value, dtype=object)
+        )
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise SinglePlateContractError(f"{name} must be a rectangular numeric array") from exc
+    # Check rank before iterating. NumPy can represent a recursive list as an
+    # object array with more dimensions than its flat iterator supports.
+    if allow_any_rows:
+        _require(
+            arr.ndim == 2 and arr.shape[1] == shape[1],
+            f"{name} must have shape (K, {shape[1]}), got {arr.shape}",
+        )
+    else:
+        _require(arr.shape == shape, f"{name} must have shape {shape}, got {arr.shape}")
     if np.issubdtype(arr.dtype, np.bool_) or np.issubdtype(arr.dtype, np.complexfloating):
         raise SinglePlateContractError(f"{name} must not have bool or complex dtype ({arr.dtype})")
+    out: NDArray[np.float64]
     if arr.dtype == object:
         flat = [_as_finite_f64(el, f"{name}[]") for el in arr.flat]
         out = np.array(flat, dtype=np.float64).reshape(arr.shape)
@@ -117,13 +132,6 @@ def _as_f64_array(
         if not np.issubdtype(arr.dtype, np.number):
             raise SinglePlateContractError(f"{name} must have numeric dtype, got {arr.dtype}")
         out = np.array(arr, dtype=np.float64, copy=True)
-    if allow_any_rows:
-        _require(
-            out.ndim == 2 and out.shape[1] == shape[1],
-            f"{name} must have shape (K, {shape[1]}), got {out.shape}",
-        )
-    else:
-        _require(out.shape == shape, f"{name} must have shape {shape}, got {out.shape}")
     _require(bool(np.all(np.isfinite(out))), f"{name} must contain only finite values")
     return out
 
@@ -532,9 +540,8 @@ def _compare_feasibility(
 ) -> None:
     for field in ("fz_nonnegative", "friction_cone", "cop_inside", "detected"):
         _require(
-            bool(getattr(declared, field)) == bool(getattr(recomputed, field)),
-            f"{label}.{field} forged: declared {getattr(declared, field)!r} "
-            f"!= recomputed {getattr(recomputed, field)!r}",
+            getattr(declared, field) is getattr(recomputed, field),
+            f"{label}.{field} forged: expected the recomputed boolean",
             AsymmetryVerificationError,
         )
     for field in ("fz_margin_N", "friction_margin_N"):
@@ -545,11 +552,12 @@ def _compare_feasibility(
             f"!= recomputed {getattr(recomputed, field)!r}",
             AsymmetryVerificationError,
         )
-    _require(
-        (declared.cop_xy_m is None) == (recomputed.cop_xy_m is None),
-        f"{label}.cop_xy_m presence forged",
-        AsymmetryVerificationError,
-    )
+    for field in ("cop_xy_m", "cop_margin_m"):
+        _require(
+            (getattr(declared, field) is None) == (getattr(recomputed, field) is None),
+            f"{label}.{field} presence forged",
+            AsymmetryVerificationError,
+        )
     if recomputed.cop_xy_m is not None and declared.cop_xy_m is not None:
         _require(
             type(declared.cop_xy_m) is tuple and len(declared.cop_xy_m) == 2,
@@ -563,9 +571,10 @@ def _compare_feasibility(
                 f"{label}.cop_{axis}_m forged: declared {got!r} != recomputed {want!r}",
                 AsymmetryVerificationError,
             )
+    if recomputed.cop_margin_m is not None:
         margin_f = _as_verified_f64(declared.cop_margin_m, f"{label}.cop_margin_m")
         _require(
-            _close(margin_f, float(recomputed.cop_margin_m), rel_tol, abs_tol),  # type: ignore[arg-type]
+            _close(margin_f, recomputed.cop_margin_m, rel_tol, abs_tol),
             f"{label}.cop_margin_m forged",
             AsymmetryVerificationError,
         )
