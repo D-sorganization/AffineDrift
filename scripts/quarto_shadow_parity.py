@@ -8,7 +8,6 @@ import json
 import logging
 import math
 import os
-import posixpath
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -318,6 +317,7 @@ _VOLATILE_LISTING_KEYS = frozenset(
     "cache-timestamp cache_timestamp".split()
 )
 _LISTING_PATH_KEYS = frozenset({"listing", "path", "href", "url"})
+_SCHEME_RE = re.compile(r"^(?![A-Za-z]:[\\/])[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 def _reject_json_constant(value: str) -> object:
@@ -336,19 +336,24 @@ def _parse_finite_float(text: str) -> float:
 
 
 def _normalize_listing_path(value: str) -> str:
-    """Canonicalize one path string to site-relative POSIX form; reject traversal."""
+    """Canonicalize separators/temp prefix only; reject traversal.
+
+    Scheme and protocol-relative URLs are returned verbatim, and no
+    ``normpath`` collapsing is applied, so real URL drift (``https:/e.com``,
+    ``/a/`` vs ``/a``, ``/a/./b`` vs ``/a//b``) still fails parity.
+    """
     if "\x00" in value:
         raise ListingsNormalizationError("path contains NUL byte", code="PATH_TRAVERSAL")
+    if value.startswith("//") or _SCHEME_RE.match(value):
+        return value
     path = value.replace("\\", "/")
     if ".." in path.split("/"):
         raise ListingsNormalizationError(f"path traversal: {value!r}", code="PATH_TRAVERSAL")
     if "/_site/" in path:
-        path = "/" + path.split("/_site/", 1)[1]
-    had_leading_slash = path.startswith("/")
-    normalized = posixpath.normpath(path.lstrip("/"))
-    if had_leading_slash:
-        return "/" if normalized == "." else f"/{normalized}"
-    return normalized
+        return "/" + path.split("/_site/", 1)[1]
+    if path.startswith("_site/"):
+        return "/" + path[len("_site/") :]
+    return path
 
 
 def _clean_listing_value(value: object) -> object:
@@ -487,46 +492,22 @@ def normalize_listings_json(data: bytes) -> bytes:
         ) from exc
 
 
-def _needs_strict_listings_normalization(data: bytes) -> bool:
-    """True iff payload carries volatile keys or ephemeral path forms (#6416)."""
-    try:
-        parsed = json.loads(data.decode("utf-8"), object_pairs_hook=_object_without_duplicate_keys)
-    except (ValueError, RecursionError):
-        return False
-    stack: list[object] = [parsed]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, dict):
-            for key, item in node.items():
-                if isinstance(key, str) and key.casefold() in _VOLATILE_LISTING_KEYS:
-                    return True
-                if (
-                    isinstance(key, str)
-                    and key.casefold() in _LISTING_PATH_KEYS
-                    and isinstance(item, str)
-                    and ("\\" in item or "/_site/" in item.replace("\\", "/"))
-                ):
-                    return True
-                stack.append(item)
-        elif isinstance(node, list):
-            stack.extend(node)
-            for item in node:
-                if isinstance(item, str) and ("\\" in item or "/_site/" in item.replace("\\", "/")):
-                    return True
-    return False
-
-
 def _hashable_listings_bytes(rel_posix: str, data: bytes) -> bytes:
-    """Strict normalization when volatile/ephemeral, else legacy #6422 behavior."""
-    if _needs_strict_listings_normalization(data):
-        try:
-            return normalize_listings_json(data)
-        except ListingsNormalizationError as exc:
-            logger.warning("listings.json normalization failed (%s): %s", exc.code, exc)
-            return data
-    if rel_posix == "listings.json":
-        return _normalize_listings_json(data)
-    return data
+    """Hash every listings.json (root or subdirectory) through one canonicalizer.
+
+    The canonicalizer is chosen by ``rel_posix`` alone, never payload
+    content, so a one-sided volatile key/backslash/non-ASCII form hashes
+    equal to itself without it. Payloads the strict canonicalizer
+    rejects (unrecognized shapes) fall back to raw bytes on both sides,
+    preserving byte-sensitivity for those shapes.
+    """
+    if not isinstance(rel_posix, str) or not rel_posix.endswith("listings.json"):
+        return data
+    try:
+        return normalize_listings_json(data)
+    except ListingsNormalizationError as exc:
+        logger.warning("listings.json normalization failed (%s): %s", exc.code, exc)
+        return data
 
 
 def describe_listings_drift(clean: bytes, candidate: bytes) -> dict[str, object]:

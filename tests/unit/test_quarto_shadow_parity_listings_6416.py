@@ -143,6 +143,11 @@ def test_idempotent_double_normalization_and_zero_disk_mutation(tmp_path: Path) 
         (b'[{"listing": true, "items": []}]', "INVALID_TYPE"),
         (b'[{"listing": "/index.html", "items": [true]}]', "INVALID_TYPE"),
         (b'[{"listing": "/index.html", "items": ["../escape.html"]}]', "PATH_TRAVERSAL"),
+        (b'[{"listing": "/index.html", "items": [], "score": 1e999}]', "NON_FINITE_NUMBER"),
+        (b'[{"listing": "/index.html", "items": Infinity}]', "NON_FINITE_NUMBER"),
+        (b'[{"listing": 42, "items": []}]', "INVALID_TYPE"),
+        (b'[{"listing": "/index.html", "items": true}]', "INVALID_TYPE"),
+        (b'[{"listing": "/index.html", "items": 42}]', "INVALID_TYPE"),
     ],
 )
 def test_invalid_payloads_fail_closed_with_typed_error_code(
@@ -159,6 +164,69 @@ def test_deeply_nested_payload_refused_without_recursion_error() -> None:
     with pytest.raises(ListingsNormalizationError) as exc_info:
         normalize_listings_json(payload)
     assert exc_info.value.code == "NESTING_DEPTH_EXCEEDED"
+
+
+@pytest.mark.parametrize(
+    ("rel", "base", "variant"),
+    [
+        (
+            "listings.json",
+            [
+                {"listing": "/a.html", "items": ["/z.html"]},
+                {"listing": "/b.html", "items": ["/c.html"]},
+            ],
+            [
+                {"listing": "/a.html", "items": [r"\z.html"]},
+                {"listing": "/b.html", "items": ["/c.html"], "mtime": 99},
+            ],
+        ),
+        (
+            "listings.json",
+            [{"listing": "/index.html", "items": ["/café.html"]}],
+            [{"listing": "/index.html", "items": ["/café.html"], "mtime": 99}],
+        ),
+        (
+            "sub/listings.json",
+            [{"listing": "/index.html", "items": ["/a.html", "/b.html"]}],
+            [{"listing": "/index.html", "items": [r"\_site\a.html", "/b.html"]}],
+        ),
+        (
+            "sub/listings.json",
+            [{"listing": "/index.html", "items": ["/a.html", "/b.html"]}],
+            [{"listing": "/index.html", "items": ["/a.html", "/b.html"], "mtime": 1}],
+        ),
+    ],
+)
+def test_one_sided_volatile_hashes_equal_under_single_canonicalizer(
+    rel: str, base: object, variant: object
+) -> None:
+    """Both sides must use one canonicalizer chosen by rel, not by payload content."""
+    assert _normalized_hash(rel, json.dumps(base).encode("utf-8")) == _normalized_hash(
+        rel, json.dumps(variant, ensure_ascii=False).encode("utf-8")
+    )
+    assert normalize_listings_json(json.dumps(variant, ensure_ascii=False).encode("utf-8")) == (
+        normalize_listings_json(json.dumps(base).encode("utf-8"))
+    )
+
+
+@pytest.mark.parametrize(
+    ("base_url", "drift_url"),
+    [
+        ("https://e.com/p", "https:/e.com/p"),
+        ("/a/", "/a"),
+        ("/a/./b", "/a//b"),
+        ("/a/b", "/a/./b"),
+    ],
+)
+def test_real_url_drift_not_masked_on_strict_path(base_url: str, drift_url: str) -> None:
+    base = [{"listing": "/index.html", "items": [{"url": base_url, "mtime": 1}]}]
+    drift = [{"listing": "/index.html", "items": [{"url": drift_url, "mtime": 2}]}]
+    assert _normalized_hash("listings.json", json.dumps(base).encode("utf-8")) != _normalized_hash(
+        "listings.json", json.dumps(drift).encode("utf-8")
+    )
+    assert normalize_listings_json(json.dumps(base).encode("utf-8")) != normalize_listings_json(
+        json.dumps(drift).encode("utf-8")
+    )
 
 
 def test_script_ast_contains_no_bare_assert_or_print() -> None:
