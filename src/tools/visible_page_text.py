@@ -1,4 +1,4 @@
-"""The text of a ``.qmd`` page that a reader of the rendered HTML can see (#6424).
+"""What of a ``.qmd`` page's source reaches the rendered HTML, and what shows (#6424).
 
 This reads the source, so it errs towards hidden: conditional or collapsed
 content, code cells, other-format raw blocks, attribute values and every
@@ -11,7 +11,7 @@ by positioning it off screen or behind a tab.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from html.parser import HTMLParser
 from itertools import groupby
 from operator import itemgetter
@@ -41,6 +41,10 @@ _HIDING_STYLE = re.compile(
 
 #: Comments and processing instructions, which a browser never displays.
 _COMMENT = re.compile(r"<!--.*?-->|<\?[^<>]*>", re.DOTALL)
+#: A code fence. Pandoc reads one indented four or more spaces as text.
+_OPENER = re.compile(r"^ {0,3}(?P<ticks>`{3,}(?=[^`]*$)|~{3,})(?P<info>.*)$")
+#: Comments and elements whose content is not Markdown, so a fence inside is text.
+_VERBATIM = re.compile(r"<!--|<(pre|script|style|textarea)\b", re.IGNORECASE)
 _FENCE_LINE = re.compile(r"^\s*(?P<ticks>`{3,}(?=[^`]*$)|~{3,})(?P<info>.*)$")
 _DIV_LINE = re.compile(r"^\s*:{3,}(?P<info>.*)$")
 _HEADING_LINE = re.compile(
@@ -57,8 +61,8 @@ _METADATA = re.compile(
 )
 #: A reference or footnote definition, with its continuation lines.
 _DEFINITION = re.compile(
-    r"^ {0,3}\[[^\]\n]+\]:.*(?:\n(?![ \t]*$).*)*"
-    r"(?:\n(?:[ \t]*\n)+(?: {4}|\t).*(?:\n(?![ \t]*$).*)*)*",
+    r"^ {0,3}\[[^\]\n]+\]:.*(?:\n(?![ \t]*(?:$|<)).*)*"
+    r"(?:\n(?:[ \t]*\n)+(?: {4}|\t).*(?:\n(?![ \t]*(?:$|<)).*)*)*",
     re.MULTILINE,
 )
 #: Raw TeX, which Pandoc leaves out of HTML.
@@ -74,6 +78,9 @@ _ATTRIBUTE_BLOCK = re.compile(
 )
 _IMAGE = re.compile(r"!\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\](?:\[[^\[\]]*\])?")
 _PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+#: The hidden half of ``[text][label]``, footnote marks, and citation or list keys.
+_REFERENCE_LABEL = re.compile(r"(?<=\])\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\[\^[^\]\n]*\]")
+_KEY = re.compile(r"\(@[\w-]*\)|(?<![\w@])@\w(?:[\w:.-]*\w)?")
 _ATTRIBUTE = re.compile(r"([\w:-]+)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s}]+)|(?<![\w#-])([A-Za-z][\w-]*)")
 _SHORTCODE = re.compile(r"\{\{<(?:\"[^\"]*\"|'[^']*'|[^\"'>]|>(?!\}\}))*>\}\}")
 _CAPTION = re.compile(r"(?<![\w-])caption\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
@@ -153,27 +160,79 @@ class _DisplayedText(HTMLParser):
             self.parts.append(data)
 
 
+def _block_end(lines: Sequence[str], start: int) -> tuple[int, bool]:
+    """Return where the block opening at ``start`` ends, and whether it is literal code.
+
+    A block with no closer is ordinary text, so only its first line is consumed.
+    Code counts as literal only after a blank line, because Pandoc does not open
+    every fence inside a paragraph, and a fence with no language must also be
+    followed by one, so that a closing fence is not taken for an opening one.
+    """
+    fence = _OPENER.match(lines[start])
+    literal = False
+    if fence:
+        ticks, info = fence["ticks"], fence["info"].strip()
+        closer = re.compile(rf"^ {{0,3}}{ticks[0]}{{{len(ticks)},}}\s*$")
+        literal = not (info.startswith("{") or lines[start].startswith(" "))
+        literal = literal and not (start and lines[start - 1].strip())
+    else:
+        opener = _VERBATIM.search(_INLINE_CODE.sub("", lines[start]))
+        if opener is None:
+            return start + 1, False
+        closer = re.compile(rf"</{opener[1]}" if opener[1] else "-->", re.IGNORECASE)
+        if closer.search(lines[start], max(lines[start].find(opener[0]), 0)):
+            return start + 1, False
+    for index in range(start + 1, len(lines)):
+        if closer.search(lines[index]):
+            if literal and not info:
+                literal = not "".join(lines[index + 1 : index + 2]).strip()
+            return index + 1, literal
+    return start + 1, False
+
+
+def without_literal_code(content: str) -> str:
+    """Drop fenced code that only shows its source; keep raw and executable blocks.
+
+    Anything uncertain is kept, so that a file it mentions still needs a record.
+    """
+    lines = content.split("\n")
+    kept: list[str] = []
+    index = 0
+    while index < len(lines):
+        end, literal = _block_end(lines, index)
+        kept += [""] if literal else lines[index:end]
+        index = end
+    return "\n".join(kept)
+
+
 def _unfenced_lines(content: str) -> Iterator[tuple[bool, str]]:
     """Yield ``(is_markdown, line)``; of fenced blocks only raw ``{=html}`` is kept.
 
-    Each fence becomes a blank line, because it ends a Markdown paragraph.
+    Each fence becomes a blank line, because it ends a Markdown paragraph. A raw
+    block counts only once it closes, and nothing after an unclosed fence does.
     """
     fence = ""
-    raw_html = False
+    deepest_closer = 0
+    raw: list[str] | None = None
     for line in content.splitlines():
         marker = _FENCE_LINE.match(line)
-        if fence:
-            if marker and marker["ticks"].startswith(fence) and not marker["info"].strip():
-                fence = ""
-                yield True, ""
-            elif raw_html:
-                yield False, line
-        elif marker:
-            fence = marker["ticks"]
-            raw_html = marker["info"].replace(" ", "") == "{=html}"
+        if not fence:
+            if marker:
+                fence = marker["ticks"]
+                deepest_closer = len(line) - len(line.lstrip()) + 3
+                raw = [] if marker["info"].replace(" ", "") == "{=html}" else None
+            yield True, "" if marker else line
+        elif (
+            marker
+            and marker["ticks"].startswith(fence)
+            and not marker["info"].strip()
+            and len(line) - len(line.lstrip()) <= deepest_closer
+        ):
+            yield from ((False, raw_line) for raw_line in raw or [])
+            fence = ""
             yield True, ""
-        else:
-            yield True, line
+        elif raw is not None:
+            raw.append(line)
 
 
 def _displayed_lines(content: str) -> Iterator[tuple[bool, str]]:
@@ -232,6 +291,7 @@ def _displayed_markdown(text: str) -> str:
     text = _INLINE_CODE.sub(_inline_code, _METADATA.sub("", text))
     text = _TEX_COMMAND.sub("", _TEX_ENVIRONMENT.sub("", text))
     text = _LINK_TARGET.sub("", _DEFINITION.sub("", text))
+    text = _KEY.sub("", text)
     position = 0
     while match := _ATTRIBUTE_BLOCK.search(text, position):
         position = match.start()
@@ -241,7 +301,7 @@ def _displayed_markdown(text: str) -> str:
             else:  # for example a setext heading: drop the line marked as hidden
                 position = text.rfind("\n", 0, position) + 1
         text = text[:position] + text[match.end() :]
-    return _drop_alt_text(text)
+    return _REFERENCE_LABEL.sub("", _drop_alt_text(text))
 
 
 def _shortcode_caption(match: re.Match[str]) -> str:
@@ -253,10 +313,17 @@ def visible_text(content: str) -> str:
     """Return the displayed text of a page body, with whitespace collapsed."""
     # An empty tag, not nothing: a comment beside an image stops it being a figure.
     lines = _displayed_lines(_COMMENT.sub("<wbr>", content))
-    runs = []
+    runs: list[str] = []
     for is_markdown, group in groupby(lines, key=itemgetter(0)):
         run = "\n".join(line for _, line in group)
-        runs.append(_displayed_markdown(run) if is_markdown else run)
+        if is_markdown:
+            runs.append(_displayed_markdown(run))
+            continue
+        # A comment left open in raw HTML hides the rest of the page from a browser.
+        shown, unclosed, _ = run.partition("<!--")
+        runs.append(shown)
+        if unclosed:
+            break
     text = "\n".join(runs)
     text = _SHORTCODE.sub(_shortcode_caption, text)
     parser = _DisplayedText()

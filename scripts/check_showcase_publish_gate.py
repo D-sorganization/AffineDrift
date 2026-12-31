@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import logging
 import re
@@ -33,6 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import unquote
 
 import yaml
 
@@ -52,7 +54,6 @@ from src.tools.site_page_scan import (  # noqa: E402 -- reason: sys.path modifie
     expand_includes,
     is_draft,
     page_body,
-    strip_code,
 )
 from src.tools.utils.link_utils import (  # noqa: E402 -- reason: sys.path modified above
     normalize_internal_url,
@@ -60,6 +61,7 @@ from src.tools.utils.link_utils import (  # noqa: E402 -- reason: sys.path modif
 )
 from src.tools.visible_page_text import (  # noqa: E402 -- reason: sys.path modified above
     visible_text,
+    without_literal_code,
 )
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,8 @@ PLACEHOLDERS = frozenset({"tbd", "todo", "pending", "unknown", "none", "n/a", "n
 _VIDEO_URL = re.compile(
     rf"[^\s\"'()<>\[\]=]+\.(?:{'|'.join(VIDEO_SUFFIXES)})(?![\w.-])", re.IGNORECASE
 )
+#: Characters that end a URL written in Markdown, HTML, YAML or CSS.
+_URL_BREAK = r"\s\"'()<>\[\]=,{}"
 _EMBED_URL = re.compile(
     r"<(?:video|source|track)\b[^>]*?\ssrc\s*=\s*[\"']?([^\"'\s>]+)"
     r"|\b(?:poster|captions)\s*=\s*[\"']?([^\"'\s>]+)",
@@ -333,15 +337,43 @@ def _page_media(root: Path, page: Path, content: str) -> tuple[set[str], list[st
     return used, problems
 
 
+def _mentioned(root: Path, page: Path, content: str, assets: set[str]) -> set[str]:
+    """Return the recorded assets a page refers to in any way: image, link or markup.
+
+    A mention counts if it resolves to the file, or ends in its repository path
+    (a full site address). Other files with the same name do not.
+    """
+    text = unquote(html.unescape(content))
+    mentioned = set()
+    for asset in assets:
+        name = asset.rsplit("/", 1)[-1]
+        if name not in text:
+            continue
+        # Start only where a token starts, so that the scan stays linear.
+        pattern = rf"(?<![^{_URL_BREAK}])[^{_URL_BREAK}]*(?<![\w-]){re.escape(name)}(?![\w-])"
+        for match in re.finditer(pattern, text):
+            local = normalize_internal_url(match[0])
+            target = (
+                resolve_relative_path(root=root, source_file=page, url=local) if local else None
+            )
+            if match[0].endswith(f"/{asset}") or (
+                target and _repo_file(root, str(target)) == asset
+            ):
+                mentioned.add(asset)
+    return mentioned
+
+
 def _check_page(root: Path, page: Path, records: Sequence[Record], report: GateReport) -> set[str]:
     """Add one page's problems to ``report`` and return the gated files it uses."""
     name = page.relative_to(root).as_posix()
-    content = strip_code(expand_includes(root, page))
+    content = without_literal_code(expand_includes(root, page))
     used, problems = _page_media(root, page, content)
     report.failures += [f"{name}: {problem}" for problem in problems]
     text = visible_text(page_body(content))
+    recorded = {asset for record in records if record.label for asset in record.assets}
+    shown = used | _mentioned(root, page, content, recorded)
     for record in records:
-        if not record.label or not record.assets & used:
+        if not record.label or not record.assets & shown:
             continue
         whole_label = re.compile(rf"(?<![^\W_]){re.escape(record.label)}(?![^\W_])")
         if not _asserts(whole_label, text):

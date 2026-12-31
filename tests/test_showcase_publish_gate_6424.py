@@ -294,6 +294,9 @@ def test_added_or_replaced_asset_loses_the_old_label(site: Path, path: str) -> N
         "![a ![{label}](b.png) c](../media/plot.png)",
         "![{label}](../media/plot.png)<!-- note -->",
         "Text.\n\n---\nnote: '{label}'\n---",
+        "```{=html}\n<!--\n```\n\n{label}",
+        "```{=html}\n<p>{label}</p>",
+        "[r]: https://example.org\n<script>\n\n{label}",
     ],
 )
 def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -> None:
@@ -324,6 +327,10 @@ def test_label_in_content_that_is_not_displayed_fails(site: Path, markup: str) -
         "## {label} {#sec-clip}",
         "## Aside {.hidden}\n\nnote\n\n## Shown\n\n{label}",
         "`<b>{label}</b>`{=html}",
+        "[{label}][]\n\n[{label}]: https://example.org",
+        "[{label}]\n\n[{label}]: https://example.org",
+        "[{label}][ref]\n\n[ref]: https://example.org",
+        "[More] [{label}]\n\n[{label}]: https://example.org",
         "<p>More</p><p>{label}</p>",
         "<div>note</div>{label}<br>more",
     ],
@@ -432,6 +439,126 @@ def test_media_elsewhere_on_a_page_is_gated(site: Path, body: str) -> None:
     _write(site, "_includes/clip.qmd", b"![Clip](/media/swing.MP4)")
     _page(site, body)
     assert _failures(site)
+
+
+SWING_CLIP = '<video src="../media/swing.mp4"></video>'
+UNRECORDED = "media/swing.mp4: no publish record covers this asset"
+POSTER = "static/showcase/demo.poster.png"
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "```{=html}\n{clip}\n```",
+        "````{=html}\n{clip}\n````",
+        "````` {=html}\n{clip}\n``````",
+        "~~~{=html}\n{clip}\n~~~",
+        "~~~~ {=html}\n{clip}\n~~~~",
+        "```{=html5}\n{clip}\n```",
+        "```\n\n{clip}",
+        "~~~\n```\n~~~\n\n{clip}\n\n```\ncode\n```",
+        "````\n```\n````\n\n{clip}",
+        "```not a fence``` here.\n\n{clip}",
+        "    ```\n\n{clip}\n\n```\ncode\n```",
+        "- item\n\n  ```\n- item\n  {clip}\n```",
+        "text\n~~~\n{clip}\n~~~",
+        "<!--\n```\n-->\n\n{clip}\n\n```\ncode\n```",
+        "<pre>\n```\n</pre>\n\n{clip}\n\n```\ncode\n```",
+    ],
+)
+def test_video_that_reaches_the_page_needs_a_record(site: Path, block: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "media/swing.mp4")
+    _page(
+        site,
+        f'<video src="../{VIDEO}"></video>\n\n{LABEL}\n\n' + block.replace("{clip}", SWING_CLIP),
+    )
+    assert _failures(site) == [UNRECORDED]
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "```html\n{clip}\n```",
+        "````markdown\n```{=html}\n{clip}\n```\n````",
+        "~~~html\n{clip}\n~~~",
+        "```\n{clip}\n```",
+        "````\n{clip}\n````",
+    ],
+)
+def test_video_in_a_literal_code_example_is_ignored(site: Path, block: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _write(site, "media/swing.mp4")
+    _page(
+        site,
+        f'<video src="../{VIDEO}"></video>\n\n{LABEL}\n\n' + block.replace("{clip}", SWING_CLIP),
+    )
+    assert _failures(site) == []
+
+
+@pytest.mark.parametrize("ticks", ["```", "````"])
+def test_recorded_video_in_a_raw_block_needs_its_label(site: Path, ticks: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'{ticks}{{=html}}\n<video src="../{VIDEO}"></video>\n{ticks}')
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "![Demo]({url})",
+        '![Demo](<{url}> "Poster")',
+        "![Demo][poster]\n\n[poster]: {url}",
+        "![poster][]\n\n[poster]: {url}",
+        "![poster]\n\n[poster]: {url}",
+        '<img src="{url}" alt="Demo">',
+        "<img alt=Demo src={url}>",
+        '<picture><source srcset="{url} 2x"><img src="x.png"></picture>',
+        "[Poster]({url})",
+        "![Demo](/static/showcase/demo.poster.png)",
+        "![Demo](https://affinedrift.com/static/showcase/demo.poster.png)",
+        "![Demo](../static/showcase/demo%2Eposter.png)",
+    ],
+)
+def test_a_showcase_image_needs_its_label(site: Path, markup: str) -> None:
+    assets = [*_assets(site), _write(site, POSTER)]
+    _record(site, SYNTHETIC, assets=assets)
+    embed = markup.replace("{url}", f"../{POSTER}")
+    _page(site, embed)
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+    _page(site, f"{embed}\n\n{LABEL}")
+    assert _failures(site) == []
+
+
+def test_ordinary_images_stay_out_of_scope(site: Path) -> None:
+    _record(site, SYNTHETIC, assets=[*_assets(site), _write(site, POSTER)])
+    _write(site, "media/demo.poster.png")
+    _page(site, '![Plot](../media/demo.poster.png)\n\n<img src="../media/other.png">')
+    assert _failures(site) == []
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "[More][{label}]\n\n[{label}]: https://example.org",
+        "[More][{label}]",
+        "[More **now**][{label}]\n\n[{label}]: https://example.org",
+        "Text[^{label}].\n\n[^{label}]: A note.",
+    ],
+)
+def test_a_reference_identifier_is_not_displayed(site: Path, markup: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site))
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n' + markup.replace("{label}", LABEL))
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
+
+
+@pytest.mark.parametrize(
+    "markup", ["(@synthetic) A list item.", "See [@synthetic].", "See @synthetic for details."]
+)
+def test_a_citation_or_list_key_is_not_displayed(site: Path, markup: str) -> None:
+    _record(site, SYNTHETIC, assets=_assets(site), label="synthetic")
+    _page(site, f'<video src="../{VIDEO}"></video>\n\n{markup}')
+    assert any("does not show the synthetic label" in failure for failure in _failures(site))
 
 
 def test_unembedded_published_files_are_gated(site: Path) -> None:
