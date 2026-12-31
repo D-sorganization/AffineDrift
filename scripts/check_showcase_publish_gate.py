@@ -4,7 +4,7 @@
 Gated files are everything in ``SHOWCASE_DIRS``, every video in a published
 resource folder, and every video, poster or caption track a rendered page uses.
 Each one must be listed, with its SHA-256, in exactly one record under
-``evidence/showcase_records/`` (``schemas/showcase-publish-record-v1.schema.json``).
+``evidence/showcase_records/``, which also holds the schema.
 
 * A ``swing_derived`` record needs source-data rights, energy closure within its
   tolerance, grip and shaft conventions, inertia status and owner sign-off.
@@ -61,7 +61,7 @@ from src.tools.utils.link_utils import (  # noqa: E402 -- reason: sys.path modif
 logger = logging.getLogger(__name__)
 
 RECORDS_DIR = "evidence/showcase_records"
-SCHEMA_PATH = REPO_ROOT / "schemas/showcase-publish-record-v1.schema.json"
+SCHEMA_PATH = REPO_ROOT / RECORDS_DIR / "schema/showcase-publish-record-v1.schema.json"
 SHOWCASE_DIRS = ("static/explainers", "static/showcase")
 VIDEO_SUFFIXES = ("mp4", "webm", "mov", "m4v", "ogv", "avi", "mkv")
 #: Published before this gate, with captions that say "Exploratory model output"

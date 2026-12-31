@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://affinedrift.com/schemas/showcase-publish-record-v1.schema.json",
+  "$id": "https://affinedrift.com/evidence/showcase_records/schema/showcase-publish-record-v1.schema.json",
   "title": "AffineDrift Showcase Publish Record",
   "description": "Clears one set of showcase files for publication (#6424). Records are public: never put a person, partner or client name in one.",
   "type": "object",
@@ -51,7 +51,11 @@
       "properties": {
         "method": { "$ref": "#/$defs/text" },
         "relative_residual": { "type": "number" },
-        "tolerance": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }
+        "tolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        }
       }
     },
     "conventions": {
