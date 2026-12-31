@@ -623,11 +623,14 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Compute Quarto render cache key
+        # #6408 stop gate: run 52930616815 lacked 960 files in the restored site.
+        # Keep both restores and planning on main only. On PRs and merge groups
+        # the skipped restores yield no cache hits, selecting the full render.
         # WEB-13.1 (#4595): hash the full Git index except paths proven not to
         # participate in Quarto rendering: tests, workflows, developer docs,
         # the root specification, and per-issue change fragments.
         id: quarto_cache_key
-        if: steps.e2e_changes.outputs.run == 'true'
+        if: github.ref == 'refs/heads/main' && steps.e2e_changes.outputs.run == 'true'
         shell: bash
         run: |
           key=$(python3 scripts/quarto_cache_key.py --repo-root .)
@@ -644,7 +647,7 @@ jobs:
         # head re-paid the full render. The save step below persists the render
         # at the point of production instead.
         id: quarto_cache
-        if: steps.e2e_changes.outputs.run == 'true'
+        if: github.ref == 'refs/heads/main' && steps.e2e_changes.outputs.run == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -727,7 +730,10 @@ jobs:
         # #5342: a content edit misses the exact head key. Reuse the exact base
         # commit's render when only document bodies changed; do not prefix-match.
         id: render_scope
-        if: steps.e2e_changes.outputs.run == 'true' && steps.quarto_cache.outputs.cache-hit != 'true'
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          steps.e2e_changes.outputs.run == 'true' &&
+          steps.quarto_cache.outputs.cache-hit != 'true'
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -750,6 +756,7 @@ jobs:
       - name: Restore base Quarto render
         id: quarto_base_cache
         if: >-
+          github.ref == 'refs/heads/main' &&
           steps.e2e_changes.outputs.run == 'true' &&
           steps.quarto_cache.outputs.cache-hit != 'true' &&
           steps.render_scope.outputs.mode != 'full'
